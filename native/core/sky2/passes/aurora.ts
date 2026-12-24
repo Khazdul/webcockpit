@@ -3,7 +3,7 @@
 // half a minute, stay some minutes, surge now and then, and sink away.
 
 import { type Draw, type Pass, SLOW } from '../pass';
-import { Program, full } from '../gl';
+import { full, later } from '../gl';
 import { SOFT } from '../glsl';
 import type { SkyState } from '../state';
 import { lerp, sst } from '../../../../src/weather/worker/env';
@@ -64,8 +64,8 @@ void main() { vec3 c = soft(uLights, P / uSize).rgb * uK; o = dithered(vec4(c, l
 
 export class Aurora implements Pass {
   readonly id = 'aurora';
-  private march: Program | null = null;
-  private put: Program | null = null;
+  private readonly march = later('northern lights', MARCH);
+  private readonly put = later('northern lights laid on', LAY.replace('P / uSize', 'P / uSize / vec2(1.0, 0.7)'), undefined, ['uLights']);
   private t = -1;
   private life_ = 0;
   private surge = 0;
@@ -97,20 +97,21 @@ export class Aurora implements Pass {
     return this.t >= 0 && this.k > 0.003 ? SLOW : 0;
   }
   before(d: Draw): void {
-    this.march ??= new Program('northern lights', MARCH);
+    const march = this.march.get();
+    if (!march) return;
     const pic = d.picture('aurora', lerp(0.14, 0.24, d.s.quality), 0.7);
     d.into(pic, true);
     d.blend('none');
-    this.march.use(d, { uHow: [Math.min(1.3, this.k), this.t, Math.round(lerp(16, 30, d.s.quality)), this.surge], uOwn: this.own });
+    march.use(d, { uHow: [Math.min(1.3, this.k), this.t, Math.round(lerp(16, 30, d.s.quality)), this.surge], uOwn: this.own });
     full(pic);
     d.left.aurora = pic;
   }
   back(d: Draw): void {
     const pic = d.left.aurora;
-    if (!pic) return;
-    this.put ??= new Program('northern lights laid on', LAY.replace('P / uSize', 'P / uSize / vec2(1.0, 0.7)'), undefined, ['uLights']);
+    const put = this.put.get();
+    if (!pic || !put) return;
     d.blend('over');
-    this.put.use(d, { uK: 0.62 }, [pic.tex]);
+    put.use(d, { uK: 0.62 }, [pic.tex]);
     full(d.to, [0, 0, d.s.geom.W, d.s.geom.H * 0.7]);
   }
 }

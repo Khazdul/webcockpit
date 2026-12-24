@@ -5,7 +5,7 @@
 // place in the sky. The panes' iron gleams where they pass.
 
 import { type Draw, FAST, type Pass } from '../pass';
-import { Program, Quads } from '../gl';
+import { Quads, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
 import { type Life, openSky } from '../life/life';
@@ -81,7 +81,7 @@ const COLORS: readonly Rgb[] = [[0.74, 0.86, 1], [0.74, 0.86, 1], [0.86, 0.92, 1
 
 export class Meteors implements Pass {
   readonly id = 'meteors';
-  private prog: Program | null = null;
+  private readonly prog = later('meteors', FRAG, VERT);
   private quads: Quads | null = null;
   private list: Meteor[] = [];
   /** A shower: seconds left of it, until its next star, and the place they come from. */
@@ -162,13 +162,14 @@ export class Meteors implements Pass {
     return this.list.length ? FAST : 0;
   }
   back(d: Draw): void {
-    this.prog ??= new Program('meteors', FRAG, VERT);
+    const prog = this.prog.get();
+    if (!prog) return;
     const q = (this.quads ??= new Quads([4, 4, 4, 2], 16));
     const k = this.sees(d.s);
     q.clear();
     for (const m of this.list) q.push(m.x, m.y, m.x + m.dx * m.len, m.y + m.dy * m.len, m.v * m.t, m.v, m.k * k, m.train, ...m.color, m.size, m.own, m.flare);
     d.blend('over');
-    this.prog.use(d);
+    prog.use(d);
     q.draw();
   }
 }

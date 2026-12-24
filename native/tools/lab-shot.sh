@@ -15,5 +15,5 @@ for _ in $(seq 100); do grep -q rooms "$t/server.log" && break; sleep 0.1; done
 name=$(basename "$(git rev-parse --show-toplevel)"); app=${APP:-$HOME/.cache/webcockpit-native-${name#webcockpit-}/release/mumecockpit}
 hyprctl dispatch "hl.dsp.exec_cmd(\"$app --enter --tcp 127.0.0.1:$port --play $t/steps --dir $dir $* > $t/app.log 2>&1\", { workspace = \"${WS:-8} silent\", float = true, size = \"${SIZE:-1400 860}\" })" > /dev/null
 for _ in $(seq $((${SECS:-60} * 10))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; sleep 0.3
-tail -30 "$t/app.log"
+tail -${TAIL:-30} "$t/app.log"
 [ -s "$t/p.ppm" ] && magick "$t/p.ppm" "$out" && echo "picture $out" || { echo "no picture"; cat "$t/server.log"; exit 1; }

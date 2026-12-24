@@ -3,7 +3,7 @@
 // and moths that cannot leave the lamp at a pane's hood alone.
 
 import { type Draw, FAST, type Pass } from '../pass';
-import { Program, Quads } from '../gl';
+import { Quads, later } from '../gl';
 import type { SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
 import { type Ledge, type Life, ledges } from '../life/life';
@@ -68,8 +68,8 @@ interface Moth { x: number; y: number; vx: number; vy: number; size: number; ph:
 
 export class Night implements Pass {
   readonly id = 'night';
-  private glow: Program | null = null;
-  private moth: Program | null = null;
+  private readonly glow = later('fireflies', GLOW, GLOW_V);
+  private readonly moth = later('moths', MOTH, MOTH_V);
   private quads: Quads | null = null;
   private wings: Quads | null = null;
   private flies: Fly[] = [];
@@ -178,8 +178,8 @@ export class Night implements Pass {
   back(d: Draw): void {
     const { s } = d;
     const k = this.sees(s);
-    if (!this.flies.length || k < 0.003) return;
-    this.glow ??= new Program('fireflies', GLOW, GLOW_V);
+    const glow = this.glow.get();
+    if (!this.flies.length || k < 0.003 || !glow) return;
     const q = (this.quads ??= new Quads([4, 4], 40));
     q.clear();
     for (const f of this.flies) {
@@ -189,15 +189,15 @@ export class Night implements Pass {
       if (b > 0.004) q.push(f.x, f.y, 1.15 + 1.5 * f.z + near * 2.4, b * (0.6 + 0.6 * f.z) * (1 - 0.55 * near), 1 - near, -f.vx * 0.05, (16 * f.z - f.vy) * 0.05, f.warm);
     }
     d.blend('over');
-    this.glow.use(d);
+    glow.use(d);
     q.draw();
   }
   front(d: Draw): boolean {
     const { lamp } = this;
-    if (!lamp) return false;
+    const moth = this.moth.get();
+    if (!lamp || !moth) return false;
     const { s } = d;
     const show = sst(0, 1.5, lamp.t) * (1 - sst(lamp.life - 1.5, lamp.life, lamp.t)) * s.out;
-    this.moth ??= new Program('moths', MOTH, MOTH_V);
     const q = (this.wings ??= new Quads([4, 4], 8));
     q.clear();
     for (const m of this.moths) {
@@ -206,7 +206,7 @@ export class Night implements Pass {
       q.push(m.x, m.y, m.size, m.sits > 0 ? 0 : m.a, open, 0.15 + 0.75 * near, show * 0.95, m.kind);
     }
     d.blend('over');
-    this.moth.use(d);
+    moth.use(d);
     q.draw();
     return true;
   }

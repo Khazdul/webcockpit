@@ -19,7 +19,7 @@ export const LIFE = {
   // on the panes
   drops: 'drops on the glass', dew: 'dew', frost: 'frost', web: "a spider's web", icicles: 'icicles', thaw: 'all of it dries and melts',
   // wonders
-  dragon: 'a dragon before the moon', ship: 'a white ship', fireworks: "the Old Took's fireworks", star: 'the evening star', shadow: 'a shadow over the stars',
+  dragon: 'a dragon before the moon', fireworks: "the Old Took's fireworks", star: 'the evening star', shadow: 'a shadow over the stars',
 } as const;
 export type LifeWord = keyof typeof LIFE;
 export const isLife = (w: string): w is LifeWord => Object.hasOwn(LIFE, w);
@@ -41,7 +41,6 @@ export interface Seen {
   place: PlaceKind;
   year: Year;
   north: boolean;
-  coast: boolean;
   dragon: boolean;
   shire: boolean;
   shadow: boolean;
@@ -86,7 +85,6 @@ export const THINGS: readonly Thing[] = [
   { word: 'web', every: 6, rest: 1400, quiet: 20, fits: (s) => (s.ledge ? 1 : 0) * s.dawn * Math.max(s.year.leaves, 0.5 * s.year.warm) * dry(s) },
   { word: 'star', every: 5, rest: 1300, quiet: 60, fits: (s) => Math.max(s.dusk, 0.8 * s.dawn) * s.clear },
   { word: 'dragon', every: 60, rest: 5000, quiet: 120, fits: (s) => (s.dragon ? s.night * s.clear * s.moon : 0) },
-  { word: 'ship', every: 25, rest: 5000, quiet: 120, fits: (s) => (s.coast ? Math.max(s.dusk, 0.5 * s.night) * s.clear : 0) },
   { word: 'fireworks', every: 25, rest: 5000, quiet: 120, fits: (s) => (s.shire ? s.night * s.year.warm * dry(s) * (1 - s.fog) : 0) },
   { word: 'shadow', every: 40, rest: 5000, quiet: 120, fits: (s) => (s.shadow ? s.night * s.clear : 0) },
 ];

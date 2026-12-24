@@ -9,6 +9,14 @@ export interface Frost {
   data: Uint8Array;
 }
 export function growFrost(n: number, seed: number): Frost {
+  const work = grow(n, seed);
+  for (;;) {
+    const r = work.next();
+    if (r.done) return r.value;
+  }
+}
+/** The same, a stem at a time. */
+export function* grow(n: number, seed: number): Generator<void, Frost> {
   let s = seed;
   const R = (a = 0, b = 1): number => a + ((b - a) * ((s = (s * 16807) % 2147483647) / 2147483647));
   const at = new Float32Array(n * n).fill(1);
@@ -61,6 +69,7 @@ export function growFrost(n: number, seed: number): Frost {
     const len = n * (0.74 * (1 - u) ** 1.1 + 0.10) * R(0.75, 1.1);
     stem(along, 0, 1.05 - 0.55 * (1 - u) + R(-0.22, 0.22) + (i % 2 ? 0.35 : 0), len, 0, u * 0.42);
     stem(0, along, 0.52 + 0.55 * (1 - u) + R(-0.22, 0.22) - (i % 2 ? 0.35 : 0), len * R(0.8, 1.1), 0, u * 0.42);
+    yield;
   }
   const data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

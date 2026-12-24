@@ -3,9 +3,9 @@
 
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type WeatherEvent, type WeatherState } from '../../../src/weather/protocol';
 import type { PlaceKind } from '../place';
-import { Program, type Target, blend, full, gl, target, texture } from './gl';
+import { Program, prepare, type Target, blend, full, gl, target, texture } from './gl';
 import { Sky2 } from './engine';
-import { birdProgram, birdQuads, edgeOf, putBird } from './life/birdgl';
+import { birdProgram, prepare, birdQuads, edgeOf, putBird } from './life/birdgl';
 import { type Kind, SPECIES, at, eyeOf } from './life/flocks';
 import type { Draw } from './pass';
 import { type LifeWord, isLife } from './life/plan';
@@ -83,7 +83,9 @@ let show: Program;
 /** Every kind of bird, a row each: eight moments of a beat from beside, two from below, one in a turn. */
 function plate(sky: Sky2, to: Target): void {
   const { d, s } = sky as unknown as { d: Draw; s: Sky2['s'] };
-  const [prog, q] = [birdProgram(), birdQuads()];
+  const [later, q] = [birdProgram(), birdQuads()];
+  prepare(() => performance.now(), Infinity);
+  const prog = later.get()!;
   const eye = eyeOf(s.geom.W, s.geom.H);
   const kinds = (Object.keys(SPECIES) as Kind[]).filter((k) => k !== 'greatEagle' && k !== 'raven' && k !== 'starling');
   kinds.forEach((k, row) => {
@@ -159,6 +161,7 @@ const api = {
       },
       { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place, scale, world: { ...NO_WORLD, ...o.world } },
     );
+    prepare(() => performance.now(), Infinity);
     const n = Math.round(after * 30);
     const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
     const change = o.from ? n - Math.round((o.change ?? after) * 30) : -1;

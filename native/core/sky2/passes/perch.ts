@@ -6,10 +6,10 @@
 // birds (life/birdgl.ts).
 
 import { type Draw, FAST, type Name, type Pass } from '../pass';
-import { Program, type Quads, full } from '../gl';
+import { type Later, type Quads, full, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, ease, lerp, sst } from '../../../../src/weather/worker/env';
-import { birdProgram, birdQuads, edgeOf, putBird } from '../life/birdgl';
+import { birdQuads, edgeOf, putBird } from '../life/birdgl';
 import { type Bird, type Kind, SPECIES, type Species, at, eyeOf } from '../life/flocks';
 import { type Ledge, type Life, ledges } from '../life/life';
 
@@ -168,14 +168,13 @@ interface Guest {
 
 export class Perch implements Pass {
   readonly id = 'perch';
-  private sitP: Program | null = null;
-  private airP: Program | null = null;
+  private readonly sitP = later('sitting', SITTING);
   private airQ: Quads | null = null;
   private guest: Guest | null = null;
   /** Lines of text of the last seconds. */
   private stir = 0;
   private moving = 0;
-  constructor(private readonly life: Life) {}
+  constructor(private readonly life: Life, private readonly airP: Later) {}
 
   event(s: SkyState, name: Name, data?: unknown): void {
     const g = this.guest;
@@ -324,26 +323,25 @@ export class Perch implements Pass {
   front(d: Draw): boolean {
     const { s } = d;
     const g = this.guest;
-    if (!g) return false;
+    const [sit, air] = [this.sitP.get(), this.airP.get()];
+    if (!g || !sit || !air) return false;
     d.blend('over');
     const flies = g.is === 'comes' || (g.is === 'goes' && g.t > 0.16);
     if (flies) {
       if (!g.bird.p[2]) return false;
       const eye = eyeOf(s.geom.W, s.geom.H);
-      this.airP ??= birdProgram();
       const q = (this.airQ ??= birdQuads(1));
       q.clear();
       const sp: Species = { ...SPECIES[g.sort.kind], color: [lerp(g.sort.back[0], g.sort.breast[0], 0.15) * 0.8, lerp(g.sort.back[1], g.sort.breast[1], 0.15) * 0.8, lerp(g.sort.back[2], g.sort.breast[2], 0.15) * 0.8] };
       const u = g.is === 'comes' ? 1.5 * (1 - g.t / 1.25) : g.t - 0.16;
       putBird(q, g.bird, sp, s.out * (1 - sst(1.6, 2.8, u)));
-      this.airP.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.05], uEdge: edgeOf(s) }, [d.noise]);
+      air.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.05], uEdge: edgeOf(s) }, [d.noise]);
       q.draw();
       return true;
     }
-    this.sitP ??= new Program('sitting', SITTING);
     const up = g.hop ? Math.sin(Math.PI * Math.min(1, g.hop.t)) * g.sort.tall * 0.16 : 0;
     const breath = 0.12 * Math.sin(s.T * 2.4 + g.own);
-    this.sitP.use(d, {
+    sit.use(d, {
       uAt: [g.x, g.y + 0.5 - up, g.sort.tall, g.face],
       uHead: [g.yaw, g.pitch, 0, clamp(g.blink * 1.4, 0, 1)],
       uBody: [clamp(g.crouch, 0, 1), g.puff + breath, g.tail - 0.4 * g.crouch, g.preen * (0.88 + 0.12 * Math.sin(s.T * 17))],

@@ -169,7 +169,10 @@ function freshLoop(): void {
     const { wait, drew } = mine.frame(t0);
     freshDrew ||= drew;
     // (What it asks of the card shows when the card is waited for: `skyPresent`.)
-    if (drew) setTimeout(() => mine.spent(took), 0);
+    setTimeout(() => {
+      if (drew) mine.spent(took);
+      mine.prepare(() => host.now(), drew);
+    }, 0);
     began = t0;
     setTimeout(() => fresh === mine && turn === freshTurn && onFrame(loop), Math.max(0, wait - (host.now() - t0) - 2));
   };

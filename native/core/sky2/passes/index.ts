@@ -2,6 +2,7 @@
 // same order. A pass that others read (`Draw.left`) stands before them.
 
 import type { Pass } from '../pass';
+import { birdProgram } from '../life/birdgl';
 import { Life } from '../life/life';
 import { Aurora } from './aurora';
 import { Birds } from './birds';
@@ -24,8 +25,9 @@ import { Wonders } from './wonders';
 export const passes = (): Pass[] => {
   const rays = new Rays();
   const life = new Life((s) => rays.event(s, 'glimpse'));
+  const bird = birdProgram();
   return [
-    life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life), new Clouds(), new Storm(), rays, new Birds(life), new Darkness(),
-    new Drift(life), new Night(life), new Fog(), new Rain(), new Snow(), new Glass(life), new Rims(), new Perch(life), new Body(),
+    life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life, bird), new Clouds(), new Storm(), rays, new Birds(life, bird), new Darkness(),
+    new Drift(life), new Night(life), new Fog(), new Rain(), new Snow(), new Glass(life), new Rims(), new Perch(life, bird), new Body(),
   ];
 };

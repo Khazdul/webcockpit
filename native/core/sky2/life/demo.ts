@@ -23,6 +23,6 @@ const steps: readonly Step[] = [
   { title: 'Autumn · starlings', look: 'a cloud of starlings before the night', dur: 24, acts: [[0, { life: 'starlings' }]] },
   { title: 'Winter · frost', look: 'frost grows in from the corners, icicles under the irons', dur: 24, acts: [[0, { pin: NIGHT }], [0, { month: 0 }], [1, { life: 'frost' }], [1, { life: 'icicles' }]] },
   { title: 'Winter · northern lights', look: 'slow curtains in the north, on a rare cold clear night', dur: 34, acts: [[0, { life: 'aurora' }]] },
-  { title: 'Told of afterwards', look: 'very seldom, and only where it belongs: a white ship', dur: 40, acts: [[0, { life: 'thaw' }], [0, { life: 'ship' }]] },
+  { title: 'Told of afterwards', look: 'very seldom, and only where it belongs: a dragon before the moon', dur: 28, acts: [[0, { life: 'thaw' }], [0, { life: 'dragon' }]] },
 ];
 export const LIFE_STEPS: readonly DemoStep[] = steps.map((s) => ({ ...s, signal: '', acts: s.acts as DemoStep['acts'] }));

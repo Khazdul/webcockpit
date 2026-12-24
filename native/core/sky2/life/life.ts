@@ -2,6 +2,7 @@
 // told where and when it is. It stands first among the passes and draws
 // nothing; the others ask it in their `step`.
 
+import { prepared } from '../gl';
 import type { Name, Pass } from '../pass';
 import type { SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
@@ -39,7 +40,9 @@ export class Life implements Pass {
     };
     this.dawn = Math.max(near(s.settled.dayAt, DAWN_S), s.turn?.kind === 'rise' ? sst(0.1, 0.6, s.turn.p) : 0);
     this.dusk = Math.max(near(s.settled.nightAt, DUSK_S), s.turn?.kind === 'set' ? sst(0.5, 0.9, s.turn.p) : 0);
-    this.plan.step(dt, () => this.see(s));
+    // (What is asked for waits until all of it can be drawn: gl.ts `Later`.)
+    if (prepared()) this.plan.step(dt, () => this.see(s));
+    else this.plan.due.clear();
     if (this.has('dust')) this.glimpse(s);
   }
   wants(): number {
@@ -53,7 +56,7 @@ export class Life implements Pass {
       out: s.out * (1 - s.spell), day: s.day, night, dawn: this.dawn, dusk: this.dusk,
       clear: (1 - sst(0.25, 0.7, s.cover)) * (1 - m.fog), clouds: sst(0.3, 0.6, s.cover), rain: clamp(m.rain + m.heavy, 0, 1), snow: clamp(m.snow, 0, 1), fog: m.fog,
       moon: s.moon.show * s.moon.phase, place: s.placeTo, year: this.year,
-      north: within(w, 'north'), coast: within(w, 'coast'), dragon: within(w, 'dragon'), shire: within(w, 'shire'), shadow: within(w, 'shadow'), eagles: within(w, 'eagles'), swans: within(w, 'swans'),
+      north: within(w, 'north'), dragon: within(w, 'dragon'), shire: within(w, 'shire'), shadow: within(w, 'shadow'), eagles: within(w, 'eagles'), swans: within(w, 'swans'),
       shower: shower(this.year.day), ledge: ledges(s).length > 0,
     };
   }

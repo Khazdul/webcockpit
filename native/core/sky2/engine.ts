@@ -7,7 +7,7 @@
 import type { Geometry, MainToWorker, WeatherState } from '../../../src/weather/protocol';
 import { ALL_CATEGORIES, type Categories, type WeatherEvent } from '../../../src/weather/protocol';
 import type { PlaceKind } from '../place';
-import { type Blend, Program, type Target, blend, free, full, gl, target } from './gl';
+import { type Blend, Program, type Target, blend, forget, free, full, gl, prepare, prepared, target } from './gl';
 import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, SLOW, STILL } from './pass';
 import { passes } from './passes';
@@ -139,6 +139,7 @@ void main() {
 }`, undefined, ['uAll']);
     this.spare = new Program('spare the text', 'void main() { o = vec4(0.0, 0.0, 0.0, 0.8 * text(P)); }');
     this.whole = new Program('whole', 'uniform sampler2D uPic; uniform float uK; void main() { o = textureLod(uPic, P / uSize, 0.0) * uK; }', undefined, ['uPic']);
+    forget();
     this.list = list ?? passes();
   }
   private scale: number;
@@ -203,6 +204,12 @@ void main() {
     }
   }
 
+  /** After a picture, or where there was none: what is seldom seen is made ready, a little at a time (gl.ts `Later`). */
+  prepare(now: () => number, drew: boolean): void {
+    if (prepared() || (drew && Math.max(0, ...this.wants.values()) > SLOW && this.d.no % 3)) return;
+    prepare(now, 4);
+  }
+
   /** One step to `now` ms, without a picture. */
   step(now: number): void {
     const { s } = this;
@@ -236,9 +243,11 @@ void main() {
     // (Text that comes while the sky stands still: it gives way at once.)
     if (s.reach.moving) need = Math.max(need, SLOW);
     const still = s.still();
-    if (need <= STILL && still === this.still) return { wait: IDLE_MS, drew: false };
+    if ((need <= STILL && still === this.still) || (fps === 0 && !moving && this.empty)) {
+      this.still = still;
+      return { wait: prepared() ? IDLE_MS : 60, drew: false };
+    }
     this.still = still;
-    if (fps === 0 && !moving && this.empty) return { wait: IDLE_MS, drew: false };
     need = Math.min(need, this.focused ? (this.mains ? 60 : BATTERY_FPS) : AWAY_FPS);
     this.draw(fps);
     this.lastDrawn = now;
