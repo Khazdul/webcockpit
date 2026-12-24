@@ -145,6 +145,7 @@ function beginFresh(m: Init): void {
   const own = {
     begin: (w: number, h: number, fw: number, fh: number) => host.skyBegin(w, h, fw, fh) as unknown as [WebGLFramebuffer, WebGLFramebuffer],
     mains: () => host.onMains(),
+    reach: () => host.textReach(),
     error: (where: string, e: unknown) => console.error('sky:', where, e instanceof Error ? e.message : e),
   };
   try {
@@ -169,7 +170,7 @@ function freshLoop(): void {
     // (What it asks of the card shows when the card is waited for: `skyPresent`.)
     if (drew) setTimeout(() => mine.spent(took), 0);
     began = t0;
-    setTimeout(() => fresh === mine && turn === freshTurn && onFrame(loop), Math.max(0, wait - FRAME_MS));
+    setTimeout(() => fresh === mine && turn === freshTurn && onFrame(loop), Math.max(0, wait - (host.now() - t0) - 2));
   };
   onFrame(loop);
 }

@@ -1,6 +1,6 @@
 // The sky itself: its colours through the day, the warm bands of a sunrise and
-// a sunset, the stars and the Milky Way, the moon in its phase, the red of a
-// darkness spell.
+// a sunset, the stars and the Milky Way, the moon in its phase; and a darkness
+// spell that puts it all out.
 
 import { type Draw, type Pass, SLOW, STILL } from '../pass';
 import { Program, Quads, type Target, full } from '../gl';
@@ -38,10 +38,10 @@ void main() {
     w = mix(w, uBands[2], smoothstep(0.16, 0.48, e));
     w = mix(w, uBands[3], smoothstep(0.42, 0.95, e));
     float warm = exp(-far * 1.9);
-    w = mix(mix(w, uBands[2], 0.45 * smoothstep(0.35, 1.1, far)), w * 1.15, warm);
+    w = mix(mix(w, uBands[2], 0.26 * smoothstep(0.35, 1.1, far)), w * 1.15, warm);
     // It fades out below the horizon, as the day's sky does.
     float down = 1.0 - smoothstep(0.62, 1.12, p.y / uTurn.y);
-    float wa = down * mix(0.55, 1.0, warm);
+    float wa = down * mix(0.74, 1.0, warm);
     c = mix(c, w, uTurn.x); a = mix(a, wa, uTurn.x);
     float red = uTurn.z * exp(-pow(length(to * vec2(0.8, 1.6)) / (0.42 * uSize.x), 2.0));
     c = mix(c, vec3(0.98, 0.33, 0.15), red * 0.55); a = max(a, red * 0.5);
@@ -60,10 +60,15 @@ void main() {
   float n = noise(q * vec2(0.55, 0.4) + vec2(uTime * 0.006, -uTime * 0.011)).r, m = noise(q * vec2(1.3, 0.9) - vec2(uTime * 0.009, uTime * 0.004)).b;
   float top = 1.0 - smoothstep(0.0, 0.62, q.y + (n - 0.5) * 0.5);
   float side = max(1.0 - smoothstep(0.0, 0.9, length((q - vec2(1.0, 0.0)) * vec2(1.0, 0.75))), 0.75 * (1.0 - smoothstep(0.0, 0.5, length(q * vec2(1.0, 0.8)))));
-  float a = sat(max(top, side) * (0.45 + 0.9 * m * n)) * 0.85;
-  vec3 c = mix(vec3(0.16, 0.01, 0.025), vec3(0.52, 0.035, 0.05), a * (0.5 + m));
+  // First the light goes: a dark that comes down from above and closes over the sky, uneven as smoke.
+  float down = smoothstep(0.0, 0.30, uK * 1.9 - q.y - 0.25 + (n - 0.5) * 0.7);
+  float dark = down * uK * (0.94 - 0.16 * m);
+  // Then what glows in it: old embers, folds of it lighter and darker.
+  float fold = noise(q * vec2(0.9, 0.7) + vec2(m * 0.12 + uTime * 0.004, n * 0.14 - uTime * 0.013)).b;
+  float a = sat(max(top, side) * (0.25 + 1.1 * m * n + 0.75 * pow(fold, 3.0))) * 0.85 * down;
+  vec3 c = mix(vec3(0.13, 0.008, 0.02), vec3(0.56, 0.05, 0.045), sat(a * (0.35 + 1.1 * pow(fold, 2.0))));
   float l = uLift * (1.0 - smoothstep(0.0, 0.34, q.y + (n - 0.5) * 0.2)) * 0.42;
-  o = dithered(vec4(c * a * uK + vec3(0.62, 0.68, 0.82) * l, a * uK * 0.9 + l * 0.8));
+  o = dithered(vec4(c * a * uK + vec3(0.62, 0.68, 0.82) * l, max(dark, a * uK * 0.9) + l * 0.8));
 }`;
 
 // The Milky Way, made once for a size: a band of dust and light from the middle of the top down to the right.
@@ -182,10 +187,10 @@ const DAWN: Bands = [
 ];
 const DUSK: Bands = [
   [0, [c3(196, 188, 158), c3(160, 172, 176), c3(100, 142, 188), c3(48, 102, 172)]],
-  [0.3, [c3(246, 186, 96), c3(228, 144, 92), c3(142, 104, 132), c3(50, 80, 142)]],
-  [0.6, [c3(240, 112, 48), c3(206, 70, 66), c3(118, 54, 104), c3(36, 42, 96)]],
-  [0.85, [c3(168, 48, 54), c3(120, 38, 78), c3(66, 34, 86), c3(18, 24, 62)]],
-  [1, [c3(52, 26, 58), c3(34, 24, 58), c3(20, 20, 50), c3(8, 12, 32)]],
+  [0.3, [c3(250, 192, 88), c3(232, 158, 84), c3(148, 120, 120), c3(50, 86, 142)]],
+  [0.6, [c3(248, 142, 40), c3(222, 104, 44), c3(134, 76, 82), c3(38, 52, 100)]],
+  [0.85, [c3(196, 80, 30), c3(146, 56, 44), c3(76, 42, 70), c3(18, 28, 64)]],
+  [1, [c3(60, 32, 46), c3(40, 27, 48), c3(20, 21, 48), c3(8, 12, 32)]],
 ];
 const bandsAt = (B: Bands, p: number): Rgb[] => {
   for (let i = 1; i < B.length; i++) if (p <= B[i]![0]) return [0, 1, 2, 3].map((k) => mix3(B[i - 1]![1][k]!, B[i]![1][k]!, sst(0, 1, (p - B[i - 1]![0]) / (B[i]![0] - B[i - 1]![0]))));
@@ -201,7 +206,6 @@ const seeded = (seed: number) => (): number => (seed = (Math.imul(seed, 1664525)
 export class Heaven implements Pass {
   readonly id = 'heaven';
   private readonly sky = new Program('sky', SKY);
-  private readonly red = new Program('darkness', RED);
   private readonly milk = new Program('milky way', MILK);
   private readonly milkShow = new Program('milky way shown', MILK_SHOW, undefined, ['uMilk']);
   private readonly star = new Program('stars', STAR, STAR_V);
@@ -232,7 +236,6 @@ export class Heaven implements Pass {
     return s.out * (s.dark + s.moonlit * (1 - 0.45 * s.moon.phase)) * s.stars * (1 - sst(0.45, 0.9, s.cover)) * (1 - 0.75 * s.mix.fog) * (1 - 0.85 * s.spell);
   }
   wants(s: SkyState): number {
-    if (s.spell > 0.003 || s.lift > 0.003) return SLOW;
     if (s.out < 0.003) return 0;
     if (s.turn) return SLOW;
     return this.night(s) > 0.01 || s.moon.show > 0.01 ? 12 : STILL;
@@ -260,11 +263,6 @@ export class Heaven implements Pass {
       });
       full(d.to);
       this.lights(d, W, H);
-    }
-    if (s.spell > 0.003 || s.lift > 0.003) {
-      d.blend('over');
-      this.red.use(d, { uK: s.spell, uLift: s.lift });
-      full(d.to);
     }
   }
   private lights(d: Draw, W: number, H: number): void {
@@ -294,5 +292,18 @@ export class Heaven implements Pass {
       const r = m.r * 26;
       full(d.to, [m.x - r, m.y - r, 2 * r, 2 * r]);
     }
+  }
+}
+
+/** A darkness spell: it puts out what is in the sky, and lets a grey light through when it goes. Drawn over the clouds and their rays. */
+export class Darkness implements Pass {
+  readonly id = 'darkness';
+  private readonly red = new Program('darkness', RED);
+  wants(s: SkyState): number {
+    return s.spell > 0.003 || s.lift > 0.003 ? SLOW : 0;
+  }
+  back(d: Draw): void {
+    this.red.use(d, { uK: d.s.spell, uLift: d.s.lift });
+    full(d.to);
   }
 }

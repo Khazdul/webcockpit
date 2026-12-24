@@ -24,6 +24,10 @@ export interface Lab {
     fogLook: FogLook;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
+    /** The magnifying glass over the map (`#map` searches without it too). */
+    search: boolean;
+    /** The player's own pins are drawn on it. */
+    pins: boolean;
     full: MapFull;
   };
   text: {
@@ -40,7 +44,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', board: 'slate', fog: false, fogLook: 'mist', layers: [], full: 'corners' },
+  map: { style: 'flat', board: 'slate', fog: false, fogLook: 'mist', layers: [], search: true, pins: true, full: 'corners' },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },

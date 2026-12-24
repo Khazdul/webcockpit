@@ -1,0 +1,583 @@
+// What the player does on the Map pane beside looking at it: the search on
+// the map, the way that is shown, and a room's card with the player's own
+// note. The map's thread finds and measures (core/map-guide.ts); this asks,
+// shows and takes the keys. Nothing here sends anything to the game.
+
+import type { FieldEvent } from '../../../src/panes/script-pane';
+import type { PaneTheme } from '../../../src/panes/pane-theme';
+import { type Settings, paneLook } from '../../../src/settings/types';
+import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
+import { type Hit, PICKS, type Pick, type Way } from '../map-find';
+import type { About, FromGuide, ToGuide } from '../map-guide';
+import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
+import { type Scene, hex } from '../scene';
+import { Parts } from '../sheets';
+import { commInk, fieldTop } from '../ui/comm';
+import * as ui from '../ui/map-card';
+import { paneInk } from '../ui/pane';
+import type { Rect, Svg } from '../ui/svg';
+
+const ADVANCE = 0.60205;
+const FIND = 1;
+const NOTE = 2;
+/** The glass comes and goes in so many steps. */
+const FADE = 6;
+const FADE_MS = 24;
+const TOLD_MS = 6000;
+/** The smallest letters of a whole room card, logical px. */
+const CARD_EM = 9.8;
+const PICK_IDS = Object.keys(PICKS) as Pick[];
+
+export interface FinderEnv {
+  own: OwnNotes;
+  /** The switches (core/lab.ts). */
+  button(): boolean;
+  pins(): boolean;
+  say(m: ToGuide): void;
+  changed(): void;
+  wake(ms: number): void;
+  /** Gives a field of the pane the keys, or the game's line. */
+  focus(field: number | null): void;
+  copy(text: string): void;
+  /** What the pane says in its tooltip. */
+  tip(text: string): void;
+  /** To the game's text, as the app's own word. */
+  sys(text: string): void;
+  /** The box about a room goes. */
+  hush(): void;
+}
+
+export const stepsText = (n: number): string => (n === 1 ? '1 step' : `${n} steps`);
+const inBox = (r: Rect | null, x: number, y: number): boolean => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** How a quick choice may be written after `#map`. */
+const pickOf = (word: string): Pick | null => PICK_IDS.find((id) => id === word || PICKS[id].label.toLowerCase() === word) ?? ({ rent: 'inn', inns: 'inn', shops: 'shop', herbs: 'herb', stables: 'stable', armor: 'armour', notes: 'mine' } as Record<string, Pick>)[word] ?? null;
+
+export class MapFinder {
+  private readonly parts = new Parts();
+  private shown = 0;
+  private open = false;
+  private text = '';
+  private pick: Pick | null = null;
+  private hits: Hit[] = [];
+  private total = 0;
+  private here: number | null = null;
+  /** The answer that is awaited, and whether one has come for what is asked now. */
+  private asked = 0;
+  private known = true;
+  private hasty = false;
+  private sel = -1;
+  private top = 0;
+  private body = { h: 0, all: 0, row: 1 };
+  /** Set by the keys: the chosen one is brought into view. */
+  private follow = false;
+  private overWas: string | null = null;
+  private pointed: number | null = null;
+  private free: Rect | undefined;
+  private card: Rect | null = null;
+  /** So much of the map's lower edge the way's card takes, logical px. */
+  foot = 0;
+  /** Of the map, what the way's card leaves. */
+  private whole: Rect | undefined;
+
+  private way: Way | null = null;
+  private told: { word: string; name: string; fine: boolean } | null = null;
+  private toldEnds: ReturnType<typeof setTimeout> | null = null;
+
+  private about: About | null = null;
+  /** Where its card was put: it stays there. */
+  private placed: { x: number; y: number; for: About } | null = null;
+  private draft = '';
+  private abouts = 0;
+  /** What is done when the room is known, instead of its card. */
+  private then: ((a: About | null) => void) | null = null;
+
+  constructor(private readonly env: FinderEnv) {}
+
+  // ------------------------------------------------------------ the thread
+
+  /** The map is there: it hears of the notes. */
+  ready(): void {
+    this.env.say({ t: 'own', notes: this.env.own.all(), drawn: this.env.pins() });
+  }
+  noted(): void {
+    this.ready();
+    if (this.open) this.seek(false);
+    this.env.changed();
+  }
+  take(m: FromGuide): void {
+    const { env } = this;
+    if (m.t === 'owned') return env.own.placed(m.rooms);
+    if (m.t === 'sought') {
+      if (m.n !== this.asked) return;
+      this.known = true;
+      this.hits = m.hits;
+      this.total = m.total;
+      this.here = m.here;
+      this.sel = m.hits.length ? Math.max(0, Math.min(this.sel, m.hits.length - 1)) : -1;
+      if (this.hasty && this.open) this.choose(this.sel);
+      this.hasty = false;
+    } else if (m.t === 'way') {
+      const was = this.way;
+      this.way = m.done ? null : m.way;
+      if (m.done) this.tell('You are there', m.way!.name, true);
+      else if (m.none) this.tell('No way that is known', was?.name ?? this.goal, false);
+      else if (m.way) this.told = null;
+    } else {
+      if (m.n !== this.abouts) return;
+      const { then } = this;
+      this.then = null;
+      if (then) return then(m.about);
+      this.about = m.about;
+      this.draft = env.own.in(m.about?.room)?.text ?? '';
+      if (m.about) this.shut(false);
+    }
+    env.changed();
+  }
+  private goal = '';
+  private tell(word: string, name: string, fine: boolean): void {
+    this.told = { word, name, fine };
+    if (this.toldEnds !== null) clearTimeout(this.toldEnds);
+    this.toldEnds = setTimeout(() => {
+      this.told = null;
+      this.env.changed();
+    }, TOLD_MS);
+  }
+  /** The player is in another room: what is nearest may be another. */
+  walked(): void {
+    if (this.open && (this.text.trim() || this.pick)) this.seek(false);
+  }
+
+  // ------------------------------------------------------------ the search
+
+  start(text = '', pick: Pick | null = null): void {
+    this.close(true);
+    this.open = true;
+    this.text = text;
+    this.pick = pick;
+    this.sel = -1;
+    this.env.hush();
+    this.seek(true);
+    this.env.focus(FIND);
+    this.env.changed();
+  }
+  private seek(anew: boolean): void {
+    if (anew) {
+      this.top = 0;
+      this.sel = -1;
+      this.point(null);
+    }
+    this.known = false;
+    if (!this.text.trim() && !this.pick) {
+      this.asked++;
+      this.hits = [];
+      this.total = 0;
+      this.known = true;
+      return;
+    }
+    this.env.say({ t: 'seek', n: ++this.asked, query: { text: this.text, pick: this.pick } });
+  }
+  private point(room: number | null): void {
+    if (room === this.pointed) return;
+    this.pointed = room;
+    this.env.say({ t: 'spot', room, ...(this.free ? { free: this.free } : {}) });
+  }
+  private shut(back = true): void {
+    if (!this.open) return;
+    this.open = false;
+    this.card = null;
+    if (back) this.point(null);
+    this.pointed = null;
+    this.env.changed();
+  }
+  /** The chosen result: the way to it is shown, and the game has the keys again. */
+  private choose(i: number): void {
+    const h = this.hits[i];
+    if (!h) return;
+    if (h.steps === null) return this.point(h.room);
+    this.shut(false);
+    this.lead(h.room, h.name);
+    this.env.focus(null);
+  }
+  lead(room: number, name: string): void {
+    this.goal = name;
+    this.env.say({ t: 'way', to: room, look: true, ...(this.whole ? { free: this.whole } : {}) });
+  }
+  stop(): void {
+    this.told = null;
+    if (this.way) this.env.say({ t: 'way', to: null });
+    this.env.changed();
+  }
+  private choosePick(id: Pick | null): void {
+    this.pick = id;
+    this.seek(true);
+    this.env.focus(FIND);
+    this.env.changed();
+  }
+
+  // ------------------------------------------------------------ the room card
+
+  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void): void {
+    this.close(true);
+    this.then = then ?? null;
+    this.env.hush();
+    this.env.say({ t: 'about', n: ++this.abouts, at });
+  }
+  private close(save: boolean): void {
+    if (this.about && save) this.keep();
+    if (!this.about) return;
+    this.about = this.placed = null;
+    this.env.say({ t: 'spot', room: null });
+    this.env.changed();
+  }
+  /** What stands in the field is the note. */
+  private keep(what: { pin?: PinKind; color?: number } = {}): void {
+    const a = this.about;
+    if (!a) return;
+    const was = this.env.own.in(a.room);
+    const text = this.draft.trim();
+    if (!Object.keys(what).length && text === (was?.text ?? '')) return;
+    this.env.own.set(a.room, a.key, { text, ...what });
+  }
+
+  // ------------------------------------------------------------ keys, mouse
+
+  get listOpen(): boolean {
+    return this.open || this.about !== null;
+  }
+  closeList(): void {
+    this.shut();
+    this.close(true);
+  }
+  /** Enter leaves the keys in the search while there is nothing to go to. */
+  get keepsFocus(): boolean {
+    return this.open && (this.sel < 0 || (this.hits[this.sel]?.steps ?? null) === null);
+  }
+  onField(id: number, e: FieldEvent): void {
+    if (id === NOTE) {
+      if (e.type === 'change') this.draft = e.text;
+      else if (e.type === 'submit') this.close(true);
+      else if (e.type === 'cancel') this.close(false);
+      else if (e.type === 'blur') this.keep();
+      return;
+    }
+    if (e.type === 'cancel') return this.shut();
+    if (e.type === 'change') {
+      this.hasty = false;
+      this.text = e.text;
+      return this.seek(true);
+    }
+    if (e.type === 'submit') {
+      // (Typed and sent at once: the answer is on its way.)
+      if (!this.picking && !this.known) return void (this.hasty = true);
+      if (!this.picking) return this.choose(this.sel);
+      if (this.sel >= 0) this.choosePick(PICK_IDS[this.sel]!);
+      return;
+    }
+    if (e.type !== 'key') return;
+    if (e.key === 'Backspace') return this.choosePick(null);
+    const cols = this.picking ? this.cols : 1;
+    const page = Math.max(1, Math.floor(this.body.h / this.body.row) - 1);
+    const by = { ArrowDown: cols, ArrowUp: -cols, PageDown: page * cols, PageUp: -page * cols, Tab: 1, 'Shift+Tab': -1, ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const n = this.picking ? PICK_IDS.length : this.hits.length;
+    if (!by || !n) return;
+    // (The first result is chosen already, but not looked at.)
+    const first = this.sel < 0 || (!this.picking && this.sel === 0 && this.pointed === null && by > 0);
+    const to = first ? 0 : this.sel + by;
+    if (this.picking && (to < 0 || to >= n)) return;
+    this.sel = Math.max(0, Math.min(n - 1, to));
+    this.follow = true;
+    if (!this.picking) this.point(this.hits[this.sel]!.room);
+  }
+  private cols = 3;
+  /** Nothing is asked yet: the quick choices are shown. */
+  private get picking(): boolean {
+    return !this.pick && !this.text.trim();
+  }
+  /** True: the wheel was the card's. */
+  onWheel(dy: number, x: number, y: number, em: number): boolean {
+    if (!inBox(this.card, x, y)) return false;
+    this.top = Math.max(0, Math.min(this.body.all - this.body.h, this.top + dy * 1.3 * em));
+    return true;
+  }
+  /** The right button: a result's room, or the one on the map. */
+  onMenu(over: string | null, x: number, y: number): void {
+    const hit = /^over-r\d/.test(over ?? '') ? this.hits[Number(over!.slice(6))] : undefined;
+    // (The view stays where the search has shown it; it goes home when the card does.)
+    if (hit) this.shut(false);
+    else if (inBox(this.card, x, y)) return;
+    this.ask(hit ? { room: hit.room } : { x, y });
+  }
+
+  /** The map in 3D is being turned: a card would no longer be at its room. */
+  turned(): void {
+    this.close(true);
+  }
+
+  // ------------------------------------------------------------ the command
+
+  /** `#map …`; gives what is to be told. */
+  command(args: string): void {
+    const { env } = this;
+    const [word = '', ...more] = args.split(/\s+/);
+    const rest = args.slice(word.length).trim();
+    switch (word.toLowerCase()) {
+      case 'stop':
+        if (!this.way) return env.sys('No way is shown.');
+        return this.stop();
+      case 'note':
+        return this.ask('here', (a) => {
+          if (!a) return env.sys('The map does not know where you are.');
+          if (!rest) {
+            this.about = a;
+            this.draft = env.own.in(a.room)?.text ?? '';
+            env.focus(NOTE);
+            return env.changed();
+          }
+          if (rest.toLowerCase() === 'remove') return env.sys(env.own.remove(a.room) ? `Your note on ${a.name} is removed.` : `You have no note on ${a.name}.`);
+          const pin = PINS.find((p) => p === more[0]!.toLowerCase());
+          env.own.set(a.room, a.key, { text: pin ? rest.slice(pin.length).trim() : rest, ...(pin ? { pin } : {}) });
+          env.sys(`Noted on ${a.name}.`);
+        });
+      default: {
+        const pick = more.length ? null : pickOf(word.toLowerCase());
+        return this.start(pick ? '' : args, pick);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ drawing
+
+  /** Over the map, `W` × `H` logical px. */
+  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>): void {
+    const { env } = this;
+    const { w: cw, h: ch, dpr } = s.cell;
+    // (A little smaller than the pane's own letters: it is a guest on the map.)
+    const em = Math.min((0.88 * cw) / ADVANCE, W / 20);
+    const look = paneLook(st, 'map', s.place === 'dock');
+    const fill = paneEffectiveBg(look.color, st.appearance.bg);
+    const inkOf = (size: number): ui.CardInk => ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), fill, s.cell, size));
+    const k = inkOf(em);
+    const stamp = `${cw}|${ch}|${dpr}|${em}|${t.light}|${fill}|${k.self}|${k.dim}|${k.c.ink}`;
+    const put = (key: string, state: string, to: { x: number; y: number }, make: (p: { x: number; y: number }) => Svg, cut?: Rect): void => {
+      const at = { x: Math.floor(to.x), y: Math.floor(to.y) };
+      const part = { x: to.x - at.x, y: to.y - at.y };
+      s.sheets.push({ ...this.parts.get(`over-${key}`, `${state}|${part.x.toFixed(2)}|${part.y.toFixed(2)}|${stamp}`, () => make(part)), at, ...(cut ? { cut } : {}) });
+    };
+    const gap = 0.45 * em;
+    // (Under the frame's hood, and the buttons of a pane without a title.)
+    const topY = gap + (s.framed ? 0.75 * em : s.titled ? 0 : ch);
+    const px = s.pointer ? { x: s.pointer.x * cw, y: s.pointer.y * ch } : null;
+
+    this.whole = { x: 0, y: 0, w: W, h: H - 3.2 * em };
+    this.foot = 0;
+    if (this.open) this.search(s, k, put, { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap }, W, H);
+    else {
+      this.card = null;
+      this.button(s, k, put, { x: gap, y: topY }, px !== null && env.button());
+      if (this.way || this.told) this.wayCard(s, k, put, W, H, gap);
+    }
+    if (this.about) {
+      // Whole in a small pane too: smaller, and then without its pins.
+      const [aw, ah] = [(W - 2 * gap) / ui.ROOM_CARD.w, H - topY - gap];
+      const tight = Math.min(aw, ah / ui.roomHeight(false)) < CARD_EM;
+      const size = Math.min(em, Math.max(CARD_EM - 0.6, Math.min(aw, ah / ui.roomHeight(tight))));
+      this.room(s, size === em ? k : inkOf(size), put, W, H, gap, topY, tight);
+    }
+    if (inBox(this.card, px?.x ?? -1, px?.y ?? -1)) env.hush();
+    this.overWas = s.over;
+    this.parts.sweep();
+  }
+
+  private button(s: Scene, k: ui.CardInk, put: Put, at: { x: number; y: number }, wanted: boolean): void {
+    const to = wanted ? FADE : 0;
+    if (this.shown !== to) {
+      this.shown += Math.sign(to - this.shown);
+      this.env.wake(FADE_MS);
+    }
+    if (!this.shown) return;
+    const d = Math.round(1.9 * k.em);
+    const over = s.over === 'over-find';
+    put('find', `${this.shown}|${over}`, at, (p) => ui.glass(k, p, d, this.shown / FADE, over));
+    s.spot(at.x, at.y, d, d, 'over-find', 'Search the map', () => this.start());
+  }
+
+  private search(s: Scene, k: ui.CardInk, put: Put, box: Rect, W: number, H: number): void {
+    const { em } = k;
+    // The pointer is on another: it is the chosen one.
+    if (s.over !== this.overWas) {
+      const n = /^over-[rc](\d+)$/.exec(s.over ?? '');
+      if (n) {
+        this.sel = Number(n[1]);
+        if (!this.picking) this.point(this.hits[this.sel]?.room ?? null);
+      } else if (/^over-r/.test(this.overWas ?? '')) this.point(null);
+    }
+    const w = Math.min(box.w, 28 * em);
+    const beside = W - w - box.x >= 11 * em;
+    const { x, y } = box;
+    const headH = 2.2 * em;
+    const inner = { x: x + 0.35 * em, w: w - 0.7 * em };
+    const top = y + headH;
+    const { picking } = this;
+    let all: number;
+    const label = 1.5 * em;
+    const lead = 0.35 * em;
+    if (picking) {
+      this.cols = Math.max(2, Math.floor(inner.w / (6.7 * em)));
+      this.body.row = ui.chipHeight(k) + 0.15 * em;
+      all = label + Math.ceil(PICK_IDS.length / this.cols) * this.body.row;
+    } else {
+      this.body.row = ui.rowHeight(k);
+      all = this.hits.length ? this.hits.length * this.body.row : this.known ? 2 * em : 0;
+    }
+    // Without room beside it, the map keeps its lower part.
+    const most = Math.max(2.9 * em, (picking ? box.h : beside ? Math.min(box.h, 34 * em) : 0.6 * box.h) - headH - 2 * lead);
+    const h = Math.min(all, most);
+    this.body.h = h;
+    this.body.all = all;
+    if (this.follow && this.sel >= 0) {
+      const at = picking ? label + Math.floor(this.sel / this.cols) * this.body.row : this.sel * this.body.row;
+      this.top = Math.max(at + this.body.row - h, Math.min(at, this.top));
+      if (picking && this.sel < this.cols) this.top = 0;
+    }
+    this.follow = false;
+    this.top = Math.max(0, Math.min(this.top, all - h));
+    const card = { x, y, w, h: headH + (h ? h + 2 * lead : 0) };
+    this.card = card;
+    this.free = beside ? { x: x + w, y: 0, w: W - x - w, h: H } : { x: 0, y: y + card.h, w: W, h: H - y - card.h };
+    put('ground', `${w}|${card.h}`, card, (p) => ui.ground(k, p, w, card.h));
+    // (What is under it has no part in the mouse.)
+    s.spot(card.x, card.y, card.w, card.h, 'over-card', '');
+    const count = picking || !this.known ? '' : String(this.total);
+    put('head', `${w}|${count}|${s.over === 'over-shut'}|${h > 0}`, card, (p) => ui.head(k, p, w, headH, count, s.over, h > 0));
+    s.spot(x + w - 1.9 * em, y, 1.9 * em, headH, 'over-shut', 'Close (Esc)', () => {
+      this.shut();
+      this.env.focus(null);
+    });
+    let fx = x + 1.95 * em;
+    if (this.pick) {
+      const { pick } = this;
+      const tw = ui.tokenWidth(k, pick);
+      put('token', `${pick}|${s.over === 'over-token'}`, { x: fx, y: y + 0.38 * em }, (p) => ui.token(k, p, pick, s.over === 'over-token'));
+      s.spot(fx, y, tw, headH, 'over-token', 'Take it away (Backspace)', () => this.choosePick(null));
+      fx += tw + 0.5 * em;
+    }
+    const fw = x + w - 1.9 * em - (count ? (count.length * 0.52 + 0.6) * em : 0) - fx;
+    s.fields.push({
+      id: FIND, x: fx / k.cw, y: fieldTop(k, y + (headH - 1.3 * em) / 2) / k.ch, w: Math.max(1, Math.floor(fw / k.cw)), value: this.text, placeholder: this.pick ? 'and…' : 'Search the map', max: 80,
+      fg: hex(k.hot), bg: 0xff000000, keys: this.text ? [] : this.pick ? ['Backspace'] : ['ArrowLeft', 'ArrowRight'], ink: [hex(k.dim), hex(k.gold)],
+    });
+    if (!h) return;
+    const view: Rect = { x, y: top + lead, w, h };
+    const see = (key: string, state: string, at: Rect, name: string | null, tip: string, make: (p: { x: number; y: number }) => Svg, go?: () => void): void => {
+      const [a, z] = [Math.max(view.y, at.y), Math.min(view.y + view.h, at.y + at.h)];
+      if (z <= a) return;
+      put(key, state, at, make, view);
+      if (name) s.spot(at.x, a, at.w, z - a, name, tip, go);
+    };
+    const y0 = view.y - this.top;
+    if (picking) {
+      see('label', `${inner.w}`, { ...inner, y: y0, h: label }, null, '', (p) => ui.nearest(k, p, inner.w));
+      const each = inner.w / this.cols;
+      PICK_IDS.forEach((id, i) => {
+        const at = { x: inner.x + (i % this.cols) * each, y: y0 + label + Math.floor(i / this.cols) * this.body.row, w: each - 0.15 * em, h: ui.chipHeight(k) };
+        const lit = i === this.sel;
+        see(`c-${id}`, `${at.w}|${lit}`, at, `over-c${i}`, '', (p) => ui.chip(k, p, id, at.w, lit), () => this.choosePick(id));
+      });
+      return;
+    }
+    if (!this.hits.length) return void (this.known && see('none', `${this.pick}`, { ...inner, y: y0, h: 2 * em }, null, '', (p) => ui.word(k, p, this.pick === 'mine' && !this.text.trim() ? 'You have no notes yet. Right-click a room to write one.' : 'No room on the map has that.', inner.w, 2 * em)));
+    this.hits.forEach((hit, i) => {
+      const at = { ...inner, y: y0 + i * this.body.row, h: this.body.row };
+      if (at.y > view.y + view.h || at.y + at.h < view.y) return;
+      const lit = i === this.sel;
+      const r: ui.Row = {
+        name: hit.name, sub: hit.why ? hit.why.text : hit.area, own: hit.why?.k === 'own',
+        steps: hit.room === this.here ? 'you are here' : hit.steps !== null ? stepsText(hit.steps) : this.here === null ? '' : 'no known way',
+        dirs: hit.dirs ?? '', deadly: !!hit.deadly,
+      };
+      see(`r${i}`, `${JSON.stringify(r)}|${at.w}|${lit}`, at, `over-r${i}`, hit.deadly ? 'The way goes through a death trap' : '', (p) => ui.row(k, p, r, at.w, lit), () => this.choose(i));
+    });
+    if (all > h) {
+      const th = Math.max(1.2 * em, (h * h) / all);
+      put('thumb', `${th}`, { x: x + w - 5, y: view.y + ((h - th) * this.top) / (all - h) }, (p) => ui.thumb(k, p, th));
+    }
+  }
+
+  private wayCard(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number): void {
+    const { em } = k;
+    const { way, told } = this;
+    const c: ui.WayCard = told
+      ? { steps: [], name: told.name, count: '', deadly: false, word: told.word, fine: told.fine }
+      : { steps: way!.steps, name: way!.name, count: stepsText(way!.steps.length), deadly: way!.deadly };
+    const w = Math.min(W - 2 * gap, 27 * em);
+    const h = ui.wayHeight(k, c);
+    const at = { x: gap, y: H - gap - h };
+    this.foot = h + gap;
+    put('way', `${JSON.stringify([c.word, c.fine, c.name, c.count, c.deadly, c.steps.slice(0, 40)])}|${w}|${s.over === 'over-end' || s.over === 'over-copy' ? s.over : ''}`, at, (p) => ui.way(k, p, c, w, s.over));
+    s.spot(at.x, at.y, w, h, 'over-way', c.word ? '' : `${c.name}, ${c.count}\n${way!.dirs}`);
+    const b = ui.WAY_BUTTON * em;
+    s.spot(at.x + w - 0.3 * em - b, at.y + 0.3 * em, b, b, 'over-end', told ? 'Close' : 'Do not show the way any more', () => (told && !way ? ((this.told = null), this.env.changed()) : this.stop()));
+    if (!told) s.spot(at.x + w - 0.3 * em - 2 * b, at.y + 0.3 * em, b, b, 'over-copy', 'Copy the whole way', () => this.env.copy(way!.dirs));
+  }
+
+  private room(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number, topY: number, tight: boolean): void {
+    const { em } = k;
+    const { env } = this;
+    const a = this.about!;
+    const own = env.own.in(a.room);
+    const [w, h] = [ui.ROOM_CARD.w * em, ui.roomHeight(tight) * em];
+    const shown = this.way?.to === a.room;
+    const c: ui.RoomCard = {
+      name: a.name || 'A room without a name',
+      sub: [a.area, a.steps === null ? 'no known way' : a.steps === 0 ? 'you are here' : stepsText(a.steps), ...(a.deadly ? ['a death trap on the way'] : [])].filter(Boolean).join(' · '),
+      dirs: a.dirs ?? '', deadly: a.deadly, pin: own?.pin ?? null, color: own?.color ?? PIN_COLORS[0], way: shown ? 'stop' : a.steps ? 'show' : null, copy: !!a.steps, noted: !!own, tight,
+    };
+    // Beside its room, where there is room.
+    const r = a.rect;
+    if (this.placed?.for !== a) {
+      const off = 0.6 * em;
+      const across = Math.max(gap, Math.min(W - gap - w, r.x + r.w / 2 - w / 2));
+      const down = Math.max(topY, Math.min(H - gap - h, r.y + r.h / 2 - 2.5 * em));
+      const places = [[r.x + r.w + off, down], [r.x - off - w, down], [across, r.y + r.h + off], [across, r.y - off - h]] as const;
+      const seen = !a.moving && r.x + r.w / 2 > 0 && r.x + r.w / 2 < W && r.y + r.h / 2 > 0 && r.y + r.h / 2 < H;
+      const fits = places.find(([px, py]) => px >= gap && px + w <= W - gap && py >= topY && py + h <= H - gap && seen);
+      const left = !seen || r.x + r.w / 2 >= W / 2;
+      const [x, y] = fits ?? [left ? gap : W - gap - w, down];
+      this.placed = { x, y, for: a };
+      // Without room for both the map gives way: its room is seen beside the card.
+      env.say({ t: 'spot', room: a.room, ...(fits ? { still: true } : { free: { x: left ? w + gap : 0, y: 0, w: W - w - gap, h: H } }) });
+    }
+    const { x, y } = this.placed;
+    const at = { x, y };
+    const lit = /^over-(pin|ink|way|copy|drop|close)/.test(s.over ?? '') ? s.over : null;
+    put('room', `${JSON.stringify(c)}|${lit}|${em}`, at, (p) => ui.room(k, p, c, lit));
+    s.spot(x, y, w, h, 'over-room', '');
+    s.spot(x + w - 2 * em, y, 2 * em, 1.9 * em, 'over-close', 'Close', () => this.close(true));
+    s.fields.push({
+      id: NOTE, x: (x + 1.1 * em) / k.cw, y: fieldTop(k, y + (ui.ROOM_CARD.field + 0.25) * em) / k.ch, w: Math.floor((w - 2.2 * em) / k.cw), value: this.draft, placeholder: 'A note of your own', max: NOTE_MAX,
+      fg: hex(k.hot), bg: 0xff000000, keys: [], ink: [hex(k.dim), hex(k.gold)],
+    });
+    if (!tight) PINS.forEach((kind, i) => {
+      const b = ui.pinBox(k, at, i);
+      s.spot(b.x, b.y, b.w, b.h, `over-pin-${kind}`, PIN_NAMES[kind], () => (this.keep({ pin: kind }), env.changed()));
+    });
+    if (!tight) PIN_COLORS.forEach((color, i) => {
+      const b = ui.colourBox(k, at, i);
+      s.spot(b.x, b.y, b.w, b.h, `over-ink-${i}`, '', () => (this.keep({ color }), env.changed()));
+    });
+    for (const { id, r: b } of ui.buttonBoxes(k, at, c)) {
+      s.spot(b.x, b.y, b.w, b.h, `over-${id}`, '', () => {
+        if (id === 'copy') return env.copy(a.dirs!);
+        if (id === 'drop') {
+          env.own.remove(a.room);
+          this.draft = '';
+          return this.close(false);
+        }
+        this.close(true);
+        if (shown) this.stop();
+        else this.lead(a.room, a.name);
+      });
+    }
+  }
+}
+type Put = (key: string, state: string, to: { x: number; y: number }, make: (p: { x: number; y: number }) => Svg, cut?: Rect) => void;

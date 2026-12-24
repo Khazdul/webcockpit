@@ -33,7 +33,10 @@ import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
 import { legend } from '../ui/legend';
 import { roomBox } from '../ui/room-box';
+import { type OwnNotes, ownRows } from '../own-notes';
+import { MapFinder } from './map-finder';
 import type { PaneEnv } from './builtin';
+import type { FieldEvent } from '../../../src/panes/script-pane';
 
 export interface MapEnv extends PaneEnv {
   bus: Bus;
@@ -50,7 +53,12 @@ export interface MapEnv extends PaneEnv {
   cell(): { w: number; h: number; dpr: number };
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
+  /** The search, the way to a room and the player's own notes; none in a played run. */
+  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void };
 }
+
+/** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
+const CLICK_PX = 4;
 
 const say = (m: ToMap): void => host.post(host.pack(m));
 
@@ -91,6 +99,8 @@ export class MapView implements Pane {
   private seq = 0;
   /** The square whose box is shown. */
   private shown: { x: number; y: number; w: number; h: number } | null = null;
+  /** The search on the map, the way and the notes (map-finder.ts). */
+  readonly finder: MapFinder | null = null;
 
   /** The tokens: the web's own feed, but for the drawings (it bakes them in a page). */
   private readonly tokens: TokenFeed;
@@ -120,6 +130,11 @@ export class MapView implements Pane {
       env.changed(this);
     });
     env.game.subscribe((part) => part === 'clock' && this.syncTiles());
+    if (env.finder) {
+      const { finder } = env;
+      this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
+      finder.own.changed = () => this.finder!.noted();
+    }
     this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style, board } = lab.get().map;
@@ -196,9 +211,10 @@ export class MapView implements Pane {
     this.sync();
   }
 
-  private css(): { width: number; height: number; dpr: number } {
+  /** The map's size; `pane`: its pane's, also while it fills the window. */
+  private css(pane = false): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
-    if (this.whole) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
+    if (this.whole && !pane) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
     if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
@@ -367,6 +383,7 @@ export class MapView implements Pane {
       case 'loaded':
         thread.state = 'ready';
         thread.notice = '';
+        this.finder?.ready();
         if (this.forwarding.length) this.catchUp();
         else if (this.sent !== '') this.forward(true);
         else this.sync();
@@ -392,16 +409,23 @@ export class MapView implements Pane {
           // (First what is on the line itself.)
           if (n.exits) this.env.exits.hints(info, n.exits as ExitHint[]);
           // (Room notes are the map pane's, as before: none while it is off.)
-          if (this.sent !== '') notes.note(info, n.note);
+          if (this.sent !== '') notes.note(info, n.note, ownRows(this.env.finder?.own.in(n.room)));
         }
         return;
       case 'status':
+        this.finder?.walked();
         return this.unhover(); // the view follows: another room is under the mouse
+      case 'sought':
+      case 'way':
+      case 'owned':
+      case 'about':
+        return this.finder?.take(m);
       case 'roomAt':
         if (m.req !== this.asked || !m.rect || !m.info) return;
         this.shown = m.rect;
         const { info } = m;
-        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v));
+        const mine = this.env.finder?.own.in(m.room);
+        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null && !this.whole));
       case 'tokenArt':
         return void this.art(m.key, m.look);
       case 'shared':
@@ -434,6 +458,7 @@ export class MapView implements Pane {
 
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
     this.bg = t.bg;
+    this.over = s.over;
     const b = JSON.stringify(this.background());
     if (b !== this.sentBg && !this.idle) {
       this.sentBg = b;
@@ -442,20 +467,26 @@ export class MapView implements Pane {
     }
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
-    if (!this.game) this.legend(s);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
+    if (thread.state === 'ready' && thread.by === this) {
+      const { width, height } = this.css(true);
+      this.finder?.render(s, width, height, t, this.env.settings.get());
+    }
+    // (Over the way's card, and not with a card open: they are at the same place.)
+    if (!this.game && !this.finder?.listOpen) this.legend(s, this.finder?.foot ?? 0);
   }
   private sentBg = '';
 
   private readonly parts = new Parts();
   /** The colours of what is lit; a press on one puts it out. */
-  private legend(s: Scene): void {
+  private legend(s: Scene, foot: number): void {
     const ids = lab.get().map.layers;
     if (!ids.length) return;
     const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
     if (over !== null) this.unhover();
     const sf = surfaceColors(this.env.settings.get().appearance.bg);
-    const { width, height, dpr } = this.css();
+    const { width, height: all, dpr } = this.css(true);
+    const height = all - foot;
     const px = s.cell.w / 0.60205;
     const l = legend(ids, sf, width, height, px, dpr, over);
     if (!l) return;
@@ -474,6 +505,9 @@ export class MapView implements Pane {
 
   onWheel(_dx: number, dy: number, x: number, y: number): boolean {
     this.unhover();
+    const c = this.env.cell();
+    const p = this.px(x, y);
+    if (this.finder?.onWheel(dy, p.x, p.y, c.w / c.dpr / 0.6)) return true;
     // Three rows are a notch of the wheel.
     if (thread.state === 'ready') say({ t: 'zoom', steps: -dy / 3, ...this.px(x, y) });
     return false;
@@ -484,8 +518,11 @@ export class MapView implements Pane {
     if (thread.state !== 'ready' || lab.get().map.style === 'flat') return false;
     this.unhover();
     this.at = this.px(x, y);
+    this.pressed = this.at;
     return (this.turning = true);
   }
+  /** Where the right button went down, until it has moved: let go there it was a click. */
+  private pressed: { x: number; y: number } | null = null;
 
   onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift = false): boolean {
     if (thread.state !== 'ready') return false;
@@ -494,7 +531,7 @@ export class MapView implements Pane {
       return false;
     }
     const p = this.px(x, y);
-    const was = this.at;
+    let was = this.at;
     this.at = p;
     if (what === 'down') {
       if (this.onCompass(p)) {
@@ -502,10 +539,27 @@ export class MapView implements Pane {
         say({ t: 'north' });
         return true;
       }
-      if (shift && this.onTurn(x, y)) return true;
+      if (shift && this.onTurn(x, y)) {
+        this.pressed = null;
+        return true;
+      }
     }
-    if (what === 'up') this.turning = false;
+    if (what === 'up') {
+      const click = this.pressed;
+      this.pressed = null;
+      this.turning = false;
+      if (click) {
+        this.onMenu(x, y);
+        return true;
+      }
+    }
     if (what === 'drag') {
+      // (A hand that clicks trembles: nothing turns until it has gone somewhere.)
+      if (this.pressed) {
+        if (Math.hypot(p.x - this.pressed.x, p.y - this.pressed.y) <= CLICK_PX) return true;
+        [was, this.pressed] = [this.pressed, null];
+        this.finder?.turned();
+      }
       if (p.x !== was.x || p.y !== was.y) say(this.turning ? { t: 'turn', dx: p.x - was.x, dy: p.y - was.y } : { t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
       return true;
     }
@@ -517,6 +571,27 @@ export class MapView implements Pane {
     this.unhover();
     if (what !== 'down') this.arm();
     return true;
+  }
+
+  onMenu(x: number, y: number): void {
+    // (Over the map in all of the window there are no cards.)
+    if (thread.state !== 'ready' || this.whole) return;
+    const p = this.px(x, y);
+    this.finder?.onMenu(this.over, p.x, p.y);
+  }
+  /** The named place under the pointer when it was drawn last. */
+  private over: string | null = null;
+  onField(id: number, e: FieldEvent): void {
+    this.finder?.onField(id, e);
+  }
+  get keepsFocus(): boolean {
+    return !!this.finder?.keepsFocus;
+  }
+  get listOpen(): boolean {
+    return !!this.finder?.listOpen;
+  }
+  closeList(): void {
+    this.finder?.closeList();
   }
 
   private onCompass(p: { x: number; y: number }): boolean {
