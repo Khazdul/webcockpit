@@ -54,6 +54,18 @@ second, so what follows the number needs no clock of its own. Frames come by the
 - The parchment does so: ink, washes, caves and drawings by `drawn`, the bare sheet elsewhere; houses and trees rise with it.
 - Names, arrows and the map's layers hide by themselves; the way, marks and the group open their rooms.
 
+**Connections** (ways to other rooms than the one beside; Settings > Mapper): `off`, `near`, `all`, a choice for each kind of map (`lab.json`, `map.connections`; Flat and
+Board begin with all, as they always were, Parchment and Landscape with near). `ties.ts` says which, the same for all: `Frame.ties`, where `share(a, b)` is how much of a
+connection is drawn and `whole(a, b)` how much of it clearly from end to end (the character stands there, or the mouse rests on a room of it). Near is `NEAR_STEPS` = 5 by walking (a long way
+is one step), fainter with each, and fainter still where there are more than some 20. They come and go over a third of a second.
+- A landscape takes them in with `new Connections(gl, dress?)`, `make(world)` in getting ready, and between `f.cloth()` and `f.ground()` in the frame `draw(f)` (`connections.ts`). All of a map's
+  (4 100) are made once and the card bends them; near ones are given anew only when `ties.turn` changes. A `Dress` is the colours; a pale thread in a dark one is seen by day, night, snow, rain, fog and in the
+  rock (half of a line stands out by 3 to 5 of CIE lightness, a quarter of it by 5 to 10, like the grid's 7 to 9.5), so the ground's colour need not be known.
+- Clear at both ends, the middle fainter the longer it is; a tip where it is one way; a short end that runs out where it goes to another layer; violet when hidden. In a crowd (the Old Forest) all are fainter.
+  In the fog of war only when both rooms have been seen. None below 12 px a room.
+- The board keeps its cords (`Board.strings`), the flat map MMapper's lines (`setConnections` in `../src/map/render/webgl.ts`; the web never calls it).
+- How many near a character: half the rooms of Bree have 3 or fewer (at most 11), Moria 3 (14), Lórien 7 (40), the Old Forest 9 to 11, and 130 to 173 in its maze.
+
 **Up and down** (`stairs.ts`, pure, for every style): `stairsOf(world)`: `all` and `at(room, 0 up | 1 down)`, each a `Way`: `what` (up: stair, ladder, cliff, bank,
 tree; down: well, hatch, steps, pit, drop, mouth, trail; null on water), `made` (wood, stone, rock, earth), where (`x`, `y` 0..1 in the room, `size` x `HALF`), `hidden`,
 `climb`, `sky`. Up is always the north-east corner and down the north-west one: leave them free (`onStairs`). It goes by `inside`, the terrain, the

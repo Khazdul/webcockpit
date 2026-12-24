@@ -22,11 +22,11 @@ export const EACH = 16;
 export const HOW = { ONE_WAY: 1, HIDDEN: 2, STUB: 4, ROCK: 8 } as const;
 /** Threads are drawn by squares of so many rooms, near ones with fewer pieces than long ones. */
 const BLOCK = 32;
-const [FEW, MANY] = [10, 40];
+const [FEW, MANY] = [8, 28];
 /** Rooms: a thread at most so long has FEW pieces. */
 const SHORT = 3;
 /** CSS px a room where they begin to show, and are all there. */
-export const [FROM, FULL] = [9, 17];
+export const [FROM, FULL] = [12, 20];
 
 /** Where many begin close together (the Old Forest) each is fainter: so many in a square of CROWD_AT rooms are whole. */
 const [CROWD, CROWD_AT] = [10, 8];
@@ -184,10 +184,9 @@ void main() {
   vec2 at = p0 * s * s * s + p1 * 3.0 * s * s * t + p2 * 3.0 * s * t * t + p3 * t * t * t;
   vec2 on = (p1 - p0) * s * s + (p2 - p1) * 2.0 * s * t + (p3 - p2) * t * t;
   on = normalize(dot(on, on) > 1e-8 ? on : p3 - p0);
-  float up = aHow.y * uStep;
-  vec4 a = uView * vec4(at, (high(at) + up) * uLift + 0.03, 1.0);
-  vec2 by = at + on * 0.05;
-  vec4 b = uView * vec4(by, (high(by) + up) * uLift + 0.03, 1.0);
+  float z = (high(at) + aHow.y * uStep) * uLift + 0.03;
+  vec4 a = uView * vec4(at, z, 1.0);
+  vec4 b = uView * vec4(at + on * 0.05, z, 1.0);
   vec2 d = (b.xy / b.w - a.xy / a.w) * uHalf;
   d = dot(d, d) > 1e-12 ? normalize(d) : vec2(1.0, 0.0);
   float px = uSee / a.w;
@@ -227,15 +226,18 @@ void main() {
   o = (vec4(c * a, a) + vec4(uEdge.rgb * b, b) * (1.0 - a)) * k * uSeen;
 }`;
 
-/** The strip that is bent: `n` pieces, and the tip. */
-function strip(n: number): Float32Array {
-  const out: number[] = [];
-  const piece = (a: readonly [number, number], b: readonly [number, number]): void => {
-    for (const [[t, tip], s] of [[a, -1], [a, 1], [b, 1], [a, -1], [b, 1], [b, -1]] as const) out.push(t, s, tip);
-  };
-  for (let i = 0; i < n; i++) piece([i / n, 0], [(i + 1) / n, 0]);
-  piece([1, 1], [1, 2]);
-  return Float32Array.from(out);
+/** The strip that is bent: `n` pieces, and the tip. Each corner is worked out once. */
+function strip(n: number): { data: Float32Array; index: Uint16Array } {
+  const data: number[] = [];
+  const index: number[] = [];
+  const put = (t: number, tip: number): void => void data.push(t, -1, tip, t, 1, tip);
+  const piece = (a: number): void => void index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+  for (let i = 0; i <= n; i++) put(i / n, 0);
+  put(1, 1);
+  put(1, 2);
+  for (let i = 0; i < n; i++) piece(i * 2);
+  piece((n + 1) * 2);
+  return { data: Float32Array.from(data), index: Uint16Array.from(index) };
 }
 
 export class Connections {
@@ -248,7 +250,7 @@ export class Connections {
   private turn = -1;
   constructor(private readonly gl: GL, private readonly dress: Dress = LAND) {
     this.prog = new Program(gl, 'connections', VS, FS);
-    const pair = (): [Mesh, Mesh] => [FEW, MANY].map((n) => new Mesh(gl, [[0, 3]], strip(n), null, [[1, 4], [2, 4], [3, 4], [4, 4]])) as [Mesh, Mesh];
+    const pair = (): [Mesh, Mesh] => [FEW, MANY].map(strip).map((k) => new Mesh(gl, [[0, 3]], k.data, k.index, [[1, 4], [2, 4], [3, 4], [4, 4]])) as [Mesh, Mesh];
     [this.all, this.some] = [pair(), pair()];
   }
   make(o: World): void {
@@ -280,7 +282,7 @@ export class Connections {
   draw(f: Frame): void {
     const { gl, threads } = this;
     const { cam, world, ties } = f;
-    if (!threads || cam.scale < FROM * 0.7 || (ties.mode === 'off' && !ties.near.size && !ties.own.size)) return;
+    if (!threads || cam.scale < FROM * 0.85 || (ties.mode === 'off' && !ties.near.size && !ties.own.size)) return;
     this.pick(ties, threads);
     const b = cam.bounds();
     const p = this.prog.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(world)).tex('uCorner', 0, this.corner);
