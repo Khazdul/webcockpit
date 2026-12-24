@@ -246,9 +246,11 @@ export class MapGuide {
     if (room === this.at) return;
     this.at = room;
     const { map } = this.core;
-    if (this.home) {
+    // (On its way back `home` is gone already, and the glide would end where they were.)
+    const back = this.home ?? this.moves?.to;
+    if (back) {
       // They walk: the map is theirs again, as near as it was.
-      if (map && room !== null) this.core.view = centreOn({ ...this.core.view, zoom: this.home.zoom }, map.x[room]!, map.y[room]!, map.z[room]!);
+      if (map && room !== null) this.core.view = centreOn({ ...this.core.view, zoom: back.zoom }, map.x[room]!, map.y[room]!, map.z[room]!);
       this.home = this.moves = this.spot = null;
       this.stay();
       this.show();
