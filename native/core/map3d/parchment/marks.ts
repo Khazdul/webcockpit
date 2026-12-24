@@ -52,32 +52,70 @@ const NEAR: readonly Strew[] = [
   { kinds: [T.BRUSH], draw: ['reed'], apart: 1.1, size: 0.55, vary: 0.3, out: 4, gap: 0.5 },
 ];
 
-/** The rock: caves, and what is empty between caves close to each other (1). */
-export function rockOf(o: World): Uint8Array {
-  const { w, h } = o;
-  const far = (to: (c: number) => boolean): Float32Array => {
-    const d = new Float32Array(w * h).map((_, c) => (to(c) ? 0 : 1e6));
-    for (const [from, end, s] of [[0, w * h, 1], [w * h - 1, -1, -1]] as const) {
-      for (let c = from; c !== end; c += s) d[c] = Math.min(d[c]!, (d[c - s] ?? 1e6) + 1, (d[c - s * w] ?? 1e6) + 1, (d[c - s * w - s] ?? 1e6) + 1.4, (d[c - s * w + s] ?? 1e6) + 1.4);
-    }
-    return d;
-  };
-  const cave = (c: number): boolean => {
-    const r = o.room[c]!;
-    return r >= 0 && (o.inside[r] === CAVE || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE));
-  };
-  // Wider by some cells, then narrower by as many: gaps are closed.
-  const near = far(cave);
-  const out = far((c) => near[c]! > 3.5);
-  return Uint8Array.from(out, (d, c) => (cave(c) || (d > 3.5 && o.room[c]! < 0) ? 1 : 0));
+/** The room of a floor at each cell, or -1. */
+export function floorOf(o: World, layer: number): Int32Array {
+  if (layer === 0) return o.room;
+  const out = new Int32Array(o.w * o.h).fill(-1);
+  for (let r = 0; r < o.map.roomCount; r++) if (o.map.z[r] === layer) out[(o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0] = r;
+  return out;
 }
 
-export function* strew(o: World): Generator<void, Marks[]> {
+/** The rock: caves, and what is empty between caves close to each other (1). */
+export function* rockOf(o: World, room: Int32Array = o.room): Generator<void, Uint8Array> {
+  const { w, h } = o;
+  const size = w * h;
+  const cave = new Uint8Array(size);
+  yield* parts(size, (c) => {
+    const r = room[c]!;
+    if (r >= 0 && (o.inside[r] === CAVE || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE))) cave[c] = 1;
+  });
+  /** Cells to the nearest place where `d` is 0. */
+  const far = function* (d: Float32Array): Generator<void> {
+    const at = (c: number, s: number): void => {
+      let m = d[c]!;
+      if (m === 0) return;
+      const [a, b] = [c - s, c - s * w];
+      if (a >= 0 && a < size) m = Math.min(m, d[a]! + 1);
+      if (b >= 0 && b < size) m = Math.min(m, d[b]! + 1);
+      if (b - s >= 0 && b - s < size) m = Math.min(m, d[b - s]! + 1.4);
+      if (b + s >= 0 && b + s < size) m = Math.min(m, d[b + s]! + 1.4);
+      d[c] = m;
+    };
+    yield* parts(size, (c) => at(c, 1));
+    yield* parts(size, (c) => at(size - 1 - c, -1));
+  };
+  // Wider by some cells, then narrower by as many: gaps are closed.
+  const near = new Float32Array(size);
+  yield* parts(size, (c) => void (near[c] = cave[c] ? 0 : 1e6));
+  yield* far(near);
+  const out = new Float32Array(size);
+  yield* parts(size, (c) => void (out[c] = near[c]! > 3.5 ? 0 : 1e6));
+  yield* far(out);
+  yield* parts(size, (c) => {
+    if (out[c]! > 3.5 && room[c]! < 0) cave[c] = 1;
+  });
+  return cave;
+}
+
+/** So many cells at a time. (The work is a function of its own, which soon runs fast; a generator begins slowly after each stop.) */
+export function* parts(n: number, f: (i: number) => void, at = 4096): Generator<void> {
+  const some = (from: number, to: number): void => {
+    for (let i = from; i < to; i++) f(i);
+  };
+  for (let i = 0; i < n; i += at) {
+    some(i, Math.min(n, i + at));
+    yield;
+  }
+}
+
+export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
   const out: Marks[] = [];
   // In the rock and close to it nothing stands: its plan is to be read. (From afar it is not read: there the peaks may.)
-  const solid = rockOf(o);
   const rock = new Uint8Array(o.w * o.h);
-  for (let j = 1; j < o.h - 1; j++) for (let i = 1; i < o.w - 1; i++) if (solid[j * o.w + i]) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) rock[(j + v) * o.w + i + u] = 1;
+  for (let j = 1; j < o.h - 1; j++) {
+    if ((j & 63) === 0) yield;
+    for (let i = 1; i < o.w - 1; i++) if (solid[j * o.w + i]) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) rock[(j + v) * o.w + i + u] = 1;
+  }
   yield;
   const deep = (c: number): boolean => o.room[c]! >= 0 && solid[c] === 1 && o.islands[o.island[o.room[c]!]!]!.count >= 60;
   const shut = (c: number, level: number): boolean => {
@@ -133,7 +171,7 @@ export function* strew(o: World): Generator<void, Marks[]> {
             size *= 0.62;
           }
         }
-        if ((j & 7) === 7) yield;
+        yield;
       }
     }
     // What the rooms themselves are: towns, and near small drawings at the back of each.
@@ -165,18 +203,24 @@ export function* strew(o: World): Generator<void, Marks[]> {
       }
       yield;
     }
-    out.push({ tilesW, tilesH, tiles: tiles.map((t) => new Float32Array(t)) });
+    const done: Float32Array[] = [];
+    for (const t of tiles) {
+      done.push(new Float32Array(t));
+      if (done.length % 32 === 0) yield;
+    }
+    out.push({ tilesW, tilesH, tiles: done });
   }
   return out;
 }
 
 /** Where there is most room for a rose and a title: the middles of the emptiest places, the best first, apart from each other. */
-export function empties(o: World, edge: number): { x: number; y: number; r: number }[] {
+export function* empties(o: World, edge: number): Generator<void, { x: number; y: number; r: number }[]> {
   const out: { x: number; y: number; r: number }[] = [];
   const free = (i: number, j: number): number => Math.min(o.dist[j * o.w + i]!, i - edge, j - edge, o.w - i - edge, o.h - j - edge);
   for (let k = 0; k < 2; k++) {
     let best = { x: 0, y: 0, r: 0 };
     for (let j = 0; j < o.h; j += 3) {
+      if (j % 24 === 0) yield;
       for (let i = 0; i < o.w; i += 3) {
         let r = free(i, j);
         for (const q of out) r = Math.min(r, Math.hypot(o.x0 + i - q.x, o.y0 + j - q.y) - q.r);

@@ -18,13 +18,16 @@ Try it:
 Cost (Iris Xe, mains, some other work on the machine, `tools/map3d/look.mjs` with `bench`, from call to finished picture, median):
 pane 1700x1100: 5 ms at 44 px a room, 8 at 20 (12 tilted low), 11 at 8, 19 for the whole land. Full screen 3456x2160: 12, 24, 26, 24 ms (with
 the machine fully busy with builds up to 43); there the land is drawn with 4.4 million dots at most and made larger, names and tokens sharp. A still picture: no
-frames; with water in it 12 a second. Getting ready: some 250 steps of a few ms (2 to 7 s, more on a busy machine). Memory on the card by reckoning:
+frames; with water in it 12 a second. Getting ready: 2 to 5 s in the
+tool's browser, in some 250 steps, most of them a few ms, **but one of 1.7 to 2 s** (the ground's shaders are compiled, `Baked`) and one of 0.3 to 0.4 (the
+look's own shaders): the map's thread stands still then, so the flat map does not move. Not measured in the app. Memory on the card by reckoning:
 about 130 MB, all let go when the look is left.
 
 Checked: types, unit tests (`tests/map3d.test.ts`), the web's map tests, the app on the stand-in's world (walking, wheel, turning, compass, a shop entered).
 `tools/scenes.mjs`: `play` differs as it did before this track, `settings` by the Notices tab.
 
 Not done, or not looked at:
+- The long steps above: smaller shaders, or compiled one a step.
 - Rooms on other layers (248) are hidden below the ground or plain slabs above it.
 - Latency of the text while the ground is painted is not measured; nor frame times in the app's own window.
 - The way, pins, layers, fog and names are looked at over this ground in the tool's pictures, not in the app; a script's marks and a group's tokens in neither.

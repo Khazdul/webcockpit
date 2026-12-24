@@ -7,7 +7,7 @@ map's own thread; the window never waits for it. A style is one file that export
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
 own accord (`Infinity`: none, `0`: at once). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
 everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
-through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
+through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`; `look.signs`: the style has its own), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
 A style that throws is dropped for the flat map and says why.
 
 **The world** (`world.ts`, ~150 ms, made once a map). Coordinates are the map's: room (x, y) covers [x, x+1] x [y, y+1], +y north; heights in rooms.
@@ -32,6 +32,8 @@ The right button: a drag turns, a click (under 4 px) is a room's card (`core/vie
 **The light** (`light.ts`): `setLight(program, light, eye, you, distance)` and `LIGHT_GLSL`: `lit`, `misty`, `shown`. By the game's hour, moon and weather
 (`core/map-light.ts`). `uOutside`: how much of the world under the sky is seen (1; less in a cave or house): fade rooms with `inside` 0 by it.
 `HEIGHT_GLSL` is `heightAt` in a shader (`cornerTexture`, `gridOf`).
+
+**The room under the mouse**: `frame.over` (-1: none). **Names on dark ground**: `Style.look.dark(x, y)` says where, `look.pale` gives the letters used there.
 
 **Fog of war** (`frame.fog`, null when it is off; `core/fog/fog.ts` `FogNow`). A number a room, 0 nobody has been there, about 0.4 beside a seen room,
 1 seen, in one picture over the whole map (R8, a cell a dot, smooth between them): `tex`, `grid` (x0, y0, w, h), `lift` (1: the fog is

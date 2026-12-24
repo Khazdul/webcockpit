@@ -261,8 +261,8 @@ void main() {
     this.on = height ?? ((x, y) => heightAt(o!, x, y));
     this.guide.setWorld(o, (x, y, z) => this.on(x, y) + z * this.step);
     this.look = look;
-    this.symbols.ink = look.ink === true;
-    this.labels.setWorld(o, height, look.hands);
+    this.symbols.shown = !look.signs;
+    this.labels.setWorld(o, height, look);
     this.walkers.clear();
     this.you = null;
   }

@@ -53,6 +53,8 @@ export class StyledRenderer implements Renderer {
   private ready = false;
   private overlay: Overlay | null = null;
   private stage: Stage | null = null;
+  /** The room the mouse rests on (Frame.over). */
+  private over = -1;
   /** The map's layers, and the cloth they lie on in 3D. */
   private lit: RoomLayers | null = null;
   private drape: Drape | null = null;
@@ -186,6 +188,10 @@ export class StyledRenderer implements Renderer {
       const room = roomOn(this.world, p.x, p.y, v.layer);
       under(room);
       const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
+      if (rect && room !== this.over) {
+        this.over = room;
+        this.h.onChange();
+      }
       return rect && { room, rect };
     },
   };
@@ -203,6 +209,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
+    this.over = -1;
     this.world = null;
     this.lit = null; // (it is of the old one: the worker says it again)
     this.overlay?.setWorld(null);
@@ -215,6 +222,7 @@ export class StyledRenderer implements Renderer {
     this.cam.resize(w / this.size.dpr, h / this.size.dpr, this.size.dpr);
   }
   setScene(scene: Scene): void {
+    if (scene.room !== this.scene.room) this.over = -1;
     this.scene = scene;
     this.h.fog?.setScene(scene);
     if (!this.deep) this.flat.setScene(scene);
@@ -307,7 +315,7 @@ export class StyledRenderer implements Renderer {
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, fog,
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, fog,
       back: () => stage.begin(sw, sh),
       ground: (others) => {
         this.drape?.draw(cam, view.layer, fog);
