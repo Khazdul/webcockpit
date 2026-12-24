@@ -26,7 +26,7 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+)$|^hole:garden$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+)$|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
 const HOUSE: Steps = { plain: 36, far: 12.5, none: 0 };
 /** (What is round keeps its beds and its hoops longer.) */

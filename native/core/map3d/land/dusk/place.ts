@@ -37,7 +37,15 @@ const TILED: Partial<Record<Roofs, readonly number[]>> = { tile: [0, 15, 0, 2], 
 const TOWN: ReadonlySet<Home> = new Set<Home>(['timber', 'gabled', 'shop']);
 const of = (l: readonly number[], v: number): number => l[Math.min(l.length - 1, Math.floor(v * l.length))]!;
 const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken'];
-const GATES: readonly Yard[] = ['gatePost', 'gateRound', 'gateArch', 'gateHewn', 'gatePost', 'gatePost', 'gatePost'];
+const GATES: readonly Yard[] = ['gatePale', 'gateBloom', 'gateSlim', 'gateHewn', 'gatePale', 'gatePale', 'gatePale'];
+/** What a door is called says what it is in. */
+const CALLED: readonly (readonly [RegExp, Yard])[] = [
+  [/hedge|bush|brush|scrub|shrub|thorn|bramble|bri[ae]r|branch|thicket|tangle|foliage|vegetation|growth|vine|creeper|fern|gorse|lea(f|ves)|trunk|tree|bark|root|green|reed|twig|forest|oak|birch|bough|moss|grass|turf/i, 'gateHedge'],
+  [/(?<!cliff|mountain)wall|brick|marble|stone(gate|door)/i, 'gateWall'],
+  [/rock|boulder|stone|slab|cliff|crevice|fissure|crack|cleft|cave|tunnel|scree|rubble|(hill|mountain)side/i, 'gateRock'],
+];
+/** A seed with which a door is plain brown wood (glsl.ts `DOORS`). */
+const WOODEN = 0.0433;
 /** What a wall out of doors is of, by people. */
 const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10];
 /** As a house's front is turned (it looks to −y): N S E W. */
@@ -367,10 +375,11 @@ export class Placing {
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
         // (A house has its own door, violet when it is hidden: `house`. What has no roof has gates.)
         if (to >= 0 && this.grown.home(to) && !this.bare.has(this.grown.group[to]!)) continue;
-        // (It stands in the rock where that is, in a wall in a town, else in a hedge or a bank.)
-        const rock = [t, to < 0 ? t : map.terrain[to]!].includes(T.MOUNTAINS) || (to >= 0 && inRock(o.inside[to]!));
-        const gate = rock && folk !== FOLK.DWARF ? 'gateRock' : GATES[folk] === 'gatePost' && t === T.CITY ? 'gateWall' : GATES[folk]!;
-        this.add(`yard:${gate}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
+        // (It stands in the rock where that is, else in what its name says, else in the fence or the wall that people there make.)
+        const called = map.doorNames.get(r * DIR_COUNT + d) ?? (to < 0 ? '' : map.doorNames.get(to * DIR_COUNT + (d ^ 1))) ?? '';
+        const rock = [t, to < 0 ? t : map.terrain[to]!].includes(T.MOUNTAINS);
+        const gate = to >= 0 && inRock(o.inside[to]!) ? 'gateRock' : CALLED.find(([re]) => re.test(called))?.[1] ?? (GATES[folk] === 'gateHewn' ? 'gateHewn' : rock ? 'gateRock' : GATES[folk] === 'gatePale' && t === T.CITY ? 'gateWall' : GATES[folk]!);
+        this.add(`yard:${gate}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, WOODEN);
         continue;
       }
       if (!both || s !== SIDE.WALL) continue;
