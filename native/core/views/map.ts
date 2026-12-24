@@ -445,6 +445,10 @@ export class MapView implements Pane {
       case 'turned':
         this.turned = m.on;
         return;
+      case 'fell':
+        // The flat map is there already, whole: nothing stands over it.
+        this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
+        return;
       case 'error':
         if (m.stage !== 'render') thread.state = 'failed';
         thread.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
