@@ -380,13 +380,13 @@ for line in "${PLAN_LINES[@]}"; do
   want_block $k || continue
   resume="go on with BLOCKS=\"$(seq -s' ' $k ${#PLAN_LINES[@]})\""
   u=$(unfit); [ -z "$u" ] || { echo "# $(date +%T) STOP before $name: $u; $resume" | tee -a "$LOG"; exit 1; }
-  h=$(HYPR_IDLE_WS=9 $HYPR 10 3) || { echo "# $(date +%T) STOP before $name: $h; $resume" | tee -a "$LOG"; exit 1; }
+  h=$(HYPR_IDLE_WS=${BENCH_WS:-9} $HYPR 10 3) || { echo "# $(date +%T) STOP before $name: $h; $resume" | tee -a "$LOG"; exit 1; }
   # A block run before (a STOP): its files kept aside.
   if [ -e "$S/$name.txt" ]; then old=$S/$name.aborted-$(date +%H%M%S); mkdir -p "$old"; mv "$S/$name.txt" "$S/$name.log" "$S/$name" "$old/" 2> /dev/null; echo "# $name was there: moved to $old" | tee -a "$LOG"; fi
   stamp=$S/.stamp-$name; touch "$stamp"
   echo "# $(date +%T) block $k $name ($p; $(echo "$r" | wc -w) runs)  $(state)  $h" | tee -a "$LOG"
   env S102C="$S" W69_BLOCK="$name" W69_PROFILE="$p" W69_RUNS="$r" W69_ROOT=$$ N_OFF="$N_OFF" N_SKY="$N_SKY" N_TERM="$N_TERM" N_MOVE="$N_MOVE" START_IDLE="$START_IDLE" NIGHT_MAX="$NIGHT_MAX" DAY_MIN="$DAY_MIN" CLOUD_MAX="$CLOUD_MAX" "$SELF" > "$S/$name.log" 2>&1 || { echo "# $(date +%T) STOP: $name failed ($(tail -1 "$S/$name.log")); $resume" | tee -a "$LOG"; exit 1; }
-  echo "# $(date +%T) block $name ended  $(state)  $(HYPR_IDLE_WS=9 $HYPR 10 3)  INVALID lines: $(grep -c '^# INVALID' "$S/$name.txt")  $(mume_check "$stamp")" | tee -a "$LOG"
+  echo "# $(date +%T) block $name ended  $(state)  $(HYPR_IDLE_WS=${BENCH_WS:-9} $HYPR 10 3)  INVALID lines: $(grep -c '^# INVALID' "$S/$name.txt")  $(mume_check "$stamp")" | tee -a "$LOG"
 done
 echo "# $(date -Is) M69${SMOKE:+ SMOKE} end  $(state)" | tee -a "$LOG"
 if [ -z "$SMOKE" ] && [ -z "$NO_REDUCE" ]; then

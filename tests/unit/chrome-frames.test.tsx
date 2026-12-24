@@ -66,7 +66,7 @@ describe('About text', () => {
     expect(kv('mume')).toEqual(['Website', 'Discord']);
     expect(kv('start')).toEqual(['Newcomers', 'First steps', 'Basics', 'Guides']);
     expect(kv('pvp')).toEqual([]);
-    expect(kv('speed')).toEqual(['Firefox', 'Chromium']);
+    expect(kv('speed')).toEqual(['Desktop', 'Browser']);
     // Every non-blank line of the text lands in one block, nothing is lost.
     for (const line of ABOUT_TEXT.split('\n').filter((l) => l.trim() !== ''))
       expect(texts.some((t) => line.includes(t) && t.length > 0 && line.trim().endsWith(t.trim()))).toBe(true);
@@ -108,10 +108,6 @@ describe('About text', () => {
       'change viewer external',
       '#help',
       '?safe',
-      'about:config',
-      'layout.frame_rate',
-      '0',
-      '-1',
     ]);
     // The tokens give back the text unchanged.
     const p = 'Licence text: LICENSE.txt. Source code: github.com/Khazdul/webcockpit';

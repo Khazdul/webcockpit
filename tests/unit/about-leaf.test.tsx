@@ -52,7 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Editing', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
-    expect(kv('speed')).toEqual(['Firefox', 'Chromium']);
+    expect(kv('speed')).toEqual(['Desktop', 'Browser']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
@@ -70,42 +70,20 @@ describe('aboutSections', () => {
     expect(s[1]!.blocks).toEqual([{ p: 'Text.' }, { kv: [['Key', 'Value'], ['Other key', 'Its value']] }]);
   });
 
-  it('Response time is a few sentences and two rows, Firefox and Chromium, without a chart or a platform (stage 100)', () => {
+  it('Response time offers two ways to play, the desktop app and the browser as it is (stage 107)', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
     expect(speed.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
     const paras = speed.flatMap((b) => ('p' in b ? [b.p] : []));
     const rows = Object.fromEntries(speed.flatMap((b) => ('kv' in b ? b.kv : [])));
     const all = [...paras, ...Object.values(rows)].join(' ');
-    // The owner's yes (2026-12-09): the calmer opening; both browsers answer quickly, the typical differences under one
-    // screen picture next to the connection; instant paint and the performance power mode for every millisecond, and
-    // then level with tt++ and within about 2 ms of Mudlet (the release review, ADR 0192's addendum of 2026-12-09:
-    // not "a fraction of one screen picture", not "on a par"; the figures from the series on the final product, M69,
-    // ADR 0192's addendum of 2026-12-10). Never "Firefox is a little faster than Chromium".
-    expect(paras[0]).toBe(
-      "MUME Cockpit answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about 15), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then level with tt++ and within about 2 ms of Mudlet.",
-    );
-    expect(all).not.toMatch(/Firefox is (?:a little |somewhat )?faster than Chromium|the faster browser|for the best response/i);
-    // Firefox: as installed against Chromium in both directions; what instant paint does, how to set it, restart,
-    // every site, undo.
-    expect(rows.Firefox).toMatch(/on a still page a few milliseconds before Chromium/);
-    expect(rows.Firefox).toMatch(/your own command.*come up to about 10 ms \(more than half a screen picture\) after Chromium\. Instant paint/);
-    expect(rows.Firefox).toMatch(/as soon as it is ready/);
-    expect(rows.Firefox).toMatch(/about:config .*accept the warning.*layout\.frame_rate and set it to 0, then restart Firefox/);
-    expect(rows.Firefox).toMatch(/every site in that Firefox/);
-    expect(rows.Firefox).toMatch(/-1 to undo/);
-    // Chromium: quick as it is; no setting to recommend; the power mode helps it too.
-    expect(rows.Chromium).toMatch(/answers quickly as it is/);
-    expect(rows.Chromium).toMatch(/no setting for it that we can recommend/);
-    expect(rows.Chromium).toMatch(/performance power mode/);
+    // The figures are the report's: its build fails when this section is not the text it makes from the data.
+    expect(Object.keys(rows)).toEqual(['Desktop', 'Browser']);
+    expect(paras[0]).toMatch(/^If you want the fastest client.*use the desktop app\. Otherwise play in the browser/);
+    expect(rows.Desktop).toMatch(/powwow.*Windows, Mac and Linux.*We timed it on Linux only\.$/);
+    expect(rows.Browser).toMatch(/there is nothing to set\.$/);
     expect(paras.at(-1)).toMatch(/latency\.html$/);
-    // A few sentences (the owner): at most four outside the rows, three in each row.
-    const n = (t: string) => (t.match(/[.!?](?= |$)/g) ?? []).length;
-    expect(paras.reduce((a, p) => a + n(p), 0)).toBeLessThanOrEqual(4);
-    for (const r of Object.values(rows)) expect(n(r)).toBeLessThanOrEqual(3);
-    // Not in About (the owner): our laptop, a system's name, unobserve-count; those are the report's.
-    expect(all).not.toMatch(/our laptop|Linux|Wayland|Windows|macOS|unobserve-count|powerprofilesctl/i);
-    // "Instant paint" is the owner's name for layout.frame_rate 0, never "the setting".
-    expect(ABOUT_TEXT).not.toMatch(/with the setting/);
+    // No browser setting is named any more (the owner, 2026-12-23), nor our laptop.
+    expect(all).not.toMatch(/instant paint|frame_rate|about:config|unobserve|our laptop|Wayland|powerprofilesctl/i);
   });
 
   it('the rail letters are unique and inside their labels', () => {
@@ -158,37 +136,12 @@ describe('aboutTokens', () => {
       { text: '.' },
     ]);
     expect(aboutTokens('No links here.')).toEqual([{ text: 'No links here.' }]);
-    // The latency report (stage 92, rewritten in stages 93 and 97): the site's own page under the base; the Firefox setting's names and the
-    // power profile's command are not links.
+    // The latency report (stage 92, rewritten in stages 93 and 97): the site's own page under the base.
     expect(aboutTokens('The report: latency.html', '/app/')).toEqual([{ text: 'The report: ' }, { link: 'latency.html', href: '/app/latency.html' }]);
-    expect(aboutTokens('Type about:config, search for layout.frame_rate, change -1 to 0.')).toEqual([
-      { text: 'Type ' },
-      { cmd: 'about:config' },
-      { text: ', search for ' },
-      { cmd: 'layout.frame_rate' },
-      { text: ', change -1 to 0.' },
-    ]);
-    // The setting's values are commands only after their phrase, and the phrase stays in the plain text
-    // (matched with captures, no lookbehind: Safari before 16.4).
-    expect(aboutTokens('search for layout.frame_rate and set it to 0, then restart Firefox.')).toEqual([
-      { text: 'search for ' },
-      { cmd: 'layout.frame_rate' },
-      { text: ' and set it to ' },
-      { cmd: '0' },
-      { text: ', then restart Firefox.' },
-    ]);
-    expect(aboutTokens('It applies to every site in that Firefox; set it back to -1 to undo.')).toEqual([
-      { text: 'It applies to every site in that Firefox; set it back to ' },
-      { cmd: '-1' },
-      { text: ' to undo.' },
-    ]);
-    expect(aboutTokens('set it to 0')).toEqual([{ text: 'set it to ' }, { cmd: '0' }]);
-    // Only the value of its own phrase, and only as a whole word.
-    expect(aboutTokens('set it to -1, set it back to 0, set it to 05.')).toEqual([{ text: 'set it to -1, set it back to 0, set it to 05.' }]);
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', '0', '-1']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual([]);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -290,7 +243,7 @@ describe('About: the leaf', () => {
     expect(q('.wc-about-ver')?.textContent).toBe('WebCockpit 9.9.9 (abc1234)');
     expect(q('.wc-about-lead')?.textContent).toMatch(/^WebCockpit is a MUD client for MUME/);
     expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(10);
-    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5); // Response time's Firefox and Chromium rows (stage 100)
+    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5); // Response time's Desktop and Browser rows (stage 107)
     expect(q('.wc-about-kv dt')?.textContent).toBe('Website');
     // The privacy page opens in the stack (its own test below); every other link in a new tab.
     const privacy = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href="/privacy"]')];
@@ -318,10 +271,6 @@ describe('About: the leaf', () => {
       'change viewer external',
       '#help',
       '?safe',
-      'about:config',
-      'layout.frame_rate',
-      '0',
-      '-1',
     ]);
     // No picture in About since stage 99 (Response time's small chart went; the report has the chart).
     expect(document.querySelectorAll('.wc-about-leaf figure')).toHaveLength(0);

@@ -117,10 +117,10 @@ ACCOUNT AND SETTINGS
 Settings, profiles, scripts and runs are kept in this browser. An account is your own choice: log in from the start menu, and they are kept in step between your devices, encrypted in this browser before they leave it. Without an account, use Profile → Export to keep a copy of a profile. If a setting makes the page unusable, open the link with ?safe added to start with the default look.
 
 RESPONSE TIME
-MUME Cockpit answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about 15), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then level with tt++ and within about 2 ms of Mudlet.
-  Firefox         As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come up to about 10 ms (more than half a screen picture) after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
-  Chromium        Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.
-The report has every figure and how we measured: latency.html
+If you want the fastest client, for instance for fast PK on a fast connection, use the desktop app. Otherwise play in the browser: it answers quickly too, and most players will not notice the difference, which is small next to the time your connection to MUME takes.
+  Desktop         As fast as powwow, the fastest other client we have measured, with its panes, map and weather on: the game's text is drawn in under 2 ms. For Windows, Mac and Linux, from the start page. We timed it on Linux only.
+  Browser         Firefox and Chromium draw it in 6 to 21 ms, as they are; there is nothing to set.
+These are typical times in the performance power mode; on a laptop it helps both, the browser most. The report has every figure and how we measured: latency.html
 CREDITS
   MUME            The game, its world and its texts belong to the MUME team and the volunteers who have built it since 1991.
   Cockpit         The terminal client for MUME that WebCockpit is modelled on.
@@ -217,13 +217,8 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
  */
 export type AboutToken = { text: string } | { link: string; href: string } | { cmd: string } | { page: 'privacy'; text: string };
 
-// The Firefox setting's values 0 and -1 are commands only after their phrase
-// ("set it to 0", "set it back to -1"). The phrase is matched with captures,
-// not a lookbehind: Safari before 16.4 cannot parse one, and this module is
-// on the boot path (tests/unit/no-lookbehind.test.ts). The tokenizer leaves
-// the phrase in the plain text.
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bchange editor mume|\bchange viewer external|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b|(set it to )(0)(?!\w)|(set it back to )(-1)(?!\w)/g;
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bchange editor mume|\bchange viewer external|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
 /** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
 const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 
@@ -232,16 +227,13 @@ export function aboutTokens(text: string, base = '/'): AboutToken[] {
   const out: AboutToken[] = [];
   let at = 0;
   for (const m of text.matchAll(LINK_RE)) {
-    // A value after its phrase (groups 5-6, 7-8): the phrase stays plain text, the value is the command.
-    const phrase = m[5] ?? m[7];
-    const i = (m.index ?? 0) + (phrase?.length ?? 0);
+    const i = m.index ?? 0;
     if (i > at) out.push({ text: text.slice(at, i) });
-    if (phrase !== undefined) out.push({ cmd: (m[6] ?? m[8])! });
-    else if (m[1]) out.push({ link: m[1], href: LOCAL_FILES.has(m[1]) ? `${base}${m[1]}` : `https://${m[1]}` });
+    if (m[1]) out.push({ link: m[1], href: LOCAL_FILES.has(m[1]) ? `${base}${m[1]}` : `https://${m[1]}` });
     else if (m[3]) out.push({ link: m[3], href: `mailto:${m[3]}` });
     else if (m[4]) out.push({ page: 'privacy', text: m[4] });
     else out.push({ cmd: m[2]! });
-    at = (m.index ?? 0) + m[0].length;
+    at = i + m[0].length;
   }
   if (at < text.length) out.push({ text: text.slice(at) });
   return out;

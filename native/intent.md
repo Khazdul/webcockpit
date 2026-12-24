@@ -51,7 +51,7 @@ for this one.
 
 | | Measure | Now |
 |---|---|---|
-| Latency | at most 2.5 ms in median and 3.5 in p90, text and reply | 1.61 / 1.86 and 1.15 / 1.35 (2026-12-22; still map, panes not fed) |
+| Latency | at most 2.5 ms in median and 3.5 in p90, text and reply | 1.53 / 1.73 and 0.98 / 1.17; as in play 1.06 / 1.79 and 0.99 / 2.28 (0.1.0, 2026-12-23, M71) |
 | Use | the owner chooses it over the web client for ordinary play | not known |
 | Trust | no profile, key, timer or run lost through it | none known; two days' use |
 | Other systems | a change made for the web or for Linux reaches the others without work by hand | not built |

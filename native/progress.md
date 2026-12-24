@@ -58,7 +58,20 @@ is built, or when the owner says the app shall not have it.
 | Intent and spec | approved 2026-12-23 |
 | Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2 built 2026-12-23, 0.1.0 published the same day: the update and Linux's AppImage; Windows (`platforms/windows/progress.md`); macOS (`platforms/macos/progress.md`) |
 
-Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
+Official, the released 0.1.0, 2026-12-23 (M71, `notes/research/latency/series-107-m71.sh`, web stage 107, ADR 0215; direct by
+WebSocket, mains, performance, 4 runs a cell; ms, median / p90), as told on mumecockpit.com/latency.html:
+
+| | text | reply |
+|---|---|---|
+| powwow through MMapper | 1.67 / 1.84 | 1.09 / 1.27 |
+| the app, weather off | 1.53 / 1.73 | 0.98 / 1.17 |
+| the app, a day sky | 1.03 / 1.60 | 0.88 / 1.14 |
+| the app, as in play (every pane fed, a new room each reply, cloudy) | 1.06 / 1.79 | 0.99 / 2.28 |
+| the app through MMapper, weather off | 1.63 / 1.82 | 1.16 / 1.32 |
+
+Worth a look: as in play, the reply's p90 (runs 1.54 to 2.75) is the only figure that is not at powwow's.
+
+Before the release, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
 commit, mean of the runs' medians / p90s):
 

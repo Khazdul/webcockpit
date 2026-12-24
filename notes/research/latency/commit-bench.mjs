@@ -1123,6 +1123,7 @@ function report() {
   // every 71.6 min): unwrapped against the run's start, line by line, then on the bench's clock.
   const OLD = /^\[\s*(\d+)\.(\d{3})\]/;
   const W32 = 2 ** 32;
+  const DAY = 86_400_000;
   let lastUs = runStartUs;
   for (const line of fs.readFileSync(logPath, 'latin1').split('\n')) {
     if (line === 'mark text' || line === 'mark other') { marked = line === 'mark text'; continue; }
@@ -1134,7 +1135,11 @@ function report() {
       const v = Number(o[1]) * 1000 + Number(o[2]);
       lastUs = v + W32 * Math.round((lastUs - v) / W32);
       t = lastUs / 1000 - midnight;
-    } else t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
+    } else {
+      t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
+      // The log's clock starts over at midnight UTC, the bench's goes on: the day nearest the run's start.
+      t += DAY * Math.round((runStartUs / 1000 - midnight - t) / DAY);
+    }
     if (!m[5] && m[6] === 'wl_keyboard' && m[8] === 'key' && /,\s*1$/.test(m[9])) keys.push(t);
     // Only a commit with a new buffer is a picture: Firefox also commits bare frame requests (its vsync source).
     if (m[5] && m[6] === 'wl_surface' && m[8] === 'attach') attached.add(m[7]);
