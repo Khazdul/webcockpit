@@ -167,7 +167,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
     if (piece === 'corner' || piece === 'tee') k.put(0, 0, 0, -Math.PI / 2, () => dormer(k, 0, 0.27, 0.54));
   }
   if (fine && roof === 'turf') for (let i = 0; i < 5; i++) { const [x, y] = [Math.sin(i * 4.1 + PIECES.indexOf(piece)) * 0.36, Math.cos(i * 2.7) * 0.36]; k.lump([x, y, high(x, y) + 0.015], [0.05, 0.05, 0.035], 0, 0.3, i + 3, i % 2 ? M.LEAF : M.BLOOM); }
-  if (fine && roof === 'leafed' && piece !== 'along') {
+  if (fine && roof === 'leafed' && (piece === 'end' || piece === 'corner')) {
     k.lathe(0, 0, [[0.085, 0.76], [0.07, 0.83]], 8, M.PALE, 1).lathe(0, 0, [[0.058, 0.83], [0.058, 0.95]], 8, M.LAMP, 1).lathe(0, 0, [[0.115, 0.935], [0.05, 1.01], [0.02, 1.1], [0, 1.28]], 8, M.ROOF, 0.5).gleam(0, -0.07, 0.89, 0.12);
   }
   k.foot = [n || so ? 0.42 : 0.4, 0.45];
@@ -245,7 +245,7 @@ export function porch(roof: Roof, inn: boolean): Model {
 export function fill(roof: Roof): Model {
   const k = new Kit();
   const s = STYLE[roof];
-  if (roof === 'turf') k.lathe(0, 0, [[0.62, 0.36], [0.5, s.ridge - 0.03], [0.34, s.ridge + 0.04], [0.16, s.ridge + 0.09], [0, s.ridge + 0.1]], 18, M.TURF, 0.1);
+  if (roof === 'turf') k.lathe(0, 0, [[0.92, 0.25], [0.8, 0.40], [0.64, 0.51], [0.46, 0.58], [0.26, 0.625], [0, 0.64]], 22, M.TURF, 0.1);
   else {
     const [r, z, top] = [0.5, s.ridge - 0.012, s.ridge + (roof === 'hewn' ? 0.02 : 0.16)];
     for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));

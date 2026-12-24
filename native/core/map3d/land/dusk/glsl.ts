@@ -63,7 +63,7 @@ vec3 aired(vec3 c, vec3 p) {
 vec3 film(vec3 c) {
   c = shown(c * 1.06);
   float g = dot(c, vec3(0.3, 0.59, 0.11));
-  c = mix(vec3(g), c, 1.16);
+  c = mix(vec3(g), c, 1.10);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
   c += vec3(-0.010, 0.000, 0.022) * (1.0 - g) * (1.0 - g) * smoothstep(0.0, 0.12, g);
   return clamp(c * mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.8, g)), 0.0, 1.0);

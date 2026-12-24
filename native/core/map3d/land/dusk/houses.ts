@@ -104,6 +104,13 @@ export function gable(k: Kit, o: GableRoof): void {
       k.quad(q[0]!, q[1]!, q[2]!, q[3]!, edge);
     }
   }
+  // Leaning ends are closed: the straw goes round.
+  if (hip) for (const u of [0, 1]) for (let j = 0; j < nv; j++) {
+    const [c, d] = [j / nv, (j + 1) / nv];
+    const q: V[] = [at(-1, u, c), at(1, u, c), at(1, u, d), at(-1, u, d)];
+    if (u === 0) q.reverse();
+    k.quad(q[0]!, q[1]!, q[2]!, q[3]!, part, { nu: 2, soft });
+  }
 }
 /** The wall under the gable, at x = ±`out` (ridge along x), as a front: draws on its own side. */
 function peak(k: Kit, w: number, z0: number, z1: number, part: number): void {

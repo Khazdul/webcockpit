@@ -70,7 +70,10 @@ export interface Placed {
 
 export class Placing {
   readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats() };
-  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {}
+  private readonly over: Uint8Array;
+  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {
+    this.over = covered(o);
+  }
 
   private add(key: Key, x: number, y: number, turn: number, size: number, high: number, skin: number, group: number, seed: number, ax = x, ay = y): void {
     let of = this.out.lists.get(key);
@@ -261,7 +264,7 @@ export class Placing {
         const mine = (o.side[r * 4 + d]! & 7) === s;
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
         // (A house has its own door; a hidden one is always told of.)
-        if (to >= 0 && o.inside[to] === BUILDING && !secret) continue;
+        if (to >= 0 && (o.inside[to] === BUILDING || this.over[to]) && !secret) continue;
         this.add(`yard:${GATES[folk]!}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
         continue;
       }
