@@ -24,6 +24,7 @@ import { NOWHERE, type PlaceWatch } from './place';
 import { type Look, TRY_PLACES, UNLIT, isInside, lookOf, seedOf } from './place-look';
 import { PlaceSettle, type Told } from './place-settle';
 import type { ToSky } from './sky';
+import { heardSky, listenToSky } from './heard-sky';
 import { LIFE_STEPS, type LifeAct } from './sky2/life/demo';
 import { LIFE, isLife } from './sky2/life/plan';
 import type { World } from './sky2/life/world';
@@ -108,7 +109,9 @@ export class Weather {
   /** The app's own sky is the one that is drawn (sky2/). */
   private fresh = false;
 
-  constructor(private readonly h: WeatherHost) {}
+  constructor(private readonly h: WeatherHost) {
+    listenToSky(h.bus);
+  }
 
   /** After a change of the settings, the layout or the page. */
   sync(): void {
@@ -416,6 +419,12 @@ export class Weather {
     );
     signals.character(game.char.name);
     signals.bashed(game.group.selfBashed);
+    // No clock, and the weather comes on in the middle of a night the game has told of: the sky is as the map is.
+    if (game.clock.state.precision === 'unset') {
+      const { clock, moonUp } = heardSky();
+      if (clock === 'night') signals.gmcp('event.sun', { what: 'set' });
+      if (moonUp) signals.gmcp('event.moon', { what: 'rise' });
+    }
     this.heed(true);
     // (What it said so far is in its state, which the start of the engine takes along.)
     told = true;

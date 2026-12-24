@@ -3,17 +3,24 @@
 // thread when it has changed enough to be seen, and only while a map in 3D is
 // chosen. The place is the one the weather has settled on (weather.ts `placed`):
 // running in and out of doors does not blink, and with the weather off no
-// place dims the map.
+// place dims the map. Until the client knows the game's date it goes by what the
+// game has said of the sun and the moon (heard-sky.ts), as the sky does.
 
 import type { GameState } from '../../src/gmcp/state';
 import { isDay, momentAt } from '../../src/gmcp/clock';
 import { almanacState, vitalsState } from '../../src/weather/signals';
 import type { SkyNow } from './map3d/light';
 import type { PlaceKind } from './place';
+import { type HeardSky, UNHEARD, heardSky, onHeard } from './heard-sky';
 
 /** The sun turns the sky over this long before it rises, and as long before it is down. */
 const TURN_MS = 60_000;
 const MIN_MS = 1000;
+/** Without a clock: the sun stands here when nothing is known of it, a day and a night are so many hours, and a sunrise with no day after it is given up. */
+const SUN_U = 0.4;
+const DAY_H = 14;
+const NIGHT_H = 9;
+const RISE_MS = 90_000;
 
 /** How far the night has gone (in twentieths), by what is left of it, ms: a minute is an hour of MUME's. */
 function late(left: number, month: number): number {
@@ -22,29 +29,41 @@ function late(left: number, month: number): number {
   return Math.round(Math.min(1, Math.max(0, 1 - left / (hours * 60_000))) * 20) / 20;
 }
 
-export function skyNow(game: GameState, place: PlaceKind, now: number, live = true): SkyNow {
+const fiftieths = (x: number): number => Math.round(x * 50) / 50;
+/** The grey before the sun, `left` ms before the day. */
+const dawn = (left: number): number => Math.min(1, Math.max(0, 1 - left / TURN_MS)) * 0.6;
+
+/** The hour while the client does not know the date: by what the game has said, and a day like any other before it has said a thing. */
+function unclocked(h: Readonly<HeardSky>, phase: number, now: number): Pick<SkyNow, 'sun' | 'day' | 'moon' | 'moonU' | 'late'> {
+  const moon = { moon: h.moonUp ? phase : 0, moonU: 0.5 };
+  if (h.clock !== 'night') return { sun: h.clock ? Math.min(SUN_U, (now - h.since) / (DAY_H * TURN_MS)) : SUN_U, day: 1, ...moon, late: 0 };
+  const risen = h.rise < 0 ? -1 : now - h.rise;
+  const day = risen >= 0 && risen < RISE_MS ? dawn(TURN_MS - risen) : 0;
+  return { sun: day > 0.05 ? 0 : -1, day: fiftieths(day), ...moon, late: Math.round(Math.min(1, (now - h.since) / (NIGHT_H * TURN_MS)) * 20) / 20 };
+}
+
+export function skyNow(game: GameState, place: PlaceKind, now: number, live = true, heard: Readonly<HeardSky> = UNHEARD): SkyNow {
   const v = vitalsState((k) => game.char.vitals.get(k));
   const a = almanacState(game.clock.state, now);
-  const up = a.sky ? a.sky.clock === 'day' : true;
-  // (Without a clock it is a day like any other.)
+  const rest = { weather: v.weather, fog: v.fog, place, live };
+  if (!a.sky) return { ...unclocked(heard, a.moonPhase, now), ...rest };
+  const up = a.sky.clock === 'day';
   let day = up ? 1 : 0;
   if (up && a.nightAt > 0) day = Math.min(1, Math.max(0, (a.nightAt - now) / TURN_MS));
-  else if (!up && a.dayAt > 0) day = Math.min(1, Math.max(0, 1 - (a.dayAt - now) / TURN_MS)) * 0.6;
+  else if (!up && a.dayAt > 0) day = dawn(a.dayAt - now);
   return {
-    sun: up ? (a.sunU < 0 ? 0.4 : a.sunU) : day > 0.05 ? 0 : -1,
-    day: Math.round(day * 50) / 50,
-    moon: a.sky?.moonUp ? a.moonPhase : 0,
+    sun: up ? (a.sunU < 0 ? SUN_U : a.sunU) : day > 0.05 ? 0 : -1,
+    day: fiftieths(day),
+    moon: a.sky.moonUp ? a.moonPhase : 0,
     moonU: a.moonU < 0 ? 0.5 : a.moonU,
-    weather: v.weather,
-    fog: v.fog,
-    place,
-    late: a.sky && !up && a.dayAt > 0 ? late(a.dayAt - now, momentAt(game.clock.state.epoch, Math.floor(now / 1000)).month) : 0,
-    live,
+    late: !up && a.dayAt > 0 ? late(a.dayAt - now, momentAt(game.clock.state.epoch, Math.floor(now / 1000)).month) : 0,
+    ...rest,
   };
 }
 
 let settled: PlaceKind = 'unknown';
 let lights: MapLight | null = null;
+onHeard(() => lights?.look());
 /** Where the character has come to; null: the weather is off. */
 export function settlePlace(kind: PlaceKind | null): void {
   settled = kind ?? 'unknown';
@@ -75,7 +94,7 @@ export class MapLight {
   }
   look(): void {
     if (this.timer === undefined) return;
-    const s = { ...skyNow(this.h.game, settled, this.h.now(), this.h.weather()), ...this.held };
+    const s = { ...skyNow(this.h.game, settled, this.h.now(), this.h.weather(), heardSky()), ...this.held };
     const w = this.sent;
     // The sun creeps: a step of it is seen first after half a minute or so.
     const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && s.live === w.live && Math.abs((s.late ?? 0) - (w.late ?? 0)) < 0.04 && (s.sun < 0) === (w.sun < 0)
