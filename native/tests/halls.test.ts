@@ -57,7 +57,7 @@ describe('how a hall looks', () => {
       for (const [x, y] of pillarsOf(o, r, 0.2)) expect(Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5))).toBeGreaterThan(0.2);
       const k = hallCell(o, r, 0.2);
       expect(k).toBeGreaterThanOrEqual(64);
-      expect(k).toBeLessThan(128);
+      expect(k).toBeLessThan(256);
     }
     expect(hallCell(o, map.terrain.indexOf(T.CAVERN), 0)).toBe(0);
   });

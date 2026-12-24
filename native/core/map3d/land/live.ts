@@ -12,7 +12,7 @@ import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
-import { torchOn } from './hall';
+import { torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 
 /** What a room's name says of what stands there. */
@@ -302,7 +302,7 @@ export class Life {
         if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, UNDER);
         if (o.inside[r] === HALL) {
           const d = torchOn(o, r, seed);
-          if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39, y + 0.5 + DY[d]! * 0.39, 0.23, Puff.TORCH, chance(x, y, 90 + d), UNDER);
+          if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), UNDER);
           continue;
         }
         const walls = what === 'torch' ? [0, 2, 3, 1].filter((d) => (o.side[r * 4 + d]! & 7) === SIDE.WALL) : [];

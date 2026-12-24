@@ -80,8 +80,12 @@ export function torchOn(o: World, r: number, luck: number): number {
   return luck < (great(o, r) ? 0.5 : 0.3) ? d : -1;
 }
 
-/** What the ground's shader is told of a cell: 64, the floor, 4 for a great one, 8 x the torch's side + 1. */
-export const hallCell = (o: World, r: number, luck: number): number => (o.inside[r] === HALL ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((torchOn(o, r, luck) + 1) << 3) : 0);
+/** How far from the wall's middle it hangs: beside the pillar, where one stands there. */
+export const torchAlong = (o: World, r: number): number => (pillarsOf(o, r, 0).length === 2 ? ALONG : 0);
+const ALONG = 0.24;
+
+/** What the ground's shader is told of a cell: 64, the floor, 4 for a great one, 8 x the torch's side + 1, 128 when it hangs beside the middle. */
+export const hallCell = (o: World, r: number, luck: number): number => (o.inside[r] === HALL ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((torchOn(o, r, luck) + 1) << 3) | (torchAlong(o, r) ? 128 : 0) : 0);
 
 /** Where the pillars of a hall stand: x, y, how wide; from the room's south-west corner. */
 export function pillarsOf(o: World, r: number, luck: number): [number, number, number][] {
@@ -145,6 +149,7 @@ vec3 hallGlow(vec2 f, int k, float t) {
   int s = (k >> 3) & 7;
   if (s == 0) return vec3(0.0);
   vec2 d = f - 0.5 - 0.36 * (s == 1 ? vec2(0.0, 1.0) : s == 2 ? vec2(0.0, -1.0) : s == 3 ? vec2(1.0, 0.0) : vec2(-1.0, 0.0));
+  if (k >= 128) d -= s <= 2 ? vec2(${ALONG}, 0.0) : vec2(0.0, ${ALONG});
   float r = length(d);
   return vec3(2.3, 1.05, 0.36) * (1.0 / (0.55 + 7.0 * r * r) - 0.16) * smoothstep(1.0, 0.5, r) * (0.94 + 0.06 * sin(t * 7.3 + d.x));
 }
