@@ -35,7 +35,8 @@ arrows, notes as pins; a room's card opens by the right button only.
 
 All of it works on every look of the map. A click of the right button opens the card at the room, a drag
 turns the map (and closes the card). In a small pane the card is made smaller, down to letters of some 9 px; lower than
-that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box.
+that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In all of
+a window (`#map full`) the same cards stand where `core/full-map.ts` gives them room, the way's box at the top.
 
 ## For the other renderers
 
@@ -95,10 +96,8 @@ reached 22, both with other builds running. No cost of this track stands out fro
 - A played run has no search.
 - In the map's own window the search was tried from the command and keys, not with a
   real mouse there.
-- Over the map in all of the window (`#map full`) the way and pins are seen, but there is no search, box or
-  card there: `#map inn` typed there goes back to the pane first.
 
 ## Next
 
 - A list of all notes, with export; "avoid" on a room or an area for the ways.
-- Several ways kept by name; the search over the map in all of the window.
+- Several ways kept by name.
