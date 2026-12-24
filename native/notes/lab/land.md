@@ -15,9 +15,9 @@ Try it:
 4. Go into the inn in Bree, and into a cave. Come back at dusk and at night.
 5. Zoomed out: hover a room for its symbols.
 
-Cost (Iris Xe, mains, other builds running, `tools/map3d/look.mjs` with `bench`, the time from call to finished picture, median):
-pane 1700x1100: 5 ms at 44 px a room, 8 to 13 at 20, 12 at 8, 23 for the whole land. Full screen 3456x2160: 14, 27, 31, 25 ms; there the land is
-drawn with 4.4 million dots at most and made larger, names and tokens sharp. The first frame at a new place also makes the shadows. A still picture: no
+Cost (Iris Xe, mains, some other work on the machine, `tools/map3d/look.mjs` with `bench`, from call to finished picture, median):
+pane 1700x1100: 5 ms at 44 px a room, 8 at 20 (12 tilted low), 11 at 8, 19 for the whole land. Full screen 3456x2160: 12, 24, 26, 24 ms (with
+the machine fully busy with builds up to 43); there the land is drawn with 4.4 million dots at most and made larger, names and tokens sharp. A still picture: no
 frames; with water in it 12 a second. Getting ready: some 250 steps of a few ms (2 to 7 s, more on a busy machine). Memory on the card by reckoning:
 about 130 MB, all let go when the look is left.
 
@@ -27,10 +27,10 @@ Checked: types, unit tests (`tests/map3d.test.ts`), the web's map tests, the app
 Not done, or not looked at:
 - Rooms on other layers (248) are hidden below the ground or plain slabs above it.
 - Latency of the text while the ground is painted is not measured; nor frame times in the app's own window.
-- A script's marks, a group's tokens and the hover box in the app are not looked at in this look.
-- The colours are direction A (natural) a little towards B (dark); the owner has not answered on 08-a/b/c, 13 or 14.
+- The way, pins, layers, fog and names are looked at over this ground in the tool's pictures, not in the app; a script's marks and a group's tokens in neither.
+- Decided by the owner (24 Dec): colours A (natural) drawn a bit towards B (dark); caves from outside as low stone with a dark mouth.
 - A room with more than three symbols shows three. Trails and notes of the flat map (no ride, sundeath) are not shown.
-- The colour of the great names' places is by room names; a map with other names has fewer.
+- The great names find their places by room names; a map with other names has fewer.
 
-Next: the owner's choice of direction; bridges where a road crosses water; boats, smoke from chimneys; fires in caves that flicker; keep the painted
+Next: bridges where a road crosses water; boats, smoke from chimneys; fires in caves that flicker; keep the painted
 ground on disk so that it is there at once.
