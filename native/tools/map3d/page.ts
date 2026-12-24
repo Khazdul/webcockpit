@@ -159,6 +159,8 @@ Object.assign(window, {
     const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
+    // (What was asked for above is done first.)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     for (let i = 0; i < (o.bench ?? 0); i++) {
       const a = performance.now();
       r.render({ ...view, x: view.x + i * 0.02 });

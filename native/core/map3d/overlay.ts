@@ -508,6 +508,7 @@ void main() {
       this.token.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr).tex('uTex', 0, this.tokens.tex, gl.TEXTURE_2D_ARRAY);
       this.tokenMesh.give(data.subarray(0, quads.length * TOKEN_STRIDE)).draw();
     }
+    this.labels.front(cam);
     if (cam.turned) draw(new Float32Array([box.x, box.y, box.r, 3, 1, 1, 1, 1, -cam.yaw, Math.sin(cam.pitch)]));
     gl.disable(gl.BLEND);
     return on;

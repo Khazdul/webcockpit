@@ -199,6 +199,8 @@ export class Labels {
   private readonly prog: Program;
   private readonly mesh: Mesh;
   private readonly verts = new Floats();
+  /** The frame's own tags, drawn by `front`. */
+  private readonly tagVerts = new Floats();
   private names: Name[] = [];
   private seen = new Map<Name, number>();
   private hands: Record<HandName, Hand> = HANDS;
@@ -230,7 +232,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
 
   /**
    * Writes the names over the picture (premultiplied blending, no depth).
-   * `tags` come first; `hush` 0..1 dims the map's own. True: some are still
+   * `tags` come first, and are drawn by `front`; `hush` 0..1 dims the map's own. True: some are still
    * coming or going.
    */
   draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0): boolean {
@@ -245,13 +247,14 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     let made = 0;
     const turned = sheet.turned;
     this.verts.clear();
-    const put = (w: Written, x: number, y: number, a: number): void => {
+    this.tagVerts.clear();
+    const put = (w: Written, x: number, y: number, a: number, to = this.verts): void => {
       // On whole dots, so that it is sharp.
       const l = Math.round(x * dpr - w.w / 2);
       const t = Math.round(y * dpr - w.h / 2);
       const [r, b] = [l + w.w, t + w.h];
       const [u, v, p, q] = [w.x, w.y, w.x + w.w, w.y + w.h];
-      this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
+      to.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
     const write = (text: string, hand: HandName): Written | null => {
       const h = this.hands[hand];
@@ -265,8 +268,12 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     for (const t of tags) {
       const w = write(t.text, t.hand);
       if (!w) continue;
-      put(w, t.x, t.y, 1);
-      taken.push(t.x - w.w / dpr / 2, t.y - w.h / dpr / 2, t.x + w.w / dpr / 2, t.y + w.h / dpr / 2);
+      // One where another is goes above it. (Their boxes have some air in them.)
+      const [hw, hh] = [w.w / dpr / 2, w.h / dpr / 2 - 5];
+      let y = t.y;
+      for (let i = 0; i < 6 && !free(t.x - hw, y - hh, t.x + hw, y + hh); i++) y -= 13;
+      put(w, t.x, y, 1, this.tagVerts);
+      taken.push(t.x - hw, y - hh, t.x + hw, y + hh);
     }
     const s = cam.scale;
     const box = cam.bounds(1200);
@@ -299,11 +306,19 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       }
     }
     if (sheet.turned !== turned) return true;
-    if (!this.verts.n) return on;
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w * dpr, cam.h * dpr).tex('uTex', 0, sheet.tex);
-    this.mesh.put(this.verts.data).draw();
+    this.show(cam, this.verts);
     return on;
+  }
+  /** The tags of the last `draw`, over what has been drawn since. */
+  front(cam: Camera): void {
+    this.show(cam, this.tagVerts);
+  }
+  private show(cam: Camera, v: Floats): void {
+    const { gl } = this;
+    if (!v.n) return;
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).tex('uTex', 0, this.sheet.tex);
+    this.mesh.put(v.data).draw();
   }
   dispose(): void {
     this.sheet.dispose();
