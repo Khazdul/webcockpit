@@ -358,6 +358,8 @@ export abstract class Popup implements Page {
   private top = 0;
   /** The body is never lower than this, px: what it shows may be shorter for a while. */
   protected least = 0;
+  /** How high it is with all that it shows now, px. */
+  private allPx = 0;
   /** What shows of the body, and the first control in it. */
   private seen: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private first = 0;
@@ -388,7 +390,7 @@ export abstract class Popup implements Page {
     this.keys = false;
   }
   /** The body from its start again. */
-  protected toTop(): void {
+  toTop(): void {
     this.top = 0;
   }
   focusOn(id: string): void {
@@ -419,7 +421,7 @@ export abstract class Popup implements Page {
     this.head(top);
     this.fixed(top);
     this.body(body);
-    const own = top.y + body.y + 2;
+    const own = (this.allPx = top.y + body.y + 2);
     const whole = Math.max(own, top.y + this.least + 2);
     // Beside a pane's button: under it, or over it where there is more room (popup.ts `placeNear`).
     const [below, above] = by ? [v.h - by.y - by.h - GAP - MARGIN, by.y - GAP - MARGIN] : [0, k.bottom - MARGIN];

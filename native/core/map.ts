@@ -31,7 +31,7 @@ type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t
   /** Where the character has come to, settled (core/weather.ts); null: the weather is off. */
   | { t: 'under'; kind: PlaceKind | null; lamp: number };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+export type FromMap = WorkerToMain | { t: 'fell'; why: string } | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -104,7 +104,7 @@ const core = new MapWorkerCore({
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
       mains: () => host.onMains(),
-      failed: (why) => post({ t: 'error', stage: 'render', message: why }),
+      failed: (why) => post({ t: 'fell', why }),
     });
     styled.setSky(sky);
     styled.setUnder(under, lamp);

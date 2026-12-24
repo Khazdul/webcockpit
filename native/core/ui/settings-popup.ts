@@ -15,7 +15,7 @@ import type { Bar } from './bar';
 import { dockRows } from './dock-look';
 import type { NoticeKind } from '../lab';
 import { lab } from '../lab-now';
-import { mapperRows } from './mapper-rows';
+import { MAP_PAGES, type MapPage, mapperRows } from './mapper-rows';
 import { HexField, Mixer } from './pickers';
 import { type Option, Pen, Popup, alpha } from './popup';
 import { type Rect, Svg, width, wrap } from './svg';
@@ -91,11 +91,11 @@ export class SettingsPopup extends Popup {
     p.y += h;
   }
 
-  private page(t: Tab, p: Pen, tallest = false): void {
+  private page(t: Tab, p: Pen, only?: MapPage): void {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
     else if (t === 'text') this.text(p);
-    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files, tallest);
+    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files, only);
     else if (t === 'docks') this.docks(p);
     else if (t === 'weather') this.weather(p);
     else this.notices(p);
@@ -106,9 +106,10 @@ export class SettingsPopup extends Popup {
     // As high as its highest page, so that a tab never moves it.
     const of = `${p.em}|${p.at.w}`;
     if (this.heights.of !== of) {
-      const most = TABS.map((t) => {
+      const pages = TABS.flatMap((t): { value: Tab; only?: MapPage }[] => (t.value === 'mapper' ? MAP_PAGES.map((only) => ({ value: t.value, only })) : [t]));
+      const most = pages.map((t) => {
         const q = new Pen(new Svg(p.at), this, { ...p.at, y: 0 }, p.em, p.sf, p.light);
-        this.page(t.value, q, true);
+        this.page(t.value, q, t.only);
         return q.y;
       });
       this.heights = { of, most: Math.max(...most) };
@@ -296,7 +297,7 @@ export class SettingsPopup extends Popup {
       if (dim) p.s.group('opacity="0.45"', draw);
       else draw();
     };
-    row('enabled', 'Weather', 'The sky, the weather and the place you are in, behind the whole client', false);
+    row('enabled', 'Weather behind the text', 'And behind the panes. The map always has its weather.', false);
     row('body', 'Character effects', 'What befalls your character: asleep, stunned, dying', !w.enabled);
     row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game', !w.enabled);
   }
