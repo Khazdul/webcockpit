@@ -602,7 +602,7 @@ class Land implements Style {
     const blocks = this.blocks!;
     const view = blocks.seen(cam);
     const seen = view.blocks;
-    const sheetOf = this.sheets[px > 30 ? 0 : px > 14 ? 1 : 2]!;
+    const sheetOf = this.sheets[px > 30 ? 0 : px > 20 ? 1 : 2]!;
     // Fewer and larger trees as one rises.
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
