@@ -82,5 +82,7 @@
     },
     texSubImage3D: (...a) => host.gl.texSubImage3D(...a.slice(0, 10), pixels(a[10])),
   };
+  // Programs built on a thread of their own (map3d/gl.ts `Program`).
+  if (host.glBuild) Object.assign(gl, { build: host.glBuild, built: host.glBuilt, drop: host.glDrop });
   g.mapGl = gl;
 })();

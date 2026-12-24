@@ -7,6 +7,7 @@
 
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { Floats } from '../gl';
+import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
@@ -41,12 +42,13 @@ const WOODS: readonly (readonly [RegExp, number])[] = [
 ];
 
 /** The wood of each block of 6 x 6 cells, by the rooms' own words, spread to those without. */
-function woods(o: World): { of: Uint8Array; w: number } {
+function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
   const w = Math.ceil(o.w / 6);
   const h = Math.ceil(o.h / 6);
   const votes = new Float32Array(w * h * 5);
   const { map } = o;
   for (let r = 0; r < map.roomCount; r++) {
+    if (r % 256 === 0) yield;
     if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE) continue;
     const b = Math.floor((map.y[r]! - o.y0) / 6) * w + Math.floor((map.x[r]! - o.x0) / 6);
     let wood = WOODS.find(([re]) => re.test(map.names[r]!));
@@ -56,6 +58,7 @@ function woods(o: World): { of: Uint8Array; w: number } {
     else if (map.terrain[r] === T.FOREST) votes[b * 5]! += 0.5;
   }
   for (let s = 0; s < 8; s++) {
+    yield;
     const was = votes.slice();
     for (let b = 0; b < w * h; b++) {
       for (let k = 0; k < 5; k++) {
@@ -71,11 +74,12 @@ function woods(o: World): { of: Uint8Array; w: number } {
 }
 
 /** Rooms of a house that belong together. */
-function groups(o: World): { of: Int32Array; size: number[] } {
+function* groups(o: World): Slow<{ of: Int32Array; size: number[] }> {
   const { map } = o;
   const of = new Int32Array(map.roomCount).fill(-1);
   const size: number[] = [];
   for (let r = 0; r < map.roomCount; r++) {
+    if (r % 2048 === 0) yield;
     if (o.inside[r] !== BUILDING || of[r]! >= 0) continue;
     const id = size.length;
     const todo = [r];
@@ -109,17 +113,21 @@ export class Grown {
   readonly wet: Uint8Array;
   readonly cols: number;
   readonly rows: number;
-  readonly group: Int32Array;
-  private readonly size: number[];
-  private readonly wood: { of: Uint8Array; w: number };
+  group: Int32Array = new Int32Array(0);
+  private size: number[] = [];
+  private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
 
   constructor(private readonly o: World) {
     this.cols = Math.ceil(o.w / CHUNK);
     this.rows = Math.ceil(o.h / CHUNK);
     this.wet = new Uint8Array(this.cols * this.rows);
-    ({ of: this.group, size: this.size } = groups(o));
-    this.wood = woods(o);
+  }
+  /** All of it. */
+  *grow(): Slow {
+    ({ of: this.group, size: this.size } = yield* groups(this.o));
+    this.wood = yield* woods(this.o);
+    while (!this.step(1)) yield;
   }
 
   /** In a house of few rooms, which has a roof. */
@@ -136,7 +144,7 @@ export class Grown {
   }
 
   /** Some rows more; true: all is grown. */
-  step(rows = 6): boolean {
+  private step(rows: number): boolean {
     const { o } = this;
     const end = Math.min(o.h, this.y + rows);
     for (; this.y < end; this.y++) for (let i = 0; i < o.w; i++) this.cell(i, this.y);
@@ -339,6 +347,9 @@ export class Grown {
 
   /** All of a kind, chunk by chunk, and where each begins. */
   of(kind: Kind): { data: Float32Array; start: Int32Array } {
+    return whole(this.slowly(kind));
+  }
+  *slowly(kind: Kind): Slow<{ data: Float32Array; start: Int32Array }> {
     const lists = this.lists.get(kind);
     const chunks = this.cols * this.rows;
     const start = new Int32Array(chunks + 1);
@@ -349,9 +360,11 @@ export class Grown {
     }
     start[chunks] = n;
     const data = new Float32Array(n * EACH);
+    let some = 0;
     for (let c = 0; c < chunks; c++) {
       const l = lists?.get(c);
       if (!l) continue;
+      if ((some += l.n / EACH) > 1500) (some = 0), yield;
       // Shuffled, the same way each time: the first of a chunk are spread over it.
       const m = l.n / EACH;
       const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => mix32(a * 2654435 + 7) - mix32(b * 2654435 + 7));

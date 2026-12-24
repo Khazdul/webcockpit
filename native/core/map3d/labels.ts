@@ -6,6 +6,7 @@
 import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
+import type { Slow } from './slow';
 import type { Look } from './style';
 import { CAVE, type World, SIDE, heightAt } from './world';
 
@@ -148,11 +149,12 @@ const REALMS: readonly (readonly [string, RegExp])[] = [
 ];
 
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function namesOf(o: World): Name[] {
+export function* namesOf(o: World): Slow<Name[]> {
   const { map } = o;
   const out: Name[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
   for (let r = 0; r < map.roomCount; r++) {
+    if (r % 4096 === 0) yield;
     const a = map.areas[r];
     if (!a || map.z[r] !== 0) continue;
     const s = areas.get(a) ?? { n: 0, x: 0, y: 0 };
@@ -170,7 +172,10 @@ export function namesOf(o: World): Name[] {
   // The great names, where the rooms that speak of them lie, for the whole land in one view.
   for (const [text, of] of REALMS) {
     const at: number[] = [];
-    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
+    for (let r = 0; r < map.roomCount; r++) {
+      if (r % 4096 === 0) yield;
+      if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
+    }
     if (at.length < 4) continue;
     const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
     const [x, y, z] = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
@@ -189,8 +194,11 @@ export function namesOf(o: World): Name[] {
     else if (cls === 'mob') out.push({ x, y, z, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
     else out.push({ x, y, z, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
   }
+  yield;
+  let n = 0;
   const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
   for (const [slot, text] of map.doorNames) {
+    if (++n % 1000 === 0) yield;
     const r = Math.floor(slot / DIR_COUNT);
     const d = slot % DIR_COUNT;
     if (d > 5 || map.z[r] !== 0) continue;
@@ -198,6 +206,7 @@ export function namesOf(o: World): Name[] {
     const [x, y, z] = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1]);
     out.push({ x, y, z: z + 0.25, text, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
   }
+  yield;
   return out.sort((a, b) => a.rank - b.rank);
 }
 
@@ -235,8 +244,8 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
-    this.names = o ? namesOf(o) : [];
+  *setWorld(o: World, height?: (x: number, y: number) => number, look: Look = {}): Slow {
+    this.names = yield* namesOf(o);
     if (height) for (const n of this.names) n.z = height(n.x, n.y);
     this.hands = { ...HANDS, ...look.hands };
     this.pale = { ...this.hands, ...look.pale };

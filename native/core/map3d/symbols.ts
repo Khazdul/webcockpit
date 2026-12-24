@@ -7,6 +7,7 @@ import { bitmapsInTurn } from '../../../src/map/render/webgl';
 import { LOAD_FILES, MOB_FILES } from '../../../src/map/render/textures';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
+import type { Slow } from './slow';
 import { type World } from './world';
 
 const CELL = 64;
@@ -133,8 +134,10 @@ void main() {
     if (this.tex) gl.deleteTexture(this.tex);
     const side = CELL * ACROSS;
     const tex = (this.tex = texture(gl, { w: side, h: side, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(side * side * 4) }));
-    images.forEach((im, i) => {
-      if (!im) return;
+    for (const [i, im] of images.entries()) {
+      if (!im) continue;
+      if (i % 2) await new Promise((f) => setTimeout(f, 1));
+      if (turn !== this.loading) return;
       const d = cut(im);
       if (d) {
         const [x, y] = [(i % ACROSS) * CELL + (CELL - IN) / 2, Math.floor(i / ACROSS) * CELL + (CELL - IN) / 2];
@@ -143,7 +146,7 @@ void main() {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, IN, IN, gl.RGBA, gl.UNSIGNED_BYTE, d);
       } else this.box.fill(0, i * 3, i * 3 + 3);
       im.close();
-    });
+    }
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -151,11 +154,12 @@ void main() {
     this.changed();
   }
 
-  setWorld(o: World | null): void {
+  *setWorld(o: World): Slow {
     const out: number[] = [];
-    const n = o?.map.roomCount ?? 0;
-    for (let r = 0; r < n; r++) {
-      const [mob, load] = [o!.map.mobFlags[r]!, o!.map.loadFlags[r]!];
+    const { map } = o;
+    for (let r = 0; r < map.roomCount; r++) {
+      if (r % 1024 === 0) yield;
+      const [mob, load] = [map.mobFlags[r]!, map.loadFlags[r]!];
       if (!mob && !load) continue;
       const has: number[] = [];
       NAMES.forEach((_, i) => {
@@ -207,6 +211,7 @@ void main() {
     this.mesh.give(v.data).draw();
   }
   dispose(): void {
+    this.loading++;
     this.loading++;
     this.prog.dispose();
     this.mesh.dispose();

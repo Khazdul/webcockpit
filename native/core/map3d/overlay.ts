@@ -15,6 +15,7 @@ import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag } from './labels';
+import type { Slow } from './slow';
 import type { Look } from './style';
 import { Symbols } from './symbols';
 import { type World, LAYER_STEP, SIDE, heightAt } from './world';
@@ -254,15 +255,15 @@ void main() {
 
   private look: Look = {};
   /** `height`: a style's own ground, where all layers lie in one plane. */
-  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
+  *setWorld(o: World, height?: (x: number, y: number) => number, look: Look = {}): Slow {
+    yield* this.symbols.setWorld(o);
     this.world = o;
-    this.symbols.setWorld(o);
     this.step = height ? 0 : LAYER_STEP;
-    this.on = height ?? ((x, y) => heightAt(o!, x, y));
+    this.on = height ?? ((x, y) => heightAt(o, x, y));
     this.guide.setWorld(o, (x, y, z) => this.on(x, y) + z * this.step);
     this.look = look;
     this.symbols.shown = !look.signs;
-    this.labels.setWorld(o, height, look);
+    yield* this.labels.setWorld(o, height, look);
     this.walkers.clear();
     this.you = null;
   }

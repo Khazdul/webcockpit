@@ -2251,8 +2251,8 @@ fn main() {
                 let aside = screen.aside(&win.surface).expect("a context for the map");
                 move || aside.begin().expect("the map's context").gl()
             };
-            let (map_gl, sky_gl) = (gl(), gl());
-            let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let (map_gl, build_gl, sky_gl) = (gl(), gl(), gl());
+            let map = move || map::run(map_rx, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
             let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]

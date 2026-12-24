@@ -11,6 +11,7 @@
 // Coordinates are the map's: a room covers [x, x+1] x [y, y+1], +y north;
 // heights are in rooms, +z up.
 
+import { type Slow, whole } from './slow';
 import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
 /** Terrain ordinals (src/map/model.ts TERRAIN). */
@@ -108,7 +109,8 @@ const SWEEPS = 14;
 const wet = (t: number): boolean => t >= T.SHALLOW && t <= T.UNDERWATER;
 export const isWet = wet;
 
-export function buildWorld(map: MapData): World {
+export const buildWorld = (map: MapData): World => whole(slowWorld(map));
+function* slowWorld(map: MapData): Slow<World> {
   const b = map.bounds;
   const x0 = b.minX - PAD;
   const y0 = b.minY - PAD;
@@ -124,10 +126,13 @@ export function buildWorld(map: MapData): World {
     if (room[c] === -1) room[c] = r;
   }
 
-  const inside = insides(map, room, x0, y0, w);
-  const [island, islands] = islandsOf(map, inside, room, x0, y0, w);
-  const { kind, dist, wild } = spread({ map, room, inside, island, islands, w, h });
-  const cell = heights(map, room, kind, wild, inside, x0, y0, w, h);
+  yield;
+  const inside = yield* insides(map);
+  yield;
+  const [island, islands] = yield* islandsOf(map, inside, room, x0, y0, w);
+  const { kind, dist, wild } = yield* spread({ map, room, inside, island, islands, w, h });
+  yield;
+  const cell = yield* heights(map, room, kind, wild, inside, x0, y0, w, h);
 
   // Corners: the mean of the four cells around.
   const cw = w + 1;
@@ -135,6 +140,7 @@ export function buildWorld(map: MapData): World {
   let top = -Infinity;
   let bottom = Infinity;
   for (let j = 0; j <= h; j++) {
+    if (j % 64 === 0) yield;
     const a = Math.max(0, j - 1) * w;
     const d = Math.min(h - 1, j) * w;
     for (let i = 0; i <= w; i++) {
@@ -146,8 +152,11 @@ export function buildWorld(map: MapData): World {
       if (v < bottom) bottom = v;
     }
   }
-  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, island, islands, floor: new Float32Array(n), ...sides(map, room, x0, y0, w, h) };
-  for (let r = 0; r < n; r++) world.floor[r] = heightAt(world, map.x[r]! + 0.5, map.y[r]! + 0.5) + map.z[r]! * LAYER_STEP;
+  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, island, islands, floor: new Float32Array(n), ...(yield* sides(map, room, x0, y0, w, h)) };
+  for (let r = 0; r < n; r++) {
+    if (r % 4096 === 0) yield;
+    world.floor[r] = heightAt(world, map.x[r]! + 0.5, map.y[r]! + 0.5) + map.z[r]! * LAYER_STEP;
+  }
   return world;
 }
 
@@ -156,6 +165,14 @@ const WORLDS = new WeakMap<MapData, World>();
 export function worldOf(map: MapData): World {
   let w = WORLDS.get(map);
   if (!w) WORLDS.set(map, (w = buildWorld(map)));
+  return w;
+}
+/** The same in pieces. */
+export function* worldSlowly(map: MapData): Slow<World> {
+  const had = WORLDS.get(map);
+  if (had) return had;
+  const w = yield* slowWorld(map);
+  WORLDS.set(map, w);
   return w;
 }
 
@@ -204,7 +221,7 @@ const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
 
 /** Which rooms have a roof: by their terrain; and water, roads and the like that lie among such. */
-function insides(map: MapData, room: Int32Array, x0: number, y0: number, w: number): Uint8Array {
+function* insides(map: MapData): Slow<Uint8Array> {
   const n = map.roomCount;
   const out = new Uint8Array(n);
   for (let r = 0; r < n; r++) {
@@ -222,6 +239,7 @@ function insides(map: MapData, room: Int32Array, x0: number, y0: number, w: numb
     let caves = 0;
     let dry = 0;
     for (let q = 0; q < own.length; q++) {
+      if (q % 2048 === 2047) yield;
       const r = own[q]!;
       if (!wet(map.terrain[r]!)) dry++;
       for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) {
@@ -239,15 +257,17 @@ function insides(map: MapData, room: Int32Array, x0: number, y0: number, w: numb
 }
 
 /** Rooms that touch side by side on a layer are an island. */
-function islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: number, y0: number, w: number): [Int32Array, Island[]] {
+function* islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: number, y0: number, w: number): Slow<[Int32Array, Island[]]> {
   const n = map.roomCount;
   const island = new Int32Array(n).fill(-1);
   const list: Island[] = [];
   const high = new Map<string, number>();
   for (let r = 0; r < n; r++) if (map.z[r] !== 0) high.set(`${map.x[r]},${map.y[r]},${map.z[r]}`, r);
   const q: number[] = [];
+  let seen = 0;
   for (let s = 0; s < n; s++) {
     if (island[s] !== -1) continue;
+    if (seen > 1500) (seen = 0), yield;
     const id = list.length;
     const o: Island = { room: s, count: 0, inside: 0, minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     const kinds = [0, 0, 0];
@@ -272,6 +292,7 @@ function islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: numbe
       }
     }
     o.inside = kinds.indexOf(Math.max(...kinds));
+    seen += o.count;
     list.push(o);
   }
   return [island, list];
@@ -290,7 +311,7 @@ const DEEP = 90;
  * over the empty cells through ever coarser grids and back, so that they
  * blend, far out too, and a wave in the borders keeps them from being straight.
  */
-function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island: Int32Array; islands: Island[]; w: number; h: number }): { kind: Uint8Array; dist: Float32Array; wild: Float32Array } {
+function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island: Int32Array; islands: Island[]; w: number; h: number }): Slow<{ kind: Uint8Array; dist: Float32Array; wild: Float32Array }> {
   const { map, room, inside, w, h } = o;
   const size = w * h;
   const dist = new Float32Array(size);
@@ -298,6 +319,7 @@ function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island:
   const N = LAND.length;
   let at: Float32Array = new Float32Array(size * (N + 1));
   for (let c = 0; c < size; c++) {
+    if (c % 65536 === 0) yield;
     const r = room[c]!;
     dist[c] = r < 0 ? 1e6 : 0;
     if (r < 0) continue;
@@ -330,7 +352,9 @@ function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island:
       dist[c] = m;
     }
   };
+  yield;
   pass(0, size, 1);
+  yield;
   pass(size - 1, -1, -1);
 
   // Down: sums of four; up: what is thin is filled from the coarser one.
@@ -341,6 +365,7 @@ function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island:
     const [cw, ch] = [(f.w + 1) >> 1, (f.h + 1) >> 1];
     const a = new Float32Array(cw * ch * S);
     for (let j = 0; j < f.h; j++) {
+      if (j % 64 === 0) yield;
       for (let i = 0; i < f.w; i++) {
         const p = (j * f.w + i) * S;
         const q = ((j >> 1) * cw + (i >> 1)) * S;
@@ -359,6 +384,7 @@ function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island:
     const f = levels[l]!;
     const g = levels[l + 1]!;
     for (let j = 0; j < f.h; j++) {
+      if (j % 24 === 0) yield;
       const v = (j - 0.5) / 2;
       const j0 = Math.max(0, Math.floor(v));
       const j1 = Math.min(g.h - 1, j0 + 1);
@@ -386,6 +412,7 @@ function spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island:
   at = levels[0]!.a;
   const wild = new Float32Array(size);
   for (let c = 0; c < size; c++) {
+    if (c % 4096 === 0) yield;
     if (room[c]! >= 0) continue;
     const p = c * S;
     const x = c % w;
@@ -424,7 +451,7 @@ function wave(x: number, y: number): number {
 }
 
 /** Heights of the cells: the wishes made smooth. */
-function heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32Array, inside: Uint8Array, x0: number, y0: number, w: number, h: number): Float32Array {
+function* heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32Array, inside: Uint8Array, x0: number, y0: number, w: number, h: number): Slow<Float32Array> {
   const size = w * h;
   const wish = new Float32Array(size);
   const much = new Float32Array(size);
@@ -433,6 +460,7 @@ function heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32
   const ky = new Float32Array(size).fill(PULL);
   const run = (c: number): number => (room[c]! < 0 ? 0 : wet(kind[c]!) ? 2 : kind[c] === T.ROAD ? 1 : 0);
   for (let c = 0; c < size; c++) {
+    if (c % 32768 === 0) yield;
     const r = room[c]!;
     if (r >= 0) {
       const t = inside[r] === CAVE ? T.CAVERN : kind[c]!;
@@ -445,6 +473,7 @@ function heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32
       much[c] = 0.2;
     }
   }
+  yield;
   // Up and down to the room beside: a step between the two (`sx`, `sy`: how much higher than the one before).
   const sx = new Float32Array(size);
   const sy = new Float32Array(size);
@@ -466,9 +495,11 @@ function heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32
       }
     }
   }
+  yield;
   // The wide shapes on a grid of 4 x 4 first, then every cell.
-  const z = coarse(wish, much, w, h);
+  const z = yield* coarse(wish, much, w, h);
   for (let s = 0; s < SWEEPS; s++) {
+    yield;
     const back = (s & 1) === 1;
     for (let q = w + 1; q < size - w - 1; q++) {
       const c = back ? size - 1 - q : q;
@@ -483,13 +514,14 @@ function heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32
   return z;
 }
 
-function coarse(wish: Float32Array, much: Float32Array, w: number, h: number): Float32Array {
+function* coarse(wish: Float32Array, much: Float32Array, w: number, h: number): Slow<Float32Array> {
   const F = 4;
   const cw = Math.ceil(w / F);
   const ch = Math.ceil(h / F);
   const a = new Float32Array(cw * ch);
   const m = new Float32Array(cw * ch);
   for (let j = 0; j < h; j++) {
+    if (j % 64 === 0) yield;
     for (let i = 0; i < w; i++) {
       const c = j * w + i;
       const q = ((j / F) | 0) * cw + ((i / F) | 0);
@@ -500,6 +532,7 @@ function coarse(wish: Float32Array, much: Float32Array, w: number, h: number): F
   const z = new Float32Array(cw * ch);
   for (let q = 0; q < z.length; q++) z[q] = a[q]! / m[q]!;
   for (let s = 0; s < 24; s++) {
+    if (s % 4 === 0) yield;
     for (let j = 0; j < ch; j++) {
       for (let i = 0; i < cw; i++) {
         const q = j * cw + i;
@@ -510,6 +543,7 @@ function coarse(wish: Float32Array, much: Float32Array, w: number, h: number): F
   }
   const out = new Float32Array(w * h);
   for (let j = 0; j < h; j++) {
+    if (j % 64 === 0) yield;
     const v = Math.min(ch - 1, Math.max(0, (j + 0.5) / F - 0.5));
     const j0 = Math.floor(v);
     const j1 = Math.min(ch - 1, j0 + 1);
@@ -524,7 +558,7 @@ function coarse(wish: Float32Array, much: Float32Array, w: number, h: number): F
 }
 
 /** The sides of the rooms, and the exits that lead elsewhere than to the room beside. */
-function sides(map: MapData, room: Int32Array, x0: number, y0: number, w: number, h: number): { side: Uint8Array; links: Links } {
+function* sides(map: MapData, room: Int32Array, x0: number, y0: number, w: number, h: number): Slow<{ side: Uint8Array; links: Links }> {
   const n = map.roomCount;
   const side = new Uint8Array(n * 4);
   const from: number[] = [];
@@ -533,6 +567,7 @@ function sides(map: MapData, room: Int32Array, x0: number, y0: number, w: number
   const back: number[] = [];
   const pair = new Map<number, number>();
   for (let r = 0; r < n; r++) {
+    if (r % 2048 === 0) yield;
     for (let d = 0; d < 6; d++) {
       const s = r * DIR_COUNT + d;
       const f = map.exitFlags[s]!;

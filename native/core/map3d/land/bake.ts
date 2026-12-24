@@ -8,12 +8,13 @@ import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
+import { type Slow, until } from '../slow';
 import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
 
 export const FINE = 4;
 const TILE = 20;
 /** Tiles at a go. */
-const GO = 3;
+const GO = 2;
 /** Further than this from a room all is mist. */
 const SEEN = 20;
 
@@ -250,7 +251,7 @@ void main() {
 }`;
 
 /** What of each cell the shaders look up. */
-export function cellTextures(gl: GL, o: World, small: (room: number) => boolean): { cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture } {
+function* cellTextures(gl: GL, o: World, small: (room: number) => boolean): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
@@ -259,6 +260,7 @@ export function cellTextures(gl: GL, o: World, small: (room: number) => boolean)
   const flow = new Float32Array(n * 2);
   const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
   for (let c = 0; c < n; c++) {
+    if (c % 2048 === 0) yield;
     const r = o.room[c]!;
     const t = o.kind[c]!;
     let g = natural(c);
@@ -301,13 +303,16 @@ export function cellTextures(gl: GL, o: World, small: (room: number) => boolean)
   }
   // The stream goes on where the map does not say how.
   for (let s = 0; s < 6; s++) {
+    yield;
     for (let c = o.w; c < n - o.w; c++) {
+      if (c % 65536 === 0) yield;
       if (!isWet(o.kind[c]!) || (flow[c * 2] !== 0 || flow[c * 2 + 1] !== 0) && s < 5) continue;
       for (const k of [0, 1]) flow[c * 2 + k] = 0.5 * flow[c * 2 + k]! + 0.24 * (flow[(c - 1) * 2 + k]! + flow[(c + 1) * 2 + k]! + flow[(c - o.w) * 2 + k]! + flow[(c + o.w) * 2 + k]!);
     }
   }
   const fl = new Uint8Array(n * 4);
   for (let c = 0; c < n; c++) {
+    if (c % 65536 === 0) yield;
     const [x, y] = [flow[c * 2]!, flow[c * 2 + 1]!];
     const l = Math.max(1, Math.hypot(x, y));
     fl[c * 4] = 128 + (x / l) * 127;
@@ -316,59 +321,75 @@ export function cellTextures(gl: GL, o: World, small: (room: number) => boolean)
     fl[c * 4 + 3] = 255;
   }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
-  return {
-    cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }),
-    sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }),
-    far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }),
-    flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }),
-  };
+  yield;
+  const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
+  yield;
+  return { ...one, far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
 }
 
+/** What paints the ground: its heights, then its colours. */
+export const painters = (gl: GL): readonly [Program, Program] => [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, PAINT)];
+
 export class Baked {
-  readonly corner: WebGLTexture;
-  readonly cells: WebGLTexture;
-  readonly sides: WebGLTexture;
-  readonly far: WebGLTexture;
-  readonly flow: WebGLTexture;
-  readonly ground: WebGLTexture;
-  readonly paint: WebGLTexture;
-  private readonly fbo: [WebGLFramebuffer, WebGLFramebuffer];
-  private readonly progs: [Program, Program];
+  corner!: WebGLTexture;
+  cells!: WebGLTexture;
+  sides!: WebGLTexture;
+  far!: WebGLTexture;
+  flow!: WebGLTexture;
+  ground!: WebGLTexture;
+  paint!: WebGLTexture;
+  private fbo: WebGLFramebuffer[] = [];
   private readonly vao: WebGLVertexArrayObject;
   private at = 0;
   /** The tiles that have land to see. */
   private readonly tiles: number[] = [];
   private readonly cols: number;
 
-  constructor(private readonly gl: GL, private readonly o: World, small: (room: number) => boolean) {
+  constructor(private readonly gl: GL, private readonly o: World, private readonly progs: readonly [Program, Program]) {
+    this.vao = gl.createVertexArray()!;
+    this.cols = Math.ceil(o.w / TILE);
+  }
+  /** All of it: once it is through, it can be drawn with. */
+  *bake(small: (room: number) => boolean): Slow {
+    const { gl, o } = this;
     this.corner = cornerTexture(gl, o);
-    const c = cellTextures(gl, o, small);
-    [this.cells, this.sides, this.far, this.flow] = [c.cells, c.sides, c.far, c.flow];
-    this.ground = texture(gl, { w: o.w * FINE, h: o.h * FINE, inner: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: null });
-    this.paint = texture(gl, { w: o.w * FINE * 2, h: o.h * FINE * 2, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
-    const fbo = (t: WebGLTexture): WebGLFramebuffer => {
+    yield;
+    Object.assign(this, yield* cellTextures(gl, o, small));
+    yield;
+    const picture = (w: number, inner: number, type: number): WebGLTexture => {
+      const t = texture(gl, { w: o.w * w, h: o.h * w, inner, format: gl.RGBA, type, data: null });
       const f = gl.createFramebuffer()!;
+      this.fbo.push(f);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('this graphics card cannot draw the ground');
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      return f;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.finish();
+      return t;
     };
-    this.fbo = [fbo(this.ground), fbo(this.paint)];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.progs = [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, PAINT)];
-    this.vao = gl.createVertexArray()!;
-    this.cols = Math.ceil(o.w / TILE);
+    this.ground = picture(FINE, gl.RGBA16F, gl.HALF_FLOAT);
+    yield;
+    this.paint = picture(FINE * 2, gl.RGBA8, gl.UNSIGNED_BYTE);
+    yield;
     for (let i = 0; i < this.cols * Math.ceil(o.h / TILE); i++) {
+      if (i % 32 === 0) yield;
       const [x, y] = [(i % this.cols) * TILE, Math.floor(i / this.cols) * TILE];
       let near = Infinity;
       for (let v = y; v < Math.min(o.h, y + TILE); v++) for (let u = x; u < Math.min(o.w, x + TILE); u++) near = Math.min(near, o.dist[v * o.w + u]!);
       if (near < SEEN) this.tiles.push(i);
     }
+    yield* until(() => this.progs.every((p) => p.done));
+    while (!this.step()) yield;
+    yield;
+    gl.bindTexture(gl.TEXTURE_2D, this.paint);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.finish();
   }
   /** Some tiles more; true: all is painted. */
-  step(): boolean {
+  private step(): boolean {
     const { gl, o } = this;
     if (this.at >= this.tiles.length * 2) return true;
     gl.disable(gl.BLEND);
@@ -378,7 +399,7 @@ export class Baked {
       const pass = this.at < this.tiles.length ? 0 : 1;
       const i = this.tiles[this.at % this.tiles.length]!;
       const k = FINE * (pass + 1);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[pass]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[pass]!);
       gl.viewport(0, 0, o.w * k, o.h * k);
       const x = (i % this.cols) * TILE;
       const y = Math.floor(i / this.cols) * TILE;
@@ -390,18 +411,14 @@ export class Baked {
     }
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (this.at < this.tiles.length * 2) return false;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.paint);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    return true;
+    // (Waited for, so that what it takes is known: the map's own pictures come between.)
+    gl.finish();
+    return this.at >= this.tiles.length * 2;
   }
   dispose(): void {
     const { gl } = this;
-    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint]) gl.deleteTexture(t);
+    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint]) if (t) gl.deleteTexture(t);
     for (const f of this.fbo) gl.deleteFramebuffer(f);
-    for (const p of this.progs) p.dispose();
     gl.deleteVertexArray(this.vao);
   }
 }

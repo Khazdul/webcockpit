@@ -153,6 +153,16 @@ export type Shader = { p: WebGLProgram; u: Record<string, WebGLUniformLocation |
 
 /** Made in steps: the graphics driver takes some ms for each. */
 export function* programSteps(gl: GL, vs: string, fs: string, names: readonly string[]): Steps<Shader> {
+  const u = (p: WebGLProgram): Shader['u'] => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
+  if ('build' in gl) {
+    // The app has a thread for it (app/src/map.rs).
+    const { build, built } = gl as unknown as { build(vs: string, fs: string): WebGLProgram; built(p: WebGLProgram, wait: boolean): string | null };
+    const p = build(vs, fs);
+    let why = built(p, false);
+    for (; why === null; why = built(p, false)) yield;
+    if (why) throw new Error(`map layers: ${why}`);
+    return { p, u: u(p) };
+  }
   const p = gl.createProgram()!;
   for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
     const s = gl.createShader(type)!;
@@ -165,7 +175,7 @@ export function* programSteps(gl: GL, vs: string, fs: string, names: readonly st
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`map layers: ${gl.getProgramInfoLog(p)}`);
   yield;
-  return { p, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
+  return { p, u: u(p) };
 }
 
 const step = (a: number, b: number, v: number): number => {

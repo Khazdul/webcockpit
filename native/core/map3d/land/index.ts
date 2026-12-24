@@ -7,7 +7,8 @@ import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import { BUILDING, type World, isWet } from '../world';
-import { Baked } from './bake';
+import { type Slow, some } from '../slow';
+import { Baked, painters } from './bake';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { type Shapes, shapes } from './shapes';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
@@ -362,16 +363,17 @@ precision mediump float;
 void main() {}`;
 
 /** Slopes of a noise that repeats, the noise, and another. */
-function noiseTile(gl: GL): WebGLTexture {
+function* noiseTile(gl: GL): Slow<WebGLTexture> {
   const n = 256;
   let s = 91;
   const next = (): number => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const field = (first: number, octaves: number): Float32Array => {
+  const field = function* (first: number, octaves: number): Slow<Float32Array> {
     const out = new Float32Array(n * n);
     let amp = 0.5;
     for (let o = 0, f = first; o < octaves; o++, f *= 2, amp *= 0.55) {
       const g = Float32Array.from({ length: f * f }, next);
       for (let y = 0; y < n; y++) {
+        if (y % 16 === 0) yield;
         for (let x = 0; x < n; x++) {
           const [u, v] = [(x / n) * f, (y / n) * f];
           const [i, j] = [Math.floor(u), Math.floor(v)];
@@ -385,10 +387,11 @@ function noiseTile(gl: GL): WebGLTexture {
     for (const v of out) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
     return out.map((v) => (v - lo) / (hi - lo));
   };
-  const a = field(8, 5);
-  const b = field(5, 4);
+  const a = yield* field(8, 5);
+  const b = yield* field(5, 4);
   const d = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) {
+    if (i % 8192 === 0) yield;
     const [x, y] = [i % n, Math.floor(i / n)];
     d[i * 4] = Math.max(0, Math.min(255, 128 - (a[y * n + ((x + 1) % n)]! - a[y * n + ((x + n - 1) % n)]!) * 700));
     d[i * 4 + 1] = Math.max(0, Math.min(255, 128 - (a[((y + 1) % n) * n + x]! - a[((y + n - 1) % n) * n + x]!) * 700));
@@ -422,19 +425,22 @@ class Land implements Style {
   private readonly mist: Program;
   private readonly plane: Mesh;
   private readonly sheets: Mesh[];
-  private readonly noise: WebGLTexture;
+  private noise: WebGLTexture | null = null;
+  private readonly painters: readonly [Program, Program];
   private readonly sun: Sun;
   private world: World | null = null;
   private baked: Baked | null = null;
   private grown: Grown | null = null;
   private made = new Map<Kind, Things>();
-  private left: Kind[] = [];
+  private work: Slow | null = null;
   private clock = 0;
   /** `lift` of this frame. */
   private up = 1;
 
   constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
+    // (Needed first, and the largest.)
+    this.painters = painters(gl);
     this.ground = new Program(gl, 'land', LAND_VS, LAND_FS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
@@ -448,36 +454,39 @@ class Land implements Style {
     });
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
-    this.noise = noiseTile(gl);
     this.sun = new Sun(gl);
   }
   setWorld(o: World): void {
     this.clear();
     this.world = o;
+    this.work = this.make(o);
   }
   prepare(): boolean {
+    if (this.work && some(this.work, 4)) this.work = null;
+    return this.work === null;
+  }
+  private *make(o: World): Slow {
     const { gl } = this;
-    const o = this.world!;
-    if (!this.grown) {
-      this.grown = new Grown(o);
-      this.left = [...KINDS];
-      return false;
+    this.noise ??= yield* noiseTile(gl);
+    yield;
+    const grown = (this.grown = new Grown(o));
+    yield* grown.grow();
+    const of = (made ??= shapes());
+    yield;
+    for (const kind of [...KINDS].reverse()) {
+      const s = of[kind];
+      const { data, start } = yield* grown.slowly(kind);
+      yield;
+      const mesh = (d: Float32Array): Mesh => new Mesh(gl, [[0, 3], [1, 3], [2, 1]], d, null, [[3, 4], [4, 4]]);
+      const t = new Things(HOW[kind], mesh(s instanceof Float32Array ? s : s[0]), s instanceof Float32Array ? null : mesh(s[1]), start);
+      this.made.set(kind, t);
+      for (const m of [t.near, t.far]) {
+        m?.give(data);
+        yield;
+      }
     }
-    if (!this.baked) {
-      this.baked = new Baked(gl, o, (r) => this.grown!.small(r));
-      return false;
-    }
-    const painted = this.baked.step();
-    if (!this.grown.step()) return false;
-    const kind = this.left.pop();
-    if (kind) {
-      const s = (made ??= shapes())[kind];
-      const { data, start } = this.grown.of(kind);
-      const mesh = (d: Float32Array): Mesh => new Mesh(gl, [[0, 3], [1, 3], [2, 1]], d, null, [[3, 4], [4, 4]]).give(data);
-      this.made.set(kind, new Things(HOW[kind], mesh(s instanceof Float32Array ? s : s[0]), s instanceof Float32Array ? null : mesh(s[1]), start));
-      return false;
-    }
-    return painted;
+    this.baked = new Baked(gl, o, this.painters);
+    yield* this.baked.bake((r) => grown.small(r));
   }
 
   /** The chunks a box touches. */
@@ -625,15 +634,15 @@ class Land implements Style {
     this.baked?.dispose();
     for (const t of this.made.values()) t.dispose();
     this.made.clear();
-    this.baked = this.grown = null;
+    this.baked = this.grown = this.work = null;
   }
   dispose(): void {
     this.clear();
     this.plane.dispose();
-    for (const p of [this.mist, this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    for (const p of [...this.painters, this.mist, this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
-    this.gl.deleteTexture(this.noise);
+    if (this.noise) this.gl.deleteTexture(this.noise);
   }
 }
 let made: Shapes | null = null;

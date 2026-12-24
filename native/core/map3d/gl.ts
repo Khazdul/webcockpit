@@ -5,30 +5,71 @@
 
 export type GL = WebGL2RenderingContext;
 
+/** The app's own way to have a program (core/gl-shim.js): `built` is null until it is there, then empty or what went wrong. */
+interface Builds {
+  build(vs: string, fs: string): WebGLProgram;
+  built(p: WebGLProgram, wait: boolean): string | null;
+  drop(p: WebGLProgram): void;
+}
+
 export class Program {
   readonly p: WebGLProgram;
   private readonly at = new Map<string, WebGLUniformLocation | null>();
-  constructor(private readonly gl: GL, name: string, vs: string, fs: string) {
-    const make = (type: number, src: string): WebGLShader => {
+  /** Built and well. */
+  private well = false;
+  private readonly shaders: WebGLShader[] = [];
+  private static readonly building = new Set<Program>();
+  /** All there are can be used. */
+  static get allDone(): boolean {
+    for (const p of Program.building) if (!p.done) return false;
+    return true;
+  }
+  private readonly other: Builds | null;
+  /** It is built on the side: `done` says when; used before, it is waited for. */
+  constructor(private readonly gl: GL, private readonly name: string, vs: string, fs: string) {
+    // The app builds on another thread; a browser on its own, when it is asked nothing meanwhile.
+    Program.building.add(this);
+    this.other = 'build' in gl ? (gl as unknown as Builds) : null;
+    if (this.other) {
+      this.p = this.other.build(vs, fs);
+      return;
+    }
+    const p = (this.p = gl.createProgram()!);
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`3D map, ${name}: ${gl.getShaderInfoLog(s) ?? '?'}`);
-      return s;
-    };
-    const p = (this.p = gl.createProgram()!);
-    gl.attachShader(p, make(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
+      gl.attachShader(p, s);
+      this.shaders.push(s);
+    }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`3D map, ${name}: ${gl.getProgramInfoLog(p) ?? '?'}`);
+  }
+  /** Whether it can be used at once. Throws when the graphics card cannot have it. */
+  get done(): boolean {
+    if (this.well) return true;
+    if (this.other) return this.other.built(this.p, false) !== null && this.settle();
+    const k = this.gl.getExtension('KHR_parallel_shader_compile');
+    return (!k || !!this.gl.getProgramParameter(this.p, k.COMPLETION_STATUS_KHR)) && this.settle();
+  }
+  private settle(): true {
+    const { gl, p } = this;
+    Program.building.delete(this);
+    let why = '';
+    if (this.other) why = this.other.built(p, true)!;
+    else if (!gl.getProgramParameter(p, gl.LINK_STATUS)) why = [...this.shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join(' ') || '?';
+    if (why) throw new Error(`3D map, ${this.name}: ${why}`);
+    for (const s of this.shaders.splice(0)) gl.deleteShader(s);
+    return (this.well = true);
   }
   /** The place of a uniform (looked up once); null: the program has none such, which is no fault. */
   u(name: string): WebGLUniformLocation | null {
+    if (!this.well) this.settle();
     let l = this.at.get(name);
     if (l === undefined) this.at.set(name, (l = this.gl.getUniformLocation(this.p, name)));
     return l;
   }
   use(): this {
+    if (!this.well) this.settle();
     this.gl.useProgram(this.p);
     return this;
   }
@@ -64,7 +105,9 @@ export class Program {
     return this;
   }
   dispose(): void {
-    this.gl.deleteProgram(this.p);
+    Program.building.delete(this);
+    if (this.other) this.other.drop(this.p);
+    else this.gl.deleteProgram(this.p);
   }
 }
 
@@ -244,6 +287,58 @@ export class Stage {
   }
   dispose(): void {
     this.free();
+  }
+}
+
+/** The picture that was, over the new one, less and less. */
+export class Fade {
+  private readonly prog: Program;
+  private readonly quad: Mesh;
+  private was: { fbo: WebGLFramebuffer; tex: WebGLTexture } | null = null;
+  constructor(private readonly gl: GL) {
+    this.prog = new Program(gl, 'fade', `#version 300 es
+layout(location = 0) in vec2 aAt;
+out vec2 vAt;
+void main() { vAt = aAt; gl_Position = vec4(aAt * 2.0 - 1.0, 0.0, 1.0); }`, `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform float uSeen;
+in vec2 vAt;
+out vec4 o;
+void main() { o = vec4(texture(uTex, vAt).rgb, 1.0) * uSeen; }`);
+    this.quad = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
+  }
+  /** Keeps the picture that has been drawn (`null`). */
+  take(w: number, h: number): void {
+    const { gl } = this;
+    this.free();
+    const tex = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.was = { fbo, tex };
+  }
+  draw(seen: number): void {
+    const { gl } = this;
+    if (!this.was) return;
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSeen', seen).tex('uTex', 0, this.was.tex);
+    this.quad.draw();
+  }
+  free(): void {
+    if (this.was) this.gl.deleteFramebuffer(this.was.fbo), this.gl.deleteTexture(this.was.tex);
+    this.was = null;
+  }
+  dispose(): void {
+    this.free();
+    this.prog.dispose();
+    this.quad.dispose();
   }
 }
 

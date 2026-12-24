@@ -63,7 +63,7 @@ export interface Style {
   readonly height?: (x: number, y: number) => number;
   /** Its highest point, with `height`. */
   readonly top?: number;
-  /** A part of the work of getting ready, some 5 ms; true: done. Called before each frame until then, the flat map shows meanwhile. Also after a new map (`setWorld`). */
+  /** A part of the work of getting ready, some 4 ms, never more than 8; true: done. The map there was shows meanwhile, and goes on living. Programs (gl.ts) are built on the side: those used here are waited for with `done`. */
   prepare(): boolean;
   /** Another map; everything made of the old one goes. */
   setWorld(world: World): void;

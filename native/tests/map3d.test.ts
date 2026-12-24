@@ -4,6 +4,7 @@ import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { defaultView, pxPerRoom } from '../../src/map/view';
 import { drape } from '../core/map3d/guide';
+import { whole } from '../core/map3d/slow';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
@@ -180,7 +181,7 @@ describe('the light', () => {
 describe('what grows and stands in the landscape', () => {
   const grown = () => {
     const g = new Grown(o);
-    while (!g.step(50));
+    whole(g.grow());
     return new Map(KINDS.map((k) => [k, g.of(k)]));
   };
   it('is the same every time, and not too much of it', () => {
