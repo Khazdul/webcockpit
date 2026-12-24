@@ -39,11 +39,24 @@ export function ground(k: CardInk, p: Corner, w: number, h: number): Svg {
   const s = sheet(k, { ...p, w, h }, 14);
   return s.box({ ...p, w, h }, { r: 0.55 * k.em, fill: [k.paper], shadow: lift(k) });
 }
+/** The round plate of a button on the map. */
+function coin(s: Svg, k: CardInk, p: Corner, d: number, over: boolean): void {
+  s.box({ ...p, w: d, h: d }, { r: d / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
+}
+/** The fog of war's eye; `all`: nothing is hidden for the moment. */
+export function eye(k: CardInk, p: Corner, d: number, all: boolean, over: boolean): Svg {
+  const s = sheet(k, { ...p, w: d, h: d }, 8);
+  coin(s, k, p, d, over);
+  const z = 1.15 * k.em;
+  const lid = '<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500-9.500-6.500-9.500-6.500z"/><circle cx="12" cy="12" r="2.800"/>';
+  s.drawing(p.x + (d - z) / 2, p.y + (d - z) / 2, z, 24, lid + (all ? '' : '<path d="M4 20L20 4"/>'), over || all ? k.gold : k.c.ink, 1.8);
+  return s;
+}
 /** The magnifying glass alone; `show`: 0…1. */
 export function glass(k: CardInk, p: Corner, d: number, show: number, over: boolean): Svg {
   const s = sheet(k, { ...p, w: d, h: d }, 8);
   return s.group(`opacity="${show}"`, () => {
-    s.box({ ...p, w: d, h: d }, { r: d / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
+    coin(s, k, p, d, over);
     sign(s, Math.round(p.x + (d - 1.05 * k.em) / 2), Math.round(p.y + (d - 1.05 * k.em) / 2), 1.05 * k.em, 'search', over ? k.gold : k.c.ink, 2.1);
   });
 }

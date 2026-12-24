@@ -32,8 +32,10 @@ import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonRow,
 
 /** The Gear in a pane's own window, left of ↙: from its last column, cells. */
 const OWN_GEAR = { x: -3.5, w: 2 };
-/** And left of it the map's way to all of the window (full-map.ts). */
+/** And left of it the map's way to all of its screen. */
 const OWN_FULL = { x: -5.5, w: 2 };
+/** The key for it, in any pane's own window (app/src/main.rs `on_press`). */
+const FULL_KEY = 'F11';
 
 /** A pane as the cockpit sees it. */
 export interface Pane {
@@ -99,6 +101,8 @@ export type CockpitWire =
   | ['tip', string, number, number, string]
   | ['cursor', string]
   | ['copy', string, boolean]
+  /** That pane's own window fills its screen, or goes back. */
+  | ['fillOwn', string]
   | ['focus', string, number, boolean];
 
 /** A pane shown in a window of its own. */
@@ -150,6 +154,8 @@ export class Cockpit {
   /** The client's window, and the cells of the panes' own ones that are open. */
   private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
   private readonly ownCells = new Map<string, CellPx>();
+  /** The panes' own windows: how big, logical px, and which has all of its screen. */
+  private readonly ownPx = new Map<string, { w: number; h: number; full: boolean }>();
   private sheets = new Sheets();
   /** Where each pane's content was laid last. */
   /** Shift is down: a dragged pane floats wherever it is. */
@@ -188,8 +194,6 @@ export class Cockpit {
     private readonly onGear: (id: PaneId) => void = () => {},
     /** Of a played run: its panes stay in it, and nothing is remembered. */
     private readonly still = false,
-    /** The map's button for all of the window; none: a played run's. */
-    private readonly onFull: (() => void) | null = null,
   ) {
     settings.subscribe((now, was) => {
       // A pane whose own settings changed is drawn again. (The map looks after itself.)
@@ -258,8 +262,6 @@ export class Cockpit {
     this.away = false;
   }
   private away = false;
-  /** The map covers the client's window (full-map.ts): the panes keep their places, and draw nothing that nobody sees. */
-  covered = false;
   /**
    * The panes' own windows open with the game view, not over the start page
    * the app begins with. Once open they stay where the player has put them.
@@ -387,8 +389,13 @@ export class Cockpit {
   }
 
   /** A pane's own window took a size. */
-  resizeOwn(id: PaneId, cols: number, rows: number, cell: CellPx): void {
+  resizeOwn(id: PaneId, cols: number, rows: number, cell: CellPx, px = { w: (cols + 1) * cell.w, h: rows * cell.h, full: false }): void {
     const p = this.popped[id];
+    if (p && JSON.stringify(this.ownPx.get(id)) !== JSON.stringify(px)) {
+      this.ownPx.set(id, px);
+      this.dirty.add(id);
+      this.relayout();
+    }
     if (p && JSON.stringify(this.ownCells.get(id)) !== JSON.stringify(cell)) {
       if (!this.ownCells.has(id)) this.sheets.forget(`own/${id}`);
       this.ownCells.set(id, cell);
@@ -396,7 +403,8 @@ export class Cockpit {
     }
     if (!p || (p.cols === cols && p.rows === rows && this.sizes.get(id) === `${cols}x${rows}`)) return;
     Object.assign(p, { cols, rows });
-    this.savePopped();
+    // (A screen it fills is not the size it opens with.)
+    if (!px.full) this.savePopped();
     this.relayout();
   }
 
@@ -419,13 +427,6 @@ export class Cockpit {
     const { w, h } = this.view;
     const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
     return b ? { pane: px(b.rect), game: px(this.game), row: h } : null;
-  }
-  /** The map's own part of its pane, logical px. */
-  holeOf(id: PaneId): Rect | null {
-    const b = this.boxes.find((q) => q.id === id);
-    if (!b || !this.last || this.last.tooSmall) return null;
-    const [c, { w, h }] = [this.contentOf(b), this.view];
-    return { x: c.x * w, y: c.y * h, w: c.w * w, h: c.h * h };
   }
   ownCell(id: PaneId): CellPx | undefined {
     return this.ownCells.get(id);
@@ -479,7 +480,9 @@ export class Cockpit {
       if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;
       seen.add(id);
       this.setSize(id, p.cols, p.rows);
-      this.panes.get(id)!.onFill?.(null);
+      // (A map goes to the window's edges.)
+      const px = this.ownPx.get(id);
+      this.panes.get(id)!.onFill?.(px ? { w: px.w, h: px.h } : null);
     }
     for (const id of this.panes.keys()) {
       if (!seen.has(id)) {
@@ -495,7 +498,7 @@ export class Cockpit {
       this.dirty.add(id);
       if (!first) this.panes.get(id)!.onTheme?.();
     }
-    for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id);
+    for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id), this.ownPx.delete(id);
     this.docks(r, s);
     this.chrome();
     this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
@@ -574,7 +577,6 @@ export class Cockpit {
   inWeather(): { W: number; H: number; cell: CellPx; out: Rect; panes: PaneGeom[] } | null {
     const { view, last } = this;
     if (!last || last.tooSmall || this.cols === 0) return null;
-    if (this.covered) return { W: view.W, H: view.H, cell: view, out: { x: 0, y: 0, w: view.W, h: view.H }, panes: [] };
     const s = this.settings.get();
     const px = (r: Rect): Rect => ({ x: r.x * view.w, y: r.y * view.h, w: r.w * view.w, h: r.h * view.h });
     const panes = docksInWeather(last, s, view, view.W, view.H);
@@ -594,7 +596,6 @@ export class Cockpit {
   /** What is written in the panes and where the map is, for what lives on their edges: [left, top, right, bottom, …], logical px. */
   words(): number[] {
     const out: number[] = [];
-    if (this.covered) return out;
     const { w, h } = this.view;
     for (const b of this.boxes) {
       const c = this.contentOf(b);
@@ -713,17 +714,17 @@ export class Cockpit {
       const c = this.ownCells.get(id);
       const marks: SceneSheet[] = [];
       if (gear && c && this.hover?.win === id) {
-        const set: ButtonBox[] = [...(id === 'map' && this.onFull ? [{ what: 'full' as const, x: p.cols + OWN_FULL.x, w: OWN_FULL.w }] : []), { what: 'gear', x: p.cols + OWN_GEAR.x, w: OWN_GEAR.w }];
-        const ink: ButtonLook = { color: theme.ramp.label, accent: accentOn(settings.appearance.bg), shadow: { blur: 1, color: theme.bg }, tint: theme.fg, light: theme.light, settings: paneSettingsOf(settings.panes, id) };
+        const set: ButtonBox[] = [...(id === 'map' ? [{ what: 'full' as const, x: p.cols + OWN_FULL.x, w: OWN_FULL.w }] : []), { what: 'gear', x: p.cols + OWN_GEAR.x, w: OWN_GEAR.w }];
+        const ink: ButtonLook = { color: theme.ramp.label, accent: accentOn(settings.appearance.bg), shadow: { blur: 1, color: theme.bg }, tint: theme.fg, light: theme.light, settings: paneSettingsOf(settings.panes, id), full: !!this.ownPx.get(id)?.full };
         marks.push({ key: '_gear', svg: buttonSheet(set, c, buttonRow(c, null, false), ink, this.gearAt(id, this.hover.x, this.hover.y) ? 'gear' : this.fullAt(id, this.hover.x, this.hover.y) ? 'full' : null) });
       }
       this.sheets.put(`gear/${id}`, `own/${id}/`, marks, 0, 0, c?.dpr ?? 1, 5);
       if (this.hover?.win === id) {
-        const more = (gear ? OWN_GEAR.w : 0) + (id === 'map' && this.onFull ? OWN_FULL.w : 0);
+        const more = (gear ? OWN_GEAR.w : 0) + (id === 'map' ? OWN_FULL.w : 0);
         s.rect(p.cols - 1.5 - more, 0, 2.5 + more, 1, bg);
         s.text(p.cols - 0.5, 0, '↙', this.homeAt(id, this.hover.x, this.hover.y) ? ACCENT : DIM);
       }
-      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: [0.5, 0, p.cols, p.rows], bg: hex(this.panes.get(id)!.around?.() ?? theme.bg), ops: s.ops, top: [] });
+      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: xywh(this.ownContent(id)), bg: hex(this.panes.get(id)!.around?.() ?? theme.bg), ops: s.ops, top: [] });
     }
     if (this.dropAt && this.drag?.kind === 'pane' && !this.temps.has(this.drag.id)) {
       const d = this.dropAt;
@@ -743,7 +744,7 @@ export class Cockpit {
   private frameOf(b: PaneBox): FrameShape | null {
     if (!b.framed) return null;
     const { view } = this;
-    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id) || this.still, this.gears.has(b.id), b.id === 'map' && !!this.onFull);
+    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id) || this.still, this.gears.has(b.id));
     return frameShape({ x: b.rect.x * view.w, y: b.rect.y * view.h, w: b.rect.w * view.w, h: b.rect.h * view.h }, this.panes.get(b.id)!.title(), view, cells);
   }
 
@@ -753,6 +754,13 @@ export class Cockpit {
     if (!f) return { ...b.content, x: b.content.x + (b.docked?.inset ? 0.5 : 0) };
     const [{ x, y, w, h }, c] = [holeOf(f), this.view];
     return { x: b.rect.x + x / c.w, y: b.rect.y + y / c.h, w: w / c.w, h: h / c.h };
+  }
+
+  /** The same in its own window: a map goes to the edges, what is written keeps half a cell from them. */
+  private ownContent(id: PaneId): Rect {
+    const [px, c, p] = [this.ownPx.get(id), this.ownCells.get(id), this.popped[id]];
+    if (px && c && this.panes.get(id)?.onFill) return { x: 0, y: 0, w: px.w / c.w, h: px.h / c.h };
+    return { x: 0.5, y: 0, w: p?.cols ?? 0, h: p?.rows ?? 0 };
   }
 
   /** The button of a pane's own window that takes it back. */
@@ -768,14 +776,14 @@ export class Cockpit {
 
   private fullAt(id: string, x: number, y: number): boolean {
     const p = this.popped[id];
-    return !!p && id === 'map' && !!this.onFull && y < 1 && x >= p.cols + OWN_FULL.x && x < p.cols + OWN_FULL.x + OWN_FULL.w;
+    return !!p && id === 'map' && y < 1 && x >= p.cols + OWN_FULL.x && x < p.cols + OWN_FULL.x + OWN_FULL.w;
   }
 
   /** The hover buttons of a pane, none on a script's without a cross. */
   private buttonsOf(b: PaneBox): ButtonBox[] {
     if (this.panes.get(b.id)?.cross === false) return [];
     const frame = this.frameOf(b);
-    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), gear: this.gears.has(b.id), full: b.id === 'map' && !!this.onFull, keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0, still: this.still });
+    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), gear: this.gears.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0, still: this.still });
   }
   private buttonAt(b: PaneBox, x: number, y: number): ButtonBox | undefined {
     return y >= b.rect.y && y < b.rect.y + 1 ? this.buttonsOf(b).find((q) => x >= b.rect.x + q.x && x < b.rect.x + q.x + q.w) : undefined;
@@ -783,8 +791,8 @@ export class Cockpit {
   private buttonTip(id: PaneId, what: ButtonId): string {
     if (what === 'close') return `${this.temps.has(id) ? 'Close' : 'Hide'} ${this.panes.get(id)!.title()}`;
     if (what === 'own') return 'Open in a window of its own';
-    if (what === 'full') return 'The map in all of the window (Alt+M)';
     if (what === 'gear') return gearLabel(this.panes.get(id)!.title());
+    if (what === 'full') return '';
     return what === 'dock' ? DOCK_LABEL : lookLabel(what, paneSettingsOf(this.settings.get().panes, id));
   }
   private press(b: PaneBox, q: ButtonBox): void {
@@ -793,8 +801,9 @@ export class Cockpit {
     this.setTip('', 0, 0, '');
     if (q.what === 'close') this.close(b.id);
     else if (q.what === 'own') this.popOut(b.id);
-    else if (q.what === 'full') this.onFull?.();
     else if (q.what === 'gear') this.onGear(b.id);
+    // ('full' is only in a pane's own window: `fullAt`.)
+    else if (q.what === 'full') return;
     else if (q.what === 'dock') this.onDock({ x: (b.rect.x + q.x) * this.view.w, y: b.rect.y * this.view.h, w: q.w * this.view.w, h: this.view.h });
     else this.settings.update(lookPatch(this.settings.get().panes, b.id, q.what));
   }
@@ -818,7 +827,6 @@ export class Cockpit {
   /** Lays out and draws what changed. */
   flush(): void {
     if (this.away) return;
-    if (this.covered) return this.layoutNow();
     // A pane may change its size wish or another pane while it draws.
     for (let i = 0; i < 4 && (this.layoutDirty || this.dirty.size > 0); i++) {
       this.layoutNow();
@@ -838,12 +846,12 @@ export class Cockpit {
         this.drawn++;
         if (own) {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
-          if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
+          if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, this.ownContent(id).x * cell.w, 0, cell.dpr, -1000);
         } else if (box) {
           const c = this.contentOf(box);
           this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, c.x * s.cell.w, c.y * s.cell.h, s.cell.dpr, -1000);
         }
-        if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, cell.w / 2, 0, cell.dpr, 8);
+        if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, this.ownContent(id).x * cell.w, 0, cell.dpr, 8);
         else if (box) {
           const at = this.contentOf(box);
           this.sheets.put(`above/${id}`, `top/${id}/`, s.above, at.x * s.cell.w, at.y * s.cell.h, s.cell.dpr, -600);
@@ -861,7 +869,7 @@ export class Cockpit {
 
   /** The pane under the pointer, and the place in its content. */
   private under(win: string, x: number, y: number): { id: PaneId; box: PaneBox | null; x: number; y: number } | null {
-    if (win !== '') return this.has(win) ? { id: win, box: null, x: x - 0.5, y } : null;
+    if (win !== '') return this.has(win) ? { id: win, box: null, x: x - this.ownContent(win).x, y } : null;
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i]!;
       if (!inside(b.rect, x, y)) continue;
@@ -907,7 +915,7 @@ export class Cockpit {
     const p = this.popped[id];
     const c = p ? this.ownCells.get(id) : this.view;
     const { W, H } = this.view;
-    const list = draw && at && c ? [{ key: 'tell', svg: draw(at.x * c.w, at.y * c.h, p ? { w: (p.cols + 1) * c.w, h: p.rows * c.h, dpr: c.dpr } : { w: W, h: H, dpr: c.dpr }) }] : [];
+    const list = draw && at && c ? [{ key: 'tell', svg: draw(at.x * c.w, at.y * c.h, p ? { ...(this.ownPx.get(id) ?? { w: (p.cols + 1) * c.w, h: p.rows * c.h }), dpr: c.dpr } : { w: W, h: H, dpr: c.dpr }) }] : [];
     this.sheets.put(`tell/${id}`, p ? `own/${id}/` : `tell/${id}/`, list, 0, 0, c?.dpr ?? 1, 10);
   }
 
@@ -999,9 +1007,9 @@ export class Cockpit {
     }
     if (win !== '' && this.fullAt(win, x, y)) {
       this.setCursor('pointer');
-      this.setTip(win, x, y, what === 'down' ? '' : 'The map in all of the screen (Alt+M)');
+      this.setTip(win, x, y, what === 'down' ? '' : this.ownPx.get(win)?.full ? `Leave the full screen (Esc or ${FULL_KEY})` : `Fill the screen (${FULL_KEY})`);
       this.chromeSoon();
-      if (what === 'down') this.onFull?.();
+      if (what === 'down') this.out(['fillOwn', win]);
       return;
     }
     if (win !== '' && this.gearAt(win, x, y)) {

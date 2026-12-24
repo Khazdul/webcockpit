@@ -35,8 +35,8 @@ arrows, notes as pins; a room's card opens by the right button only.
 
 All of it works on every look of the map. A click of the right button opens the card at the room, a drag
 turns the map (and closes the card). In a small pane the card is made smaller, down to letters of some 9 px; lower than
-that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In all of
-a window (`#map full`) the same cards stand where `core/full-map.ts` gives them room, the way's box at the top.
+that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In a window
+of its own, also one that fills the screen, the same cards stand in the same places.
 
 ## For the other renderers
 

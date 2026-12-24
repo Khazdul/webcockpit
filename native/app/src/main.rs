@@ -6,7 +6,6 @@ mod editor;
 mod folder;
 mod ending;
 mod font;
-mod full;
 mod gfx;
 mod glass;
 mod image;
@@ -260,10 +259,6 @@ struct App {
     game: [f32; 4],
     line: [f32; 4],
     input: Input,
-    /// The map in all of a window.
-    full: Option<full::Full>,
-    /// The text's and the line's places in the client's layout, whatever lies over it.
-    under: ([f32; 4], [f32; 4]),
     /// Ctrl+F: what is looked for in the text, and which match of how many is shown.
     find: Option<(Input, (usize, usize))>,
     mods: ModifiersState,
@@ -309,6 +304,11 @@ struct App {
     snap: bool,
 }
 
+/// All of its screen, or back to the size it had.
+fn fill_screen(w: &Window) {
+    w.set_fullscreen(w.fullscreen().is_none().then_some(winit::window::Fullscreen::Borderless(None)));
+}
+
 /// `--size 1200x760@1`, for the scenes of `reference/`: the client's window in device px, and the scale
 /// of all of them whatever the screen has.
 static SIZE: std::sync::OnceLock<(u32, u32, f32)> = std::sync::OnceLock::new();
@@ -336,67 +336,6 @@ fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Pan
     let says = address.strip_prefix(output::INPUT).map_or_else(|| address.to_string(), |t| format!("To the input line: {t}"));
     panes.tip = (String::new(), x, y, says);
     window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
-}
-
-/// The game's last lines and the input line over a map that they are only shown on.
-fn over_map(g: &mut Gfx, f: &full::Full, text: &TextPane, ages: &mut full::Ages, input: &Input, find: &Option<(Input, (usize, usize))>, typing: bool, lit: bool) {
-    let k = g.cell.scale;
-    let [x, y, w, h] = full::edges(f.spec.text.map(|v| v * k));
-    let mut some = text.last_rows((h / g.cell.h).ceil() as usize + 1);
-    some.veil = Some(std::mem::take(ages));
-    some.draw(g, x, y, w, h);
-    *ages = some.veil.take().unwrap_or_default();
-    let l = f.spec.line.map(|v| (v * k).round());
-    draw_line(g, [l[0], l[1], l[2], g.cell.h], input, find, typing, lit);
-}
-
-/// The input line: `> `, then the text; what is selected is inverse. `typing`: the keys are its. The first character in view.
-fn draw_line(g: &mut Gfx, [ix, y, w, line_h]: [f32; 4], typed: &Input, find: &Option<(Input, (usize, usize))>, typing: bool, lit: bool) -> usize {
-    let cw = g.cell.w;
-        let input = find.as_ref().map_or(typed, |f| &f.0);
-        let (prompt, said) = match find {
-            None => (">", String::new()),
-            Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
-            Some((_, (0, _))) => ("Find:", "nothing found".into()),
-            Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
-        };
-        for (i, c) in prompt.chars().enumerate() {
-            g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
-        }
-        let x0 = ix + (prompt.len() + 1) as f32 * cw;
-        let mut cols = (w / cw).max(1.0) as usize - prompt.len();
-        cols = cols.saturating_sub(1).max(1);
-        if !said.is_empty() && cols > said.len() + 12 {
-            cols -= said.len() + 1;
-            for (i, c) in said.chars().enumerate() {
-                g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
-            }
-        }
-        let text = input.shown();
-        let first = (input.caret() + 1).saturating_sub(cols);
-        let sel = input.selection().map_or(0..0, |(a, b)| a..b);
-        for (i, c) in text.iter().enumerate().skip(first).take(cols) {
-            let x = x0 + (i - first) as f32 * cw;
-            if sel.contains(&i) {
-                g.rect(x, y, cw, line_h, rgb(look::FG, 0));
-            }
-            g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
-        }
-        // The rest of an earlier line, greyed.
-        let ghost: Vec<char> = if find.is_none() && look::autosuggest() && typing { typed.suggestion().chars().collect() } else { vec![] };
-        for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
-            g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
-        }
-        if typing && sel.is_empty() && lit {
-            let at = input.caret() - first;
-            let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
-            let x = x0 + at as f32 * cw;
-            g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
-            if let Some(c) = text.get(first + at).or(ghost.first()).filter(|_| block) {
-                g.char(x, y, *c, 0, rgb(look::BG, 0));
-            }
-        }
-    first
 }
 
 impl App {
@@ -506,8 +445,12 @@ impl App {
                 CoreEvent::Browse(address) => self.open(address),
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
-                        let full = w.window.fullscreen().is_some();
-                        w.window.set_fullscreen((!full).then_some(winit::window::Fullscreen::Borderless(None)));
+                        fill_screen(&w.window);
+                    }
+                }
+                CoreEvent::FillOwn(pane) => {
+                    if let Some(w) = self.own_win(&pane) {
+                        fill_screen(&w.window);
                     }
                 }
                 CoreEvent::Look(l) => {
@@ -528,61 +471,11 @@ impl App {
                 }
                 CoreEvent::Notice { key, title, body, urgent, unread } => self.notice(key, title, body, urgent, unread),
                 CoreEvent::Unnotice(key) => self.unnotice(key),
-                CoreEvent::Full(f) => self.fill(f),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
-        }
-    }
-
-    /// The window that the map is to be in all of.
-    fn filled(&self) -> Option<&Win> {
-        let f = self.full.as_ref()?;
-        if f.spec.win.is_empty() { self.win.as_ref() } else { self.own.values().find(|o| o.0 == f.spec.win).map(|o| &o.1) }
-    }
-    /// It covers the client's window or is on its way there: the text and the line are over it.
-    fn on_map(&self) -> bool {
-        self.full.as_ref().is_some_and(|f| f.spec.win.is_empty() && f.on())
-    }
-    /// The map in all of its window, or back.
-    fn fill(&mut self, spec: Option<full::Spec>) {
-        match (&mut self.full, spec) {
-            (Some(f), Some(spec)) if f.spec.win == spec.win => {
-                f.spec = spec;
-                f.turn(true);
-            }
-            (_, Some(spec)) => {
-                self.panes.focus = None;
-                self.full = Some(full::Full::new(spec, false));
-                let was = self.filled().is_some_and(|w| w.window.fullscreen().is_some());
-                self.full.as_mut().expect("just set").was_full = was;
-            }
-            (Some(f), None) => f.turn(false),
-            _ => {}
-        }
-        // (On whatever screen it is.)
-        if let (Some(f), Some(w)) = (&self.full, self.filled())
-            && !f.spec.win.is_empty()
-            && !f.was_full
-            && f.on() != w.window.fullscreen().is_some()
-        {
-            w.window.set_fullscreen(f.on().then_some(winit::window::Fullscreen::Borderless(None)));
-        }
-        self.text.veil = self.on_map().then(Default::default);
-        self.place();
-    }
-    /// A step of its way.
-    fn fill_on(&mut self) {
-        let map = self.pictures.lock().unwrap().show().map(|m| (m.w as f32, m.h as f32));
-        let size = self.filled().map_or((0.0, 0.0), |w| (w.window.inner_size().width as f32, w.window.inner_size().height as f32));
-        let Some(f) = &mut self.full else { return };
-        match f.step(map, size) {
-            full::Turn::Stays => {}
-            full::Turn::Covers => (self.to_core)(UiEvent::Full(true)),
-            full::Turn::InPane => (self.to_core)(UiEvent::Full(false)),
-            full::Turn::Over => self.full = None,
         }
     }
 
@@ -751,7 +644,10 @@ impl App {
     fn tell_own(&self, pane: &str, win: &Win) {
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
-        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)], px: [g.w, g.h] });
+        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)], px: [g.w, g.h], full: win.window.fullscreen().is_some() });
+    }
+    fn own_win(&self, pane: &str) -> Option<&Win> {
+        self.own.values().find(|o| o.0 == pane).map(|o| &o.1)
     }
 
     fn tell_tool(&self, id: &str, win: &Win) {
@@ -784,8 +680,7 @@ impl App {
         let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
         let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
         let pull = (self.text.pull() != 0).then(|| self.last_pull + PULL);
-        let way = self.full.as_ref().and_then(|f| f.next(self.last_draw));
-        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).chain(way).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -793,9 +688,6 @@ impl App {
     }
 
     fn draw_now(&mut self) {
-        if self.full.is_some() {
-            self.fill_on();
-        }
         self.lit = self.lit_now();
         let Some(win) = &mut self.win else { return };
         // Another window may have drawn, opened or closed since.
@@ -804,8 +696,7 @@ impl App {
         }
         let grid = win.grid();
         let [gx, gy, gw, gh] = self.game;
-        // (Before the layout says anything there is one place.)
-        let under = if self.full.is_some() { self.under } else { (self.game, self.line) };
+        let [ix, y, w, line_h] = self.line;
         let picture = self.pictures.lock().unwrap().show();
         let origin = win.origin();
         let played = win.stage.is_some();
@@ -827,46 +718,58 @@ impl App {
             g.weather(layers, grid.w, grid.h);
             g.sky(None);
         }
-        let typing = self.panes.focus.is_none();
-        // What the map does not cover yet, and then the map and what lies over it.
-        let whole = self.full.as_ref().filter(|f| f.spec.win.is_empty());
-        g.hole = whole.filter(|f| f.in_pane()).and_then(|f| f.spec.from).map(|r| full::edges(r.map(|v| v * g.cell.scale)));
-        let text = self.shown.as_mut().unwrap_or(&mut self.text);
-        if !whole.is_some_and(|f| f.covers()) {
-            let veil = text.veil.take();
-            let [x, y, w, h] = under.0;
-            text.draw(g, x, y, w, h);
-            text.veil = veil;
-            g.balloons(true, None);
-            if !played {
-                self.input_first = draw_line(g, under.1, &self.input, &self.find, typing, self.lit);
-            }
-            self.panes.draw(g, "", grid);
-            // It sinks into the dark while the map comes over it.
-            if let Some(t) = whole.map(|f| f.shown()).filter(|t| *t > 0.0) {
-                let [red, green, blue, _] = rgb(look::BG, 0);
-                g.rect(-origin.0, -origin.1, grid.w + 2.0 * origin.0, grid.h + 2.0 * origin.1, [red, green, blue, (t * 1.5).min(1.0)]);
-            }
-        }
-        if let Some(f) = whole.filter(|f| !f.in_pane()) {
-            let t = f.shown();
-            let k = g.cell.scale;
-            full::picture(g, f.place(t, k, [-origin.0, -origin.1, grid.w + 2.0 * origin.0, grid.h + 2.0 * origin.1]), true);
-            g.fade = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
-            g.lay(|p| p.id.strip_prefix("full/").is_some_and(|r| !r.starts_with("over-")));
-            if f.on() {
-                text.veil.get_or_insert_default();
-                let (y, h) = if text.scrolled() { ((f.spec.tall * k).round(), gy + gh - (f.spec.tall * k).round()) } else { (gy, gh) };
-                text.draw(g, gx, y, gw, h);
-                self.input_first = draw_line(g, self.line, &self.input, &self.find, typing, self.lit);
-            } else {
-                over_map(g, f, text, &mut full::Ages::default(), &self.input, &self.find, typing, self.lit);
-            }
-            self.panes.draw_full(g, "full/", grid);
-            g.fade = 1.0;
-            self.panes.draw_tip(g, "", grid);
-        }
+        let Cell { w: cw, .. } = g.cell;
+        self.shown.as_mut().unwrap_or(&mut self.text).draw(g, gx, gy, gw, gh);
+        g.balloons(true, None);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
+        // The input line: `> `, then the text; what is selected is inverse. (A played run has none.)
+        if !played {
+            let input = self.find.as_ref().map_or(&self.input, |f| &f.0);
+            let (prompt, said) = match &self.find {
+                None => (">", String::new()),
+                Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
+                Some((_, (0, _))) => ("Find:", "nothing found".into()),
+                Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
+            };
+            for (i, c) in prompt.chars().enumerate() {
+                g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
+            }
+            let x0 = ix + (prompt.len() + 1) as f32 * cw;
+            let mut cols = (w / cw).max(1.0) as usize - prompt.len();
+            cols = cols.saturating_sub(1).max(1);
+            if !said.is_empty() && cols > said.len() + 12 {
+                cols -= said.len() + 1;
+                for (i, c) in said.chars().enumerate() {
+                    g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
+                }
+            }
+            let text = input.shown();
+            let first = (input.caret() + 1).saturating_sub(cols);
+            self.input_first = first;
+            let sel = input.selection().map_or(0..0, |(a, b)| a..b);
+            for (i, c) in text.iter().enumerate().skip(first).take(cols) {
+                let x = x0 + (i - first) as f32 * cw;
+                if sel.contains(&i) {
+                    g.rect(x, y, cw, line_h, rgb(look::FG, 0));
+                }
+                g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
+            }
+            // The rest of an earlier line, greyed.
+            let ghost: Vec<char> = if self.find.is_none() && look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
+            for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
+                g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
+            }
+            if self.panes.focus.is_none() && sel.is_empty() && self.lit {
+                let at = input.caret() - first;
+                let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
+                let x = x0 + at as f32 * cw;
+                g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
+                if let Some(c) = text.get(first + at).or(ghost.first()).filter(|_| block) {
+                    g.char(x, y, *c, 0, rgb(look::BG, 0));
+                }
+            }
+        }
+        self.panes.draw(g, "", grid);
         if !played {
             g.front();
         }
@@ -910,21 +813,7 @@ impl App {
             own.surface.make_current().expect("make current");
             let grid = own.grid();
             own.gfx.map = picture;
-            match self.full.as_mut().filter(|f| f.spec.win == *id && !f.in_pane()) {
-                None => self.panes.draw(&mut own.gfx, id, grid),
-                Some(f) => {
-                    let g = &mut own.gfx;
-                    full::picture(g, [0.0, 0.0, grid.w, grid.h], false);
-                    g.fade = f.shown();
-                    g.lay(|p| p.id.strip_prefix("own/").and_then(|r| r.strip_prefix(id.as_str())).and_then(|r| r.strip_prefix("/full/")).is_some_and(|r| !r.starts_with("over-")));
-                    let mut ages = std::mem::take(&mut f.ages);
-                    over_map(g, f, &self.text, &mut ages, &self.input, &self.find, typing, self.lit);
-                    f.ages = ages;
-                    self.panes.draw_full(g, &format!("own/{id}/full/"), grid);
-                    g.fade = 1.0;
-                    self.panes.draw_tip(g, id, grid);
-                }
-            }
+            self.panes.draw(&mut own.gfx, id, grid);
             own.show();
             if let Some(path) = &shot {
                 own.picture(&format!("{path}.{id}"));
@@ -990,17 +879,10 @@ impl App {
         let right = |r: scene::Rect| if r[0] + r[2] >= cols { g.w } else { ((r[0] + r[2]) * g.cw).round() };
         let (r, x) = (l.input, (l.input[0] * g.cw).round());
         let y = (g.y0 + r[1] * g.ch).round();
-        let line = [x, y, right(r) - x, g.ch];
+        self.line = [x, y, right(r) - x, g.ch];
         let (r, x) = (l.game, (l.game[0] * g.cw).round());
         let y = if r[1] <= 0.0 { 0.0 } else { (g.y0 + r[1] * g.ch).round() };
-        let game = [x, y, right(r) - x, (g.y0 + (r[1] + r[3]) * g.ch).round() - y];
-        self.under = (game, line);
-        (self.game, self.line) = (game, line);
-        if let Some(f) = self.full.as_ref().filter(|_| self.on_map()) {
-            let k = win.gfx.cell.scale;
-            self.game = full::edges(f.spec.text.map(|v| v * k));
-            self.line = [(f.spec.line[0] * k).round(), (f.spec.line[1] * k).round(), f.spec.line[2] * k, g.ch];
-        }
+        self.game = [x, y, right(r) - x, (g.y0 + (r[1] + r[3]) * g.ch).round() - y];
     }
 
     fn cursor(&self, name: &str) {
@@ -1283,14 +1165,6 @@ impl App {
             return false;
         }
         let (cx, cy) = self.cell();
-        if self.over.is_empty() && self.on_map() {
-            let ((x, y), [ix, iy, iw, ih]) = (self.mouse, self.line);
-            // (A card is over the text where they meet.)
-            if self.on_card() {
-                return true;
-            }
-            return !(self.text.takes(x, y) && y < iy || x >= ix && x < ix + iw && y >= iy && y < iy + ih);
-        }
         if !self.over.is_empty() || self.panes.at("", cx, cy).is_some() {
             return true;
         }
@@ -1299,14 +1173,6 @@ impl App {
         let [ix, iy, iw, ih] = self.line;
         // (Below the input line there is less than a row left: it is the line's too.)
         !(x >= gx && x < gx + gw && y >= gy && y < gy + gh || x >= ix && x < ix + iw && y >= iy && (y < iy + ih || iy + 2.0 * ih > self.height()))
-    }
-
-    /// The mouse is on a card over the map in all of the client's window.
-    fn on_card(&self) -> bool {
-        let Some(win) = self.win.as_ref() else { return false };
-        let k = win.gfx.cell.scale;
-        let (x, y) = (self.mouse.0 / k, self.mouse.1 / k);
-        win.gfx.sheets.iter().any(|(p, _)| p.cut.is_none() && p.id.starts_with("full/over-") && p.id != "full/over-tell" && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
     }
 
     fn height(&self) -> f32 {
@@ -1521,8 +1387,7 @@ impl App {
             }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
-            let filled = self.full.as_ref().is_some_and(|f| f.spec.win == self.over && f.on());
-            self.in_field = self.aside.is_none() && (self.menu_pane.is_empty() || self.menu_pane != self.over) && if filled { self.panes.press_full(cx, cy) } else { self.panes.press(&self.over, cx, cy) };
+            self.in_field = self.aside.is_none() && (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
             // The field it was in hears that it lost the keys.
             if let Some((pane, id, text)) = was
                 && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
@@ -1733,7 +1598,6 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && !(name == "Escape" && self.on_map() && !self.panes.card() && (self.find.is_some() || self.text.scrolled()))
             && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
@@ -1742,6 +1606,12 @@ impl App {
             }
             self.dead_ran = matches!(key, Key::Dead(_));
             return (self.to_core)(UiEvent::Key(name.clone()));
+        }
+        // In a pane's own window; a macro of the player's own went first, and an open card's Escape.
+        if let Some(w) = self.own_win(&self.key_win)
+            && (*key == Key::Named(NamedKey::F11) || *key == Key::Named(NamedKey::Escape) && self.panes.focus.is_none() && w.window.fullscreen().is_some())
+        {
+            return fill_screen(&w.window);
         }
         if self.panes.focus.is_some() {
             self.on_field_key(name, key, text);
@@ -1908,8 +1778,7 @@ impl ApplicationHandler<AppEvent> for App {
                 let (x, y) = self.mouse;
                 self.dirty |= self.text.drag(x, y);
             }
-            let way = self.full.as_ref().and_then(|f| f.next(self.last_draw)).is_some_and(|at| at <= Instant::now());
-            if self.dirty || way || self.lit != self.lit_now() {
+            if self.dirty || self.lit != self.lit_now() {
                 self.draw();
             }
         }
@@ -2012,7 +1881,7 @@ impl ApplicationHandler<AppEvent> for App {
         }
         if let Some((pane, win)) = self.own.get_mut(&id) {
             match &ev {
-                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3], px: [0.0; 2] }),
+                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3], px: [0.0; 2], full: false }),
                 WindowEvent::Resized(s) => {
                     win.resize(*s);
                     let (pane, win) = &self.own[&id];
@@ -2327,8 +2196,6 @@ fn main() {
         shown: None,
         stirred: Instant::now(),
         input: Input::default(),
-        full: None,
-        under: Default::default(),
         find: None,
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
