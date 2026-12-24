@@ -11,7 +11,7 @@ export const STILL = 1;
 export const SLOW = 20;
 export const FAST = 30;
 
-export type Name = WeatherEvent | 'position' | 'jump';
+export type Name = WeatherEvent | 'position' | 'jump' | 'place';
 
 export interface Draw extends Shared {
   s: SkyState;

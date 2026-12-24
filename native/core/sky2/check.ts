@@ -2,13 +2,19 @@
 // any weather at any moment within a second, over a picture of the text.
 
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type WeatherEvent, type WeatherState } from '../../../src/weather/protocol';
-import type { PlaceKind } from '../place';
+import { type PlaceKind, kindOf } from '../place';
+import { type Look, lookFor, lookOf } from '../place-look';
+import { pace } from './stage';
 import { Program, type Target, blend, full, gl, target, texture } from './gl';
 import { Sky2 } from './engine';
 
 interface Shot {
   state?: Partial<WeatherState>;
-  place?: PlaceKind;
+  /** A kind, traits of one (`{ kind: 'cave', flame: 1 }`), or a room as the game has it (`{ name, area, environment, light }`). */
+  place?: PlaceKind | (Partial<Look> & { kind: PlaceKind }) | { name: string; area?: string; environment: string; light?: string };
+  /** The place before, left `change` seconds before the picture. */
+  fromPlace?: Shot['place'];
+  seed?: number;
   /** Seconds until the picture; steps of a thirtieth. */
   after?: number;
   /** Seconds to the sun's turn when the picture is taken (-60 … 0). */
@@ -26,6 +32,8 @@ interface Shot {
   /** Without the text and the panes. */
   bare?: boolean;
 }
+const looked = (p: NonNullable<Shot['place']>): Look =>
+  typeof p === 'string' ? lookFor(p, { flame: 1 }) : 'environment' in p ? lookOf({ area: '', id: 0, kind: kindOf(p.environment), ...p }, p.light) : lookFor(p.kind, p);
 const W0 = 1716;
 const H0 = 1056;
 function geometry(o: Shot): Geometry {
@@ -104,13 +112,19 @@ const api = {
         error: (w, e) => errors.push(`${w}: ${String(e)}`),
         date: now,
       },
-      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place, scale },
+      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale },
     );
     const n = Math.round(after * 30);
     const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
-    const change = o.from ? n - Math.round((o.change ?? after) * 30) : -1;
+    pace.boxes = 1000;
+    const change = o.from || o.fromPlace ? n - Math.round((o.change ?? after) * 30) : -1;
     for (let i = 0; i <= n; i++) {
-      if (i === change) sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
+      if (i === change) {
+        sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
+        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
+      }
+      // (What is worked out in pictures is there from the first on.)
+      if (i === 1 || i === change + 2) sky.draw();
       for (const [at, name, data] of events) if (at === i) sky.handle({ t: 'event', name, data });
       if (i === n) break;
       clock += 1000 / 30;

@@ -6,7 +6,7 @@
 
 import type { Geometry, MainToWorker, WeatherState } from '../../../src/weather/protocol';
 import { ALL_CATEGORIES, type Categories, type WeatherEvent } from '../../../src/weather/protocol';
-import type { PlaceKind } from '../place';
+import { type Look } from '../place-look';
 import { type Blend, Program, type Target, blend, free, full, gl, target } from './gl';
 import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, STILL } from './pass';
@@ -26,11 +26,13 @@ export interface Begin {
   geom: Geometry;
   cats: Categories;
   state: WeatherState;
-  place?: PlaceKind;
+  place?: PlaceSaid;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | { t: 'place'; kind: PlaceKind };
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid;
+/** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
+export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
@@ -70,10 +72,7 @@ export class Sky2 {
 
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
-    if (m.place) {
-      this.s.placeTo = m.place;
-      this.s.place[m.place] = 1;
-    }
+    if (m.place) this.s.go(m.place.look, m.place.seed, true);
     this.scale = m.scale;
     const g = gl();
     this.own.set('', target(1, 1, 1));
@@ -135,9 +134,13 @@ export class Sky2 {
       case 'focus':
         this.focused = m.on;
         break;
-      case 'place':
-        s.placeTo = m.kind;
+      case 'place': {
+        const from = s.placeTo;
+        s.go(m.look, m.seed, m.jump);
+        if (m.jump) this.tell('jump');
+        else if (from !== m.look.kind) this.tell('place', { from, to: m.look.kind });
         break;
+      }
       default:
         return;
     }
