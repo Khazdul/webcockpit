@@ -11,6 +11,7 @@ import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
+import { AWAY, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
 import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
 import { kindsOf } from '../core/map3d/parchment/signs';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
@@ -320,5 +321,55 @@ describe('what people have made by the water and under the rock', () => {
     for (const [x, y] of [[348, -170], [337, -144], [451, -35], [482, -118]] as const) expect(burns(map, at(x, y)), map.names[at(x, y)]).toBe('fire');
     expect(burns(map, at(437, -67))).toBe('torch');
     for (const [x, y] of [[406, -66], [429, -73], [383, -123], [118, -193], [350, -178]] as const) if (map.light[at(x, y)] !== 2) expect(burns(map, at(x, y)), map.names[at(x, y)]).toBeNull();
+  });
+});
+
+describe('the candle by the parchment', () => {
+  const NIGHT = { ...NOON, sun: -1, day: 0 };
+  const at = (s: Partial<typeof NOON>, time = 0) => candleOf({ ...lightOf({ ...NOON, ...s }), time });
+  it('changes nothing by day, and asks for no frames then', () => {
+    expect(at({}, 5)).toEqual({ much: 0, stir: 0, wait: Infinity });
+    expect(toneOf(0)).toEqual([1, 1, 1]);
+  });
+  it('is lit at night and in a cave, warm, and warmest by the character', () => {
+    expect(at(NIGHT).much).toBe(1);
+    expect(at({ place: 'cave' }).much).toBeGreaterThan(0.5);
+    for (const k of [FLAME, AWAY, toneOf(1), toneOf(1, 1)]) expect(k[0]! > k[1]! && k[1]! > k[2]!).toBe(true);
+    for (let i = 0; i < 3; i++) expect(FLAME[i]).toBeGreaterThan(AWAY[i]!);
+  });
+  it('flickers a few times a second at most, less on the battery, and stands with the weather off', () => {
+    expect(at(NIGHT).wait).toBeGreaterThanOrEqual(250);
+    expect(candleOf({ ...lightOf(NIGHT), live: 0.6, time: 0 }).wait).toBeGreaterThanOrEqual(500);
+    for (let t = 0; t < 60; t += 0.7) expect(at({ ...NIGHT, live: false }, t)).toMatchObject({ stir: 0, wait: Infinity });
+    // So little from one picture to the next that no step is seen.
+    for (let t = 0; t < 120; t += 0.25) expect(Math.abs(at(NIGHT, t + 0.25).stir - at(NIGHT, t).stir)).toBeLessThan(0.012);
+  });
+  it('comes and goes without a step', () => {
+    const l = new LightNow();
+    l.set(NOON);
+    let was = candleOf(l.now).much;
+    // As map-light.ts says it: a little more of the night each time.
+    for (let day = 0.92; day > -0.01; day -= 0.08) {
+      l.set({ ...NOON, day: Math.max(0, day) });
+      for (let i = 0; i < 100; i++) {
+        l.step(1 / 60);
+        const { much } = candleOf(l.now);
+        expect(much - was).toBeLessThan(0.02);
+        expect(much).toBeGreaterThanOrEqual(was - 1e-9);
+        was = much;
+      }
+    }
+    expect(was).toBeGreaterThan(0.95);
+  });
+  it('stands by the character, and glides to the middle as they leave the picture', () => {
+    expect(standsAt({ x: 600, y: 80 }, 700, 500)).toEqual({ x: 600, y: 80 });
+    expect(standsAt(null, 700, 500)).toEqual({ x: 350, y: 250 });
+    expect(standsAt({ x: 3000, y: 80 }, 700, 500)).toEqual({ x: 350, y: 250 });
+    let was = standsAt({ x: 690, y: 80 }, 700, 500);
+    for (let x = 691; x < 1000; x++) {
+      const p = standsAt({ x, y: 80 }, 700, 500);
+      expect(Math.hypot(p.x - was.x, p.y - was.y)).toBeLessThan(5);
+      was = p;
+    }
   });
 });

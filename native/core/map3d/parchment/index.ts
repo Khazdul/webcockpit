@@ -14,6 +14,7 @@ import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { CAVE, NEXT, SIDE, T, type World, heightAt, isWet } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
+import { CANDLE_GLSL, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
 import { CELL, COLS, DRAWN, ROWS, draw as drawAll } from './pen';
 
@@ -66,7 +67,9 @@ float lamp(vec2 at) {
   vec2 d = (at - uLamp.xy) / uLamp.z;
   return mix(uLamp.w, 1.0, 1.0 / (1.0 + dot(d, d) * 1.7 + dot(d, d) * dot(d, d) * 0.8));
 }
-vec3 warm(vec3 c, float l) { return c * l * mix(vec3(0.86, 0.72, 0.62), vec3(1.03, 1.0, 0.93), smoothstep(0.25, 1.0, l)); }
+${CANDLE_GLSL}
+vec3 warm(vec3 c, float l, float dim) { return c * l * candle(gl_FragCoord.xy, dim) * mix(vec3(0.86, 0.72, 0.62), vec3(1.03, 1.0, 0.93), smoothstep(0.25, 1.0, l)); }
+vec3 warm(vec3 c, float l) { return warm(c, l, 1.0); }
 // The paper itself. u: rooms a CSS px. Its grain is as large whatever the scale.
 vec3 paper(vec2 p, float u) {
   float s = log2(u * 24.0), k = fract(s), g = exp2(floor(s));
@@ -87,7 +90,15 @@ interface Floor {
 }
 
 class Parchment implements Style {
-  readonly look: Look = { ...LOOK, dark: (x, y) => this.darkAt(x, y) };
+  readonly look: Look = { ...LOOK, dark: (x, y) => this.darkAt(x, y), tone: () => this.tone };
+  /** The way and the ring in ink that is as much darker than the sheet as by day (on cave ink they are the light ones, and stay). */
+  private inks(cave: number): void {
+    const by = (c: readonly number[]): [number, number, number] => [0, 1, 2].map((i) => c[i]! * (1 + (0.72 * this.tone[i]! - 1) * (this.tone[0] < 1 ? 1 - cave : 0))) as [number, number, number];
+    this.look.path = by(LOOK.path!);
+    this.look.ring = by(LOOK.ring!);
+  }
+  /** What the light makes of the letters. */
+  private tone: readonly [number, number, number] = [1, 1, 1];
   top = 1;
   private readonly gl: GL;
   private readonly ground: Program;
@@ -315,8 +326,8 @@ void main() {
   vec2 cut = (1.0 - smoothstep(vec2(0.0), max(vec2(0.1), vec2(u)), abs(away + side * 0.0))) * real;
 
   vec3 k = mix(sheet, dark, cave);
-  k = mix(k, INK, clamp(ink, 0.0, 1.0) * 0.9 * (1.0 - cave));
-  k = mix(k, RED, clamp(red, 0.0, 1.0) * 0.88 * (1.0 - cave));
+  k = mix(k, black(INK), inked(ink) * (0.9 + 0.06 * uCandle.z) * (1.0 - cave));
+  k = mix(k, RED * (1.0 - 0.2 * uCandle.z), inked(red) * 0.88 * (1.0 - cave));
   k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
   k = mix(k, vec3(0.78, 0.36, 0.2), clamp(red, 0.0, 1.0) * 0.85 * cave);
   k *= shade * bend;
@@ -327,7 +338,7 @@ void main() {
   // Inside the rock or a house the rest of the sheet goes into the dark.
   k *= mix(uAir.y, 1.0, max(cave, room && !below && ((t.r >> 5) & 3u) != 0u ? known : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
-  o = vec4(warm(k, l), 1.0);
+  o = vec4(warm(k, l, 1.0 - cave), 1.0);
 }`);
 
     const markIn = /* glsl */ `#version 300 es
@@ -377,7 +388,7 @@ void main() {
   vec3 k = paper(vP.xy + vec2(0.0, vP.z), u) * 1.07;
   k *= 1.0 - 0.27 * t.b;
   k = mix(k, vec3(0.47, 0.12, 0.08), t.a * 0.62);
-  k = mix(k, vec3(0.13, 0.075, 0.05), clamp(t.r * (0.93 + far * 0.9), 0.0, 0.96));
+  k = mix(k, black(vec3(0.13, 0.075, 0.05)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97));
   k *= uAir.y;
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   k = warm(k, lamp(gl_FragCoord.xy));
@@ -460,10 +471,10 @@ const vec3 DARKINK[4] = vec3[4](vec3(0.93, 0.79, 0.57), vec3(0.98, 0.45, 0.28), 
 void main() {
   vec4 t = texture(uAtlas, vUv.xy, -0.4);
   int i = int(vMore.x + 0.5);
-  vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : vec3(0.83, 0.66, 0.45), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i], smoothstep(0.15, 0.75, t.r));
+  vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : vec3(0.83, 0.66, 0.45), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i] * (1.0 - 0.2 * uCandle.z), smoothstep(0.15, 0.75, t.r));
   float a = max(t.g * 0.94, t.r) * vUv.z * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
   float l = max(lamp(gl_FragCoord.xy), 0.62);
-  o = vec4(warm(k, l) * a * mix(uAir.y, 1.0, max(vMore.y, 0.0)), a);
+  o = vec4(warm(k, l, 1.0 - vMore.y) * a * mix(uAir.y, 1.0, max(vMore.y, 0.0)), a);
 }`);
     this.sheets = [32, 16, 8, 4].map((n) => {
       const s = sheet(n);
@@ -654,15 +665,18 @@ void main() {
     const b = cam.bounds();
     const paper: [number, number, number, number] = [o.x0, o.y0, o.x0 + o.w, o.y0 + o.h];
     const you = f.you && cam.project(...f.you);
-    const seen = you && you.x > 0 && you.y > 0 && you.x < cam.w && you.y < cam.h ? you : { x: cam.w / 2, y: cam.h / 2 };
+    const seen = standsAt(you, cam.w, cam.h);
+    const candle = candleOf(light);
+    this.tone = toneOf(candle.much, light.cave);
+    this.inks(light.cave);
     // The lantern stands by the player, more in the middle the further out.
     const ratio = f.w / cam.w;
     const lampAt: [number, number, number, number] = [
       (seen.x * 0.6 + cam.w * 0.2) * ratio, f.h - (seen.y * 0.6 + cam.h * 0.2) * ratio,
-      Math.max(cam.h, cam.w * 0.62) * 0.72 * ratio, 0.24 + 0.14 * (1 - light.night),
+      Math.max(cam.h, cam.w * 0.62) * 0.72 * ratio, 0.38 + 0.03 * candle.much,
     ];
     const common = (p: Program): Program => (setFog(p.use(), f.fog), p).mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
-      .set('uLamp', ...lampAt).set('uAir', 0.1 * light.night + 0.12 * light.snow + 0.1 * light.wet, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
+      .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.1 * light.wet, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise);
 
     const at: number[] = [];
@@ -709,7 +723,7 @@ void main() {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     f.ground((r, height) => this.links(f, b, r, height));
-    return age < 1.9 ? 0 : Infinity;
+    return age < 1.9 ? 0 : candle.wait;
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
     const [one, two] = this.spots;
@@ -806,7 +820,7 @@ void main() {
             const v = sy * w0 + (sy + dy * pull) * w1 + (ey + back[1]! * pull) * w2 + ey * w3;
             pts.push(u, v, height(from, u, v));
           }
-          r.line(pts, mine ? LOOK.path! : c, mine ? 0.8 : a, mine ? 0.045 : 0.03, mine ? 1.7 : 1.1);
+          r.line(pts, mine ? this.look.path! : c, mine ? 0.8 : a, mine ? 0.045 : 0.03, mine ? 1.7 : 1.1);
         } else {
           const at = (e: number, s: number): [number, number, number] => {
             const [u, v] = [x + dx * e - dy * s, y + dy * e + dx * s];

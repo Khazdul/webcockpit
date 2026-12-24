@@ -26,6 +26,16 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
   the one under the mouse (`Frame.over`).
 - Every floor has a plan of its own; the ground shows faintly beneath it. The map has few: -1 (180 rooms), 1 (61), 2 (2). Moria and Goblin-town are on the ground's.
 
+**At night** (`candle.ts`; the owner: "a little, as in candlelight")
+- By day nothing has changed. As `light.night` grows (`core/map-light.ts`, the clock or what the game has said of the sun) the paper sinks to a warm, dim light,
+  warmest about the character and a little darker towards the edges. In a cave the same candle, three quarters of it, by day too.
+- The light goes back to the picture's middle, gliding, when the character is dragged out of it.
+- The ink is blacker for it, thin strokes stronger; on cave ink the light lines are warmer and not weaker. Names, the way and the ring follow by `Look.tone`.
+- Contrast between ink and paper (WCAG, in tiles of 100 dots, the middle one, day and night): Bree near 3.3 and 3.1, far 2.3 and 2.3, the whole land 2.4 and 2.3,
+  with a way and pins 2.9 and 3.0, in Moria the light lines 3.0 and 3.0. The paper has some 80 % of its light.
+- The flame stirs by about 2 %, drawn four times a second when all else is still (3 to 4 frames asked for, 4 ms each), on the battery twice and
+  calmer, with Weather off never. A frame costs 0.4 ms more than by day.
+
 **Cost** (Iris Xe, on mains, other builds running): 700 x 500 at two dots a px about 4 ms a frame (`look.mjs`); 1700 x 1100 dots 4 to 8 ms in the first round.
 Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).
 Getting ready is cut into some thousands of steps, taken for 3 ms at a time. The least of eight runs for each, on a loaded machine: under 5 ms, but for two
