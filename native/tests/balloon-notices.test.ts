@@ -42,7 +42,7 @@ function setup(chain: RunEvent[]) {
     for (const fn of tell) fn(e);
   };
   const turn = (on: boolean): void => settings.update((d) => void (d.weather.balloons = on));
-  return { all, said, weather, settings, sent, happen, turn, /** (One listens all the while: a new level lights the irons.) */
+  return { all, bus, said, weather, settings, sent, happen, turn, /** (One listens all the while: a new level lights the irons.) */
     follows: () => tell.size > 1 };
 }
 
@@ -106,4 +106,17 @@ it('#weather demo plays the script and gives the game its weather back', () => {
   expect(t.said).toHaveLength(n);
   expect(t.weather.command('demo')).toMatch(/is off/);
   vi.useRealTimers();
+});
+
+it('the sky is told where one is at the first room of a connection, and of the next', () => {
+  const t = setup([]);
+  const enter = (environment: string): void => {
+    t.bus.emit('conn.state', { state: 'connecting' });
+    t.bus.emit('gmcp', { pkg: 'Room.Info', data: { name: 'Somewhere', area: 'Bree', environment } });
+  };
+  const at = (): unknown => t.all.flatMap((m) => (m.t === 'place' ? [m.look.kind] : [])).at(-1);
+  enter('indoors');
+  expect(at()).toBe('building');
+  enter('city');
+  expect(at()).toBe('city');
 });

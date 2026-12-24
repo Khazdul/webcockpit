@@ -192,8 +192,12 @@ export class Weather {
     const vit = vitalsState((k) => game.char.vitals.get(k));
     const told: Told = { look: lookOf(p, vit.light), seed: seedOf(p.area) };
     const at = Date.now();
-    if (atOnce) this.settle.jump(told, at);
-    else this.settle.say(told, { weather: vit.weather !== null, blind: ['sleeping', 'stunned', 'incapacitated', 'dying'].includes(vit.position) }, at);
+    if (atOnce) {
+      this.settle.jump(told, at);
+      // (Before the engine is there it goes with its start.)
+      if (!this.signals) this.wasInside = isInside(told.look.kind);
+      else if (!this.triedPlace) this.sendPlace();
+    } else this.settle.say(told, { weather: vit.weather !== null, blind: ['sleeping', 'stunned', 'incapacitated', 'dying'].includes(vit.position) }, at);
     this.stepPlace();
   }
   private stepPlace(): void {
