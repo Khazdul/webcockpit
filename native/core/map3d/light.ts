@@ -2,6 +2,7 @@
 // weather and of where the character stands (`SkyNow`, core/map-light.ts), as
 // the numbers a shader needs, gliding from one to the next. Pure.
 
+import type { FogNow } from '../fog/fog';
 import type { PlaceKind } from '../place';
 import type { Program } from './gl';
 
@@ -42,6 +43,8 @@ export interface Light {
   lantern: number;
   /** Seconds, for what moves. */
   time: number;
+  /** Fog of war (core/fog/fog.ts); null: none. */
+  fog: FogNow | null;
 }
 
 type V3 = [number, number, number];
@@ -90,6 +93,7 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     outside: roofed ? 0.35 : 1,
     lantern: Math.max(1 - day, roofed ? 0.9 : 0, 0.12),
     time: 0,
+    fog: null,
   };
 }
 
@@ -136,11 +140,16 @@ export class LightNow {
   }
 }
 
+/** The unit the fog's picture is in: a style keeps to those below. */
+const FOG_UNIT = 7;
+
 /** Gives a program the light (LIGHT_GLSL's uniforms). `you`: the lantern's place. */
 export function setLight(p: Program, l: Readonly<Light>, eye: { x: number; y: number; z: number }, you: readonly [number, number, number] | null, middle: number): void {
   p.set('uSunDir', ...l.dir).set('uSunCol', ...l.sun).set('uSkyCol', ...l.sky).set('uGroundCol', ...l.ground);
   p.set('uMist', ...l.mist, l.haze).set('uEye', eye.x, eye.y, eye.z, middle);
   p.set('uNow', l.night, l.wet, l.snow, l.time).set('uOutside', l.outside);
+  // (Always given its own unit: two kinds of picture in one is a fault.)
+  p.tex('uFog', FOG_UNIT, l.fog?.tex ?? null).set('uFogGrid', ...(l.fog?.grid ?? [0, 0, 0, 0])).set('uFogLift', l.fog?.lift ?? 1);
   p.set('uLantern', ...(you ?? [0, 0, -99]), you ? l.lantern : 0);
 }
 
@@ -156,6 +165,16 @@ uniform vec4 uEye;     // xyz, how far away what is looked at is
 uniform vec4 uNow;     // night, wet, snow, seconds
 uniform vec4 uLantern; // xyz, strength
 uniform float uOutside; // how much of the world under the sky is seen
+
+// Fog of war: 1 where nobody has been, 0 where it is clear.
+uniform sampler2D uFog;
+uniform vec4 uFogGrid; // x0, y0, w, h; w 0: none
+uniform float uFogLift;
+float unseen(vec2 p) {
+  if (uFogGrid.z == 0.0) return 0.0;
+  float v = texture(uFog, (p - uFogGrid.xy) / uFogGrid.zw).r;
+  return smoothstep(0.32, 0.86, 1.0 - max(v, uFogLift));
+}
 
 vec3 lantern(vec3 p, vec3 n) {
   vec3 d = uLantern.xyz + vec3(0.0, 0.0, 0.55) - p;
@@ -173,7 +192,7 @@ vec3 lit(vec3 albedo, vec3 n, vec3 p, float shade, float sky) {
 vec3 misty(vec3 c, vec3 p, float edge) {
   float far = length(p - uEye.xyz) / uEye.w;
   float air = 1.0 - exp(-max(0.0, far - 0.8) * 0.16 * uMist.w);
-  return mix(c, uMist.rgb, clamp(max(air, edge), 0.0, 1.0));
+  return mix(c, uMist.rgb, clamp(max(max(air, edge), unseen(p.xy)), 0.0, 1.0));
 }
 vec3 shown(vec3 c) {
   // Soft in the lights (Hable's curve fitted by Narkowicz, a little milder), then sRGB.

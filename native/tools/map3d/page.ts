@@ -6,6 +6,9 @@ import { StyledRenderer } from '../../core/map3d/styled';
 import { STYLES } from '../../core/map3d/index';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
+import { Fog } from '../../core/fog/fog';
+import { rowsOf } from '../../core/fog/memory';
+import type { FogLook } from '../../core/lab';
 import type { Drawing } from '../../core/map3d/labels';
 import { pxPerRoom } from '../../../src/map/view';
 
@@ -55,6 +58,11 @@ interface Shot {
   you?: boolean;
   path?: number;
   time?: number;
+  /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
+  fog?: FogLook;
+  seen?: number | string[];
+  enter?: number;
+  back?: [number, number, number];
   /** Draws so many frames and says how long each took. */
   bench?: number;
 }
@@ -63,8 +71,11 @@ const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
 for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
 let errors: string[] = [];
+let clock = 0;
+const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
+fog.still = true;
 const r = new StyledRenderer({
-  gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
@@ -78,6 +89,37 @@ const find = (name: string, n = 0): number => {
   for (let i = 0; i < map.roomCount; i++) if (map.names[i]!.toLowerCase().includes(name.toLowerCase()) && n-- <= 0) return i;
   throw new Error(`no room ${name}`);
 };
+
+/** Where somebody has been who wandered so long, the same every time. */
+function wandered(o: number | string[]): number[] {
+  const been = new Set<number>();
+  if (typeof o === 'number') {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+    let q = find('Prancing Pony');
+    let d = 3;
+    for (let i = 0; i < o; i++) {
+      been.add(q);
+      const open = [0, 1, 2, 3, 4, 5].filter((k) => map.outStart[q * 7 + k + 1]! > map.outStart[q * 7 + k]!);
+      const road = open.filter((k) => k !== (d ^ 1) && map.terrain[map.outTo[map.outStart[q * 7 + k]!]!] === 11);
+      const on = open.filter((k) => k !== (d ^ 1));
+      const from = road.length && rnd() < 0.55 ? road : on.length ? on : open;
+      d = from.includes(d) && rnd() < 0.72 ? d : from[Math.floor(rnd() * from.length)]!;
+      q = map.outTo[map.outStart[q * 7 + d]!]!;
+    }
+    return [...been];
+  }
+  for (let i = 0; i + 1 < o.length; i++) {
+    const [a, b] = [find(o[i]!), find(o[i + 1]!)];
+    const from = new Map<number, number>([[a, -1]]);
+    for (const q of from.keys()) {
+      if (q === b) break;
+      for (let k = map.outStart[q * 7]!; k < map.outStart[q * 7 + 6]!; k++) if (!from.has(map.outTo[k]!)) from.set(map.outTo[k]!, q);
+    }
+    for (let q = b; q >= 0; q = from.get(q) ?? -1) been.add(q);
+  }
+  return [...been];
+}
 
 Object.assign(window, {
   gpu: () => {
@@ -107,13 +149,29 @@ Object.assign(window, {
       path.push(q);
     }
     const scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    if (o.fog) {
+      clock = 1e6;
+      const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
+      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been) });
+    }
+    if (o.back) r.setBackground([...o.back, 1]);
+    fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
     r.setScene(scene);
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
+    // (The flat map's tiles are fetched.)
+    for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
     const t0 = performance.now();
     let n = 0;
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
-    for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
+    if (o.fog && o.enter) {
+      fog.here(room);
+      fog.still = false;
+      // (As it goes, picture by picture.)
+      for (const end = clock + o.enter; clock < end; clock += 16) r.render(view);
+      fog.still = true;
+    }
+    for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
     const px = new Uint8Array(4);
     let ms: number[] = [];
     for (let i = 0; i < (o.bench ?? 0); i++) {

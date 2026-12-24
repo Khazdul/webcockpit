@@ -9,6 +9,7 @@ import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import type { MapStyle } from './lab';
+import { Fog, type FromFog, type ToFog } from './fog/fog';
 import { appDrawing } from './map3d/drawing';
 import { STYLES } from './map3d/index';
 import { NOON, type SkyNow } from './map3d/light';
@@ -21,8 +22,8 @@ type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'dr
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
-export type ToMap = MainToWorker | TokenArt | Check | Styled | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+export type ToMap = MainToWorker | ToFog | TokenArt | Check | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -57,10 +58,13 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
+const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.requestRender(), hash: () => core.tracker.mapHash });
 
 const core = new MapWorkerCore({
   post: (m) => {
-    if (m.t !== 'frame') post(m);
+    if (m.t === 'frame') return;
+    // (A room nobody has seen does not say its name.)
+    post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => host.glPresent() }) as unknown as OffscreenCanvas,
   requestFrame: (cb) =>
@@ -73,11 +77,12 @@ const core = new MapWorkerCore({
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
   inflate,
   now: () => host.now(),
-  roomExits: exitHints,
+  // (Every room gone through is asked for here, one by one.)
+  roomExits: (map, room) => (fog.here(room), exitHints(map, room)),
   ids,
   createRenderer: (gl, assets, onChange, tiles) => {
     styled = new StyledRenderer({
-      gl, assets, onChange, style: tiles, styles: STYLES, drawing: appDrawing,
+      gl, assets, onChange, fog, style: tiles, styles: STYLES, drawing: appDrawing,
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
@@ -117,6 +122,7 @@ Object.assign(globalThis, {
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return styled?.north();
+    if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);
     if (m.t !== 'ids') return core.handle(m);
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

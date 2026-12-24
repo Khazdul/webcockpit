@@ -6,6 +6,8 @@
 // looks for them. A field missing in the file has its default.
 
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
+/** How the fog of war looks: banks of mist, or what is not drawn yet. */
+export type FogLook = 'mist' | 'ink';
 /** What may tell the player something while they do something else. */
 export type NoticeKind = 'comm' | 'character' | 'group' | 'timers' | 'client';
 
@@ -14,6 +16,7 @@ export interface Lab {
     style: MapStyle;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
+    fogLook: FogLook;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
   };
@@ -31,7 +34,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', fog: false, layers: [] },
+  map: { style: 'flat', fog: false, fogLook: 'mist', layers: [] },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
