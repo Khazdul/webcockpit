@@ -95,6 +95,10 @@ flower beds outside. From B the cobbles with grass edges. Room grid and connecti
 A door that stands by itself out of doors is a short fence or boarding with a door or gate in it, never a hobbit hole's round door. It is in the landscape since 25 December
 (`lab/art-c.md`); the old houses' code is gone.
 
+From playing the new Landscape, 2026-12-25: dark contour lines in the light from houses at night (track `art-c`); an independent review of the whole for such oddities was asked
+for (three reviewers; their lists in `~/.cache/webcockpit-lab-pictures/work/audit/`). Land that is no room must be seen not to belong: sketches land/34-40, the owner's own idea is
+greyed land; not decided.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
