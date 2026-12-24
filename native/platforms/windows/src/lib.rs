@@ -19,6 +19,6 @@ pub use {
     files::{close_to_others, font_with, home, make_private, players_folder, private},
     graphics::{Aside, Screen, WindowGl, held, named, start},
     keyring::{secret_read, secret_write},
-    link::{open_link, slept, watch},
+    link::{on_mains, open_link, slept, watch},
     package::{myself, update_back, update_put, update_to},
 };

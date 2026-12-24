@@ -41,6 +41,10 @@ interface Host {
   skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array, premultiplied?: boolean): void;
   /** `sheet`: the balloons', so many px of it in use, and what lies where (balloons.ts `PLACE` numbers each). */
   skyPresent(back: number, front: number, page: boolean, sheet?: number, used?: number, places?: Float32Array): void;
+  /** For core/sky2: the framebuffers of the next picture, behind the text and over the panes, at these sizes; `skyPresent` with -1 for each hands them over (without it: the last picture again). */
+  skyBegin(w: number, h: number, frontW: number, frontH: number): [number, number];
+  /** The computer is on mains, or has no battery. */
+  onMains(): boolean;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
   skyArt(id: number, svg: string, scale: number): void;
   /** The core's: a packed message to the weather. */

@@ -8,6 +8,7 @@ import { gmcpKey } from '../../src/core/types';
 import type { GameState } from '../../src/gmcp/state';
 import type { SettingsStore } from '../../src/settings/store';
 import type { Settings } from '../../src/settings/types';
+import { themeInfo } from '../../src/weather/palette';
 import { geometryDiff, protectFor } from '../../src/weather/geometry';
 import { ALL_CATEGORIES, type Categories, type Geometry, type WeatherEvent, type WeatherState } from '../../src/weather/protocol';
 import { ALMANAC_MS, WeatherSignals, vitalsState } from '../../src/weather/signals';
@@ -21,6 +22,7 @@ import { KillRater } from '../../src/runs/kill-rating';
 import type { Cockpit } from './cockpit';
 import type { PlaceWatch } from './place';
 import type { ToSky } from './sky';
+import { lab } from './lab-now';
 
 export interface WeatherHost {
   bus: Bus;
@@ -73,6 +75,8 @@ export class Weather {
   private geom: Geometry | null = null;
   private look = '';
   private cats = '';
+  /** The app's own sky is the one that is drawn (sky2/). */
+  private fresh = false;
 
   constructor(private readonly h: WeatherHost) {}
 
@@ -88,9 +92,12 @@ export class Weather {
     const theme = { bg: s.appearance.bg, fg: s.appearance.fg };
     const cats = this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
-    if (!this.signals) {
-      this.signals = this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1 });
+    // (The app's own sky is drawn for a dark page only: a light one has the web's engine.)
+    const fresh = lab.get().weather.fresh && !themeInfo(theme.bg).light;
+    if (!this.signals || fresh !== this.fresh) {
+      this.fresh = fresh;
+      this.signals ??= this.begin();
+      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: h.place.get().kind });
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
       if (kinds !== this.cats) h.post({ t: 'cats', cats });
@@ -254,6 +261,7 @@ export class Weather {
     const timer = setInterval(() => signals.almanac(game.clock.state, Date.now()), ALMANAC_MS);
     this.stop = [
       () => clearInterval(timer),
+      this.h.place.subscribe(({ kind }) => post({ t: 'place', kind })),
       bus.on('gmcp', (m) => {
         const c = m.pkg.charCodeAt(0);
         if (c === 69 || c === 101) signals.gmcp(gmcpKey(m), m.data);

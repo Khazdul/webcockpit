@@ -1,0 +1,250 @@
+// The app's own sky, drawn by the graphics card (notes/lab/ground-sky.md): the
+// web engine's messages (src/weather/protocol.ts) and the place, a state that
+// is eased (state.ts), and an ordered list of passes that draw it into two
+// pictures, one behind the text and one over the panes. core/sky.ts runs it
+// in the weather's thread and hands the pictures to the window.
+
+import type { Geometry, MainToWorker, WeatherState } from '../../../src/weather/protocol';
+import { ALL_CATEGORIES, type Categories, type WeatherEvent } from '../../../src/weather/protocol';
+import type { PlaceKind } from '../place';
+import { type Blend, Program, type Target, blend, free, full, gl, target } from './gl';
+import { makeNoises } from './noise';
+import { type Draw, FAST, type Name, type Pass, STILL } from './pass';
+import { passes } from './passes';
+import { SkyState } from './state';
+
+export interface SkyHost {
+  /** The two framebuffers of the next picture, at these sizes. */
+  begin(w: number, h: number, fw: number, fh: number): readonly [WebGLFramebuffer, WebGLFramebuffer];
+  /** The computer is on mains. */
+  mains(): boolean;
+  error(where: string, e: unknown): void;
+  /** Unix ms. */
+  date?(): number;
+}
+export interface Begin {
+  geom: Geometry;
+  cats: Categories;
+  state: WeatherState;
+  place?: PlaceKind;
+  /** Device px a logical px. */
+  scale: number;
+}
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | { t: 'place'; kind: PlaceKind };
+
+/** Nothing moves and nothing is to be seen: it looks again so often, ms. */
+const IDLE_MS = 250;
+/** The longest step, s. */
+const DT = 0.25;
+/** Without the keys; on the battery. */
+const AWAY_FPS = 12;
+const BATTERY_FPS = 24;
+/** On mains, on the battery; and no lower than this when the card is slow. */
+const BATTERY_Q = 0.6;
+const LEAST_Q = 0.35;
+/** A picture may take the card so long, ms: over it the quality goes down. */
+const BUSY_MS = 13;
+
+export class Sky2 {
+  readonly s: SkyState;
+  private readonly list: Pass[];
+  private readonly d: Draw;
+  private readonly own = new Map<string, Target>();
+  private readonly mask: Program;
+  private wants = new Map<Pass, number>();
+  private focused = true;
+  private visible = true;
+  private last = -1;
+  private lastDrawn = -1;
+  private still = NaN;
+  private laid = -1;
+  private mains = true;
+  private mainsAt = -Infinity;
+  /** What the card has taken lately, ms, and what that has done to the quality (1: nothing). */
+  private took = 0;
+  private slow = 1;
+  /** Over the panes nothing was drawn last; and nothing at all. */
+  frontEmpty = true;
+  empty = true;
+  private readonly bad = new Set<string>();
+
+  constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
+    this.s = new SkyState(m.state, m.cats, m.geom, host.date);
+    if (m.place) {
+      this.s.placeTo = m.place;
+      this.s.place[m.place] = 1;
+    }
+    this.scale = m.scale;
+    const g = gl();
+    this.own.set('', target(1, 1, 1));
+    this.d = {
+      ...makeNoises(),
+      s: this.s, no: 0, to: this.own.get('')!, left: {}, values: {} as Draw['values'],
+      picture: (name, k, h = 1) => {
+        const { W, H } = this.s.geom;
+        const [w, hh] = [Math.max(1, Math.ceil(W * k)), Math.max(1, Math.ceil(H * h * k))];
+        const had = this.own.get(name);
+        if (had && had.w === w && had.h === hh) return had;
+        free(had ?? null);
+        const t = target(w, hh, k);
+        this.own.set(name, t);
+        return t;
+      },
+      into: (t, clear) => {
+        this.d.to = t;
+        g.bindFramebuffer(g.FRAMEBUFFER, t.fbo);
+        g.viewport(0, 0, t.w, t.h);
+        if (!clear) return;
+        g.disable(g.SCISSOR_TEST);
+        g.clearColor(0, 0, 0, 0);
+        g.clear(g.COLOR_BUFFER_BIT);
+      },
+      blend: (b: Blend) => blend(b),
+    };
+    // The rows of the prompt and the input stay as they are (protocol `protect`).
+    this.mask = new Program('mask', 'uniform vec2 uFade; void main() { float a = sat((P.y - uFade.x) / max(uFade.y - uFade.x, 1.0)); o = vec4(0.0, 0.0, 0.0, a); }');
+    this.list = list ?? passes();
+  }
+  private scale: number;
+
+  handle(m: ToEngine): void {
+    const { s } = this;
+    switch (m.t) {
+      case 'state': {
+        const ch = s.set(m.s, m.instant, !!m.settle);
+        if (ch) this.tell('position', ch);
+        if (m.instant) this.tell('jump');
+        break;
+      }
+      case 'event':
+        s.event(m.name, m.data);
+        this.tell(m.name, m.data);
+        break;
+      case 'geom':
+        s.lay(m.g);
+        break;
+      case 'cats':
+        s.director.cats = { ...ALL_CATEGORIES, ...m.cats };
+        break;
+      case 'speed':
+        s.director.speed = m.speed;
+        break;
+      case 'visible':
+        this.visible = m.on;
+        break;
+      case 'focus':
+        this.focused = m.on;
+        break;
+      case 'place':
+        s.placeTo = m.kind;
+        break;
+      default:
+        return;
+    }
+    this.still = NaN;
+  }
+  private tell(name: Name, data?: unknown): void {
+    this.each('event', (p) => p.event?.(this.s, name, data));
+  }
+  private each(what: string, f: (p: Pass) => void): void {
+    for (const p of this.list) {
+      try {
+        f(p);
+      } catch (e) {
+        // (Once a pass, not at every picture.)
+        const at = `${p.id} ${what}`;
+        if (!this.bad.has(at)) this.host.error(at, e);
+        this.bad.add(at);
+      }
+    }
+  }
+
+  /** One step to `now` ms, without a picture. */
+  step(now: number): void {
+    const { s } = this;
+    const dt = this.last < 0 ? 0 : Math.min(DT, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    if (this.laid !== s.laid) {
+      this.laid = s.laid;
+      this.each('lay', (p) => p.lay?.(s));
+    }
+    s.step(now, dt);
+    if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
+    this.each('step', (p) => {
+      p.step?.(s, dt);
+      this.wants.set(p, p.wants(s));
+    });
+  }
+
+  /** One step and, when there is something new to see, its picture. Gives when it wants to be asked again (ms) and whether it drew. */
+  frame(now: number): { wait: number; drew: boolean } {
+    if (!this.visible) return { wait: IDLE_MS, drew: false };
+    if (now - this.mainsAt > 5000) [this.mains, this.mainsAt] = [this.host.mains(), now];
+    const { s } = this;
+    s.quality = (this.mains ? 1 : BATTERY_Q) * this.slow;
+    this.step(now);
+    const fps = Math.max(0, ...this.wants.values());
+    // (A change on its way is seen in every step of it, whoever it is for.)
+    const moving = s.director.moving(undefined, !!s.director.turn);
+    let need = fps <= STILL && moving ? FAST : fps;
+    const still = s.still();
+    if (need <= STILL && still === this.still) return { wait: IDLE_MS, drew: false };
+    this.still = still;
+    if (fps === 0 && !moving && this.empty) return { wait: IDLE_MS, drew: false };
+    need = Math.min(need, this.focused ? (this.mains ? 60 : BATTERY_FPS) : AWAY_FPS);
+    this.draw(fps);
+    this.lastDrawn = now;
+    return { wait: need <= STILL ? IDLE_MS : 1000 / need, drew: true };
+  }
+  /** What the last picture took, ms, with the card's part (core/sky.ts measures it). */
+  spent(ms: number): void {
+    this.took += (ms - this.took) * 0.08;
+    if (this.took > BUSY_MS) this.slow = Math.max(LEAST_Q / (this.mains ? 1 : BATTERY_Q), this.slow - 0.02);
+    else if (this.took < BUSY_MS * 0.6) this.slow = Math.min(1, this.slow + 0.002);
+  }
+
+  draw(fps = 1): void {
+    const { s, d, host } = this;
+    const { W, H, protect } = s.geom;
+    const g = gl();
+    const fine = s.quality > 0.8 ? this.scale : 1;
+    const [w, h, fw, fh] = [W, H, W * fine, H * fine].map((v) => Math.max(1, Math.round(v))) as [number, number, number, number];
+    const [bf, ff] = host.begin(w, h, fw, fh);
+    const back: Target = { tex: 0 as unknown as WebGLTexture, fbo: bf, w, h, k: w / W };
+    const front: Target = { ...back, fbo: ff, w: fw, h: fh, k: fw / W };
+    g.disable(g.SCISSOR_TEST);
+    d.no++;
+    d.left = {};
+    d.values = {
+      uSize: [W, H], uTime: s.T % 7200, uBand: s.band,
+      uLight: [s.light.x, s.light.y, s.light.k], uLightCol: s.light.color, uAmbient: s.ambient,
+      uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], uDark: s.spell,
+    };
+    const on = (p: Pass): boolean => fps > 0 && (this.wants.get(p) ?? 0) > 0;
+    d.to = back;
+    this.each('before', (p) => on(p) && p.before?.(d));
+    d.into(back, true);
+    this.each('back', (p) => {
+      if (on(p) && p.back) d.blend('over'), p.back(d), d.to !== back && d.into(back);
+    });
+    this.fade(back, protect);
+    d.into(front, true);
+    this.frontEmpty = true;
+    this.each('front', (p) => {
+      if (!on(p) || !p.front) return;
+      d.blend('over');
+      if (p.front(d) !== false) this.frontEmpty = false;
+      if (d.to !== front) d.into(front);
+    });
+    if (!this.frontEmpty) this.fade(front, protect);
+    this.empty = fps === 0;
+  }
+  private fade(to: Target, p: Geometry['protect']): void {
+    const { d } = this;
+    const { W, H } = this.s.geom;
+    d.to = to;
+    d.blend('cut');
+    this.mask.use(d, { uFade: [p.fadeTop, p.solidTop] });
+    full(to, [0, p.fadeTop, W, H - p.fadeTop]);
+  }
+}
