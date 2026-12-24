@@ -66,7 +66,7 @@ export function boardLight(l: Readonly<Light>): Light {
   return {
     ...l,
     dir: [dir[0] / n, dir[1] / n, dir[2] / n],
-    sun: least(times(l.sun, 0.92), [0.42, 0.52, 0.72]),
+    sun: least(times(l.sun, 0.8), [0.42, 0.52, 0.72]),
     sky: least(times(l.sky, 0.8), [0.24, 0.28, 0.38]),
     ground: least(l.ground, [0.14, 0.14, 0.16]),
     outside: Math.max(l.outside, 0.42),
@@ -279,7 +279,7 @@ void main() {
   float ox = aAt.x > 0.5 ? aOver.z : aOver.w, oy = aAt.y > 0.5 ? aOver.x : aOver.y;
   vec2 open = vec2(ox < -0.5, oy < -0.5);
   vec2 gap = mix(vec2(0.016), vec2(0.0035), open), b = mix(vec2(0.05), vec2(0.018), open) * uBevel;
-  float R = 0.06;
+  float R = mix(0.06, 0.02, max(open.x, open.y));
   vec2 u = aAt.zw;
   vec2 e = aRing < 1.5 ? vec2(0.0) : aRing < 2.5 ? b * 0.32 : b;
   float drop = aRing < 1.5 ? 1.0 : aRing < 2.5 ? 0.3 : 0.0;
@@ -314,7 +314,7 @@ void main() {
   if (uHere.w > 0.5) {
     a = texture(uTiles, vec3(vUv, vB.x), -0.35).rgb;
     if (vB.y > 0.5) { vec4 t = texture(uTrails, vec3(vUv, vB.y), -0.35); a = mix(a, t.rgb, t.a); }
-    a = lin(a);
+    a = lin(a) * 0.93;
   } else a = KIND[int(vB.w + 0.5)];
   if (vB.z > 1.5) a *= uTintSun; else if (vB.z > 0.5) a *= uTintDark;
   // The body of the piece below the tile that is set in it.
@@ -399,8 +399,8 @@ void main() {
   }
   if (k > 2.5 && k < 3.5) {
     // A door that is not seen: a wall with an ember in its seams.
-    float edge = min(vOn.x - 0.28, 0.72 - vOn.x);
-    float dash = step(0.5, fract(vOn.x * 11.36));
+    float edge = min(vOn.x - 0.22, 0.78 - vOn.x), w = fwidth(vOn.x) * 9.0;
+    float dash = smoothstep(0.25 - w, 0.25 + w, abs(fract((vOn.x - 0.22) * 8.93) - 0.5));
     float glow = n.z > 0.5 ? dash : max(smoothstep(0.035, 0.02, edge), smoothstep(0.05, 0.03, abs(high - 1.0) * vMade.y) * dash);
     more = vec3(1.5, 0.62, 0.12) * glow;
     a = mix(a, vec3(0.9, 0.4, 0.1), glow * 0.8);
@@ -608,12 +608,12 @@ void main() {
   vec2 d = (q.xy / q.w - r.xy / r.w) * uPx;
   float l = length(d);
   d = l > 1e-4 ? d / l : vec2(1.0, 0.0);
-  float half_ = max(uHere.z * 0.017, 0.75) * (uShade > 0.5 ? 1.6 : 1.0);
+  float half_ = max(uHere.z * 0.017, 0.75) * (aD.x > 2.5 ? 1.25 : 1.0) * (uShade > 0.5 ? 1.6 : 1.0);
   float w = half_ + 0.8;
   p.xy += vec2(-d.y, d.x) * aAt.y * w / uPx * p.w;
   p.z -= 0.0008 * p.w;
   vAlong = vec4(aAt.y * w, half_, aAt.x * aC.w, aC.w);
-  vD = vec4(aD.x, aD.x < 0.5 ? uCord : aD.yzw);
+  vD = vec4(aD.x, aD.x < 0.5 || aD.x > 3.5 ? uCord : aD.yzw);
   gl_Position = p;
 }`.replace('uniform float uShade;', 'uniform float uShade;\nuniform vec3 uSunDir_;'), /* glsl */ `
 uniform float uShade;
@@ -623,12 +623,13 @@ flat in vec4 vD;
 out vec4 o;
 void main() {
   float a = clamp(vAlong.y - abs(vAlong.x) + 0.5, 0.0, 1.0);
-  // A long one is clear near its ends and a thread between them.
+  // A long one is clear near its ends and a thread between them; those from where one stands can be followed all along.
   if (vAlong.w > 3.4 && vD.x < 1.5) a *= mix(1.0, 0.13, smoothstep(1.0, 2.2, min(vAlong.z, vAlong.w - vAlong.z)));
-  if (vD.x > 1.5) a *= 0.7; else a *= mix(0.35, 1.0, smoothstep(14.0, 40.0, uHere.z));
+  if (vAlong.w > 3.4 && vD.x > 2.5) a *= mix(1.0, 0.4, smoothstep(1.5, 3.5, min(vAlong.z, vAlong.w - vAlong.z)));
+  if (vD.x > 1.5 && vD.x < 2.5) a *= 0.7; else if (vD.x < 1.5) a *= mix(0.3, 0.62, smoothstep(14.0, 60.0, uHere.z));
   if (uShade > 0.5) { a *= 0.34 * smoothstep(1.0, 0.2, abs(vAlong.x) / (vAlong.y + 0.5)); o = vec4(vec3(0.0), a * uHere.y); return; }
   float x = clamp(vAlong.x / vAlong.y, -1.0, 1.0);
-  vec3 k = vD.x < 0.5 ? vD.yzw : lin(vD.yzw);
+  vec3 k = vD.x < 0.5 || vD.x > 3.5 ? vD.yzw : lin(vD.yzw);
   vec3 c = k * (0.55 + 0.75 * sqrt(1.0 - x * x * 0.9)) * (0.42 + 0.5 * dot(uSunCol, vec3(0.25))) ;
   c += k * lantern(vP, vec3(0.0, 0.0, 1.0));
   o = vec4(shown(c) * a, a);
@@ -887,8 +888,8 @@ void main() {
     if (this.cords?.z !== f.layer) {
       const a = cordsOf(o, f.layer, (r) => (o.map.z[r] === f.layer ? this.tops[r]! : this.heightOf(r, 0, 0)));
       const b = linesOf(o.map, f.layer, this.height);
-      const join = (p: Float32Array, q: Float32Array): Float32Array => { const s = new Float32Array(p.length + q.length); s.set(p); s.set(q, p.length); return s; };
-      this.cords = { z: f.layer, all: { cords: join(a.cords, b.cords), ends: join(a.ends, b.ends) } };
+      const join = (p: Float32Array, q: Float32Array): Float32Array<ArrayBuffer> => { const s = new Float32Array(p.length + q.length); s.set(p); s.set(q, p.length); return s; };
+      this.cords = { z: f.layer, all: { cords: join(a.cords, b.cords), ends: join(a.ends, b.ends), rooms: a.rooms } };
     }
     const use = (name: string, here = 1, seen = 1): Program => {
       const p = this.progs.get(name)!.use().mat4('uView', cam.matrix);
@@ -982,7 +983,8 @@ void main() {
   /** Cords to rooms further away, their shadows and their ends. */
   private strings(f: Frame, use: (name: string, here?: number, seen?: number) => Program, inView: (x0: number, y0: number, x1: number, y1: number) => boolean): void {
     const { gl } = this;
-    const { cords, ends } = this.cords!.all;
+    const { cords, ends, rooms } = this.cords!.all;
+    const own = f.scene.room ?? -1;
     const pick = (all: Float32Array, size: number, seen: (i: number) => boolean): Float32Array => {
       const at: number[] = [];
       for (let i = 0; i < all.length; i += size) if (seen(i)) at.push(i);
@@ -990,8 +992,16 @@ void main() {
       at.forEach((i, n) => out.set(all.subarray(i, i + size), n * size));
       return out;
     };
-    const c = pick(cords, CORD, (i) => inView(Math.min(cords[i]!, cords[i + 4]!) - 1, Math.min(cords[i + 1]!, cords[i + 5]!) - 1, Math.max(cords[i]!, cords[i + 4]!) + 1, Math.max(cords[i + 1]!, cords[i + 5]!) + 1));
+    const seenCord = (i: number): boolean => inView(Math.min(cords[i]!, cords[i + 4]!) - 1, Math.min(cords[i + 1]!, cords[i + 5]!) - 1, Math.max(cords[i]!, cords[i + 4]!) + 1, Math.max(cords[i + 1]!, cords[i + 5]!) + 1);
+    const c = pick(cords, CORD, seenCord);
     const e = pick(ends, END, (i) => inView(ends[i]! - 0.2, ends[i + 1]! - 0.2, ends[i]! + 0.2, ends[i + 1]! + 0.2));
+    // (4 and 3: as 0 and 1, from the room one stands in.)
+    for (let i = 0, n = 0; i < cords.length; i += CORD) {
+      if (!seenCord(i)) continue;
+      const k = i / CORD;
+      if (own >= 0 && (rooms[k * 2] === own || rooms[k * 2 + 1] === own)) c[n + 12] = c[n + 12] === 1 ? 3 : 4;
+      n += CORD;
+    }
     this.cordMesh.give(c);
     gl.depthMask(false);
     for (const shade of [1, 0]) {
