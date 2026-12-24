@@ -23,6 +23,8 @@ import { compassBox } from '../map3d/compass';
 import { MapLight, settlePlace } from '../map-light';
 import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
+import type { ToFog } from '../fog/fog';
+import type { FogKeeper } from '../fog/keeper';
 import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
@@ -41,6 +43,8 @@ export interface MapEnv extends PaneEnv {
   notes: MapNotesPort;
   /** What the exits line gets from the map, also when the pane is off. */
   exits: ExitsLine;
+  /** Where the character has been; none in a played run. */
+  fog?: FogKeeper;
   looks: Looks;
   files: MapFiles;
   /** A cell in device pixels, and those to a CSS pixel. */
@@ -115,7 +119,7 @@ export class MapView implements Pane {
       ownBytes: async (id) => ((await env.looks.bytes({ kind: 'own', id, from: 'choice' })) as Uint8Array<ArrayBuffer> | null)?.buffer ?? null,
       lib: 'app:tokens/t/',
     });
-    this.forwarder.stampRooms = () => env.notes.wanted() || env.exits.wanted();
+    this.forwarder.stampRooms = () => env.notes.wanted() || env.exits.wanted() || !!env.fog;
     env.settings.subscribe((n, p) => {
       if (n.mapper === p.mapper || this.idle) return;
       if (n.mapper.npcMode !== p.mapper.npcMode) say({ t: 'npcs', mode: n.mapper.npcMode });
@@ -242,12 +246,25 @@ export class MapView implements Pane {
 
   /** No pane shows it: the thread still says what the exits line wants, once the character is somewhere. It draws nothing. */
   private unseen(): void {
-    const on = thread.state !== 'failed' && this.last.has('room.info') && this.env.exits.wanted();
+    const on = thread.state !== 'failed' && ((this.last.has('room.info') && this.env.exits.wanted()) || !!this.env.fog?.wanted());
     if (on && thread.state === 'idle') {
       this.start({ width: 1, height: 1, dpr: 1 });
       say({ t: 'visible', visible: false });
     } else if (on && this.game && !this.told) this.settle();
     this.forward(on && thread.state === 'ready');
+  }
+
+  /** To the thread, while it is the game's. */
+  toFog(m: ToFog): void {
+    if (!this.idle) say(m);
+  }
+  /** The thread has the game's map, for the fog's memory (fog/keeper.ts). */
+  get ready(): boolean {
+    return thread.state === 'ready' && thread.by === this;
+  }
+  private fog(): void {
+    if (this.env.fog) this.env.fog.tell();
+    else say({ t: 'fog', on: false, look: 'mist', live: false, all: false });
   }
 
   private told = false;
@@ -261,6 +278,7 @@ export class MapView implements Pane {
     say({ t: 'assets', assets: this.assets() });
     say({ t: 'persistIds', on: !this.game });
     this.style();
+    this.fog();
   }
   private start(css: { width: number; height: number; dpr: number }): void {
     thread.state = 'loading';
@@ -271,6 +289,7 @@ export class MapView implements Pane {
     say({ t: 'persistIds', on: !this.game });
     this.told = true;
     this.style();
+    this.fog();
     this.load();
   }
   private loads = 0;
@@ -404,6 +423,9 @@ export class MapView implements Pane {
         );
       case 'idsSave':
         return void this.ids.save(m.hash, m.ids).catch(() => {});
+      case 'fogSeen':
+      case 'fogRead':
+        return this.env.fog?.take(m);
       case 'turned':
         this.turned = m.on;
         return;

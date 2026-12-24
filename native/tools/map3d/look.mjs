@@ -11,10 +11,11 @@ const root = path.resolve(here, '../../..');
 const [out, list] = process.argv.slice(2);
 const shots = JSON.parse(fs.readFileSync(list === '-' ? 0 : list, 'utf8'));
 const js = (await build({ entryPoints: [path.join(here, 'page.ts')], bundle: true, format: 'esm', target: 'es2024', write: false, sourcemap: false, define: { 'import.meta.env.DEV': 'false', 'import.meta.env': '{}', 'import.meta.glob': 'Object' }, loader: { '.css': 'empty' } })).outputFiles[0].text;
-const fonts = [['Cinzel', 400, 'Cinzel-Medium-latin'], ['Cinzel', 700, 'Cinzel-Bold-latin'], ['Hack', 400, 'hack-regular'], ['Hack', 700, 'hack-bold']];
+const fonts = [['Cinzel', 400, 'Cinzel-Medium-latin'], ['Cinzel', 700, 'Cinzel-Bold-latin'], ['Hack', 400, 'hack-regular'], ['Hack', 700, 'hack-bold'],
+  ['Cormorant Garamond', 700, 'CormorantGaramond-SemiBold-latin'], ['Cormorant Garamond', '700;font-style:italic', 'CormorantGaramond-SemiBoldItalic-latin']];
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const files = walk(path.join(root, 'public')).filter((f) => /\.(woff2|ttf|otf)$/.test(f));
-const css = fonts.map(([f, w, n]) => { const p = files.find((x) => path.basename(x).toLowerCase().startsWith(n.toLowerCase())); return p ? `@font-face{font-family:${f};font-weight:${w};src:url(/${path.relative(path.join(root, 'public'), p)})}` : ''; }).join('');
+const css = fonts.map(([f, w, n]) => { const p = files.find((x) => path.basename(x).toLowerCase().startsWith(n.toLowerCase())); return p ? `@font-face{font-family:'${f}';font-weight:${w};src:url(/${path.relative(path.join(root, 'public'), p)})}` : ''; }).join('');
 const server = http.createServer((q, s) => {
   const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
   if (u === '/') return s.setHeader('content-type', 'text/html'), s.end(`<style>${css}body{margin:0;background:#000}</style><canvas></canvas><script type=module src=/page.js></script>`);
