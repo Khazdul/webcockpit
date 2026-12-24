@@ -48,6 +48,8 @@ import { MapView, fromMap } from './views/map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
+import { lab } from './lab-now';
+import { PlaceWatch } from './place';
 import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
@@ -277,7 +279,9 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-const weather = new Weather({ bus, game, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
+const place = new PlaceWatch(bus);
+lab.subscribe(() => weather.sync());
+const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());

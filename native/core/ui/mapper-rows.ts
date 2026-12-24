@@ -9,10 +9,18 @@ import type { SettingsStore } from '../../../src/settings/store';
 import type { MapHoverMode, MapHoverSize } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import type { Cockpit } from '../cockpit';
+import type { MapStyle } from '../lab';
+import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
 import { type Option, type Pen, alpha } from './popup';
 import { type Rect, Svg, wrap } from './svg';
 
+const STYLES: readonly Option<MapStyle>[] = [
+  { value: 'flat', label: 'Flat' },
+  { value: 'land', label: 'Landscape' },
+  { value: 'board', label: 'Board' },
+  { value: 'parchment', label: 'Parchment' },
+];
 const HOVER: readonly Option<MapHoverMode>[] = [
   { value: 'off', label: 'Off' },
   { value: 'minimal', label: 'Minimal' },
@@ -33,6 +41,8 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
 export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles): void {
   const { e, sf, s, at } = p;
   const m = store.get().mapper;
+  const l = lab.get().map;
+  p.setting('Map', (x, y) => p.segmented('map-style', x, y, STYLES, l.style, (style) => (lab.update({ map: { style } }), p.p.ui.changed())), { help: 'Flat, or one of three in 3D' });
   const row = p.y;
   p.setting('Show map pane', (x, y) => p.toggle('map', x, y, cockpit.isOn('map'), (on) => cockpit.setOn('map', on)), { wide: at.w / 2 });
   p.y = row;

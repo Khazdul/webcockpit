@@ -19,12 +19,15 @@ import type { WeatherRuns } from '../../src/weather/hook';
 import type { RunEvent } from '../../src/runs/events';
 import { KillRater } from '../../src/runs/kill-rating';
 import type { Cockpit } from './cockpit';
+import type { PlaceWatch } from './place';
 import type { ToSky } from './sky';
 
 export interface WeatherHost {
   bus: Bus;
   game: GameState;
   settings: SettingsStore;
+  /** Where the character stands. */
+  place: PlaceWatch;
   cockpit: Cockpit;
   /** The game view is there, not the start page. */
   playing(): boolean;
@@ -35,7 +38,8 @@ export interface WeatherHost {
   runs: WeatherRuns;
 }
 
-const categoriesOf = ({ weather: w }: Readonly<Settings>): Categories => ({ sky: w.sky, daySky: w.daySky, precipitation: w.precipitation, lightning: w.lightning, fog: w.fog, darkness: w.darkness, body: w.body });
+/** The app has two switches where the web client has six: the weather, and what befalls the character. */
+const categoriesOf = ({ weather: { body } }: Readonly<Settings>): Categories => ({ ...ALL_CATEGORIES, body });
 
 const S = 1000;
 /** What `#weather` can hold fast. */

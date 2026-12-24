@@ -1,0 +1,175 @@
+// A stand-in for MUME that walks the real map (public/map/arda.mm2), for
+// trying what changes with the place: node tools/lab-mume.ts [port] [seconds]
+// (seconds 0: until stopped). Any name and password. Then:
+//   n s e w u d      a step, as the map has it (closed and hidden doors too)
+//   goto <text>      the first room of that name (goto #<index>: that room; goto terrain cavern [n])
+//   walk <moves>     several, one each PACE ms (default 250): walk 20 wanders so far, walk nnee goes so
+//   sky <w> <f>      Char.Vitals weather (' ~ " * or -) and fog (- = or .): `sky "`, `sky * =`, `sky none` (indoors)
+//   sun <what>       Event.Sun rise|light|set|dark;  moon rise|set;  darkness start|grow|shrink|end
+//   vitals <json>    Char.Vitals as given;  gmcp <Package> <json>: anything;  say <text>: a line of text
+//   tell, group, hurt, fight, stun, stand        a few things ready made
+import net from 'node:net';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const t = mkdtempSync(path.join(tmpdir(), 'lab-mume-'));
+execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [path.join(root, 'src/map/mm2.ts'), '--bundle', '--platform=node', '--format=cjs', `--outfile=${t}/mm2.cjs`, '--log-level=error']);
+const { readMm2 } = createRequire(import.meta.url)(`${t}/mm2.cjs`);
+rmSync(t, { recursive: true });
+const map = await readMm2(new Uint8Array(readFileSync(path.join(root, 'public/map/arda.mm2'))));
+const TERRAIN = ['undefined', 'indoors', 'city', 'field', 'forest', 'hills', 'mountains', 'shallow', 'water', 'rapids', 'underwater', 'road', 'brush', 'tunnel', 'cavern'];
+const DIRS = 'nsewud';
+const NAMES = ['north', 'south', 'east', 'west', 'up', 'down'];
+const [port = 4713, secs = 0] = process.argv.slice(2).map(Number);
+const pace = Number(process.env.PACE ?? 250);
+const to = (r: number, d: number): number | undefined => map.outTo.subarray(map.outStart[r * 7 + d], map.outStart[r * 7 + d + 1])[0];
+const first = (f: (r: number) => boolean, n = 0): number => {
+  for (let r = 0; r < map.roomCount; r++) if (f(r) && n-- <= 0) return r;
+  return -1;
+};
+const START = first((r) => map.names[r] === (process.env.ROOM ?? 'Sign of the Prancing Pony Inn'));
+
+net.createServer((s) => {
+  const GA = Buffer.from([255, 249]);
+  s.setNoDelay(true);
+  s.on('error', () => {});
+  let at = Math.max(0, START);
+  let step = 0;
+  let buf = Buffer.alloc(0);
+  let walking: ReturnType<typeof setInterval> | undefined;
+  const say = (text: string): void => void s.write(Buffer.concat([Buffer.from(`${text}\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`), GA]));
+  const gmcp = (pkg: string, data: unknown): void => void s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
+  const room = (moved?: string): void => {
+    if (moved) gmcp('Event.Moved', { dir: moved });
+    const exits: Record<string, unknown> = {};
+    const seen: string[] = [];
+    for (let d = 0; d < 6; d++) {
+      const flags = map.exitFlags[at * 7 + d]!;
+      const door = map.doorFlags[at * 7 + d]!;
+      if (!(flags & 1) || (flags & 2 && door & 1)) continue;
+      const q = to(at, d);
+      exits[DIRS[d]!] = { ...(q !== undefined && map.serverId[q] ? { id: map.serverId[q] } : {}), flags: [...(flags & 2 ? ['door'] : []), ...(flags & 4 ? ['road'] : [])] };
+      seen.push(flags & 2 ? `(${NAMES[d]})` : NAMES[d]!);
+    }
+    const terrain = TERRAIN[map.terrain[at]!]!;
+    gmcp('Room.Info', { ...(map.serverId[at] ? { id: map.serverId[at] } : {}), area: map.areas[at] || 'Arda', name: map.names[at], desc: map.descs[at], environment: terrain, exits });
+    const esc = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    say(`<room><name>\x1b[32m${esc(map.names[at]!)}\x1b[0m</name>\r\n<description>${esc(map.descs[at]!).trimEnd().replace(/\n/g, '\r\n')}\r\n</description><exits>Exits: ${seen.join(', ') || 'none'}.\r\n</exits></room>`.replace(/\r\n<\/exits>/, '</exits>'));
+  };
+  const go = (d: number): boolean => {
+    const q = map.exitFlags[at * 7 + d]! & 1 ? to(at, d) : undefined;
+    if (q === undefined) return say('Alas, you cannot go that way...'), false;
+    at = q;
+    room(NAMES[d]);
+    return true;
+  };
+  const world = (): void => {
+    gmcp('Char.Name', { name: 'Gittan', fullname: 'A Mock' });
+    gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
+    gmcp('Char.Vitals', { hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, xp: 9500000, tp: 40000, position: 'standing', weather: ' ', fog: null, light: '*' });
+    gmcp('Comm.Channel.List', [{ name: 'tales', caption: 'Tales' }, { name: 'tells', caption: 'Tells' }, { name: 'says', caption: 'Says' }]);
+  };
+  s.write(Buffer.from([255, 251, 201]));
+  s.write(Buffer.concat([Buffer.from('A stand-in for MUME, on the real map.\r\n\r\nBy what name do you wish to be known? '), GA]));
+  const line = (l: string): void => {
+    process.stdout.write(`< ${JSON.stringify(l)}\n`);
+    if (step === 0) return step++, void s.write(Buffer.concat([Buffer.from([255, 251, 1]), Buffer.from('Account pass phrase: '), GA]));
+    if (step === 1) {
+      step++;
+      s.write(Buffer.from([255, 252, 1]));
+      s.write('\r\nReconnecting.\r\n');
+      world();
+      return room();
+    }
+    const [word = '', ...more] = l.trim().split(/\s+/);
+    const rest = l.trim().slice(word.length).trim();
+    clearInterval(walking);
+    if (word === '') return say('');
+    if (word.length === 1 && DIRS.includes(word)) return void go(DIRS.indexOf(word));
+    switch (word) {
+      case 'l':
+      case 'look':
+        return room();
+      case 'goto': {
+        const r = rest.startsWith('#') ? Number(rest.slice(1)) : more[0] === 'terrain' ? first((q) => TERRAIN[map.terrain[q]!] === more[1], Number(more[2] ?? 0)) : first((q) => map.names[q]!.toLowerCase().includes(rest.toLowerCase()));
+        if (!(r >= 0 && r < map.roomCount)) return say('There is no such room.');
+        at = r;
+        return room();
+      }
+      case 'walk': {
+        let left = /^\d+$/.test(rest) ? Number(rest) : rest.length;
+        const moves = /^\d+$/.test(rest) ? null : rest;
+        let i = 0;
+        let last = -1;
+        walking = setInterval(() => {
+          if (left-- <= 0) return clearInterval(walking);
+          if (moves) return void go(DIRS.indexOf(moves[i++]!));
+          const open = [0, 1, 2, 3, 4, 5].filter((d) => map.exitFlags[at * 7 + d]! & 1 && to(at, d) !== undefined);
+          const on = open.filter((d) => d !== (last ^ 1));
+          const from = on.length ? on : open;
+          if (!from.length) return clearInterval(walking);
+          last = from.includes(last) && Math.random() < 0.7 ? last : from[Math.floor(Math.random() * from.length)]!;
+          go(last);
+        }, pace);
+        return;
+      }
+      case 'sky':
+        gmcp('Char.Vitals', { weather: more[0] === 'none' ? null : more[0] === '-' || more[0] === 'clear' || !more[0] ? ' ' : more[0], fog: more[1] === '-' || more[1] === '=' ? more[1] : null });
+        return say('The sky changes.');
+      case 'sun':
+        return gmcp('Event.Sun', { what: more[0] }), say('The sun does so.');
+      case 'moon':
+        return gmcp('Event.Moon', { what: more[0] }), say('The moon does so.');
+      case 'darkness':
+        return gmcp('Event.Darkness', { what: more[0] }), say('The darkness does so.');
+      case 'vitals':
+      case 'gmcp':
+        try {
+          if (word === 'vitals') gmcp('Char.Vitals', JSON.parse(rest));
+          else gmcp(more[0]!, JSON.parse(rest.slice(more[0]!.length)));
+          return say('Ok.');
+        } catch (e) {
+          return say(String(e));
+        }
+      case 'say':
+        return say(rest);
+      case 'tell':
+        gmcp('Comm.Channel.Text', { channel: 'tells', talker: 'Borin', 'talker-type': 'ally', text: "Borin tells you 'on my way'" });
+        return say("Borin tells you 'on my way'");
+      case 'group':
+        gmcp('Group.Set', [
+          { id: 1, name: 'Gittan', type: 'you', hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
+          { id: 2, name: 'Borin', type: 'ally', 'hp-string': 'hurt', position: 'standing', room: map.names[at], mapid: map.serverId[at] },
+          { id: 3, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
+        ]);
+        return say('Your group stands here.');
+      case 'hurt':
+        return gmcp('Char.Vitals', { hp: 41 }), say('That really HURT!');
+      case 'fight':
+        return gmcp('Char.Vitals', { opponent: 'a cave troll', 'opponent-hits': 'wounded', position: 'fighting' }), say('A cave troll hits you hard.');
+      case 'stun':
+        return gmcp('Char.Vitals', { position: 'stunned' }), say("You're stunned.");
+      case 'stand':
+        return gmcp('Char.Vitals', { position: 'standing', opponent: null, hp: 240 }), say('You stand up.');
+      case 'quit':
+        return void s.end('Goodbye.\r\n');
+      default:
+        return say(`You did: ${l}`);
+    }
+  };
+  s.on('close', () => clearInterval(walking));
+  s.on('data', (d) => {
+    buf = Buffer.concat([buf, d]);
+    if (buf.includes('\xff\xfa\xc9Core.Ping', 0, 'latin1')) gmcp('Core.Ping', '');
+    const text = buf.toString('latin1').replace(/\xff\xfa[^]*?\xff\xf0/g, '').replace(/\xff[\xfb-\xfe]./gs, '');
+    const parts = text.split(/\r?\n/);
+    buf = Buffer.from(parts.pop()!, 'latin1');
+    parts.forEach(line);
+  });
+}).listen(port, '127.0.0.1', () => console.log(`127.0.0.1:${port}, ${map.roomCount} rooms`));
+if (secs) setTimeout(() => process.exit(0), secs * 1000);

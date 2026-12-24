@@ -1,0 +1,69 @@
+# The lab: what only a desktop app can do (from 2026-12-24)
+
+The owner wants the app to go past the web client. This is built as experiments on the branch
+`native/lab` (worktree `../webcockpit-lab`); they try it and keep, change or drop each piece. Nothing here is
+on `main`, released, pushed or written to an account until they have chosen.
+
+## Decided with the owner, 2026-12-24
+
+- Hidden exits as text, as in MMapper, with a switch of its own; warnings (fall, no flee …) with another.
+- A magnifying glass on the map, a route drawn to a room (the app never walks), notes and pins of one's own.
+- A room pane (who is here). Map layers in a menu reached from the settings: not for daily play.
+- The map is flat as today, **or** 3D, of which there are several: a living landscape; a board (today's tiles, tilted
+  and a little raised); a parchment (a quick sketch: they may not like it). North is up from the start; the mouse
+  turns it, one press brings it back. Today's flat map always stays.
+- Caves and buildings: outdoor rooms fade on the map when one goes into a cave.
+- The weather is for the whole client, not the map. Its many switches become three: Weather, Character effects (stunned,
+  dying …), Balloons. A new sky drawn by the graphics card: "far more impressive", calm most of the time, grand at a
+  sunrise, a thunderstorm and the like. The text must always be easy to read. Today's details (birds, shooting stars, rays
+  that make the panes' borders gleam) are loved: none is lost, more are added.
+- Being indoors is only black today. A cave, a building, a town and a forest get a feeling each, in the whole client. It
+  belongs to Weather.
+- Fog of war: a switch, off by default; per character, filled from the saved runs.
+- Notices from the desktop when the app has not the keys: all that may be of interest, in few groups with a switch each.
+- The map in full screen, on the one screen or another. The owner has only the laptop's now.
+- It must look really good; battery is not the first concern, but the app stays efficient: full quality on mains, calmer on
+  battery.
+- **Not**: sound and music, seasons on the map, search through saved evenings, a film of a journey, pictures of areas.
+
+## Rules for every track
+
+1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
+   in English, conventional commits, with the attribution lines the session was given. Never push. Never touch `main`, the owner's
+   checkout (`../webcockpit`), `~/.config/mumecockpit`, `~/.local/opt/mumecockpit`, a program you did not start, or
+   ports 5173 and 8787. Never log in to the real MUME or the real account service.
+2. The text never waits. Nothing new runs on the window's thread or in the core before the text is out. Pictures come as
+   shared textures from the map's or the weather's thread. A thing nobody sees costs nothing.
+3. Work in files of your own. In shared files (`core/main.ts`, `core/lab.ts`, `core/ui/*-rows.ts`, `core/ui/settings-popup.ts`, `core/map.ts`,
+   `core/sky.ts`) add a few rows, and move nothing: others add theirs at the same time. `../src` is the web client's: use it, and change it only
+   where a small seam is missing, in a commit of its own that leaves the web client as it was.
+4. Switches: `core/lab.ts`, read by `lab` in `core/lab-now.ts` (core's thread only). They are kept in `lab.json`, never in the account.
+   Data of one's own goes in a file in the data folder too (`host.read`, `host.write`), never into a synced store.
+5. Where the character is: `core/place.ts`, from GMCP's Room.Info.
+6. Build: `tools/lab-build.sh` (two at a time on the machine; it waits its turn; `tools/lab-build.sh test` for the Rust tests).
+   Types: `npx tsc -p native/core` in the root. See it: `tools/lab-shot.sh` runs the app hidden on workspace 8 against `tools/lab-mume.ts`,
+   which walks the real map (both say how in their heads). Look at your pictures with Read, large, and be hard on them:
+   a picture that is only correct is not done. The machine: Intel Iris Xe, 3456x2160 at 60 Hz, 20 threads, the owner sitting at it.
+7. Commands are quick: split long ones and run the parts at once; a script that checks or measures ends within a minute.
+8. The app's look (ink, iron, warm lantern light; Hack and Cinzel) holds: `core/ui/kit.ts`, `popup.ts`, `frame.ts`. Texts in the app are English,
+   short, sentence case.
+9. Code derived from MMapper carries the header its other derived files have (`../src/map/search.ts`).
+10. At the end: types, unit tests of what is pure, `tools/scenes.mjs` where the look of what was there may have changed; then write
+    `notes/lab/<track>.md`: what it does, how to try it in five lines, what is not done, what it costs (measured), and what you
+    would do next. Report the same in short, with the paths of your three best pictures.
+
+## Tracks
+
+| Track | What | State |
+|---|---|---|
+| text | hidden exits and warnings after the exits line | wave 1 |
+| search | magnifying glass, route, notes and pins | wave 1 |
+| room | room pane, map layers | wave 1 |
+| land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | wave 1 |
+| sky | the new sky, rain, snow, fog, lightning, light on the panes | wave 1 |
+| notices | desktop notices; the map in full screen | wave 1 |
+| board | 3D: today's tiles raised | when land's ground is in |
+| parchment | 3D: the drawn map | when land's ground is in |
+| life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | when sky's ground is in |
+| place | cave, building, town, forest in the whole client; the map's fading outside | when sky's ground is in |
+| fog | fog of war | when land's ground is in |

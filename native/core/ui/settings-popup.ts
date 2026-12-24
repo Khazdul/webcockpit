@@ -2,7 +2,7 @@
 // that this app has.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
-import { BALLOONS_ROW, DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS } from '../../../src/chrome/weather-model';
+import { BALLOONS_ROW } from '../../../src/chrome/weather-model';
 import type { SettingsStore } from '../../../src/settings/store';
 import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES, type WeatherSettings } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
@@ -13,6 +13,8 @@ import type { Cockpit } from '../cockpit';
 import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { dockRows } from './dock-look';
+import type { NoticeKind } from '../lab';
+import { lab } from '../lab-now';
 import { mapperRows } from './mapper-rows';
 import { HexField, Mixer } from './pickers';
 import { type Option, Pen, Popup, alpha } from './popup';
@@ -24,7 +26,8 @@ const TABS = [
   { value: 'input', label: 'Text input' },
   { value: 'mapper', label: 'Mapper' },
   { value: 'docks', label: 'Docks' },
-  { value: 'weather', label: 'Weather effects' },
+  { value: 'weather', label: 'Weather' },
+  { value: 'notices', label: 'Notices' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 /** The tab chosen last. */
@@ -89,7 +92,8 @@ export class SettingsPopup extends Popup {
     else if (t === 'input') this.input(p);
     else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files);
     else if (t === 'docks') this.docks(p);
-    else this.weather(p);
+    else if (t === 'weather') this.weather(p);
+    else this.notices(p);
     p.y += p.e(0.46);
   }
 
@@ -275,17 +279,34 @@ export class SettingsPopup extends Popup {
 
   private weather(p: Pen): void {
     const { weather: w } = this.store.get();
-    const row = (key: keyof WeatherSettings, label: string, help: string, dim: boolean, from = 0): void => {
-      const draw = (): void =>
-        p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, w[key], (on) => this.store.update((d) => void (d.weather[key] = on))), { help, ...(from ? { from: p.at.x + from, wide: p.at.w - from } : {}) });
+    const row = (key: keyof WeatherSettings, label: string, help: string, dim: boolean): void => {
+      const draw = (): void => p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, w[key], (on) => this.store.update((d) => void (d.weather[key] = on))), { help });
       if (dim) p.s.group('opacity="0.45"', draw);
       else draw();
     };
-    row('enabled', 'Weather effects', MASTER_HELP, false);
-    for (const r of WEATHER_ROWS) {
-      row(r.key, r.label, r.help, !w.enabled);
-      if (r.key === 'sky') row('daySky', 'Blue day sky', DAY_SKY_HELP, !w.enabled || !w.sky, p.e(1.2));
-    }
+    row('enabled', 'Weather', 'The sky, the weather and the place you are in, behind the whole client', false);
+    row('body', 'Character effects', 'What befalls your character: asleep, stunned, dying', !w.enabled);
     row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game.', !w.enabled);
+    p.setting('New sky', (x, m) => p.toggle('lab-fresh', x, m, lab.get().weather.fresh, (fresh) => (lab.update({ weather: { fresh } }), this.ui.changed())), { help: 'Being tried: off gives the sky as it was' });
+  }
+
+  // ----------------------------------------------------------- notices
+
+  private notices(p: Pen): void {
+    const { on, kinds } = lab.get().notices;
+    p.setting('Notices', (x, m) => p.toggle('notices', x, m, on, (v) => (lab.update({ notices: { on: v } }), this.ui.changed())), { help: 'From your desktop, while the app has not the keys' });
+    const rows = (): void => {
+      for (const [k, label, help] of NOTICES)
+        p.setting(label, (x, m) => p.toggle(`notice-${k}`, x, m, kinds[k], (v) => (lab.update({ notices: { kinds: { [k]: v } } }), this.ui.changed())), { help });
+    };
+    if (on) rows();
+    else p.s.group('opacity="0.45"', rows);
   }
 }
+const NOTICES: readonly [NoticeKind, string, string][] = [
+  ['comm', 'Words to you', 'Tells, whispers, and your name in a channel'],
+  ['character', 'Your character', 'Attacked, badly hurt, dead, a level, an achievement'],
+  ['group', 'Your group', 'Somebody badly hurt, joins, leaves, dies'],
+  ['timers', 'Timers', 'A spell or a timer is about to end, or has'],
+  ['client', 'The client', 'The connection is lost, a letter from the game, a new version'],
+];
