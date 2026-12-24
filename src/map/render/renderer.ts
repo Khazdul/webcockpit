@@ -23,6 +23,22 @@ export interface TileStyle {
   tints?: RoomTints;
 }
 
+/** One kind of room that is lit over the map (the desktop app's layers). */
+export interface RoomLayer {
+  id: string;
+  /** 0xRRGGBB. */
+  color: number;
+  /** How strongly each room is lit, by room index: 0 (not) … 255. */
+  rooms: Uint8Array;
+}
+/** What is lit over the map's rooms, as plain data: a renderer draws it in its own way. */
+export interface RoomLayers {
+  /** In the order they are drawn, the last on top. */
+  lit: readonly RoomLayer[];
+  /** A flat colour for each room's ground in place of its tile, 0xRRGGBB by room index; null: the tiles. */
+  ground: Uint32Array | null;
+}
+
 export interface Renderer {
   /** A new map (null: none); meshes are rebuilt here, not per frame. */
   setMap(map: MapData | null): void;
@@ -49,6 +65,11 @@ export interface Renderer {
   setTokenSource?(src: TokenImageSource | null): void;
   /** A token picture arrived: build the scene again at the next render. */
   tokensChanged?(): void;
+  /**
+   * What is lit over the rooms (null: nothing), for the map given last;
+   * absent: the renderer has no layers. Said again after every `setMap`.
+   */
+  setLayers?(layers: RoomLayers | null): void;
   /** What the last scene build drew as tokens (tests): tokens, `+n` discs, HP arcs. */
   readonly tokenCounts?: { tokens: number; plus: number; arcs: number; hp: number };
   /** False while tiles or the font are still loading (absent: nothing to load). */
