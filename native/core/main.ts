@@ -46,7 +46,7 @@ import { CharacterView } from './views/character';
 import { Looks } from './looks';
 import { CommView } from './views/comm';
 import { OwnNotes } from './own-notes';
-import { MapView, fromMap } from './views/map';
+import { MapView, fromMap, sayUnder } from './views/map';
 import { FIELDS, FullMap, type FullWire } from './full-map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
@@ -361,7 +361,7 @@ for (const s of [game, looks, store, lab]) s.subscribe(() => full.changed());
 cockpit.onLayout(() => full.changed());
 lab.subscribe(() => (weather.sync(), map.sync()));
 lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
-const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
+const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), placed: sayUnder,
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());

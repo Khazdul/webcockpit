@@ -18,6 +18,7 @@ import { STYLES } from './map3d/index';
 import { NOON, type SkyNow } from './map3d/light';
 import { StyledRenderer } from './map3d/styled';
 import { exitHints } from './exits-line';
+import type { PlaceKind } from './place';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
@@ -26,7 +27,9 @@ type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 /** The layers to light over the map, by id (map-layers.ts). */
 type Layers = { t: 'layers'; ids: string[] };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
-type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
+type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
+  /** Where the character has come to, settled (core/weather.ts); null: the weather is off. */
+  | { t: 'under'; kind: PlaceKind | null; lamp: number };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
@@ -63,6 +66,9 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
+/** Under what roof the character is; null: the weather is off. */
+let under: PlaceKind | null = null;
+let lamp = 1;
 const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.requestRender(), hash: () => core.tracker.mapHash });
 
 const core = new MapWorkerCore({
@@ -94,6 +100,7 @@ const core = new MapWorkerCore({
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
     });
     styled.setSky(sky);
+    styled.setUnder(under, lamp);
     styled.choose(look);
     return styled;
   },
@@ -137,6 +144,10 @@ Object.assign(globalThis, {
     if (m.t === 'seek' || m.t === 'spot' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
     if (m.t === 'style') return styled ? styled.choose((look = m.name)) : void (look = m.name);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
+    if (m.t === 'under') {
+      [under, lamp] = [m.kind, m.lamp];
+      return styled?.setUnder(under, lamp);
+    }
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return styled?.north();
     if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);

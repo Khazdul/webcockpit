@@ -20,7 +20,7 @@ import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
 import { compassBox } from '../map3d/compass';
-import { MapLight } from '../map-light';
+import { MapLight, settlePlace } from '../map-light';
 import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
 import type { ToFog } from '../fog/fog';
@@ -29,6 +29,7 @@ import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import type { Look } from '../place-look';
 import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
 import { legend } from '../ui/legend';
@@ -62,6 +63,12 @@ export interface MapEnv extends PaneEnv {
 const CLICK_PX = 4;
 
 const say = (m: ToMap): void => host.post(host.pack(m));
+
+/** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
+export function sayUnder(look: Readonly<Look> | null): void {
+  say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
+  settlePlace(look && look.kind);
+}
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
 const arcHp = (hp: number | null): number | null => (hp === null || hp >= 1 ? hp : Math.min(0.99, Math.round(hp * 100) / 100));
@@ -136,7 +143,7 @@ export class MapView implements Pane {
       this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
       finder.own.changed = () => this.finder!.noted();
     }
-    this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
