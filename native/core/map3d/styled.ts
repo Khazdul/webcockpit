@@ -233,6 +233,7 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
       gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you,
+      back: () => stage.begin(sw, sh),
       ground: (others) => void overlay.ground(cam, this.scene, light.now.time, others),
     };
     const want = this.style!.draw(frame);

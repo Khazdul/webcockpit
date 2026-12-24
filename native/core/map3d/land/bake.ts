@@ -1,0 +1,383 @@
+// The ground of the landscape, painted once by the graphics card and then only
+// looked at: its heights with ridges, banks and crags (GROUND: height, slope,
+// openness; FINE texels a room) and its colours (PAINT: colour as square
+// roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
+// text's own picture never waits long for the card.
+
+import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
+import { type GL, Program, texture } from '../gl';
+import { HEIGHT_GLSL } from '../light';
+import { cornerTexture, gridOf } from '../style';
+import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+
+export const FINE = 4;
+const TILE = 40;
+/** Tiles at a go. */
+const GO = 5;
+
+/** The natural ground's classes in a shader. */
+const LAND_CLASS: Readonly<Record<number, number>> = { [T.FIELD]: 0, [T.BRUSH]: 1, [T.FOREST]: 2, [T.HILLS]: 3, [T.MOUNTAINS]: 4 };
+
+/** Value noise and sums of it, the same everywhere. */
+export const NOISE_GLSL = /* glsl */ `
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 71.7)); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; a *= 0.5; }
+  return s / 0.97;
+}
+float ridges(vec2 p) {
+  float s = 0.0, a = 0.5, w = 1.0;
+  for (int i = 0; i < 5; i++) {
+    float n = 1.0 - abs(noise(p) * 2.0 - 1.0);
+    n *= n * w; w = clamp(n * 1.7, 0.0, 1.0);
+    s += n * a; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 9.1; a *= 0.5;
+  }
+  return s;
+}
+`;
+
+const GROUND_GLSL = /* glsl */ `
+uniform sampler2D uCells, uSides, uFar;
+${HEIGHT_GLSL}
+${NOISE_GLSL}
+// w: field, brush, forest, hills, mountains, town, water, shallow, roofed
+struct Land { float w[9]; };
+ivec4 cellAt(ivec2 c) { return ivec4(texelFetch(uCells, clamp(c, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5); }
+vec4 bs(float f) { float g = 1.0 - f; return vec4(g*g*g, 3.0*f*f*f - 6.0*f*f + 4.0, 3.0*g*g*g - 6.0*g*g + 4.0, f*f*f) / 6.0; }
+Land landAt(vec2 p) {
+  Land l;
+  for (int k = 0; k < 9; k++) l.w[k] = 0.0;
+  vec2 warp = vec2(fbm(p * 1.3), fbm(p * 1.3 + 40.0)) - 0.5;
+  vec2 u = p - uGrid.xy + warp * 0.85 - 0.5;
+  ivec2 c = ivec2(floor(u));
+  vec2 f = u - vec2(c);
+  vec4 wx = bs(f.x), wy = bs(f.y);
+  float wet = 0.0;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    ivec4 k = cellAt(c + ivec2(i - 1, j - 1));
+    float w = wx[i] * wy[j];
+    if (k.r >= 7 && k.r <= 10 && k.b != 3) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
+    float s = w * w * w;
+    if (k.r == 2) l.w[5] += s;
+    else if (k.b == 2) l.w[5] += s * 0.4;
+    else l.w[k.g] += s;
+  }
+  float sum = 0.0;
+  for (int k = 0; k < 6; k++) sum += l.w[k];
+  for (int k = 0; k < 6; k++) l.w[k] /= max(sum, 1e-6);
+  return l;
+}
+float farAt(vec2 p) { return texture(uFar, (p - uGrid.xy) / uGrid.zw).r * 32.0; }
+// How near a side that lets nobody through is (0 far, 1 on it), between two rooms under the sky.
+float wallNear(vec2 p, float wide) {
+  vec2 u = p - uGrid.xy;
+  ivec2 c = ivec2(floor(u));
+  ivec4 k = cellAt(c);
+  if (k.b != 1) return 0.0;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5);
+  vec2 f = u - vec2(c);
+  float d = 9.0;
+  if (s.r == 8) d = min(d, 1.0 - f.y);
+  if (s.g == 8) d = min(d, f.y);
+  if (s.b == 8) d = min(d, 1.0 - f.x);
+  if (s.a == 8) d = min(d, f.x);
+  return 1.0 - smoothstep(0.0, wide, d);
+}
+float waterAt(Land l, vec2 p) { return smoothstep(0.30, 0.46, l.w[6] + l.w[7] + (noise(p * 5.0) - 0.5) * 0.05); }
+float groundAt(vec2 p, Land l) {
+  float d = farAt(p);
+  float off = smoothstep(0.2, 5.0, d);
+  float h = heightAt(p);
+  float r = ridges(p * 0.17 + 5.0);
+  float r2 = ridges(p * 0.55);
+  float mtn = l.w[4], hill = l.w[3];
+  h += mtn * mix(0.42 * (r2 - 0.35), min(d, 12.0) * 0.42 * (0.25 + 1.3 * r) + 0.7 * (r2 - 0.3), off);
+  h += hill * mix(0.16, 0.9, off) * (fbm(p * 0.45) - 0.45) * 1.6;
+  h += (l.w[0] + l.w[1] + l.w[2]) * (fbm(p * 0.7) - 0.5) * mix(0.10, 0.5, off);
+  float crag = wallNear(p + (vec2(noise(p * 4.0), noise(p * 4.0 + 9.0)) - 0.5) * 0.16, 0.25);
+  h += crag * (mtn * 0.5 + hill * 0.2) * (0.45 + 0.9 * noise(p * 6.0));
+  float wet = l.w[6] + l.w[7];
+  h -= 0.2 * smoothstep(0.1, 0.42, wet);
+  return h;
+}
+`;
+
+const QUAD = /* glsl */ `#version 300 es
+uniform vec4 uTile; // x, y, side in rooms (x, y)
+uniform vec4 uGrid;
+out vec2 vP;
+void main() {
+  vec2 a = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vP = uTile.xy + a * uTile.zw;
+  gl_Position = vec4((vP - uGrid.xy) / uGrid.zw * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const HEIGHTS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vP;
+${GROUND_GLSL}
+out vec4 o;
+void main() {
+  const float e = 0.12;
+  Land l = landAt(vP);
+  float h = groundAt(vP, l);
+  float x = groundAt(vP + vec2(e, 0.0), landAt(vP + vec2(e, 0.0)));
+  float y = groundAt(vP + vec2(0.0, e), landAt(vP + vec2(0.0, e)));
+  // Openness: how much higher the land around is.
+  float a = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float t = float(i) * 0.7854 + 0.3;
+    vec2 q = vP + vec2(cos(t), sin(t)) * (i % 2 == 0 ? 0.45 : 1.3);
+    a += clamp((heightAt(q) - heightAt(vP)) * (i % 2 == 0 ? 1.6 : 0.7), -0.3, 1.0);
+  }
+  o = vec4(h, (h - x) / e, (h - y) / e, clamp(1.0 - a * 0.22, 0.35, 1.0));
+}`;
+
+const PAINT = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vP;
+${GROUND_GLSL}
+uniform highp sampler2D uGround;
+out vec4 o;
+
+float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+
+void main() {
+  vec2 p = vP;
+  Land l = landAt(p);
+  vec4 g = texture(uGround, (p - uGrid.xy) / uGrid.zw);
+  float steep = length(g.yz);
+  float n1 = fbm(p * 0.35), n2 = fbm(p * 1.7 + 11.0), n3 = fbm(p * 6.0 + 3.0), n4 = noise(p * 26.0);
+  float d = farAt(p);
+
+  // Grass, from fresh in the lows to dry on the heights, with flowers in some places.
+  vec3 grass = mix(vec3(0.085, 0.135, 0.030), vec3(0.185, 0.205, 0.060), smoothstep(0.3, 0.72, n1 * 0.6 + n2 * 0.45));
+  grass = mix(grass, vec3(0.235, 0.215, 0.085), 0.5 * smoothstep(0.55, 0.8, n2));
+  grass *= 0.8 + 0.4 * n3;
+  vec3 brush = mix(vec3(0.115, 0.125, 0.045), vec3(0.195, 0.165, 0.07), n2) * (0.7 + 0.6 * n3);
+  vec3 floor_ = mix(vec3(0.035, 0.055, 0.018), vec3(0.085, 0.07, 0.032), smoothstep(0.35, 0.7, n2)) * (0.7 + 0.6 * n3);
+  vec3 heath = mix(vec3(0.165, 0.155, 0.055), vec3(0.235, 0.185, 0.095), n2) * (0.75 + 0.5 * n3);
+  // Rock with layers that lean.
+  float strata = noise(vec2(g.x * 7.0 + n2 * 3.0, n1 * 6.0));
+  vec3 rock = mix(vec3(0.105, 0.102, 0.105), vec3(0.235, 0.215, 0.195), strata * 0.65 + n3 * 0.35);
+  rock = mix(rock, vec3(0.17, 0.135, 0.1), 0.35 * smoothstep(0.5, 0.75, n1));
+  float bare = smoothstep(0.45, 1.0, steep + (n3 - 0.5) * 0.7);
+  vec3 c = grass * l.w[0] + brush * l.w[1] + floor_ * l.w[2] + mix(heath, rock, bare * 0.8) * l.w[3];
+  vec3 alp = mix(rock, heath * 0.85, 0.45 * (1.0 - bare) * smoothstep(0.35, 0.6, n2));
+  // Snow lies high and where it is not too steep.
+  float snow = smoothstep(3.9, 5.2, g.x + (n2 - 0.5) * 2.4) * smoothstep(1.5, 0.7, steep + (n3 - 0.5) * 0.5);
+  alp = mix(alp, vec3(0.62, 0.67, 0.74) * (0.9 + 0.2 * n3), snow);
+  c += alp * l.w[4];
+  // A town's ground: trodden, with stones in it.
+  vec3 paved = mix(vec3(0.185, 0.165, 0.14), vec3(0.265, 0.24, 0.205), n3 * 0.6 + n4 * 0.4);
+  c += paved * l.w[5];
+  c = mix(c, rock * 0.9, 0.7 * smoothstep(0.9, 1.6, steep) * (1.0 - l.w[4]));
+
+  // Roads and the paths between the rooms: from each room's own middle to its open sides.
+  vec2 u = p - uGrid.xy + (vec2(noise(p * 3.1), noise(p * 3.1 + 5.0)) - 0.5) * 0.10;
+  ivec2 ci = ivec2(floor(u));
+  ivec4 k = cellAt(ci);
+  float water = waterAt(l, p);
+  if (k.b == 1) {
+    vec2 f = u - vec2(ci);
+    vec2 mid = vec2(0.5) + (hash2(vec2(ci)) - 0.5) * 0.22;
+    ivec4 s = ivec4(texelFetch(uSides, ci, 0) * 255.0 + 0.5);
+    float road = 9.0, path = 9.0;
+    for (int i = 0; i < 4; i++) {
+      int v = s[i];
+      if ((v & 7) == 0) continue;
+      ivec2 q = ci + (i == 0 ? ivec2(0, 1) : i == 1 ? ivec2(0, -1) : i == 2 ? ivec2(1, 0) : ivec2(-1, 0));
+      // The two rooms meet at the same place on the side.
+      float j = 0.5 + (hash(vec2(min(ci, q)) + (i < 2 ? 17.0 : 53.0)) - 0.5) * 0.3;
+      vec2 e = i == 0 ? vec2(j, 1.0) : i == 1 ? vec2(j, 0.0) : i == 2 ? vec2(1.0, j) : vec2(0.0, j);
+      float dd = seg(f, mid, e);
+      if ((v & 32) != 0) road = smin(road, dd, 0.16);
+      else path = smin(path, dd, 0.1);
+    }
+    float tread = k.r == 2 ? 0.0 : 1.0;
+    float pw = (1.0 - smoothstep(0.025, 0.085, path + (n3 - 0.5) * 0.05)) * 0.5 * tread * (1.0 - water);
+    c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3), pw);
+    float rd = 1.0 - smoothstep(0.13, 0.19, road + (n3 - 0.5) * 0.06);
+    float ruts = smoothstep(0.012, 0.03, abs(road - 0.062));
+    vec3 dirt = mix(vec3(0.21, 0.165, 0.11), vec3(0.335, 0.275, 0.19), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts);
+    float verge = (1.0 - smoothstep(0.15, 0.27, road + (n3 - 0.5) * 0.1)) * 0.45;
+    c = mix(c, vec3(0.2, 0.17, 0.085), verge * (1.0 - water));
+    c = mix(c, dirt, rd * (1.0 - water * 0.6));
+  }
+  if (k.b == 2) {
+    // Planks, a room's one way, its neighbour's the other.
+    vec2 q = ((ci.x + ci.y) & 1) == 0 ? p : p.yx;
+    float board = floor(q.x * 6.0);
+    c = mix(vec3(0.235, 0.15, 0.08), vec3(0.32, 0.215, 0.12), hash(vec2(board, floor(q.y * 1.5 + hash(vec2(board, 3.0)) * 4.0)))) * (0.8 + 0.4 * n3);
+    c *= smoothstep(0.0, 0.1, abs(fract(q.x * 6.0) - 0.5) - 0.0) * 0.35 + 0.65;
+  } else if (k.b == 3) {
+    c = (k.r == 13 ? vec3(0.17, 0.145, 0.12) : vec3(0.15, 0.15, 0.17)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
+    if (k.r >= 7 && k.r <= 10) { c = vec3(0.02, 0.07, 0.1); water = 1.0; }
+  }
+  // Banks: wet sand and stones; the bed is what one sees through the water.
+  float wet = l.w[6] + l.w[7];
+  float bank = smoothstep(0.17, 0.33, wet + (n3 - 0.5) * 0.1) * (1.0 - water);
+  c = mix(c, mix(vec3(0.17, 0.145, 0.1), vec3(0.26, 0.23, 0.18), n4), bank * 0.75);
+  float shoal = l.w[7] / max(wet, 1e-4);
+  vec3 bed = mix(vec3(0.016, 0.062, 0.088), vec3(0.075, 0.125, 0.115), shoal);
+  bed = mix(bed, vec3(0.105, 0.14, 0.12), 0.5 * (1.0 - smoothstep(0.36, 0.62, wet)));
+  c = mix(c, bed * (0.85 + 0.3 * n3), water);
+  o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
+}`;
+
+/** What of each cell the shaders look up. */
+export function cellTextures(gl: GL, o: World): { cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture } {
+  const n = o.w * o.h;
+  const { map } = o;
+  const cells = new Uint8Array(n * 4);
+  const sides = new Uint8Array(n * 4);
+  const far = new Uint8Array(n);
+  const flow = new Float32Array(n * 2);
+  const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
+  for (let c = 0; c < n; c++) {
+    const r = o.room[c]!;
+    const t = o.kind[c]!;
+    let g = natural(c);
+    if (g < 0) {
+      // Under a road, a river, a house: what lies around.
+      const count = [0.1, 0, 0, 0, 0];
+      const x = c % o.w;
+      for (let j = -2; j <= 2; j++) {
+        for (let i = -2; i <= 2; i++) {
+          const q = c + j * o.w + i;
+          if (q < 0 || q >= n || x + i < 0 || x + i >= o.w) continue;
+          const k = natural(q);
+          if (k >= 0) count[k]! += Math.abs(i) + Math.abs(j) < 2 ? 2 : 1;
+        }
+      }
+      g = count.indexOf(Math.max(...count));
+      if (r >= 0 && o.inside[r] === CAVE) g = count[4]! + count[3]! > count[0]! ? 4 : g;
+    }
+    cells[c * 4] = t;
+    cells[c * 4 + 1] = g;
+    // 0: no room, 1: under the sky, 2: a house, 3: a cave.
+    cells[c * 4 + 2] = r < 0 ? 0 : 1 + o.inside[r]!;
+    cells[c * 4 + 3] = r < 0 ? 0 : map.light[r]!;
+    far[c] = Math.min(255, o.dist[c]! * 8);
+    if (r < 0) continue;
+    for (let d = 0; d < 4; d++) {
+      const s = o.side[r * 4 + d]!;
+      const q = c + [o.w, -o.w, 1, -1][d]!;
+      const to = o.room[q] ?? -1;
+      // 8: nobody comes through to the room beside. 32: a road goes on.
+      const road = t === T.ROAD && to >= 0 && map.terrain[to] === T.ROAD && (s & 7) !== SIDE.WALL && (s & NEXT) !== 0;
+      const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
+      const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
+      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0);
+      if (isWet(t) && map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.FLOW) {
+        flow[c * 2]! += [0, 0, 1, -1][d]!;
+        flow[c * 2 + 1]! += [1, -1, 0, 0][d]!;
+      }
+    }
+  }
+  // The stream goes on where the map does not say how.
+  for (let s = 0; s < 6; s++) {
+    for (let c = o.w; c < n - o.w; c++) {
+      if (!isWet(o.kind[c]!) || (flow[c * 2] !== 0 || flow[c * 2 + 1] !== 0) && s < 5) continue;
+      for (const k of [0, 1]) flow[c * 2 + k] = 0.5 * flow[c * 2 + k]! + 0.24 * (flow[(c - 1) * 2 + k]! + flow[(c + 1) * 2 + k]! + flow[(c - o.w) * 2 + k]! + flow[(c + o.w) * 2 + k]!);
+    }
+  }
+  const fl = new Uint8Array(n * 4);
+  for (let c = 0; c < n; c++) {
+    const [x, y] = [flow[c * 2]!, flow[c * 2 + 1]!];
+    const l = Math.max(1, Math.hypot(x, y));
+    fl[c * 4] = 128 + (x / l) * 127;
+    fl[c * 4 + 1] = 128 + (y / l) * 127;
+    fl[c * 4 + 2] = o.kind[c] === T.RAPIDS ? 255 : 0;
+    fl[c * 4 + 3] = 255;
+  }
+  const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
+  return {
+    cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }),
+    sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }),
+    far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }),
+    flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }),
+  };
+}
+
+export class Baked {
+  readonly corner: WebGLTexture;
+  readonly cells: WebGLTexture;
+  readonly sides: WebGLTexture;
+  readonly far: WebGLTexture;
+  readonly flow: WebGLTexture;
+  readonly ground: WebGLTexture;
+  readonly paint: WebGLTexture;
+  private readonly fbo: [WebGLFramebuffer, WebGLFramebuffer];
+  private readonly progs: [Program, Program];
+  private readonly vao: WebGLVertexArrayObject;
+  private at = 0;
+  private readonly tiles: number;
+  private readonly cols: number;
+
+  constructor(private readonly gl: GL, private readonly o: World) {
+    this.corner = cornerTexture(gl, o);
+    const c = cellTextures(gl, o);
+    [this.cells, this.sides, this.far, this.flow] = [c.cells, c.sides, c.far, c.flow];
+    this.ground = texture(gl, { w: o.w * FINE, h: o.h * FINE, inner: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: null });
+    this.paint = texture(gl, { w: o.w * FINE * 2, h: o.h * FINE * 2, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
+    const fbo = (t: WebGLTexture): WebGLFramebuffer => {
+      const f = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('this graphics card cannot draw the ground');
+      return f;
+    };
+    this.fbo = [fbo(this.ground), fbo(this.paint)];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.progs = [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, PAINT)];
+    this.vao = gl.createVertexArray()!;
+    this.cols = Math.ceil(o.w / TILE);
+    this.tiles = this.cols * Math.ceil(o.h / TILE);
+  }
+  /** Some tiles more; true: all is painted. */
+  step(): boolean {
+    const { gl, o } = this;
+    if (this.at >= this.tiles * 2) return true;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this.vao);
+    for (let n = 0; n < GO && this.at < this.tiles * 2; n++, this.at++) {
+      const pass = this.at < this.tiles ? 0 : 1;
+      const i = this.at % this.tiles;
+      const k = FINE * (pass + 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[pass]);
+      gl.viewport(0, 0, o.w * k, o.h * k);
+      const x = (i % this.cols) * TILE;
+      const y = Math.floor(i / this.cols) * TILE;
+      const p = this.progs[pass]!.use();
+      p.set('uTile', o.x0 + x, o.y0 + y, Math.min(TILE, o.w - x), Math.min(TILE, o.h - y)).set('uGrid', ...gridOf(o));
+      p.tex('uCorner', 0, this.corner).tex('uCells', 1, this.cells).tex('uSides', 2, this.sides).tex('uFar', 3, this.far);
+      if (pass) p.tex('uGround', 4, this.ground);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (this.at < this.tiles * 2) return false;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.paint);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return true;
+  }
+  dispose(): void {
+    const { gl } = this;
+    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint]) gl.deleteTexture(t);
+    for (const f of this.fbo) gl.deleteFramebuffer(f);
+    for (const p of this.progs) p.dispose();
+    gl.deleteVertexArray(this.vao);
+  }
+}

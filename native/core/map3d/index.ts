@@ -1,6 +1,6 @@
 // The looks in 3D by name (core/lab.ts `MapStyle`).
 import { board } from './board';
-import { land } from './land';
+import { land } from './land/index';
 import { parchment } from './parchment';
 import type { StyledHost } from './styled';
 
