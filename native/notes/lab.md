@@ -51,6 +51,11 @@ on `main`, released, pushed or written to an account until they have chosen.
 10. At the end: types, unit tests of what is pure, `tools/scenes.mjs` where the look of what was there may have changed; then write
     `notes/lab/<track>.md`: what it does, how to try it in five lines, what is not done, what it costs (measured), and what you
     would do next. Report the same in short, with the paths of your three best pictures.
+11. The owner follows along (their wish, 2026-12-24) and comments on pictures. Put them in
+    `~/.cache/webcockpit-lab-pictures/<track>/NN-name.jpg` (at most 1800 px wide, quality 88), with `NN-name.txt` beside: one line in Swedish of
+    what is seen, and a question if there is a choice. Early and at each step forward, 3 to 10 in all, never the same thing twice. Where the
+    taste could go several ways, show two or three directions as `NN-a-…`, `NN-b-…` before you polish one; do not wait for the
+    answer, go on with your own choice, it comes to you as a message. Only the stand-in's world in them, never the owner's data.
 
 ## Tracks
 
