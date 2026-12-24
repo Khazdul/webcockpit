@@ -9,6 +9,7 @@
 // neighbours are, the table reads the pieces near a place), so that nothing
 // is drawn twice and nothing crawls when the map moves.
 
+import type { BoardLook } from '../lab';
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import { type Cords, type Level, type PartName, CORD, END, PARTS, WALL, buildLevel, cellsOf, cordsOf, linesOf, topsOf } from './board-parts';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
@@ -47,7 +48,7 @@ export interface Look {
   bevel: number;
   shine: number;
 }
-export const LOOKS: Readonly<Record<string, Look>> = {
+export const LOOKS: Readonly<Record<BoardLook, Look>> = {
   slate: { table: 0, tableA: 0x23272b, tableB: 0x16181b, inlay: 0x6e5c40, core: 0x6b5d4a, edge: 0xb79a68, wall: 0x4b4a4c, border: 0x3c3a38, door: 0xa8622a, hidden: 0x5d5a5a, post: 0xb08a4a, cord: 0xe8dcc0, bevel: 1, shine: 0.5 },
   oak: { table: 1, tableA: 0x4a3322, tableB: 0x2a1d14, inlay: 0xc79a4e, core: 0xc89d62, edge: 0xf0d6a2, wall: 0xb8935f, border: 0x8a6538, door: 0x7c2f1c, hidden: 0xd0b480, post: 0xd9a441, cord: 0xf2e2bd, bevel: 1, shine: 0.35 },
   plain: { table: 2, tableA: 0x2e3436, tableB: 0x272c2e, inlay: 0x3b4245, core: 0x565e62, edge: 0x5a6266, wall: 0x141516, border: 0x1b1d1e, door: 0xc07a34, hidden: 0x2a2624, post: 0x25282a, cord: 0xf0f0ea, bevel: 0.45, shine: 0.1 },
@@ -203,6 +204,7 @@ class Board implements Style {
   private cells: { z: number; tex: WebGLTexture } | null = null;
   private cords: { z: number; all: Cords } | null = null;
   private crisp: WebGLTexture | null = null;
+  readonly stepped = true;
   top = 1.2;
 
   constructor(h: StyleHost, look: Look) {
@@ -264,6 +266,7 @@ class Board implements Style {
   }
   private programs(): void {
     this.add('piece', /* glsl */ `
+uniform float uLay;
 layout(location = 0) in vec4 aAt;
 layout(location = 1) in float aRing;
 layout(location = 2) in vec4 aA;
@@ -286,7 +289,7 @@ void main() {
   vec2 way = aAt.xy * 2.0 - 1.0;
   vec2 q = aAt.xy - way * (gap + R) + u * (R - e);
   float bz = mix(min(b.x, b.y), max(b.x, b.y), 0.5);
-  float top = uHere.x > 0.5 ? aA.z : 0.022;
+  float top = uHere.x > 0.5 ? aA.z : uLay;
   float z = top - drop * bz * 0.8;
   if (aRing < 0.5) z = -0.01;
   if (aRing > 3.5) { q = vec2(0.5); z = top; }
@@ -713,6 +716,7 @@ void main() {
   float px = 1.0 / uHere.z;
   vec4 t = texture(uCloth, vP.xy / 7.0, -0.3);
   vec4 t2 = texture(uCloth, vP.yx / 43.0);
+  t2 = mix(textureLod(uCloth, vec2(0.5), 9.0), t2, smoothstep(5.0, 16.0, uHere.z));
   vec3 a = lin(t.rgb) * (0.7 + 0.6 * t2.g / max(0.05, textureLod(uCloth, vec2(0.5), 9.0).g));
   vec3 n = normalize(vec3((t.a - 0.5) * 0.5, (t2.a - 0.5) * 0.3, 1.0));
   // Brass lines set around the whole of the board.
@@ -749,16 +753,19 @@ layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec4 aA;
 uniform float uLift;
 out vec2 vAt;
+out vec2 vP;
 void main() {
-  vAt = aAt;
-  gl_Position = uView * vec4(aA.xy + aAt, uLift, 1.0);
+  vAt = aAt; vP = aA.xy + aAt;
+  gl_Position = uView * vec4(vP, uLift, 1.0);
 }`, /* glsl */ `
-in vec2 vAt;
+in vec2 vAt, vP;
 out vec4 o;
 void main() {
   vec2 e = min(vAt, 1.0 - vAt);
   float r = min(e.x, e.y), w = fwidth(vAt.x) + fwidth(vAt.y);
-  float a = 0.1 + 0.32 * smoothstep(0.03 + w, 0.03, r);
+  float a = 0.05 + 0.16 * smoothstep(0.018 + w, 0.018, r);
+  // One sees through it around oneself.
+  a *= mix(0.12, 1.0, smoothstep(1.5, 6.0, length(vP - uLantern.xy)));
   o = vec4(vec3(0.75, 0.78, 0.82) * a, a);
 }`);
   }
@@ -909,7 +916,7 @@ void main() {
       const { level } = s;
       if (level.z > f.layer) continue;
       const own = level.z === f.layer;
-      use('piece', own ? 1 : 0, own ? 1 : 0);
+      use('piece', own ? 1 : 0, own ? 1 : 0).set('uLay', 0.028 / (f.layer - level.z || 1));
       this.part(s, 'piece', inView, px <= 46);
       if (!own) continue;
       if (px > 5) {
@@ -928,6 +935,7 @@ void main() {
       .set('uInlay', ...srgb(look.inlay)).tex('uCells', 2, this.cells!.tex).tex('uCloth', 3, this.cloth);
     this.tableMesh.draw();
 
+    f.cloth();
     // What lies on the pieces.
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1054,4 +1062,4 @@ void main() {
     if (this.cloth) this.gl.deleteTexture(this.cloth);
   }
 }
-export const board: MakeStyle = (h) => new Board(h, LOOKS[(globalThis as { boardLook?: string }).boardLook ?? 'slate']!);
+export const board: MakeStyle = (h) => new Board(h, LOOKS[h.look as BoardLook] ?? LOOKS.slate);

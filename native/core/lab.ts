@@ -6,12 +6,15 @@
 // looks for them. A field missing in the file has its default.
 
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
+/** What the board is made of. */
+export type BoardLook = 'slate' | 'oak' | 'plain';
 /** What may tell the player something while they do something else. */
 export type NoticeKind = 'comm' | 'character' | 'group' | 'timers' | 'client';
 
 export interface Lab {
   map: {
     style: MapStyle;
+    board: BoardLook;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
     /** The layers drawn over the map (track 3 names them). */
@@ -31,7 +34,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', fog: false, layers: [] },
+  map: { style: 'flat', board: 'slate', fog: false, layers: [] },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },

@@ -7,12 +7,14 @@ import type { AssetResolver } from '../../../src/map/assets';
 import { roomAt } from '../../../src/map/hover';
 import type { MapData } from '../../../src/map/model';
 import type { RGBA } from '../../../src/map/render/palette';
-import { type Projection, type Renderer, type TileStyle, createRenderer } from '../../../src/map/render/renderer';
+import type { Projection, Renderer, RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { MapStyle } from '../lab';
+import { FlatMap } from '../map-render/flat';
 import { Camera } from './camera';
+import { Drape } from './drape';
 import { type GL, Stage } from './gl';
 import type { Drawing } from './labels';
 import { LightNow, type SkyNow, mistShown } from './light';
@@ -40,10 +42,14 @@ export class StyledRenderer implements Renderer {
   readonly cam = new Camera();
   readonly light = new LightNow();
   private name: MapStyle = 'flat';
+  private look = '';
   private style: Style | null = null;
   private ready = false;
   private overlay: Overlay | null = null;
   private stage: Stage | null = null;
+  /** The map's layers, and the cloth they lie on in 3D. */
+  private lit: RoomLayers | null = null;
+  private drape: Drape | null = null;
   private map: MapData | null = null;
   private world: World | null = null;
   private scene: Scene = EMPTY_SCENE;
@@ -60,20 +66,23 @@ export class StyledRenderer implements Renderer {
   frames = 0;
 
   constructor(private readonly h: StyledHost) {
-    this.flat = createRenderer(h.gl, h.assets, h.onChange, h.style);
+    this.flat = new FlatMap(h.gl, h.assets, h.onChange, h.style);
   }
 
   // ----------------------------------------------------------------- the choice
 
-  choose(name: MapStyle): void {
-    if (name === this.name) return;
+  /** `look`: what it is made of, for a style that has several. */
+  choose(name: MapStyle, look = this.look): void {
+    if (name === this.name && look === this.look) return;
+    this.look = look;
+    if (name === this.name && name === 'flat') return;
     this.name = name;
     this.leave();
     if (name !== 'flat') {
       this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
-      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null });
+      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null, look: this.look });
       this.born = this.h.now();
       this.enter();
     } else {
@@ -89,6 +98,8 @@ export class StyledRenderer implements Renderer {
     return this.name;
   }
   private leave(): void {
+    this.drape?.dispose();
+    this.drape = null;
     clearTimeout(this.timer);
     this.style?.dispose();
     this.style = null;
@@ -103,6 +114,7 @@ export class StyledRenderer implements Renderer {
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top);
     this.overlay!.setWorld(w, this.style.heightOf);
+    this.drapeOver();
   }
   /** In 3D now. */
   private get deep(): boolean {
@@ -152,7 +164,9 @@ export class StyledRenderer implements Renderer {
     this.flat.setMap(map);
     this.map = map;
     this.world = null;
+    this.lit = null; // (it is of the old one: the worker says it again)
     this.overlay?.setWorld(null);
+    this.drapeOver();
     this.enter();
   }
   resize(w: number, h: number, dpr: number): void {
@@ -163,6 +177,19 @@ export class StyledRenderer implements Renderer {
   setScene(scene: Scene): void {
     this.scene = scene;
     if (!this.deep) this.flat.setScene(scene);
+  }
+  setLayers(layers: RoomLayers | null): void {
+    this.lit = layers;
+    this.flat.setLayers?.(layers);
+    this.drapeOver();
+  }
+  /** The cloth is there only while something is lit in 3D. */
+  private drapeOver(): void {
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl)).set(this.world, this.lit, this.style.height, this.style.stepped);
+    else {
+      this.drape?.dispose();
+      this.drape = null;
+    }
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
@@ -231,9 +258,17 @@ export class StyledRenderer implements Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    let laid = false;
     const frame: Frame = {
       gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, feet: overlay.feet(cam, this.scene),
-      ground: (others) => void overlay.ground(cam, this.scene, light.now.time, others),
+      cloth: () => {
+        if (!laid) this.drape?.draw(cam, view.layer);
+        laid = true;
+      },
+      ground: (others) => {
+        frame.cloth();
+        overlay.ground(cam, this.scene, light.now.time, others);
+      },
     };
     const want = this.style!.draw(frame);
     stage.end(w, h);

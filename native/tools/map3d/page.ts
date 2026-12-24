@@ -3,6 +3,7 @@
 // canvas for the picture and for the names.
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { StyledRenderer } from '../../core/map3d/styled';
+import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
 import { assetResolver } from '../../../src/map/assets';
 import { overlayFor } from '../../../src/map/tilesets';
@@ -57,7 +58,7 @@ interface Shot {
   you?: boolean;
   path?: number;
   time?: number;
-  /** A tileset's id (src/map/tilesets.ts), and the light a board or the like is made with (`globalThis.boardLook`). */
+  /** A tileset's id (src/map/tilesets.ts), and what a board is made of (core/lab.ts `BoardLook`). */
   tiles?: string;
   look?: string;
   /** Others in rooms so many steps along the way, and who they are (tokens of public/tokens); the player's own health. */
@@ -66,6 +67,8 @@ interface Shot {
   hp?: number;
   /** Marks some rooms along the way. */
   marks?: number[];
+  /** The map's layers (core/map-layers.ts). */
+  layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
 }
@@ -110,10 +113,6 @@ Object.assign(window, {
       r.setAssets(assetResolver({ kind: 'base', url: new URL('/map/', location.href).href, ...(overlay ? { tileset: overlay } : {}) }), { ...(overlay?.streamsAsIs ? { streamsAsIs: true } : {}), ...(overlay?.tints ? { tints: overlay.tints } : {}) });
       set = tiles;
     }
-    if (o.look !== (globalThis as { boardLook?: string }).boardLook) {
-      Object.assign(globalThis, { boardLook: o.look });
-      r.choose('flat');
-    }
     const { w = 850, h = 550, dpr = 2 } = o;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -121,8 +120,9 @@ Object.assign(window, {
     canvas.style.height = `${h}px`;
     for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
-    r.choose(o.style ?? 'land');
+    r.choose(o.style ?? 'land', o.look ?? '');
     r.setSky({ ...NOON, ...o.sky });
+    r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
     const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;
     const zoom = o.zoom ?? (o.px ?? 44) / pxPerRoom(1, 0);

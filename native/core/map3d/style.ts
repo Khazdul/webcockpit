@@ -30,6 +30,8 @@ export interface Frame {
   you: readonly [number, number, number] | null;
   /** Everybody on the map: where they stand, how large their token is (CSS px a room) and their colour. */
   feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
+  /** The map's layers, over the ground that is drawn; `ground` does it otherwise. For a style with signs of its own to put on top of them. */
+  cloth(): void;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }
@@ -37,6 +39,8 @@ export interface Frame {
 export interface Style {
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
+  /** `height` is flat within a room, with steps between them, and the layer the player is on lies where the ground does. */
+  readonly stepped?: boolean;
   /** Where in height a room's floor is, with `height` (tokens, the way, marks). */
   readonly heightOf?: (room: number, x: number, y: number) => number;
   /** Its highest point, with `height`. */
@@ -55,6 +59,8 @@ export interface StyleHost {
   drawing: Drawing;
   /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
   tiles(): LoadedTiles | null;
+  /** What it is made of, where a style has several (core/lab.ts). */
+  look: string;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 
