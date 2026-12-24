@@ -155,7 +155,7 @@ export class MapView implements Pane {
       mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
       unmark: (id) => say({ t: 'unmark', id }),
       ask: (req, ask) => say({ t: 'ask', req, ask }),
-      shown: () => thread.state === 'ready' && this.size.cols > 0,
+      shown: () => thread.state === 'ready' && (this.size.cols > 0 || !!this.whole),
     });
   }
   /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
@@ -199,8 +199,18 @@ export class MapView implements Pane {
     this.sync();
   }
 
-  private css(): { width: number; height: number; dpr: number } {
+  /** For a while it is so big, logical px, whatever its pane is (full-map.ts). The view's middle stays. */
+  private whole: { w: number; h: number } | null = null;
+  wholly(size: { w: number; h: number } | null): void {
+    this.whole = size;
+    this.leave();
+    this.sync();
+  }
+
+  /** The map's size; `pane`: its pane's, also while it fills the window. */
+  private css(pane = false): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
+    if (this.whole && !pane) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
     if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
@@ -215,7 +225,7 @@ export class MapView implements Pane {
   sync(): void {
     if (thread.by !== this) return;
     const { cols, rows } = this.size;
-    const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
+    const shown = (!!this.whole || (cols > 0 && rows > 0)) && this.env.cell().w > 0;
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
@@ -396,7 +406,7 @@ export class MapView implements Pane {
         this.shown = m.rect;
         const { info } = m;
         const mine = this.env.finder?.own.in(m.room);
-        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null));
+        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null && !this.whole));
       case 'tokenArt':
         return void this.art(m.key, m.look);
       case 'shared':
@@ -437,7 +447,7 @@ export class MapView implements Pane {
     s.map(0, 0);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
     if (thread.state === 'ready' && thread.by === this) {
-      const { width, height } = this.css();
+      const { width, height } = this.css(true);
       this.finder?.render(s, width, height, t, this.env.settings.get());
     }
     // (Over the way's card, and not with a card open: they are at the same place.)
@@ -453,8 +463,8 @@ export class MapView implements Pane {
     const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
     if (over !== null) this.unhover();
     const sf = surfaceColors(this.env.settings.get().appearance.bg);
-    const { width, dpr } = this.css();
-    const height = this.css().height - foot;
+    const { width, height: all, dpr } = this.css(true);
+    const height = all - foot;
     const px = s.cell.w / 0.60205;
     const l = legend(ids, sf, width, height, px, dpr, over);
     if (!l) return;
@@ -542,7 +552,8 @@ export class MapView implements Pane {
   }
 
   onMenu(x: number, y: number): void {
-    if (thread.state !== 'ready') return;
+    // (Over the map in all of the window there are no cards.)
+    if (thread.state !== 'ready' || this.whole) return;
     const p = this.px(x, y);
     this.finder?.onMenu(this.over, p.x, p.y);
   }

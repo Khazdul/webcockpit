@@ -6,6 +6,8 @@ import { defaultView, pxPerRoom } from '../../src/map/view';
 import { drape } from '../core/map3d/guide';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
+import { MARK, empties, rockOf, strew } from '../core/map3d/parchment/marks';
+import { DRAWN } from '../core/map3d/parchment/pen';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -177,5 +179,36 @@ describe('the way over the ground', () => {
     expect(drape([[0, 0, 0]], () => 0).data.length).toBe(0);
     // One step over the map is drawn faint.
     expect(drape([[0, 0, 0], [9, 0, 0]], () => 0).data[8]).toBe(1);
+  });
+});
+
+describe('the parchment', () => {
+  const run = <T>(g: Generator<void, T>): T => {
+    for (;;) {
+      const n = g.next();
+      if (n.done) return n.value;
+    }
+  };
+  it('strews its drawings the same every time, near never in a cave, and never on a road or in a river', () => {
+    const all = run(strew(o));
+    expect(run(strew(o))[2]!.tiles[40]).toEqual(all[2]!.tiles[40]);
+    const rock = rockOf(o);
+    for (const [level, m] of all.entries()) {
+      let n = 0;
+      for (const t of m.tiles) {
+        for (let k = 0; k < t.length; k += MARK) {
+          n++;
+          const c = (Math.floor(t[k + 1]!) - o.y0) * o.w + Math.floor(t[k]!) - o.x0;
+          const drawing = t[k + 3]!;
+          if (drawing >= DRAWN.house[0] && drawing < DRAWN.reed[0]) continue;
+          expect(o.room[c]! >= 0 && (o.kind[c] === T.ROAD || isWet(o.kind[c]!)) && !rock[c], `${level} ${c}`).toBe(false);
+          if (level === 2) expect(rock[c]).toBe(0);
+        }
+      }
+      expect(n).toBeGreaterThan(500);
+    }
+  });
+  it('has room for a rose and a title where nothing is mapped', () => {
+    for (const e of empties(o, 22)) expect(e.r).toBeGreaterThan(20);
   });
 });

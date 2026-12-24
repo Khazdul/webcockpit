@@ -110,11 +110,14 @@ export class StyledRenderer implements Renderer {
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top);
-    this.overlay!.setWorld(w, this.style.height);
+    this.overlay!.setWorld(w, this.style.height, this.style.look);
     this.ground = height;
+    this.step = this.style.height ? 0 : LAYER_STEP;
     this.drapeOver();
   }
   private ground: (x: number, y: number) => number = () => 0;
+  /** How far a layer is over the one below: none on a style's own ground, where all lie in one plane. */
+  private step = LAYER_STEP;
   /** In 3D now. */
   private get deep(): boolean {
     return this.style !== null && this.ready;
@@ -151,7 +154,7 @@ export class StyledRenderer implements Renderer {
     zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
-      const up = v.layer * LAYER_STEP;
+      const up = v.layer * this.step;
       const p = this.cam.groundAt(x, y, up);
       if (!p || !this.world || this.world.map !== map) return null;
       const room = roomOn(this.world, p.x, p.y, v.layer);
@@ -164,8 +167,8 @@ export class StyledRenderer implements Renderer {
     return this.deep ? this.slantedLens : null;
   }
   private readonly slantedLens: Lens = {
-    rect: (x, y, z) => this.cam.roomRect(x, y, z * LAYER_STEP) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
-    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.ground(v.x, v.y) + v.layer * LAYER_STEP, px, py),
+    rect: (x, y, z) => this.cam.roomRect(x, y, z * this.step) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
+    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.ground(v.x, v.y) + v.layer * this.step, px, py),
     fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, 40),
   };
 

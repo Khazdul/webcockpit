@@ -225,7 +225,7 @@ impl Panes {
             }
             let mine = if b.win { "own/" } else { "pane/" };
             // (`over-…`: pictures over the pane's drawing, as the search on the map.)
-            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).map(|r| r.starts_with("over-"));
+            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).filter(|r| !r.starts_with("full/")).map(|r| r.starts_with("over-"));
             g.lay(|p| part(&p.id) == Some(false));
             if !b.win {
                 draw_ops(g, &b.ops, 0.0, 0.0, grid);
@@ -292,7 +292,7 @@ impl Panes {
         }
     }
 
-    fn draw_tip(&self, g: &mut Gfx, win: &str, grid: Grid) {
+    pub fn draw_tip(&self, g: &mut Gfx, win: &str, grid: Grid) {
         let (w, x, y, text) = &self.tip;
         if w != win || text.is_empty() {
             return;
@@ -354,7 +354,10 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
                 g.rect(x0, y0, (px(x + w) - x0).max(1.0), (py(y + h) - y0).max(1.0), shaded(*c));
             }
             Op::Icon(_, x, y, size, path, c) => g.icon(px(*x), py(*y), (size * grid.ch).round(), path, color(*c)),
-            Op::Map(_, x, y) => g.picture(px(*x), py(*y)),
+            Op::Map(_, x, y) => match (g.hole, g.map) {
+                (Some(r), Some(m)) if m.w as f32 > r[2] + 2.0 => crate::full::picture(g, r, false),
+                _ => g.picture(px(*x), py(*y)),
+            },
             Op::Sky(_, x, y, w, h) => {
                 let r = [px(*x), py(*y), px(x + w) - px(*x), py(y + h) - py(*y)];
                 g.rect(r[0], r[1], r[2], r[3], rgb(crate::look::BG, 0));

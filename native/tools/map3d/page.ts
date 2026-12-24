@@ -31,7 +31,7 @@ const drawing: Drawing = (svg, w, h) => {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
-    pad.font = `${a('font-weight')} ${a('font-size')}px ${a('font-family')}, monospace`;
+    pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
     pad.letterSpacing = `${a('letter-spacing') || 0}px`;
     pad.textAlign = 'center';
     pad.lineJoin = 'round';
@@ -84,15 +84,17 @@ const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
 for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
 let errors: string[] = [];
+/** How often another frame has been asked for. */
+let asked = 0;
 const r = new StyledRenderer({
-  gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
 const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
 const g0 = performance.now();
 r.setMap(map);
-await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack')]);
+await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack'), document.fonts.load('700 12px "Cormorant Garamond"'), document.fonts.load('italic 700 12px "Cormorant Garamond"')]);
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
@@ -146,6 +148,9 @@ Object.assign(window, {
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
     for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
+    asked = 0;
+    r.render(view);
+    const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
     for (let i = 0; i < (o.bench ?? 0); i++) {
@@ -157,7 +162,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;
