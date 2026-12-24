@@ -184,8 +184,8 @@ function leaf(o: World, r: number): number {
   return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' ? 2 : 0;
 }
 
-/** All ways of a kind, block by block (rank.ts). Not those on other layers or on the water: `skip`. */
-export function stairLists(o: World, under: Under, skip: (w: Way) => boolean): Map<Stair, { data: Float32Array; start: Int32Array }> {
+/** All ways of a kind, block by block (rank.ts). Not those on other layers or on the water: `skip`; `house`: in the rock, but shown as in a house (a hobbit's hole). */
+export function stairLists(o: World, under: Under, skip: (w: Way) => boolean, house: (w: Way) => boolean = () => false): Map<Stair, { data: Float32Array; start: Int32Array }> {
   const cols = Math.ceil(o.w / CHUNK);
   const chunks = cols * Math.ceil(o.h / CHUNK);
   const lists = new Map<Stair, Map<number, Floats>>();
@@ -198,7 +198,7 @@ export function stairLists(o: World, under: Under, skip: (w: Way) => boolean): M
     let l = of.get(c);
     if (!l) of.set(c, (l = new Floats()));
     const inside = o.inside[w.room]!;
-    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0), inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, w.up ? 0 : 1);
+    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0), house(w) ? 1 : inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, w.up ? 0 : 1);
   }
   const out = new Map<Stair, { data: Float32Array; start: Int32Array }>();
   for (const [what, of] of lists) {
@@ -371,10 +371,10 @@ export class StairThings {
     this.prog = new Program(gl, 'stairs', VS(glsl.vs), FS(glsl.fs));
     this.dark = new Program(gl, 'stairs shadows', VS(glsl.vs), '#version 300 es\nprecision mediump float;\nvoid main() {}');
   }
-  make(o: World, under: Under, skip: (w: Way) => boolean): void {
+  make(o: World, under: Under, skip: (w: Way) => boolean, house?: (w: Way) => boolean): void {
     this.clear();
     const of = stairShapes();
-    for (const [what, { data, start }] of stairLists(o, under, skip)) {
+    for (const [what, { data, start }] of stairLists(o, under, skip, house)) {
       let first: Mesh | null = null;
       const mesh = (d: Float32Array): Mesh => {
         const { data: at, index } = joined(d, 7);

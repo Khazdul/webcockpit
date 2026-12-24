@@ -17,6 +17,7 @@ import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
 import { Camera } from './camera';
 import { Drape } from './drape';
+import { MOUND } from './earth';
 import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
@@ -475,7 +476,7 @@ export class StyledRenderer implements Renderer {
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
     on = this.tie(this.on!.name, dt) || on;
     const at = this.scene.room;
-    const rock = at !== null && at >= 0 && inRock(world.inside[at]!);
+    const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);
     if (rock !== this.rock) {
       this.rock = rock;
       light.set(rock ? { ...this.sky, place: 'cave' } : this.sky);

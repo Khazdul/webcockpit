@@ -286,8 +286,10 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
-    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
-    cells[c * 4 + 3] = r < 0 || over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
+    // (A hobbit's hole made as a house is one.)
+    const hole = r >= 0 && grown.hole(r);
+    cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
