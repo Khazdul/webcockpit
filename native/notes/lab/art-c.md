@@ -23,6 +23,7 @@ All of it is made in code; nothing is taken from anybody's pictures or models. L
 
 Rules kept: a room's middle and its ways out are free (tested); hidden doors stay violet; a house one is in opens, and so does a hobbits' hill; nothing is baked while the view moves; a still picture asks for no frames.
 
+**Gates**: a door out of doors is a gate in a short fence, a hedge, a wall or the rock, by its name on the map (`CALLED` in place.ts) or by the people there; a round door is only in a hole's own front.
 **Hidden doors**: a skin + `HIDES` (glsl.ts) makes a house's own door violet; one in another wall is a low leaf against it (`yard:doorSecret`, `place.ts` `secrets`). Hidden stairs: a violet runner on the steps, a violet tinge in a ladder or a kerb.
 **Stairs** (`../stairs.ts`) are of the houses' stuffs (`DUSK_GLSL`), pale among the Elves (`made` + 8), shaded and lit by `touch.ts` like the rest.
 **`Dusk.bare`**: the houses without a roof; everything else covers its stairs (`Style.covers`).
@@ -47,20 +48,20 @@ one, with everything in, take turns frame by frame in one page (`bench` in `look
 
 | px a room | where | before | now | more |
 |---|---|---|---|---|
-| 110 | Bree | 9.4 | 11.5 | 2.1 |
-| 60 | Bree | 11.2 | 13.5 | 2.3 |
-| 60 | Bree, night | 10.9 | 13.1 | 2.2 |
-| 60 | Bree, seen lower | 14.2 | 16.3 | 2.1 |
-| 60 | a wood | 15.2 | 15.9 | 0.7 |
-| 30 | Bree | 16.1 | 17.5 | 1.4 |
-| 18 | Bree | 21.0 | 23.6 | 2.6 |
-| 12 | Bree | 17.5 | 17.8 | 0.3 |
-| 9.5 | Bree | 15.5 | 15.1 | -0.4 |
-| 8 | Bree | 16.1 | 15.9 | -0.2 |
-| 5 | Bree | 18.0 | 17.7 | -0.3 |
+| 110 | Bree | 9.4 | 11.6 | 2.2 |
+| 60 | Bree | 11.1 | 13.3 | 2.2 |
+| 60 | Bree, night | 11.1 | 13.4 | 2.3 |
+| 60 | Bree, seen lower | 14.2 | 16.5 | 2.3 |
+| 60 | a wood | 15.2 | 15.8 | 0.6 |
+| 30 | Bree | 16.1 | 17.7 | 1.6 |
+| 18 | Bree | 21.0 | 23.7 | 2.7 |
+| 12 | Bree | 17.7 | 18.0 | 0.3 |
+| 9.5 | Bree | 15.3 | 15.1 | -0.2 |
+| 8 | Bree | 16.1 | 15.7 | -0.4 |
+| 5 | Bree | 17.9 | 17.8 | -0.1 |
 
 In the app, full screen (`drag.sh land`, by turns, others on the card 1 %), pictures a second in the four seconds of a turn, then the wheel: near (`ZOOM=6`) 65, 66, 66, 65, 64 against 66, 66, 66, 66, 64;
-`ZOOM=-9` 66, 66, 64, 56, 60 against 65, 66, 65, 56, 60; `ZOOM=-16` 65, 66, 64, 65, 59 against 65, 65, 64, 64, 58. The hand is 12 to 15 ms ahead near, against 10 to 12.
+`ZOOM=-9` 66, 66, 64, 56, 60 against 65, 66, 65, 56, 60; `ZOOM=-16` 65, 66, 64, 65, 59 against 65, 65, 64, 64, 58. With no notches 65, 66, 64, 66, 61 against 65, 66, 66, 64, 62 (these last with the gates in, and `ZOOM=-9` again: alike). The hand is 12 to 15 ms ahead near, against 10 to 12.
 Getting ready: 1.45 s of work in all, the longest piece 122 ms. Triangles in the picture: `TRIANGLES=1`, tests/dusk.test.ts.
 
 To compare two builds in the app, look at the pictures too (`PICTURE=`): two trees built in one target folder may both get the first one's TypeScript, for cargo goes by the files' times.

@@ -92,7 +92,8 @@ of map, and pointing at a room shows its connections whole.
 
 **The landscape is chosen** (2026-12-24): C, "the film at dusk", best in general. From A the hobbit holes: inside one sees the hill's edges as outer walls, not walls, and
 flower beds outside. From B the cobbles with grass edges. Room grid and connections: just right as they are.
-A door that stands by itself out of doors is a short fence or boarding with a door or gate in it, never a hobbit hole's round door.
+A door that stands by itself out of doors is a short fence or boarding with a door or gate in it, never a hobbit hole's round door. It is in the landscape since 25 December
+(`lab/art-c.md`); the old houses' code is gone.
 
 ## Rules for every track
 
