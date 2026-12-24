@@ -12,7 +12,7 @@ import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { AWAY, Dusk, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
-import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
+import { DRAWN, SIGN_AT, WAYS_AT } from '../core/map3d/parchment/pen';
 import { kindsOf } from '../core/map3d/parchment/signs';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
@@ -264,7 +264,7 @@ describe('the parchment', () => {
   it('says what is in a room with signs, the most important first', () => {
     const shown = new Set<string>();
     for (let r = 0; r < map.roomCount; r++) for (const k of kindsOf(map, r)) shown.add(k);
-    expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).sort());
+    expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).filter((k) => SIGN_AT[k as keyof typeof SIGN_AT] < WAYS_AT).sort());
     for (let r = 0; r < map.roomCount; r++) if (map.loadFlags[r]! & (1 << 24)) expect(kindsOf(map, r)[0]).toBe('skull');
   });
   it('knows the rock of every floor', () => {

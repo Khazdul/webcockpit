@@ -3,12 +3,13 @@
 // more when nearer. Our own drawings, not the tileset's pictures. Pure.
 
 import { LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
+import { type Stair, stairsOf } from '../stairs';
 import { type World, inRock } from '../world';
 import { SIGN_AT, type SignName } from './pen';
 
 /** Numbers a sign: x, y, drawing, from how many CSS px a room, its colour (TONE), 1 on cave ink. */
 export const SIGN = 6;
-export const TONE = { ink: 0, red: 1, water: 2, herb: 3 } as const;
+export const TONE = { ink: 0, red: 1, water: 2, herb: 3, hidden: 4 } as const;
 
 const bits = (all: readonly string[], names: string): number => names.split(' ').reduce((n, k) => {
   const i = all.indexOf(k);
@@ -58,6 +59,10 @@ const KINDS: readonly Kind[] = [
 /** Where in the room, and the scale from which there is space for so many. */
 const PLACES = [[0.27, 0.23, 0], [0.75, 0.23, 38], [0.51, 0.23, 62], [0.12, 0.62, 80], [0.88, 0.62, 80]] as const;
 
+/** How the ways up and down are drawn (../stairs.ts), and from how many CSS px a room. */
+const WAYS: Readonly<Record<Stair, SignName>> = { stair: 'stair', bank: 'stair', ladder: 'ladder', cliff: 'ladder', tree: 'perch', well: 'flight', steps: 'flight', pit: 'flight', trail: 'flight', hatch: 'shaft', drop: 'shaft', mouth: 'mouth' };
+export const WAYS_FROM = 23;
+
 /** The signs of one room. */
 export function kindsOf(map: MapData, room: number): SignName[] {
   return found(map, room).map((k) => k.sign);
@@ -76,13 +81,20 @@ function found(map: MapData, room: number): Kind[] {
 export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<void, Float32Array> {
   const { map } = o;
   const out: [number, number[]][] = [];
+  const ways = stairsOf(o);
   for (let r = 0; r < map.roomCount; r++) {
     if (map.z[r] === layer) {
       const dark = (inRock(o.inside[r]!) && !o.earth[r]) || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
       found(map, r).slice(0, PLACES.length).forEach((k, i) => {
         const [x, y, from] = PLACES[i]!;
+        // (The upper corners are where the ways up and down are.)
+        if (i > 2 && ways.at(r, i === 3 ? 1 : 0)) return;
         out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from), k.tone, dark]]);
       });
+      for (const down of [0, 1] as const) {
+        const w = ways.at(r, down);
+        if (w) out.push([KINDS.length, [map.x[r]! + (down ? 0.21 : 0.79), map.y[r]! + 0.57, SIGN_AT[w.what ? WAYS[w.what] : down ? 'shaft' : 'ladder'], WAYS_FROM, w.hidden ? TONE.hidden : TONE.ink, dark]]);
+      }
     }
     if (r % 4000 === 3999) yield;
   }

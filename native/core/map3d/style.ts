@@ -10,6 +10,7 @@ import { type GL, texture } from './gl';
 import type { Drawing, Hand, HandName } from './labels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
+import type { Way } from './stairs';
 import type { World } from './world';
 
 /** A frame to draw, made by styled.ts. */
@@ -62,6 +63,8 @@ export interface Look {
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */
   signs?: boolean;
+  /** It shows the ways up and down (stairs.ts) from every distance itself: their shared marks (stair-signs.ts) stay away. */
+  stairs?: boolean;
 }
 
 export interface Style {
@@ -78,6 +81,8 @@ export interface Style {
   readonly heightOf?: (room: number, x: number, y: number) => number;
   /** How much higher than the ground one walks in a room (a bridge). */
   readonly rise?: (room: number, x: number, y: number) => number;
+  /** The way up or down that it draws there cannot be seen now, for a roof or the rock: its mark is shown from near by too. Without this: none is drawn. */
+  readonly covers?: (way: Way) => boolean;
   /** Its highest point, with `height`. */
   readonly top?: number;
   /** A part of the work of getting ready, some 4 ms, never more than 8; true: done. The map there was shows meanwhile, and goes on living. Programs (gl.ts) are built on the side: those used here are waited for with `done`. */

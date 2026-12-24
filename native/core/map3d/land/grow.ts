@@ -12,6 +12,7 @@ import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
+import { onStairs, stairsOf } from '../stairs';
 import { TURN, doorOf, pillarsOf, smial } from './hall';
 import { type Bridge, DX, DY, boatAt, bridgeAt, ferryAt } from './crossing';
 
@@ -281,7 +282,7 @@ export class Grown {
       const want = 0.3 + 0.19 * chance(x, y, k * 7 + go * 101 + 302);
       u = 0.5 + (a / m) * want;
       v = 0.5 + (b / m) * want;
-      let free = true;
+      let free = !onStairs(stairsOf(o), r, u, v, wide * 0.6);
       for (let d = 0; d < 4 && free; d++) {
         if ((o.side[r * 4 + d]! & 7) === SIDE.WALL) continue;
         const across = d < 2 ? Math.abs(u - 0.5) : Math.abs(v - 0.5);
@@ -367,7 +368,7 @@ export class Grown {
     this.walls(r, x, y, 'hewn', 0, smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
     const v = chance(x, y, 78);
     if (this.o.earth[r] === MOUND) this.mound(r, x, y);
-    for (const [u, w, s] of pillarsOf(this.o, r, v)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99);
   }
   /** A hobbit's hole from outside: a green mound, that the next room's runs into, and a round door where one comes in. */
   private mound(r: number, x: number, y: number): void {

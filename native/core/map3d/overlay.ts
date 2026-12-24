@@ -17,6 +17,7 @@ import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
+import { StairSigns } from './stair-signs';
 import { Symbols } from './symbols';
 import { type World, LAYER_STEP, SIDE, heightAt, roomOn } from './world';
 import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
@@ -152,6 +153,7 @@ export class Overlay {
   you: [number, number, number] | null = null;
 
   readonly symbols: Symbols;
+  private readonly stairs: StairSigns;
   constructor(private readonly gl: GL, drawing: Drawing, changed: () => void) {
     this.ribbons = new Ribbons(gl);
     this.labels = new Labels(gl, drawing);
@@ -251,14 +253,16 @@ void main() {
   o = k;
 }`);
     this.symbols = new Symbols(gl, changed);
+    this.stairs = new StairSigns(gl);
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
   private ownOf: Style['heightOf'];
   private rise: Style['rise'];
+  private covers: NonNullable<Style['covers']> = () => true;
   private look: Look = {};
   /** `style`: its own ground, where all layers lie in one plane, or a room's own; and how it wants the marks and names. */
-  *setWorld(o: World, style: Pick<Style, 'height' | 'heightOf' | 'rise' | 'look'> = {}): Slow {
+  *setWorld(o: World, style: Pick<Style, 'height' | 'heightOf' | 'rise' | 'look' | 'covers'> = {}): Slow {
     const { height, heightOf, look = {} } = style;
     this.ownOf = heightOf;
     this.rise = style.rise;
@@ -269,6 +273,8 @@ void main() {
     this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
     this.symbols.shown = !look.signs;
+    this.stairs.shown = !look.stairs;
+    this.covers = style.covers ?? (() => true);
     yield* this.labels.setWorld(o, heightOf ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
     this.walkers.clear();
     this.you = null;
@@ -549,6 +555,7 @@ void main() {
       this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
       this.signs.give(v).draw();
     };
+    this.stairs.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, (w) => this.covers(w));
     this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog);
     draw(this.signV.data);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -578,6 +585,7 @@ void main() {
     this.ribbons.dispose();
     this.labels.dispose();
     this.symbols.dispose();
+    this.stairs.dispose();
     this.guide.dispose();
     this.tokens.dispose();
     for (const p of [this.token, this.sign]) p.dispose();

@@ -16,7 +16,7 @@ import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '..
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
-import { CELL, COLS, DRAWN, ROWS, draw as drawAll } from './pen';
+import { CELL, COLS, DRAWN, ROWS, WAYS_AT, draw as drawAll } from './pen';
 
 /** How much of the land's heights the sheet has, and how high its folds go (rooms). */
 const TASTE = { relief: 0.13, fold: 3.2 };
@@ -43,7 +43,7 @@ const PALE: Partial<Record<HandName, Hand>> = {
   land: pale('land', '#ecd3a2'), town: pale('town', '#f0a27a'), river: pale('river', '#a9cbd8'), note: pale('note', '#e6cc9c'),
   mob: pale('mob', '#f2936f'), door: pale('door', '#dcb67c'), hidden: pale('hidden', '#ff9468'),
 };
-const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true, signs: true };
+const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true, signs: true, stairs: true };
 
 /** The sheet: its form and its paper, the same in all that lies or stands on it. */
 const SHEET_GLSL = /* glsl */ `
@@ -455,7 +455,8 @@ void main() {
   float over = all(equal(floor(aSign.xy), uOver)) ? 1.0 : 0.0;
   float from = mix(aSign.w, min(aSign.w, 20.0), over);
   float seen = smoothstep(from * 0.94, from * 1.04, scale) * drawn(aSign.xy, 0.5);
-  float px = clamp(scale * 0.4, 17.0, 38.0) * (1.0 + 0.18 * over);
+  // (The ways up and down are smaller: they stand in most rooms of a tower, and say one thing.)
+  float px = (aSign.z >= ${WAYS_AT}.0 ? clamp(scale * 0.31, 11.0, 34.0) : clamp(scale * 0.4, 17.0, 38.0)) * (1.0 + 0.18 * over);
   vUv = vec3((vec2(mod(aSign.z, ${COLS}.0), floor(aSign.z / ${COLS}.0)) + mix(vec2(0.012), vec2(0.988), vec2(aCorner.x * 0.5 + 0.5, 1.0 - aCorner.y))) / vec2(${COLS}.0, ${ROWS}.0), seen);
   vMore = aMore;
   at.xy += vec2(aCorner.x * 0.5, aCorner.y - 0.5) * px / uSee.yz * at.w;
@@ -467,12 +468,13 @@ ${PAPER_GLSL}
 in vec3 vUv;
 flat in vec2 vMore;
 out vec4 o;
-const vec3 LIGHTINK[4] = vec3[4](vec3(0.13, 0.075, 0.05), vec3(0.56, 0.07, 0.04), vec3(0.09, 0.24, 0.34), vec3(0.15, 0.27, 0.08));
-const vec3 DARKINK[4] = vec3[4](vec3(0.93, 0.79, 0.57), vec3(0.98, 0.45, 0.28), vec3(0.55, 0.77, 0.87), vec3(0.68, 0.82, 0.45));
+const vec3 LIGHTINK[5] = vec3[5](vec3(0.13, 0.075, 0.05), vec3(0.56, 0.07, 0.04), vec3(0.09, 0.24, 0.34), vec3(0.15, 0.27, 0.08), vec3(0.34, 0.12, 0.47));
+const vec3 DARKINK[5] = vec3[5](vec3(0.93, 0.79, 0.57), vec3(0.98, 0.45, 0.28), vec3(0.55, 0.77, 0.87), vec3(0.68, 0.82, 0.45), vec3(0.79, 0.62, 0.97));
 void main() {
   vec4 t = texture(uAtlas, vUv.xy, -0.4);
   int i = int(vMore.x + 0.5);
   vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : vec3(0.83, 0.66, 0.45), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i] * (1.0 - 0.2 * uCandle.z), smoothstep(0.15, 0.75, t.r));
+  k = mix(k, vec3(0.045, 0.028, 0.02), t.b * (1.0 - t.r)); // the dark of a way down
   float a = max(t.g * 0.94, t.r) * vUv.z * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
   float l = max(lamp(gl_FragCoord.xy), 0.62);
   o = vec4(warm(k, l, 1.0 - vMore.y) * a * mix(uAir.y, 1.0, max(vMore.y, 0.0)), a);

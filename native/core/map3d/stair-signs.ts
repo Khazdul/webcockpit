@@ -1,0 +1,98 @@
+// The small marks for up and down on the map in 3D, the flat map's own: a
+// round with a dot (up: it comes towards one) and a round with a cross (down:
+// it goes away), a little ladder beside it where one climbs. Up is light, down
+// is dark, a hidden one violet. They stand where the way itself does
+// (stairs.ts) while that is too small to be seen, or a roof or rock lies over it.
+
+import type { Camera } from './camera';
+import { type GL, Floats, Mesh, Program } from './gl';
+import { type Way, stairsOf } from './stairs';
+import type { World } from './world';
+
+/** A room this wide (CSS px) begins to show them. */
+export const FROM = 21;
+const FULL = 27;
+/** From here on one sees the stairs themselves, where nothing covers them. */
+export const SEEN = 84;
+const GONE = 104;
+/** How much a mark is seen where a room is `px` wide. */
+export const markSeen = (px: number, covered: boolean): number => Math.min(1, Math.max(0, (px - FROM) / (FULL - FROM))) * (covered ? 1 : Math.min(1, Math.max(0, (GONE - px) / (GONE - SEEN))));
+
+export class StairSigns {
+  private readonly prog: Program;
+  private readonly mesh: Mesh;
+  private readonly v = new Floats();
+  /** Not where a look has its own (style.ts `Look.stairs`). */
+  shown = true;
+  constructor(private readonly gl: GL) {
+    this.prog = new Program(gl, 'stair signs', /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aQ;
+layout(location = 1) in vec4 aAt; // CSS px, half size, how much it is seen
+layout(location = 2) in vec3 aWhat; // down, hidden, climb
+uniform vec2 uSize;
+out vec2 vQ;
+flat out vec4 vWhat;
+void main() {
+  vQ = aQ * vec2(2.0, 1.15);
+  vWhat = vec4(aWhat, aAt.w);
+  vec2 p = aAt.xy + vec2(vQ.x, -vQ.y) * aAt.z;
+  gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vQ;
+flat in vec4 vWhat;
+out vec4 o;
+void main() {
+  bool down = vWhat.x > 0.5, hidden = vWhat.y > 0.5;
+  float d = length(vQ), w = fwidth(vQ.y);
+  vec3 pale = hidden ? vec3(0.83, 0.70, 0.98) : vec3(0.97, 0.93, 0.82), dark = hidden ? vec3(0.20, 0.08, 0.31) : vec3(0.075, 0.068, 0.062);
+  vec3 ground = down ? dark : pale, ink = down ? pale : dark;
+  float disc = smoothstep(1.0, 1.0 - w, d), edge = down ? 0.88 : 0.80, rim = smoothstep(edge - w, edge, d);
+  // (Down: the cross is within the rim.)
+  float mark = down ? smoothstep(0.10 + w * 0.5, 0.10 - w * 0.5, min(abs(vQ.x - vQ.y), abs(vQ.x + vQ.y)) * 0.7071) * smoothstep(0.62, 0.62 - w, d) : smoothstep(0.32 + w * 0.5, 0.32 - w * 0.5, d);
+  vec4 c = vec4(mix(ground, ink, max(mark, rim)), 1.0) * disc;
+  // Where one climbs: a ladder, to the right of up and to the left of down.
+  if (vWhat.z > 0.5) {
+    vec2 q = vec2((down ? -vQ.x : vQ.x) - 1.48, vQ.y);
+    float in_ = step(abs(q.x), 0.42 + w) * step(abs(q.y), 0.95);
+    float rail = smoothstep(0.10 + w * 0.5, 0.10 - w * 0.5, abs(abs(q.x) - 0.28)), rung = step(abs(q.x), 0.28) * smoothstep(0.09 + w * 0.5, 0.09 - w * 0.5, abs(fract(q.y * 1.75 + 0.5) - 0.5) / 1.75);
+    float k = max(rail, rung) * in_;
+    float back = smoothstep(0.42 + w, 0.42, abs(q.x)) * smoothstep(0.95, 0.95 - w, abs(q.y));
+    vec4 l = vec4(mix(dark, pale, k), 1.0) * max(k, 0.55 * back);
+    c = c + l * (1.0 - c.a);
+  }
+  o = c * vWhat.w;
+}`);
+    this.mesh = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4], [2, 3]]);
+  }
+  /** `covered`: what stands there cannot be seen from outside. */
+  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null, covered: (w: Way) => boolean): void {
+    if (!this.shown || cam.scale < FROM * 0.8) return;
+    const { v } = this;
+    const { map } = o;
+    const b = cam.bounds();
+    v.clear();
+    for (const w of stairsOf(o).all) {
+      const r = w.room;
+      const [x, y] = [map.x[r]! + w.x, map.y[r]! + w.y];
+      if (map.z[r] !== layer || x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
+      const p = cam.project(x, y, height(r, x, y));
+      if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
+      const px = cam.scaleAt(p.d);
+      const seen = markSeen(px, !w.what || covered(w));
+      if (seen <= 0 || (fog && fog.at(map.x[r]! + 0.5, map.y[r]! + 0.5) <= 0.55)) continue; // (Not told, as the names.)
+      const s = Math.min(9, Math.max(4.6, px * 0.135));
+      v.push(p.x, p.y, s, seen, w.up ? 0 : 1, w.hidden ? 1 : 0, w.climb && s > 5 ? 1 : 0);
+    }
+    if (!v.n) return;
+    const { gl } = this;
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSize', cam.w, cam.h);
+    this.mesh.give(v.data).draw();
+  }
+  dispose(): void {
+    this.prog.dispose();
+    this.mesh.dispose();
+  }
+}

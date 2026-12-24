@@ -5,11 +5,14 @@
 
 export const CELL = 256;
 export const COLS = 8;
-export const ROWS = 8;
+export const ROWS = 9;
 /** Where each kind begins, and how many there are. */
 export const DRAWN = { peak: [0, 8], hill: [8, 4], fir: [12, 4], tree: [16, 4], house: [20, 6], town: [26, 3], reed: [29, 3], rose: [32, 1] } as const;
-const SIGNS = ['skull', 'mage', 'cleric', 'warrior', 'ranger', 'scout', 'guild', 'bed', 'sword', 'shield', 'mug', 'paw', 'purse', 'crown', 'quest', 'claws', 'attention', 'key', 'boat', 'horseshoe', 'wheel', 'letter', 'chest', 'drop', 'herb', 'apple', 'helm', 'rune'] as const;
+const SIGNS = ['skull', 'mage', 'cleric', 'warrior', 'ranger', 'scout', 'guild', 'bed', 'sword', 'shield', 'mug', 'paw', 'purse', 'crown', 'quest', 'claws', 'attention', 'key', 'boat', 'horseshoe', 'wheel', 'letter', 'chest', 'drop', 'herb', 'apple', 'helm', 'rune',
+  'stair', 'ladder', 'perch', 'flight', 'shaft', 'mouth'] as const;
 export type SignName = (typeof SIGNS)[number];
+/** The ways up and down (signs.ts) come last; their squares from this one on. */
+export const WAYS_AT = 62;
 /** The signs' squares (signs.ts). */
 export const SIGN_AT = Object.fromEntries(SIGNS.map((n, i) => [n, 34 + i])) as Record<SignName, number>;
 export type Drawn = keyof typeof DRAWN;
@@ -493,6 +496,44 @@ function sign(p: Pen, name: SignName): void {
     rune: () => {
       line([[0.36, 0.1], [0.36, 0.9]], 0.1);
       line([[0.36, 0.88], [0.7, 0.68], [0.37, 0.48], [0.72, 0.12]], 0.09);
+    },
+    // Up: on paper, and rising. Down: a dark (WASH: dark on cave ink too) one goes into.
+    stair: () => {
+      form([[0.08, 0.1], [0.08, 0.3], [0.29, 0.3], [0.29, 0.5], [0.5, 0.5], [0.5, 0.7], [0.71, 0.7], [0.71, 0.9], [0.92, 0.9], [0.92, 0.1]], 0.08);
+    },
+    ladder: () => {
+      for (const y of [0.24, 0.42, 0.6, 0.78]) line([[0.3, y], [0.7, y]], 0.075);
+      for (const x of [0.3, 0.7]) line([[x, 0.06], [x, 0.95]], 0.085);
+    },
+    perch: () => {
+      form([[0.36, 0.56], [0.14, 0.6], [0.1, 0.78], [0.24, 0.93], [0.5, 0.96], [0.76, 0.93], [0.9, 0.78], [0.86, 0.6], [0.64, 0.56]], 0.07);
+      for (const x of [0.4, 0.6]) line([[x, 0.05], [x, 0.54]], 0.065);
+      for (const y of [0.15, 0.28, 0.41]) p.line([[0.4, y], [0.6, y]], 0.055, { ends: 1 });
+      p.line([[0.14, 0.56], [0.86, 0.56]], 0.1, { ends: 1 });
+    },
+    flight: () => {
+      // Down to the right, away from how the other rises, into a dark that fills the opening over its steps.
+      const [top, foot] = [0.86, 0.1];
+      p.line([[0.05, top], [0.95, top], [0.95, foot], [0.05, foot], [0.05, top]], 0.2, { part: BODY, ends: 1 });
+      const steps: readonly P[] = [[0.06, top], [0.28, top], [0.28, 0.67], [0.5, 0.67], [0.5, 0.48], [0.72, 0.48], [0.72, 0.29], [0.94, 0.29]];
+      p.fill([[0.06, foot], ...steps, [0.94, foot]], BODY);
+      p.fill([...steps.slice(1), [0.94, top]], BODY);
+      p.fill([...steps.slice(1), [0.94, top]], WASH);
+      p.line(steps, 0.085, { ends: 1 });
+      p.line([[0.28, top], [0.94, top], [0.94, 0.29]], 0.05, { ends: 1 });
+    },
+    shaft: () => {
+      const hole = round(0.5, 0.36, 0.42, 0.27);
+      form(hole, 0.085);
+      p.fill(hole, WASH);
+      for (const x of [0.36, 0.62]) p.line([[x, 0.28], [x, 0.94]], 0.07, { ends: 1 });
+      for (const y of [0.42, 0.58, 0.76]) p.line([[0.36, y], [0.62, y]], 0.06, { ends: 1 });
+    },
+    mouth: () => {
+      form([[0.05, 0.1], [0.1, 0.44], [0.24, 0.7], [0.4, 0.88], [0.6, 0.9], [0.78, 0.7], [0.9, 0.46], [0.95, 0.1]], 0.07);
+      const arch: readonly P[] = [[0.26, 0.1], [0.27, 0.36], [0.36, 0.54], [0.5, 0.6], [0.64, 0.54], [0.73, 0.36], [0.74, 0.1]];
+      p.fill(arch, WASH);
+      p.line(arch, 0.055, { ends: 1 });
     },
   };
   draws[name]();

@@ -6,7 +6,8 @@
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
-import { BUILDING, type World, heightAt, isWet } from '../world';
+import type { Way } from '../stairs';
+import { BUILDING, T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { deckAt } from './crossing';
@@ -15,6 +16,7 @@ import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
+import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 
@@ -381,6 +383,27 @@ void main() {
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
   o = vec4(veiled(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
 }`;
+/** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
+const STANDS = {
+  vs: GRID,
+  fs: /* glsl */ `
+uniform float uPx;
+uniform sampler2D uFar;
+uniform vec4 uGrid;
+uniform float uLift;
+${LIGHT_GLSL}
+${SHADOW_GLSL}
+${TILED}
+${CLOUD_GLSL}
+${SEA}
+${BEHIND}
+${WEATHER_GLSL}
+vec3 ended(vec3 col, vec3 p) {
+  float far = texture(uFar, (p.xy - uGrid.xy) / uGrid.zw).r * 32.0;
+  col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
+  return veiled(shown(mix(misty(inValley(col, p), p, 0.0), behind(p, 0.95 * uLift), unseen(p.xy))));
+}`,
+};
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
 const MIST_VS = /* glsl */ `#version 300 es
@@ -501,6 +524,7 @@ class Land implements Style {
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
+  private readonly stairs: StairThings;
   private readonly mist: Program;
   private readonly plane: Mesh;
   private readonly sheets: Mesh[];
@@ -534,6 +558,7 @@ class Land implements Style {
       const s = sheet(n);
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
+    this.stairs = new StairThings(gl, STANDS);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
@@ -546,6 +571,15 @@ class Land implements Style {
     const o = this.world;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
+  };
+  private open = -1;
+  private dug = 0;
+  /** Under a roof, in the rock one is not in, among trees. */
+  readonly covers = (w: Way): boolean => {
+    const o = this.world;
+    if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
+    if (inRock(o.inside[w.room]!)) return this.dug < 0.5;
+    return this.grown.small(w.room) ? this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
   };
   setWorld(o: World): void {
     this.clear();
@@ -573,6 +607,8 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start));
       yield;
     }
+    this.stairs.make(o, (w) => (grown.small(w.room) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
+    yield;
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     yield* this.life.setWorld(o, grown, houses);
@@ -607,6 +643,7 @@ class Land implements Style {
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
+    [this.open, this.dug] = [open, light.cave];
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
@@ -624,6 +661,8 @@ class Land implements Style {
         pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
+      this.stairs.dark.use().mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+      this.stairs.draw(all, PLAIN);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
     }
@@ -647,6 +686,8 @@ class Land implements Style {
       common(pick(this.things, t)).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw);
     }
+    common(this.stairs.prog).set('uOpen', open);
+    this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(this.ground, sheetOf, seen);
@@ -714,6 +755,7 @@ class Land implements Style {
 
   private clear(): void {
     this.baked?.dispose();
+    this.stairs.clear();
     this.life.clear();
     this.weather.clear();
     for (const t of this.made.values()) t.dispose();
@@ -726,6 +768,7 @@ class Land implements Style {
     for (const p of [...this.painters, this.mist, this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
+    this.stairs.dispose();
     this.life.dispose();
     this.weather.dispose();
     if (this.noise) this.gl.deleteTexture(this.noise);

@@ -9,14 +9,14 @@ import type { Kind } from './grow';
 import { type Trio, trio } from './rank';
 
 export const P = { BARK: 0, LEAF: 1, STONE: 2, PLASTER: 3, ROOF: 4, WINDOW: 5, WOOD: 6, CHIMNEY: 7 } as const;
-type V = readonly [number, number, number];
+export type V = readonly [number, number, number];
 
 const rand = (seed: number): (() => number) => {
   let s = seed * 7919 + 13;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 };
 
-class Shape {
+export class Shape {
   readonly d: number[] = [];
   tri(a: V, b: V, c: V, na: V, nb: V, nc: V, part: number): this {
     for (const [p, n] of [[a, na], [b, nb], [c, nc]] as const) this.d.push(...p, ...n, part);

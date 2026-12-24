@@ -146,7 +146,7 @@ class Board implements Style {
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
   /** The tiles have the rooms' signs on them. */
-  readonly look = { signs: true };
+  readonly look = { signs: true, stairs: true };
   top = 1.2;
 
   constructor(h: StyleHost) {
