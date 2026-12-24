@@ -83,6 +83,8 @@ brings the map back to the character after the view has been dragged away (track
 Later the same evening: the faint grid lines between rooms that Landscape once had are wanted back, they showed where one can go; a setting to toggle, and when on
 as visible as in the owner's example in every weather and at every hour (track `land`).
 
+Ways up and down (pictures place/21-28): good as they are; the marks from afar and on roofs are arrows up and down, not the flat map's dot and cross.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
