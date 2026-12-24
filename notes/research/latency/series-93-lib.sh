@@ -21,7 +21,7 @@ PORT=5412
 BRIGHT_FILE=$HOME/.cache/webcockpit-latency/brightness.saved
 BRIGHT=10
 PROFILE_FILE=$HOME/.cache/webcockpit-latency/power-profile.saved
-BENCH_WS=9
+BENCH_WS=${BENCH_WS:-9}
 WARM=${WARM:-15}
 PLAN=()
 
