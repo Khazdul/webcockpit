@@ -232,7 +232,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
    * `tags` come first; `hush` 0..1 dims the map's own. True: some are still
    * coming or going.
    */
-  draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0): boolean {
+  draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0, fog: { at(x: number, y: number): number } | null = null): boolean {
     const { gl, sheet } = this;
     const { dpr } = cam;
     const taken: number[] = [];
@@ -274,7 +274,8 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       let want = 0;
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
-      if (layer === 0 && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
+      // (A name in the fog is not told.)
+      if (layer === 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand, this.dark?.(n.x, n.y));

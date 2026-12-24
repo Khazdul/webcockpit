@@ -6,6 +6,7 @@
 // Caves are ink that has run out over the paper, with their lines left light.
 
 import { DIR_COUNT } from '../../../../src/map/model';
+import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
@@ -139,6 +140,7 @@ uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
 uniform float uDpr;
 ${PAPER_GLSL}
+${UNSEEN_GLSL}
 in vec3 vP;
 in vec2 vN;
 out vec4 o;
@@ -195,7 +197,7 @@ void main() {
   float cave = smoothstep(0.36, 0.46, cv);
   float seep = smoothstep(0.12, 0.42, cv) * (1.0 - cave);
 
-  vec3 sheet = paper(p, u);
+  vec3 sheet = paper(p, u), bare = sheet;
   // Washes of thin colour, dry at their edges.
   sheet *= mix(vec3(1.0), vec3(0.83, 0.88, 0.76), wsh.r * 0.8 * (0.7 + 0.6 * n1.a));
   sheet *= mix(vec3(1.0), vec3(0.87, 0.85, 0.85), wsh.g * 0.8 * (0.7 + 0.6 * n1.a));
@@ -285,6 +287,11 @@ void main() {
     ink = max(ink * (1.0 - 0.7 * in1), max(shore, max(inner, wave)));
   }
 
+  // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
+  float known = drawn(p + hand, 0.5 * n2.a + 0.5 * n3.a);
+  ink *= known; red *= known; cave *= known;
+  sheet = mix(bare, sheet, known);
+
   // The frame around it all.
   vec2 fr = min(q - uPaper.xy, uPaper.zw - q) - 15.0;
   float fd = min(fr.x, fr.y);
@@ -317,7 +324,7 @@ void main() {
   // Handled for years: darker towards the edge.
   k *= mix(0.5, 1.0, smoothstep(0.0, 13.0, edge + 5.0 * n2.a)) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.8, edge)));
   // Inside the rock or a house the rest of the sheet goes into the dark.
-  k *= mix(uAir.y, 1.0, max(cave, room && !below && ((t.r >> 5) & 3u) != 0u ? 1.0 : 0.0));
+  k *= mix(uAir.y, 1.0, max(cave, room && !below && ((t.r >> 5) & 3u) != 0u ? known : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   o = vec4(warm(k, l), 1.0);
 }`);
@@ -331,6 +338,7 @@ uniform mat4 uView;
 uniform vec4 uRight, uUp;                   // the picture's directions; how far it has risen
 uniform vec4 uClock;                        // since it was unrolled, size of what is seen (rooms), x, y of its middle
 ${SHEET_GLSL}
+${UNSEEN_GLSL}
 out vec4 vUv;
 out vec3 vP;
 void main() {
@@ -338,6 +346,7 @@ void main() {
   // Each rises a little after the one before.
   float late = fract(aMark.x * 7.31 + aMark.y * 3.17);
   float up = clamp(uUp.w * 1.35 - 0.35 * late, 0.0, 1.0) * clamp(uClock.x * 2.2 - distance(aMark.xy, uClock.zw) / uClock.y * 1.4 - late * 0.3, 0.0, 1.0);
+  up *= drawn(aMark.xy, late);
   up = up * (2.0 - up);
   float size = aMark.z;
   vec2 cellAt = vec2(mod(aMark.w, ${COLS}.0), floor(aMark.w / ${COLS}.0));
@@ -424,6 +433,7 @@ uniform mat4 uView;
 uniform vec4 uSee;                          // CSS px a room at a distance of 1, half the picture in CSS px, -
 uniform vec2 uOver;                         // the room under the mouse
 ${SHEET_GLSL}
+${UNSEEN_GLSL}
 out vec3 vUv;
 flat out vec2 vMore;
 void main() {
@@ -431,7 +441,7 @@ void main() {
   float scale = uSee.x / at.w;
   float over = all(equal(floor(aSign.xy), uOver)) ? 1.0 : 0.0;
   float from = mix(aSign.w, min(aSign.w, 20.0), over);
-  float seen = smoothstep(from * 0.94, from * 1.04, scale);
+  float seen = smoothstep(from * 0.94, from * 1.04, scale) * drawn(aSign.xy, 0.5);
   float px = clamp(scale * 0.4, 17.0, 38.0) * (1.0 + 0.18 * over);
   vUv = vec3((vec2(mod(aSign.z, ${COLS}.0), floor(aSign.z / ${COLS}.0)) + mix(vec2(0.012), vec2(0.988), vec2(aCorner.x * 0.5 + 0.5, 1.0 - aCorner.y))) / vec2(${COLS}.0, ${ROWS}.0), seen);
   vMore = aMore;
@@ -650,7 +660,7 @@ void main() {
       (seen.x * 0.6 + cam.w * 0.2) * ratio, f.h - (seen.y * 0.6 + cam.h * 0.2) * ratio,
       Math.max(cam.h, cam.w * 0.62) * 0.72 * ratio, 0.24 + 0.14 * (1 - light.night),
     ];
-    const common = (p: Program): Program => p.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
+    const common = (p: Program): Program => (setFog(p.use(), f.fog), p).mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
       .set('uLamp', ...lampAt).set('uAir', 0.1 * light.night + 0.12 * light.snow + 0.1 * light.wet, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise);
 
@@ -771,7 +781,8 @@ void main() {
         const [tx, ty] = [map.x[to]! + 0.5, map.y[to]! + 0.5];
         const pale = o.inside[from] === CAVE;
         const c = pale ? ([0.6, 0.47, 0.31] as const) : ([0.2, 0.1, 0.07] as const);
-        let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1);
+        let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
+        if (a < 0.05) continue;
         const far = Math.hypot(tx - x, ty - y);
         const mine = from === f.over || to === f.over || from === f.scene.room || to === f.scene.room;
         if (this.crowd[i] && !mine) {

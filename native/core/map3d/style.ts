@@ -3,6 +3,7 @@
 // names and compass on top.
 
 import type { Scene } from '../../../src/map/scene';
+import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
 import type { Drawing, Hand, HandName } from './labels';
@@ -29,6 +30,8 @@ export interface Frame {
   you: readonly [number, number, number] | null;
   /** The room the mouse rests on (as long as the hover box asks), or -1. */
   over: number;
+  /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
+  fog: FogNow | null;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }
