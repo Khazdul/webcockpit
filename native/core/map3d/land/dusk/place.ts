@@ -12,10 +12,12 @@ import { DX, DY } from '../crossing';
 import { landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { MOUND } from '../../earth';
+import { onStairs, stairsOf } from '../../stairs';
 import { doorOf } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, type Home, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
+import type { Hole } from './hobbits';
 import { FURNISH, type Inner, instead } from './insides';
 import { SECRET } from './glsl';
 import { SPOT } from './touch';
@@ -23,7 +25,7 @@ import type { Yard } from './yards';
 
 /** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
 export const EACH = 10;
-/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `in:table` (seen in the open house only), `on:table` (always), `yard:well`. */
+/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `hole:hill` (hobbits.ts), `in:table`, `in:dug:bank` (seen in the open house only), `on:table` (always), `yard:well`. */
 export type Key = string;
 
 const SKINS: Readonly<Record<Home, readonly number[]>> = {
@@ -34,34 +36,22 @@ const SKINS: Readonly<Record<Home, readonly number[]>> = {
 const TILED: Partial<Record<Roofs, readonly number[]>> = { tile: [0, 15, 0, 2], slate: [1, 1, 2], shingle: [2, 0] };
 const TOWN: ReadonlySet<Home> = new Set<Home>(['timber', 'gabled', 'shop']);
 const of = (l: readonly number[], v: number): number => l[Math.min(l.length - 1, Math.floor(v * l.length))]!;
-const OTHERS: ReadonlySet<Home> = new Set<Home>(['timber', 'hut', 'tower', 'ruin', 'smial']);
+const OTHERS: ReadonlySet<Home> = new Set<Home>(['timber', 'hut', 'tower', 'ruin']);
 const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken'];
 const GATES: readonly Yard[] = ['gatePost', 'gateRound', 'gateArch', 'gateHewn', 'gatePost', 'gatePost', 'gatePost'];
 /** What a wall out of doors is of, by people. */
 const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10];
 /** As a house's front is turned (it looks to −y): N S E W. */
 const FACE = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
+/** A skin whose floor is of flags (glsl.ts: the Dwarves'). */
+const FLAGS = 8;
+/** What stands with its back to a side, or a hill outside it: its +y goes out there. */
+const AWAY = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
+/** Half as wide as a thing along a wall. */
+const WIDE: Partial<Record<Inner, number>> = { hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2 };
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
-/** Hobbits' holes that lie side by side: one green hill over them, seen from under the sky (earth.ts). */
-function* holes(o: World): Generator<number[]> {
-  const { map } = o;
-  const seen = new Uint8Array(map.roomCount);
-  for (let s = 0; s < map.roomCount; s++) {
-    if (seen[s] || map.z[s] !== 0 || o.earth[s] !== MOUND) continue;
-    const l = [s];
-    seen[s] = 1;
-    for (let i = 0; i < l.length; i++) for (let d = 0; d < 4; d++) {
-      const [x, y] = [map.x[l[i]!]! + DX[d]! - o.x0, map.y[l[i]!]! + DY[d]! - o.y0];
-      const to = x < 0 || y < 0 || x >= o.w || y >= o.h ? -1 : o.room[y * o.w + x]!;
-      if (to >= 0 && !seen[to] && o.earth[to] === MOUND) (seen[to] = 1), l.push(to);
-    }
-    yield l;
-  }
-}
-/** `group` of what lies over them (glsl.ts). */
-const OVER = 2e6;
 
 export interface Placed {
   lists: Map<Key, Map<number, Floats>>;
@@ -111,17 +101,12 @@ export class Placing {
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 512 === 0) yield;
       if (map.z[r] !== 0) continue;
-      if (o.inside[r] === BUILDING) {
+      if (grown.home(r)) {
         const g = grown.group[r]!;
         const l = rooms.get(g);
         if (l) l.push(r);
         else rooms.set(g, [r]);
       } else if (o.inside[r] === OUTSIDE) this.outside(r);
-    }
-    let i = 5000;
-    for (const l of holes(o)) {
-      this.house(i++, l, OVER);
-      if (i % 16 === 0) yield;
     }
     let n = 0;
     for (const [g, l] of rooms) {
@@ -130,8 +115,10 @@ export class Placing {
     }
   }
 
-  private house(g: number, l: readonly number[], id = g + 1): void {
+  private house(g: number, l: readonly number[]): void {
     const { o } = this;
+    const id = g + 1;
+    const hole = this.grown.hole(l[0]!);
     const { map } = o;
     const v = chance(g, 3, 5);
     const seed = Math.floor(chance(g, 9, 21) * 250) / 255;
@@ -145,24 +132,30 @@ export class Placing {
     const inn = names.some((s) => /\b(inn|tavern|pony|pub)\b/i.test(s));
     let roofed = true;
     let skin = 0;
+    // Dug into a hill, whose turf stands round it when it is open.
+    let dug = hole;
     const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
     if (l.length === 1) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = id === OVER ? 'smial' : homeOf(names[0]!, folk, v);
+      const home = hole ? 'smial' : homeOf(names[0]!, folk, v);
+      dug = home === 'smial' || home === 'burrowed';
       const own = TILED[landOf(o.atlas, r).roof];
       skin = of(own && TOWN.has(home) ? own : SKINS[home], chance(x, y, 8));
       let face = 1;
       for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
-      if (id === OVER) face = doorOf(o, r) < 0 ? face : doorOf(o, r);
+      if (hole && doorOf(o, r) >= 0) face = doorOf(o, r);
       const s = 0.98 + 0.08 * chance(x, y, 6);
       const other = OTHERS.has(home) && chance(x, y, 12) < 0.45;
-      this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'smial' || home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
+      if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, skin, id, seed);
+      else this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
     } else {
-      const roof = id === OVER ? 'turf' : roofOf(names, folk);
+      const roof = hole ? 'turf' : roofOf(names, folk);
+      dug = roof === 'turf';
       skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? of(TILED[landOf(o.atlas, l[0]!).roof] ?? [0, 1, 2, 15], v) : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? (v < 0.7 ? 6 : 7) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
       roofed = roof !== null;
-      if (roof) {
+      if (dug) for (const r of l) this.hill(r, new Set(l), skin, id, seed);
+      else if (roof) {
         const h = l.map((r) => heightAt(o, map.x[r]! + 0.5, map.y[r]! + 0.5));
         const level = Math.max(...h) - Math.min(...h) < 0.4;
         const in_ = new Set(l);
@@ -175,11 +168,10 @@ export class Placing {
           const p = pieceFor(goes);
           if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
           if (goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
-          const door = id === OVER ? doorOf(o, r) : -1;
           for (let d = 0; d < 4; d++) {
             const to = this.beside(r, d);
             if (in_.has(to)) continue;
-            if (d === door || (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE))) {
+            if (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE)) {
               this.add(`${inn && !doors++ ? 'inn' : 'porch'}:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
             } else if (stacks < Math.ceil(l.length / 4) && chance(g, i * 4 + d, 31) < 0.5 && (to < 0 || o.inside[to] === OUTSIDE)) {
               stacks++;
@@ -189,36 +181,60 @@ export class Placing {
         });
       }
     }
-    if (id !== OVER) for (const r of l) this.inside(r, folk, skin, roofed ? -id : 0, seed);
-    else for (const r of l) this.furnish(r, FOLK.HOBBIT, [0, 1, 2, 3].filter((d) => this.side(r, d) === SIDE.WALL), 'den', 5, -OVER, seed);
+    for (const r of l) this.inside(r, dug ? FOLK.HOBBIT : folk, skin, roofed ? -id : 0, seed, dug);
+  }
+  /** One room of a hole of several, closed: a front with a door where one goes out, else grass, here and there with a chimney. */
+  private hill(r: number, all: ReadonlySet<number>, skin: number, id: number, seed: number): void {
+    const { o } = this;
+    const [x, y] = [o.map.x[r]!, o.map.y[r]!];
+    const face = this.grown.hole(r) ? doorOf(o, r) : [1, 2, 3, 0].find((d) => { const to = this.beside(r, d); return !all.has(to) && this.side(r, d) !== SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE; }) ?? -1;
+    const what: Hole = face < 0 ? (chance(x, y, 12) < 0.3 ? 'knoll' : 'grass') : chance(x, y, 12) < 0.5 ? 'hill' : 'tall';
+    this.add(`hole:${what}`, x + 0.5, y + 0.5, face < 0 ? 0 : FACE[face]!, 1, 0.94 + 0.1 * chance(x, y, 6), skin, id, seed);
+    if (face >= 0) this.garden(r, face, skin, id, seed);
+    const [e, n] = [this.beside(r, 2), this.beside(r, 0)];
+    if (all.has(e) && all.has(n) && all.has(this.beside(n, 2))) this.add('hole:swell', x + 0.99, y + 0.99, 0, 1, 1, skin, id, seed);
   }
 
-  private inside(r: number, folk: number, skin: number, group: number, seed: number): void {
+  /** Before a hole that is closed. */
+  private garden(r: number, face: number, skin: number, id: number, seed: number): void {
+    this.add('hole:garden', this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5, FACE[face]!, 1, 1, skin, id, seed);
+  }
+
+  private inside(r: number, folk: number, skin: number, group: number, seed: number, dug = false): void {
     const { o } = this;
     const [x, y] = [o.map.x[r]!, o.map.y[r]!];
     const at = group < 0 ? 'in' : 'on';
-    const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
-    put('floor', x + 0.5, y + 0.5, 0);
+    const put = (what: Inner | `dug:${Hole}`, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    // (Hobbits have flags under their kitchens, and boards elsewhere.)
+    if (dug && /^(kitchen|store)$/.test(useOf(o.map.names[r]!))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
+    else put('floor', x + 0.5, y + 0.5, 0);
     const free: number[] = [];
+    const outer: boolean[] = [];
     for (let d = 0; d < 4; d++) {
       const to = this.beside(r, d);
       const s = this.side(r, d);
       if (s === SIDE.WALL) free.push(d);
-      if (to >= 0 && o.inside[to] === BUILDING && this.grown.group[to] === this.grown.group[r] && (d === 1 || d === 3)) continue;
-      const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
-      put(s === SIDE.WALL ? 'wallIn' : 'wallGap', mx, my, turn);
+      const same = to >= 0 && this.grown.home(to) && this.grown.group[to] === this.grown.group[r];
+      outer.push(!same);
+      if (same && (d === 1 || d === 3)) continue;
+      const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, dug ? AWAY[d]! : d < 2 ? 0 : Math.PI / 2];
+      if (dug) put(`dug:${same ? (s === SIDE.WALL ? 'wall' : 'way') : s === SIDE.WALL ? 'bank' : 'bankWay'}`, mx, my, turn);
+      else put(s === SIDE.WALL ? 'wallIn' : 'wallGap', mx, my, turn);
       if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
         const from = (o.side[r * 4 + d]! & 7) === s ? [r, d] : [to, d ^ 1];
-        this.add(`${at}:doorIn`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
+        this.add(`${at}:${dug ? 'dug:leaf' : 'doorIn'}`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
       }
     }
+    // The hill goes round its corners.
+    if (dug) for (const [q, [qx, qy]] of QUARTER.entries()) if (outer[qy > 0 ? 0 : 1] && outer[qx > 0 ? 2 : 3]) put('dug:bankTurn', x + 0.5 + qx * 0.5, y + 0.5 + qy * 0.5, (q * Math.PI) / 2);
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */
   private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number): void {
     const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
-    // (The walls of a hobbit's hole are thicker.)
-    const in_ = at === 'den' ? 0.045 : 0;
+    // (Not before a way up or down.)
+    const stairs = stairsOf(this.o);
+    const clear = (u: number, w: number, wide: number, deep = wide): boolean => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => onStairs(stairs, r, u + i * wide, w + j * deep)));
     const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
     const use = useOf(this.o.map.names[r]!);
     const corners = [0, 1, 2, 3].sort((a, b) => chance(x, y, 100 + a) - chance(x, y, 100 + b));
@@ -233,17 +249,31 @@ export class Placing {
       }
       left--;
       if (where === 'w') {
-        const d = walls.pop();
-        if (d === undefined) continue;
-        const [px, py] = [x + 0.5 + DX[d]! * (0.405 - in_), y + 0.5 + DY[d]! * (0.405 - in_)];
-        put(what, px, py, [0, Math.PI, -Math.PI / 2, Math.PI / 2][d]!);
-        if (what === 'hearth' && at !== 'den') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+        // As near the middle of a wall as it can stand.
+        const wide = WIDE[what] ?? 0.1;
+        let at_: [number, number] | null = null;
+        let d = -1;
+        while (!at_ && walls.length) {
+          d = walls.pop()!;
+          for (const off of [0, -0.09, 0.09, -0.16, 0.16]) {
+            const [u, w] = [0.5 + DX[d]! * 0.405 + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * 0.405 + Math.abs(DX[d]!) * off];
+            if (Math.abs(off) + wide > 0.43 || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
+            at_ = [u, w];
+            break;
+          }
+        }
+        if (!at_) continue;
+        const [px, py] = [x + at_[0], y + at_[1]];
+        put(what, px, py, AWAY[d]!);
+        if (what === 'hearth') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
       } else {
-        const q = corners.pop();
+        const wide = what === 'bed' ? 0.13 : 0.09;
+        let q = corners.pop();
+        while (q !== undefined && !clear(0.5 + QUARTER[q]![0] * 0.33, 0.5 + QUARTER[q]![1] * 0.33, wide)) q = corners.pop();
         if (q === undefined) continue;
         const [qx, qy] = QUARTER[q]!;
         const out = what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325;
-        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 : out) - in_), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 : out) - in_), q * (Math.PI / 2) + (what === 'round' ? i : 0));
+        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
       }
     }
   }

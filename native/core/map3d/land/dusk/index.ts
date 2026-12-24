@@ -14,6 +14,7 @@ import { type Home, type Roof } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch } from './halls';
+import { type Hole, holeModel } from './hobbits';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
 import { CORNER, type Model } from './kit';
@@ -25,9 +26,12 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on|den):(floor|wallIn|wallGap|rug)$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+)$|^hole:garden$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
 const HOUSE: Steps = { plain: 36, far: 9, none: 0 };
+/** (What is round keeps its beds and its hoops longer.) */
+const HOLE: Steps = { plain: 44, far: 11, none: 0 };
+const GARDEN: Steps = { plain: 44, far: 26, none: 26 };
 const WALL: Steps = { plain: 36, far: 10, none: 0 };
 /** Gone before the house itself is only walls and roof. */
 const PART: Steps = { plain: 9, far: 9, none: 9 };
@@ -51,6 +55,10 @@ export function shapeOf(key: Key): Shape {
   const s = ((): Shape => {
     if (what === 'home') return { shapes: trio(homeModel(name as Home, true, more === '2')!, homeModel(name as Home, false, more === '2')!, farHome(name as Home)), steps: HOUSE };
     if (what === 'hall') return { shapes: trio(hallPiece(name as Roof, more as Piece, true), hallPiece(name as Roof, more as Piece, false), hallPiece(name as Roof, more as Piece, false, true)), steps: HOUSE };
+    if (what === 'hole' || name === 'dug') {
+      const [a, b, c] = ([0, 1, 2] as const).map((d) => holeModel((more ?? name) as Hole, d)) as [Model, Model, Model];
+      return { shapes: trio(a, b, c), steps: name === 'garden' ? GARDEN : what === 'hole' ? HOLE : STEPS.inside };
+    }
     if (what === 'yard') {
       const far = farYard(name as Yard);
       return { shapes: trio(yardModel(name as Yard, true), yardModel(name as Yard, false), far ?? undefined), steps: far ? WALL : SMALL };
@@ -142,9 +150,9 @@ export class Dusk {
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = key.startsWith('in:') || key.startsWith('on:') || key.startsWith('den:');
+    const inner = key.startsWith('in:') || key.startsWith('on:');
     if (inner) return;
-    const house = /^(home|hall)/.test(key);
+    const house = /^(home|hall|hole:(?!garden))/.test(key);
     for (let i = 0; i < data.length; i += EACH) {
       const [x, y, turn, size, high, , group, seed] = data.subarray(i, i + EACH) as unknown as [number, number, number, number, number, number, number, number];
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
@@ -177,8 +185,7 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (v.open < 0 && t.key.startsWith('in:')) continue;
-      if (v.light.cave < 0.5 && t.key.startsWith('den:')) continue;
-      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on|den):/.test(t.key) ? 2 : 0);
+      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0);
       if (how !== was) p.set('uDrape', how & 1).set('uIndoors', how >> 1), (was = how);
       go(t);
     }
