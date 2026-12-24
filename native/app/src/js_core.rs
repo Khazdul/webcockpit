@@ -537,13 +537,14 @@ enum Wire {
     Behind(tag::Behind, bool),
     Notice(tag::Notice, String, String, String, bool, u32),
     Unnotice(tag::Unnotice, String),
+    Full(tag::Full, Option<crate::full::Spec>),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
         Player "player" At "at" Clear "clear" Mark "mark" Behind "behind"
-        Notice "notice" Unnotice "unnotice");
+        Notice "notice" Unnotice "unnotice" Full "full");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -583,6 +584,7 @@ impl From<Wire> for CoreEvent {
             Wire::Behind(_, on) => CoreEvent::Behind(on),
             Wire::Notice(_, key, title, body, urgent, unread) => CoreEvent::Notice { key, title, body, urgent, unread },
             Wire::Unnotice(_, key) => CoreEvent::Unnotice(key),
+            Wire::Full(_, f) => CoreEvent::Full(f),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
             Wire::Pick(_) => CoreEvent::Pick,
@@ -656,6 +658,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
     let keys = function(scope, "coreKeys");
+    let full = function(scope, "coreFull");
     let marked = function(scope, "coreMarked");
     let stir = function(scope, "coreStir");
     let edited = function(scope, "coreEdit");
@@ -721,7 +724,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Mouse { win, what, x, y, shift } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Bool(shift)]),
                     UiEvent::Wheel { win, x, y, dx, dy, shift } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into()), Arg::Bool(shift)]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
-                    UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Own { pane, cols, rows, cell, px } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into())]),
+                    UiEvent::Full(open) => call(scope, &full, &[Arg::Bool(open)]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
                     UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),

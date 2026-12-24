@@ -74,8 +74,8 @@ export interface Bar {
   num?: Rect;
 }
 /** A tube of `h` px in the middle of `b`. */
-const tube = (b: Rect, h: number, r = 3): Bar => ({ b: { x: b.x, y: b.y + (b.h - h) / 2, w: b.w, h }, r });
-function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView | null, dim: number): void {
+export const tube = (b: Rect, h: number, r = 3): Bar => ({ b: { x: b.x, y: b.y + (b.h - h) / 2, w: b.w, h }, r });
+export function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView | null, dim: number): void {
   const b = whole(at);
   const { light, track, lo, lamp } = k.c;
   const draw = (): void => {
