@@ -197,10 +197,11 @@ export class Guide3d {
   private readonly threadMesh: Mesh;
   private readonly ringMesh: Mesh;
   private readonly signMesh: Mesh;
-  private readonly foundMesh: Mesh;
-  private lit = false;
-  /** Of what was found, what is in this frame's picture. */
-  private inView: { x: number; y: number; d: number; px: number; a: number }[] = [];
+  private readonly foundMesh: readonly [Mesh, Mesh];
+  /** So many squares on the ground: found, and marked. */
+  private lit: [number, number] = [0, 0];
+  /** Of what was found or marked, what is in this frame's picture. */
+  private inView: { x: number; y: number; d: number; px: number; a: number; on: boolean }[] = [];
   private readonly v = new Floats();
   private readonly signs = new Map<string, WebGLTexture>();
   private made: { rooms: readonly number[]; long: number } | null = null;
@@ -213,7 +214,8 @@ export class Guide3d {
     this.sign = new Program(gl, 'pins', SIGN_VS, SIGN_FS);
     this.threadMesh = new Mesh(gl, [[0, 3], [1, 3], [2, 3]], new Float32Array(0));
     this.ringMesh = new Mesh(gl, [[0, 3], [1, 2], [2, 2]], new Float32Array(0));
-    this.foundMesh = new Mesh(gl, [[0, 3], [1, 2], [2, 2]], new Float32Array(0));
+    const squares = (): Mesh => new Mesh(gl, [[0, 3], [1, 2], [2, 2]], new Float32Array(0));
+    this.foundMesh = [squares(), squares()];
     this.signMesh = new Mesh(gl, [[0, 4], [1, 1]], new Float32Array(0));
   }
   setWorld(world: World | null, height: HeightOf): void {
@@ -231,8 +233,8 @@ export class Guide3d {
 
   /** What there is of it for this frame; false: nothing. Before `ground`, which may be called more than once. */
   ready(cam: Camera, scene: Scene): boolean {
-    const { route, found, spot } = scene;
-    this.lit = false;
+    const { route, found, kept, spot } = scene;
+    this.lit = [0, 0];
     this.inView = [];
     if (!this.world) return false;
     if (route && this.made?.rooms !== route.rooms) {
@@ -250,22 +252,25 @@ export class Guide3d {
       this.lay(cam, spot.room, px, this.half(px), RING, 58, spot.grown);
       this.ringMesh.put(v.data);
     }
-    if (found) {
+    this.lit = [0, 0];
+    for (const on of [0, 1] as const) {
+      const rooms = on ? kept : found?.rooms;
+      if (!rooms?.length) continue;
       v.clear();
       let n = 0;
-      found.rooms.forEach((r, i) => {
+      rooms.forEach((r, i) => {
         const p = this.has(r) ? this.seenAt(cam, r) : null;
         if (!p) return;
-        const a = i < found.weak ? 1 : WEAK;
-        this.inView.push({ ...p, a });
+        const a = on || i < found!.weak ? 1 : WEAK;
+        this.inView.push({ ...p, a, on: !!on });
         if (p.px < SQUARE_PX || n >= GROUND) return;
         this.lay(cam, r, p.px, p.px / 2, CELLS, 12, a * Math.min(1, (p.px - SQUARE_PX) / 6));
         n++;
       });
-      if (n) this.foundMesh.put(v.data);
-      this.lit = n > 0;
+      if (n) this.foundMesh[on].put(v.data);
+      this.lit[on] = n;
     }
-    return !!(route && this.made) || !!spot || this.lit;
+    return !!(route && this.made) || !!spot || this.lit.some((n) => n > 0);
   }
   /** Where a room is in the picture, and its px there; null: not in it. */
   private seenAt(cam: Camera, room: number): { x: number; y: number; d: number; px: number } | null {
@@ -302,9 +307,10 @@ export class Guide3d {
   /** The thread and the ring, on the ground; `seen`: how strong. Blending and depth are the caller's. */
   ground(cam: Camera, scene: Scene, seen: number): void {
     const { route, spot } = scene;
-    if (this.lit) {
-      this.ring.use().mat4('uView', cam.matrix).set('uOut', -2).set('uWash', 0.2).set('uSeen', seen).set('uInk', ...inkOf(FOUND_INK));
-      this.foundMesh.draw();
+    for (const on of [0, 1] as const) {
+      if (!this.lit[on]) continue;
+      this.ring.use().mat4('uView', cam.matrix).set('uOut', -2).set('uWash', on ? 0.42 : 0.07).set('uSeen', seen * (on ? 1 : 0.8)).set('uInk', ...inkOf(FOUND_INK));
+      this.foundMesh[on].draw();
     }
     if (route && this.made) {
       const core = Math.max(1.5, Math.min(3, cam.scale * 0.06));
@@ -320,8 +326,8 @@ export class Guide3d {
 
   /** The signs: pins, the end of the way, its stairs. In front of the land, behind the characters; premultiplied blending is set. `token`: how large a character is in a room of so many px. */
   top(cam: Camera, scene: Scene, token: (px: number) => number): void {
-    const { route, pins, found } = scene;
-    if (!this.world || (!route && !pins?.length && !found)) return;
+    const { route, pins, found, kept } = scene;
+    if (!this.world || (!route && !pins?.length && !found && !kept)) return;
     const { map } = this.world;
     const list: { name: string; d: number; box: [number, number, number, number]; a: number }[] = [];
     /** `size` of the room's px there; `foot`: what of it stands over the place; `aside`: where the player stands. */
@@ -334,8 +340,10 @@ export class Guide3d {
       list.push({ name, d: p.d, box: [p.x - s / 2 + off, p.y - s * foot, s, s], a });
     };
     for (const p of this.inView) {
-      const a = p.a * Math.min(1, (DOT_PX - p.px) / 6);
-      if (a > 0) list.push({ name: 'found', d: p.d, box: [p.x - 10, p.y - 10, 20, 20], a });
+      // (A marked one keeps its sign near too.)
+      const a = p.on ? 1 : p.a * Math.min(1, (DOT_PX - p.px) / 6);
+      const r = p.on ? Math.max(11, Math.min(15, p.px * 0.22)) : 9;
+      if (a > 0) list.push({ name: p.on ? 'kept' : 'found', d: p.d, box: [p.x - r, p.y - r, 2 * r, 2 * r], a });
     }
     for (const q of pins ?? []) if (this.has(q.room)) put(`${q.pin}|${q.color}`, q.room, (px) => Math.max(15, Math.min(36, px * 0.62)), 0.94);
     if (route && this.made) {
@@ -375,7 +383,7 @@ export class Guide3d {
   }
   dispose(): void {
     for (const p of [this.thread, this.ring, this.sign]) p.dispose();
-    for (const m of [this.threadMesh, this.ringMesh, this.signMesh, this.foundMesh]) m.dispose();
+    for (const m of [this.threadMesh, this.ringMesh, this.signMesh, ...this.foundMesh]) m.dispose();
     for (const t of this.signs.values()) this.gl.deleteTexture(t);
   }
 }

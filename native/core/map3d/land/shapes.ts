@@ -108,7 +108,7 @@ export type Pair = readonly [Float32Array, Float32Array];
 export interface Shapes {
   oak: Pair; pine: Pair; birch: Pair; gnarl: Pair; bush: Pair; rock: Pair;
   house: Float32Array; wall: Float32Array; crag: Float32Array; door: Float32Array; slab: Float32Array;
-  bridge: Float32Array; arches: Float32Array; planks: Float32Array; boat: Float32Array; ferry: Float32Array;
+  bridge: Float32Array; arches: Float32Array; planks: Float32Array; boat: Float32Array; ferry: Float32Array; hewn: Float32Array; pillar: Float32Array;
 }
 
 export function shapes(): Shapes {
@@ -157,6 +157,14 @@ export function shapes(): Shapes {
   // Walls in pieces along their length, so that they can follow the ground.
   const wall = new Shape();
   for (let i = 0; i < 4; i++) wall.box(-0.5 + i / 4, -0.25 + i / 4, -0.5, 0.5, -0.25, 1, P.STONE);
+  // A wall in a hall: a foot, the wall, a ledge on top.
+  const hewn = new Shape();
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [-0.5 + i / 4, -0.25 + i / 4];
+    hewn.box(a, b, -0.4, 0.4, 0, 0.88, P.STONE).box(a, b, -0.55, 0.55, 0.88, 1, P.STONE).box(a, b, -0.55, 0.55, -0.3, 0.12, P.STONE);
+  }
+  // Eight-sided, with a foot and a head; as wide as from -1 to 1.
+  const pillar = new Shape().box(-1, 1, -1, 1, -0.2, 0.1, P.STONE).stem(0.78, 0.66, 0.86, P.STONE, 0, 0, 8).box(-0.95, 0.95, -0.95, 0.95, 0.86, 1, P.STONE);
   const crag = new Shape();
   const n = 6;
   const ring = [[-0.5, -0.4], [-0.44, 0.45], [-0.2, 0.95], [0.18, 1], [0.44, 0.5], [0.5, -0.4]] as const;
@@ -262,6 +270,6 @@ export function shapes(): Shapes {
   return {
     bridge: stone([[0, 0.36]]), arches: stone([[-0.41, 0.15], [0, 0.19], [0.41, 0.15]]), planks: planks.data, boat: boat.data, ferry: ferry.data,
     oak: [oak, oak2], pine: [pine, pine2], birch: [birch, birch2], gnarl: [gnarl, gnarl2], bush: [bush, bush2], rock: [rock, rock2],
-    house: h.data, wall: wall.data, crag: turned, door, slab,
+    house: h.data, wall: wall.data, crag: turned, door, slab, hewn: hewn.data, pillar: pillar.data,
   };
 }

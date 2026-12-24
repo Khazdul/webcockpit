@@ -9,9 +9,10 @@ import { type GL, Floats, Mesh, Program } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
-import { BUILDING, CAVE, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../world';
+import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
+import { torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 
 /** What a room's name says of what stands there. */
@@ -296,9 +297,14 @@ export class Life {
       const [x, y] = [map.x[r]!, map.y[r]!];
       const name = map.names[r]!;
       const seed = chance(x, y, 78);
-      if (o.inside[r] === CAVE) {
+      if (inRock(o.inside[r]!)) {
         const what = burns(map, r);
         if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, UNDER);
+        if (o.inside[r] === HALL) {
+          const d = torchOn(o, r, seed);
+          if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), UNDER);
+          continue;
+        }
         const walls = what === 'torch' ? [0, 2, 3, 1].filter((d) => (o.side[r * 4 + d]! & 7) === SIDE.WALL) : [];
         for (const d of walls.slice(0, seed < 0.4 ? 2 : 1)) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.37 + (d < 2 ? 0.22 : 0), y + 0.5 + DY[d]! * 0.37 + (d < 2 ? 0 : 0.22), 0.2, Puff.TORCH, chance(x, y, 90 + d), UNDER);
         continue;
@@ -307,7 +313,7 @@ export class Life {
       if (SAYS.light.test(name)) put(this.spots, x, y, x + 0.5, y + 0.5, 1.15, Puff.LAMP, seed, 0);
       const group = grown.group[r]! + 1;
       const roof = o.inside[r] === BUILDING && grown.small(r);
-      if (map.mobFlags[r]! & INN && o.inside[r] !== CAVE) put(this.still, x, y, Thing.FLAG, x + (roof ? 0.86 : 0.93), y + (roof ? 0.18 : 0.93), roof ? 0.92 : 0.8, 0, 0.42, seed, 0);
+      if (map.mobFlags[r]! & INN && !inRock(o.inside[r]!)) put(this.still, x, y, Thing.FLAG, x + (roof ? 0.86 : 0.93), y + (roof ? 0.18 : 0.93), roof ? 0.92 : 0.8, 0, 0.42, seed, 0);
       if (SAYS.mill.test(name) && !SAYS.ruin.test(name) && roof && !milled.has(group)) {
         milled.add(group);
         put(this.still, x, y, Thing.SAILS, x + 0.5, y + 0.03, 0.72, 0, 0.62, seed, group);
