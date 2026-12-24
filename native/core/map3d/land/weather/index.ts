@@ -14,6 +14,7 @@ import { WIND, Weather } from './state';
 import { Veil } from './veil';
 
 export { NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
+export { VEIL_GLSL } from './veil';
 
 /** The texture unit it takes in the land's programs. */
 const UNIT = 9;
@@ -62,8 +63,10 @@ export class LandWeather {
     this.veil.blow(dt, f.light.wind);
     this.now.step(f.light, dt, f.still);
   }
+  private laid: WebGLTexture | null = null;
+  private size: [number, number] = [0, 0];
   /** Before the land is drawn; the light to draw it with. */
-  step(f: Frame, light: Light): Light {
+  step(f: Frame, light: Light, noise: WebGLTexture, up: number): Light {
     this.go(f);
     this.mist = valley(light);
     const { cam } = f;
@@ -77,16 +80,24 @@ export class LandWeather {
     // Thick mist lies in the land here (`inValley`), not before the eye; and a rainy day is grey, not dusk, a wet night not a sack.
     const falls = Math.max(this.now.rain.now, this.now.snow.now);
     const lift = 1 + falls * (0.35 + 0.45 * light.night);
-    return (this.light = {
+    this.light = {
       ...light, haze: light.haze - 2.2 * light.foggy,
       sky: [light.sky[0] * lift, light.sky[1] * lift, light.sky[2] * lift], ground: [light.ground[0] * lift, light.ground[1] * lift, light.ground[2] * lift],
-    });
+    };
+    const seen = Veil.seen(cam.scale) > 0 && light.outside > 0.5 && (this.now.airy || this.clouds(light) > 0.02);
+    this.laid = seen ? this.veil.draw(f, this.light, this.clouds(light), this.now.rain, noise, up, this.seconds, this.flash) : null;
+    this.size = [1 / f.w, 1 / f.h];
+    return this.light;
+  }
+  /** What VEIL_GLSL wants. */
+  lay(p: Program): Program {
+    return p.set('uVeilAt', ...(this.laid ? this.size : ([0, 0] as const))).tex('uVeil', UNIT + 1, this.laid);
   }
   /** What WEATHER_GLSL wants, for a program of the land's. */
   dress(p: Program): Program {
     const l = this.light!;
     const drift = this.seconds * DRIFT;
-    p.set('uMoon', ...this.moon);
+    this.lay(p).set('uMoon', ...this.moon);
     p.set('uWeather', this.now.wet * l.outside, this.now.lying, l.night * l.fair * l.outside, this.seconds % 3600).set('uFlash', ...this.flash);
     return p.set('uValley', this.mist.thick, this.mist.high, (-WIND[0] * drift) % 1, (-WIND[1] * drift) % 1).tex('uHollow', UNIT, this.hollow);
   }
@@ -94,7 +105,9 @@ export class LandWeather {
   wait(f: Frame): number {
     const calm = f.light.live > 0.9 ? 1 : 2;
     const mist = this.mist.thick > 0.02 ? (f.cam.scale > 10 ? 120 : 250) * calm : Infinity;
-    return Math.min(this.now.wait, mist);
+    // (Clouds and rain seen from high up: they are drawn with the land.)
+    const veil = this.laid && f.light.live ? (this.now.rain.any ? 80 : 120) * calm : Infinity;
+    return Math.min(this.now.wait, mist, veil);
   }
   /** How much of the sky has clouds, seen from above: none in fair weather. */
   private clouds(l: Readonly<Light>): number {
@@ -103,18 +116,16 @@ export class LandWeather {
   /** Something is in the air to be drawn (Style.airy). */
   airy(f: Frame): boolean {
     if (f.light.outside < 0.5) return false;
-    return (this.now.airy && f.cam.scale * f.cam.dpr > DROPS_FROM) || (Veil.seen(f.cam.scale) > 0 && (this.now.airy || this.clouds(f.light) > 0.02));
+    return this.now.airy && f.cam.scale * f.cam.dpr > DROPS_FROM;
   }
   air(f: Frame, depth: WebGLTexture | null, at: Ground): number {
     // (With the land drawn in this picture `step` has been here.)
     if (f.time !== this.last) this.go(f);
     const light = this.light ?? f.light;
-    if (Veil.seen(f.cam.scale) > 0) this.veil.draw(f, light, this.clouds(f.light), this.now.rain, at.noise, at.lift, this.seconds, this.flash, depth ? () => (this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null), this.gl.viewport(0, 0, f.w, f.h)) : f.back);
-    if (!depth) this.gl.enable(this.gl.DEPTH_TEST);
     this.drops.draw(f, light, this.now.rain, this.now.snow, at, depth, this.seconds, this.flash[3]);
     if (!f.light.live) return Infinity;
     const calm = f.light.live > 0.9 ? 1 : 2;
-    return (this.now.rain.any ? 33 : this.now.snow.any ? 45 : 80) * calm;
+    return (this.now.rain.any ? 33 : 45) * calm;
   }
   clear(): void {
     if (this.hollow) this.gl.deleteTexture(this.hollow);

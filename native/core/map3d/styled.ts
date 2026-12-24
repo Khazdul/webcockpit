@@ -429,7 +429,9 @@ export class StyledRenderer implements Renderer {
     const stage = this.stage!;
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
-    const airOnly = stage.kept && !on && !this.stale && now < this.landAt - 3 && drawnWith === this.drawnWith && this.fading === -Infinity;
+    // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)
+    const rests = !on && drawnWith === this.drawnWith;
+    const airOnly = stage.kept && rests && !this.stale && now < this.landAt - 3 && this.fading === -Infinity;
     this.stale = false;
     this.drawnWith = drawnWith;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
@@ -456,7 +458,7 @@ export class StyledRenderer implements Renderer {
       gl.clearColor(...mistShown(light.now), 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.landAt = now + style.draw(frame);
-      const keep = !on && !!style.airy;
+      const keep = rests && !!style.airy;
       if (style.airy && !keep) air = style.air!(frame, null);
       stage.end(w, h, keep);
     } else stage.again(w, h);

@@ -13,7 +13,7 @@ const STREAKS = 3000;
 const RINGS = 900;
 const FLAKES = 2000;
 /** Below this many device px a room rain is seen as a veil (veil.ts), not as drops. */
-export const DROPS_FROM = 9;
+export const DROPS_FROM = 17;
 
 /** Shared: where one of them is. `aS`: its seeds. */
 const PLACE = /* glsl */ `
@@ -159,7 +159,6 @@ const seeds = (n: number, s: number): Float32Array => {
 export interface Ground {
   ground: WebGLTexture;
   paint: WebGLTexture;
-  noise: WebGLTexture;
   lift: number;
 }
 
@@ -187,7 +186,7 @@ export class Air {
     const { gl } = this;
     const { cam } = f;
     const px = cam.scale * cam.dpr;
-    const near = Math.min(1, Math.max(0, (px - DROPS_FROM) / 14));
+    const near = Math.min(1, Math.max(0, (px - DROPS_FROM) / 16));
     if (near <= 0) return;
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -204,7 +203,7 @@ export class Air {
       p.set('uLantern', ...(f.you ?? [0, 0, -99]), f.you ? light.lantern * (0.3 + 0.7 * light.night) : 0).set('uSize', f.w, f.h, depth ? 1 : 0).set('uInk', ink[0]!, ink[1]!, ink[2]!, a * near * light.outside);
       return p.tex('uGround', 0, at.ground).tex('uPaint', 1, at.paint).tex('uDepth', 2, depth);
     };
-    const share = light.live > 0.9 ? 1 : 0.6;
+    const share = (light.live > 0.9 ? 1 : 0.6) * (0.4 + 0.6 * near);
     if (snow.any) {
       begin(this.flakes, snow, Math.max(5, wide * 0.16), this.carried[1]!, 0.25 + 0.4 * light.wind, 0.92);
       this.quads[2].draw(0, FLAKES * share);

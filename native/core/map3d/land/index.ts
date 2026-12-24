@@ -14,7 +14,7 @@ import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
-import { LandWeather, NIGHT_WATER_GLSL, WEATHER_GLSL } from './weather';
+import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 
 const TILED = /* glsl */ `
 uniform sampler2D uNoise; // slopes of a noise (rg), the noise, another
@@ -204,7 +204,7 @@ void main() {
   if (room) col *= 1.0 - line * mix(k.b == 1 ? 0.045 : 0.16, 0.3, hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2))))), 1.0);
+  o = vec4(veiled(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -344,7 +344,7 @@ void main() {
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2))))), 1.0);
+  o = vec4(veiled(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
 }`;
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
@@ -367,6 +367,7 @@ ${GRID}
 ${LIGHT_GLSL}
 ${TILED}
 ${SEA}
+${VEIL_GLSL}
 in vec3 vP;
 out vec4 o;
 void main() {
@@ -379,7 +380,7 @@ void main() {
   float deep = out_.x + out_.y > 0.0 ? 9.0 : vP.z - texture(uGround, uv).r * uLift;
   float thick = smoothstep(-0.2, 1.1 * max(1.0, uLift * 0.7), deep + (puff - 0.5) * 1.6 * uLift);
   float k = gone * thick * 0.97;
-  o = vec4(shown(col) * k, k);
+  o = vec4(veiled(shown(col)) * k, k);
 }`;
 const NOTHING = `#version 300 es
 precision mediump float;
@@ -572,7 +573,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
-    const light = this.weather.step(f, { ...f.light, time: this.clock });
+    const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
     const box = cam.bounds();
@@ -667,7 +668,7 @@ class Land implements Style {
 
   airy = false;
   air(f: Frame, depth: WebGLTexture | null): number {
-    return this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, noise: this.noise!, lift: this.up });
+    return this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up });
   }
 
   /** Water in the picture: then it flows, at a low rate. */

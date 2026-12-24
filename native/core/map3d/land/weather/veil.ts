@@ -1,7 +1,7 @@
 // The weather as it is seen from high up: the clouds' own bodies over the
 // land, lit by the sun or by a flash inside them, and the rain that hangs
-// under them. Soft things: made in a quarter of the picture's size, then laid
-// over it. Thin where the character stands, and never so thick that the land
+// under them. Soft things: made in a quarter of the picture's size before the
+// land, whose shaders lay them over it. Thin where the character stands, and never so thick that the land
 // under them is lost.
 
 import { type GL, Mesh, Program, texture } from '../../gl';
@@ -76,22 +76,21 @@ void main() {
   }
   o = vec4(shown(col) * k, k);
 }`;
-const LAY = /* glsl */ `#version 300 es
-precision mediump float;
-uniform sampler2D uTex;
-in vec2 vAt;
-out vec4 o;
-void main() { o = texture(uTex, vAt * 0.5 + 0.5); }`;
+/** For the land's own shaders, which lay it themselves: over all of the picture once more would cost ten times as much. */
+export const VEIL_GLSL = /* glsl */ `
+uniform sampler2D uVeil;
+uniform vec2 uVeilAt; // 1 / the picture's size; 0: there is none
+vec4 veil() { return uVeilAt.x > 0.0 ? texture(uVeil, gl_FragCoord.xy * uVeilAt) : vec4(0.0); }
+vec3 veiled(vec3 c) { vec4 v = veil(); return c * (1.0 - v.a) + v.rgb; }
+`;
 
 export class Veil {
   private readonly make: Program;
-  private readonly lay: Program;
   private readonly all: Mesh;
   private kept: { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
   private gone = 0;
   constructor(private readonly gl: GL) {
     this.make = new Program(gl, 'veil', VS, FS);
-    this.lay = new Program(gl, 'veil laid', VS, LAY);
     this.all = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 3, -1, -1, 3]));
   }
   blow(dt: number, wind: number): void {
@@ -101,8 +100,7 @@ export class Veil {
   static seen(scale: number): number {
     return Math.min(1, Math.max(0, (VEIL_FROM - scale) / (VEIL_FROM - VEIL_ALL)));
   }
-  /** `back` binds the picture again. */
-  draw(f: Frame, light: Readonly<Light>, clouds: number, rain: Fall, noise: WebGLTexture, lift: number, seconds: number, flash: readonly number[], back: () => void): void {
+  draw(f: Frame, light: Readonly<Light>, clouds: number, rain: Fall, noise: WebGLTexture, lift: number, seconds: number, flash: readonly number[]): WebGLTexture {
     const { gl } = this;
     const { cam } = f;
     const [w, h] = [Math.ceil(f.w / COARSE), Math.ceil(f.h / COARSE)];
@@ -126,14 +124,9 @@ export class Veil {
       .set('uClouds', clouds, cam.z + 7 * lift, this.gone, Veil.seen(cam.scale) * light.outside).set('uRain', rain.from, rain.to, rain.at, seconds % 1000)
       .set('uSpan', cam.x, cam.y, (Math.hypot(cam.w, cam.h * 1.25) / cam.scale) * 1.18, (cam.scale * f.w) / cam.w / COARSE).set('uFlash', flash[0]!, flash[1]!, flash[2]!, flash[3]!).tex('uNoise', 0, noise);
     this.all.draw();
-    back();
-    gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    this.lay.use().tex('uTex', 0, this.kept.tex);
-    this.all.draw();
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    f.back();
+    gl.enable(gl.DEPTH_TEST);
+    return this.kept.tex;
   }
   private free(): void {
     if (!this.kept) return;
@@ -144,7 +137,6 @@ export class Veil {
   dispose(): void {
     this.free();
     this.make.dispose();
-    this.lay.dispose();
     this.all.dispose();
   }
 }

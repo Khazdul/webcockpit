@@ -4,12 +4,15 @@
 // costs nothing while there is none of it. Wants `tiled`, LIGHT_GLSL and uGrid,
 // uLift, uPx.
 
+import { VEIL_GLSL } from './veil';
+
 export const WEATHER_GLSL = /* glsl */ `
 uniform vec4 uWeather; // wet, white (0..1), moon- and starlight on water, seconds
 uniform vec4 uFlash;   // where, how bright
 uniform vec4 uValley;  // how thick, how high over the hollows' own height, its drift (xy)
 uniform highp sampler2D uHollow;
 
+${VEIL_GLSL}
 vec3 openSky(vec3 r) { return mix(uMist.rgb * 1.3, uSkyCol * 0.8, clamp(r.z * 1.3, 0.0, 1.0)); }
 
 // Rain on it: darker, the more it drinks. drinks: 1 earth, 0 water.
@@ -17,7 +20,7 @@ vec3 soaked(vec3 a, float drinks) { return a * mix(1.0, 0.66, uWeather.x * drink
 
 // How much of a place is under a puddle. flat_: level ground; much: how readily (a road, a yard).
 float puddle(vec2 p, float grain, float flat_, float much) {
-  if (uWeather.x <= 0.05) return 0.0;
+  if (uWeather.x <= 0.05 || uPx < 16.0 || flat_ <= 0.0) return 0.0;
   // (Without the noise's finest: water has a smooth edge.)
   float n = textureLod(uNoise, p * 0.31 + 0.13, 3.2).a * 0.52 + textureLod(uNoise, p * 0.67, 3.0).b * 0.44 + grain * 0.04;
   float t = 0.83 - 0.10 * uWeather.x - 0.09 * much;
@@ -26,7 +29,9 @@ float puddle(vec2 p, float grain, float flat_, float much) {
 // (uNoise itself: a chosen level of it.)
 // The sky in what is wet. pool: 0 damp .. 1 a puddle. rough: how the ground is under it.
 vec3 shining(vec3 c, vec3 n, vec3 p, float pool, float shade) {
-  if (uWeather.x <= 0.01) return c;
+  // (From high up only the darkness of what is wet is seen.)
+  float seen = smoothstep(16.0, 34.0, uPx);
+  if (uWeather.x * seen <= 0.01) return c;
   vec3 v = normalize(uEye.xyz - p);
   vec3 m = normalize(mix(n, vec3(0.0, 0.0, 1.0), pool * 0.94));
   float f = pow(1.0 - max(0.0, dot(m, v)), 4.0);
@@ -39,7 +44,7 @@ vec3 shining(vec3 c, vec3 n, vec3 p, float pool, float shade) {
   vec3 d = uLantern.xyz + vec3(0.0, 0.0, 0.6) - p;
   float l = length(d);
   r += vec3(2.6, 1.3, 0.5) * uLantern.w * pow(max(0.0, dot(m, normalize(d / max(l, 1e-3) + v))), 40.0) * smoothstep(5.0, 0.5, l);
-  return mix(c, r, clamp(much, 0.0, 1.0));
+  return mix(c, r, clamp(much, 0.0, 1.0) * seen);
 }
 
 // Snow that lies: thin at first and in patches, then all but what is steep. most: what can lie there.
@@ -61,7 +66,7 @@ vec3 flashed(vec3 a, vec3 n, vec3 p) {
 // Mist that lies in the hollows, with an uneven top that drifts; what stands high enough stands up out of it.
 vec3 inValley(vec3 c, vec3 p) {
   if (uValley.x <= 0.005) return c;
-  float a = tiled(p.xy * 0.034 + uValley.zw).b, b = tiled(p.xy * 0.107 - uValley.zw * 1.7 + 0.37).a;
+  float a = tiled(p.xy * 0.034 + uValley.zw).b, b = uPx > 14.0 ? tiled(p.xy * 0.107 - uValley.zw * 1.7 + 0.37).a : 0.5;
   float top = texture(uHollow, (p.xy - uGrid.xy) / uGrid.zw).r * uLift + uValley.y + (a - 0.5) * 1.5 + (b - 0.5) * 0.7;
   float deep = top - p.z;
   if (deep <= 0.0) return c;
