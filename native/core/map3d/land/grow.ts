@@ -6,6 +6,7 @@
 // open, and what hides nothing stands at its corners and closed sides.
 
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
+import { LANDS } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
@@ -34,10 +35,8 @@ const mix32 = (a: number): number => {
 /** 0..1, for a cell and a number. */
 export const chance = (x: number, y: number, k: number): number => mix32(Math.imul(x + 4096, 73856093) ^ Math.imul(y + 4096, 19349663) ^ Math.imul(k + 1, 83492791)) / 4294967296;
 
-/** What grows in a wood: 0 mixed, 1 needles, 2 birches, 3 dark and old, 4 golden. */
+/** What grows in a wood by the words of its rooms: 0 mixed, 1 needles, 2 birches. (The old, the dark and the golden woods are lands: atlas.ts.) */
 const WOODS: readonly (readonly [RegExp, number])[] = [
-  [/l[oó]rien|mallorn|golden wood/i, 4],
-  [/mirkwood|old forest|fangorn|dol guldur/i, 3],
   [/\b(pines?|firs?|spruces?|larch\w*|conifer\w*|evergreens?|needles)\b/i, 1],
   [/\b(birch\w*|aspens?|poplars?|willows?|alders?)\b/i, 2],
 ];
@@ -46,7 +45,7 @@ const WOODS: readonly (readonly [RegExp, number])[] = [
 function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
   const w = Math.ceil(o.w / 6);
   const h = Math.ceil(o.h / 6);
-  const votes = new Float32Array(w * h * 5);
+  const votes = new Float32Array(w * h * 3);
   const { map } = o;
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 256 === 0) yield;
@@ -55,22 +54,22 @@ function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
     let wood = WOODS.find(([re]) => re.test(map.names[r]!));
     let much = 4;
     if (!wood && map.terrain[r] === T.FOREST) [wood, much] = [WOODS.find(([re]) => re.test(map.descs[r]!)), 1];
-    if (wood) votes[b * 5 + wood[1]]! += much;
-    else if (map.terrain[r] === T.FOREST) votes[b * 5]! += 0.5;
+    if (wood) votes[b * 3 + wood[1]]! += much;
+    else if (map.terrain[r] === T.FOREST) votes[b * 3]! += 0.5;
   }
   for (let s = 0; s < 8; s++) {
     yield;
     const was = votes.slice();
     for (let b = 0; b < w * h; b++) {
-      for (let k = 0; k < 5; k++) {
+      for (let k = 0; k < 3; k++) {
         const x = b % w;
-        const sum = (x > 0 ? was[(b - 1) * 5 + k]! : 0) + (x < w - 1 ? was[(b + 1) * 5 + k]! : 0) + (was[(b - w) * 5 + k] ?? 0) + (was[(b + w) * 5 + k] ?? 0);
-        votes[b * 5 + k]! += sum * 0.06;
+        const sum = (x > 0 ? was[(b - 1) * 3 + k]! : 0) + (x < w - 1 ? was[(b + 1) * 3 + k]! : 0) + (was[(b - w) * 3 + k] ?? 0) + (was[(b + w) * 3 + k] ?? 0);
+        votes[b * 3 + k]! += sum * 0.06;
       }
     }
   }
   const of = new Uint8Array(w * h);
-  for (let b = 0; b < w * h; b++) for (let k = 1; k < 5; k++) if (votes[b * 5 + k]! > votes[b * 5 + of[b]!]!) of[b] = k;
+  for (let b = 0; b < w * h; b++) for (let k = 1; k < 3; k++) if (votes[b * 3 + k]! > votes[b * 3 + of[b]!]!) of[b] = k;
   return { of, w };
 }
 
@@ -211,6 +210,11 @@ export class Grown {
     const { o, wood } = this;
     const [ix, iy] = [Math.floor(x), Math.floor(y)];
     const b = Math.floor((iy - o.y0) / 6) * wood.w + Math.floor((ix - o.x0) / 6);
+    // (Where two lands meet their trees are mixed.)
+    const { near, next, land, blend } = o.atlas;
+    const r = near[(iy - o.y0) * o.w + ix - o.x0]!;
+    const { woods } = LANDS[chance(ix, iy, k + 70) < blend[r]! ? next[r]! : land[r]!]!;
+    const [gold, dark] = [woods === 'golden', woods === 'old' || woods === 'dark'];
     const w = wood.of[b] ?? 0;
     const p = chance(ix, iy, k + 50);
     const v = chance(ix, iy, k + 90) * 0.99;
@@ -219,8 +223,8 @@ export class Grown {
     const high = o.corner[(iy - o.y0) * (o.w + 1) + ix - o.x0]! > 1.7 + p * 1.2;
     const s = size * (0.78 + 0.5 * v);
     if (high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.25, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
-    else if (w === 4) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
-    else if (w === 3) this.add(p < 0.8 ? 'gnarl' : 'oak', x, y, turn, s * 1.12, s * 1.12, s * 1.05, TONE.mirk + v);
+    else if (gold) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
+    else if (dark) this.add(p < 0.8 ? 'gnarl' : 'oak', x, y, turn, s * 1.12, s * 1.12, s * 1.05, TONE.mirk + v);
     else if (w === 1) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.3, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
     else if (w === 2) this.add(p < 0.75 ? 'birch' : 'oak', x, y, turn, s, s, s * 1.15, TONE.birch + v);
     else if (p < 0.62) this.add('oak', x, y, turn, s, s, s, TONE.oak + v);

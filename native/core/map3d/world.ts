@@ -11,6 +11,7 @@
 // Coordinates are the map's: a room covers [x, x+1] x [y, y+1], +y north;
 // heights are in rooms, +z up.
 
+import { type Atlas, atlasOf, landOf } from './atlas';
 import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
 import { type Slow, whole } from './slow';
@@ -83,6 +84,8 @@ export interface World {
   inside: Uint8Array;
   /** What a cave or a hall looks like from outside: 0 rock, COVERED or MOUND (earth.ts). */
   earth: Uint8Array;
+  /** Which land each room lies in, and how it looks there (atlas.ts). */
+  atlas: Atlas;
   island: Int32Array;
   islands: Island[];
   /** The ground's height in the middle of the room; rooms of another layer LAYER_STEP a layer above or below it. */
@@ -137,8 +140,10 @@ function* slowWorld(map: MapData): Slow<World> {
   yield;
   const inside = yield* insides(map, (r, d) => (map.z[r] === 0 ? (room[(map.y[r]! + DY[d]! - y0) * w + map.x[r]! + DX[d]! - x0] ?? -1) : -1));
   yield;
+  const atlas = yield* atlasOf(map, room, x0, y0, w, (r) => inside[r] !== OUTSIDE);
+  yield;
   const cellOf = (x: number, y: number): number => (y - y0) * w + x - x0;
-  const earth = yield* earthOver(map, (r) => inside[r] === HALL, (r) => inside[r] === CAVE, (x, y) => (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h ? -1 : room[cellOf(x, y)]!));
+  const earth = yield* earthOver(map, (r) => inside[r] === HALL, (r) => inside[r] === CAVE, (r) => landOf(atlas, r).deep === true, (x, y) => (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h ? -1 : room[cellOf(x, y)]!));
   yield;
   const [island, islands] = yield* islandsOf(map, inside, room, x0, y0, w);
   const { kind, dist, wild } = yield* spread({ map, room, inside, earth, island, islands, w, h });
@@ -163,7 +168,7 @@ function* slowWorld(map: MapData): Slow<World> {
       if (v < bottom) bottom = v;
     }
   }
-  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, earth, island, islands, floor: new Float32Array(n), ...(yield* sides(map, room, x0, y0, w, h)) };
+  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, earth, atlas, island, islands, floor: new Float32Array(n), ...(yield* sides(map, room, x0, y0, w, h)) };
   for (let r = 0; r < n; r++) {
     if (r % 4096 === 0) yield;
     world.floor[r] = heightAt(world, map.x[r]! + 0.5, map.y[r]! + 0.5) + map.z[r]! * LAYER_STEP;
