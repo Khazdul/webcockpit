@@ -111,6 +111,9 @@ impl Grid {
     }
 }
 
+/// The fields over the map in all of a window (core/full-map.ts), as if they were a pane's.
+const FULL: &str = "map/full";
+
 /// The field that has the keys.
 pub struct Focus {
     pub pane: String,
@@ -181,10 +184,27 @@ impl Panes {
         if win.is_empty() { self.layout.boxes.iter().rev().filter(|b| !b.win).find(inside) } else { self.own().find(|b| b.id == win) }
     }
 
+    /// Over the map in all of its window: a card is open (the search, a room's).
+    pub fn card(&self) -> bool {
+        self.fields.get(FULL).is_some_and(|l| !l.is_empty())
+    }
+    /// What the map in all of a window has over the text: its cards, and their fields.
+    pub fn draw_full(&mut self, g: &mut Gfx, prefix: &str, grid: Grid) {
+        g.lay(|p| p.id.strip_prefix(prefix).is_some_and(|r| r.starts_with("over-")));
+        self.draw_fields(g, FULL, [0.0; 4], grid);
+    }
+
     /// A press in a text field gives it the keys. The place in the text.
     pub fn press(&mut self, win: &str, x: f32, y: f32) -> bool {
         let Some(b) = self.at(win, x, y) else { return false };
         let (id, cx, cy) = (b.id.clone(), x - b.content[0], y - b.content[1]);
+        self.press_in(id, cx, cy)
+    }
+    /// The same, for the map in all of its window.
+    pub fn press_full(&mut self, x: f32, y: f32) -> bool {
+        self.press_in(FULL.into(), x, y)
+    }
+    fn press_in(&mut self, id: String, cx: f32, cy: f32) -> bool {
         let Some(f) = self.fields.get(&id).and_then(|l| l.iter().find(|f| cx >= f.1 && cx < f.1 + f.3 && cy >= f.2 && cy < f.2 + 1.0)) else { return false };
         if !self.focus.as_ref().is_some_and(|o| o.pane == id && o.id == f.0) {
             let mut input = Input::default();

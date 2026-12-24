@@ -1,21 +1,22 @@
 // What the light on the map in 3D is made of (map3d/light.ts `SkyNow`): the
 // game's clock and moon, Char.Vitals' weather and the place, sent to the map's
 // thread when it has changed enough to be seen, and only while a map in 3D is
-// chosen. Whether the weather is on behind the text does not matter here.
+// chosen. The place is the one the weather has settled on (weather.ts `placed`):
+// running in and out of doors does not blink, and with the weather off no
+// place dims the map.
 
 import type { GameState } from '../../src/gmcp/state';
 import { almanacState, vitalsState } from '../../src/weather/signals';
 import type { SkyNow } from './map3d/light';
-import type { PlaceWatch } from './place';
+import type { PlaceKind } from './place';
 
 /** The sun turns the sky over this long before it rises, and as long before it is down. */
 const TURN_MS = 60_000;
 const MIN_MS = 1000;
 
-export function skyNow(game: GameState, place: PlaceWatch, now: number): SkyNow {
+export function skyNow(game: GameState, place: PlaceKind, now: number): SkyNow {
   const v = vitalsState((k) => game.char.vitals.get(k));
   const a = almanacState(game.clock.state, now);
-  const p = place.get();
   const up = a.sky ? a.sky.clock === 'day' : true;
   // (Without a clock it is a day like any other.)
   let day = up ? 1 : 0;
@@ -28,24 +29,32 @@ export function skyNow(game: GameState, place: PlaceWatch, now: number): SkyNow 
     moonU: a.moonU < 0 ? 0.5 : a.moonU,
     weather: v.weather,
     fog: v.fog,
-    place: p.kind,
+    place,
   };
+}
+
+let settled: PlaceKind = 'unknown';
+let lights: MapLight | null = null;
+/** Where the character has come to; null: the weather is off. */
+export function settlePlace(kind: PlaceKind | null): void {
+  settled = kind ?? 'unknown';
+  lights?.look();
 }
 
 export class MapLight {
   private sent: SkyNow | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private held: Partial<SkyNow> = {};
-  constructor(private readonly h: { game: GameState; place: PlaceWatch; now: () => number; send: (s: SkyNow) => void }) {
+  constructor(private readonly h: { game: GameState; now: () => number; send: (s: SkyNow) => void }) {
     h.game.subscribe((part) => part === 'char' || part === 'clock' ? this.look() : undefined);
-    h.place.subscribe(() => this.look());
   }
   /** A map in 3D is chosen, or no longer. */
   on(yes: boolean): void {
     clearInterval(this.timer);
     this.timer = undefined;
     this.sent = null;
-    if (!yes) return;
+    if (!yes) return void (lights === this && (lights = null));
+    lights = this;
     this.timer = setInterval(() => this.look(), 5 * MIN_MS);
     this.look();
   }
@@ -54,9 +63,9 @@ export class MapLight {
     this.held = some;
     this.look();
   }
-  private look(): void {
+  look(): void {
     if (this.timer === undefined) return;
-    const s = { ...skyNow(this.h.game, this.h.place, this.h.now()), ...this.held };
+    const s = { ...skyNow(this.h.game, settled, this.h.now()), ...this.held };
     const w = this.sent;
     // The sun creeps: a step of it is seen first after half a minute or so.
     const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && (s.sun < 0) === (w.sun < 0)

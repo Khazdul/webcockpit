@@ -12,15 +12,23 @@ machine's notification service only, and never a password prompt's.
 **The map in all of the window** (`core/full-map.ts`, `app/src/full.rs`). Alt+M, `#map full` or the button in the
 Map pane's row; the same or Esc goes back. Over it: you and your group, the clock, the last lines (those that
 have been read go after 40 s, the last four stay), the input line. The map can be dragged and zoomed. PageUp
-gives the text more room; the first Esc then goes to its end. A map in a window of its own fills its screen, and
+gives the text more room; Esc closes first an open card, then goes to the text's end, then back to the panes. A map in a window of its own fills its screen, and
 one plays on in the client. It takes the map's picture as it is, so any style of the map works.
+
+The owner chose (2026-12-24) you and the group at the top left, the text at the bottom left.
+
+What the Map pane has on the map is over the full map too: `plan` gives it a place of its own (`cards`, `keys`), where it
+is never over you, the group, the clock or the input line; `MapView.renderWhole` draws the pane's own search, way, room's card and
+legend there, `FullMap.mouse` presses them. The way's box is at the top, as the text has the foot. Their text fields go
+to the window as those of a pane `map/full`; sheets named `full/over-…` lie over the game's text.
 
 ## To try it
 
 1. `#notice test`, then go to another program within five seconds.
 2. Settings, Notices: the switches.
 3. Alt+M, walk, PageUp, Esc, Esc.
-4. `#map full band` for the other placing, `#map full corners` for the first again.
+4. Over the full map: the glass beside your name (or `#map smith`), Enter for the way, a right-click on a room, a press
+   on a layer in the legend, the eye that shows all under the fog of war.
 5. `#macro {F6} {#map full}` binds another key. A macro of your own on Alt+M goes before the app's.
 
 ## Checked how
@@ -43,11 +51,9 @@ neither picture was updated.
 ## Not done
 
 - Windows and macOS show no notices: honest stubs, not compiled or tried here. Nor has the full map been tried there.
-- The magnifier, legends and the like that other tracks put in the Map pane are not over the full map. They would be
-  parts of `FullMap.draw` and `FullMap.mouse`.
 - The fight card of the Group pane belongs over the full map, but the stand-in never gives an opponent: not seen.
 - On another screen the last lines are only shown: they are selected and scrolled in the client's window.
 
 ## Next
 
-The owner's choice between `corners` and `band`; a row for it in Settings, Mapper if both stay; notices on Windows and macOS.
+Notices on Windows and macOS.
