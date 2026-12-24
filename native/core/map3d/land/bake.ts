@@ -183,7 +183,11 @@ void main() {
   c += alp * l.w[4];
   c = mix(c, mix(rock, heath, 0.35 * n2) * 0.85, 0.9 * smoothstep(0.04, 0.3, l.rock + (n3 - 0.5) * 0.12));
   // A town's ground: trodden, with stones in it.
-  vec3 paved = mix(vec3(0.185, 0.165, 0.14), vec3(0.265, 0.24, 0.205), n3 * 0.6 + n4 * 0.4);
+  // Cobbles, cool and dark, with joints between them.
+  vec2 cob = p * 7.0 + vec2(0.0, 0.0);
+  cob.x += 0.5 * mod(floor(cob.y), 2.0);
+  vec2 cf = abs(fract(cob) - 0.5);
+  vec3 paved = mix(vec3(0.088, 0.092, 0.104), vec3(0.150, 0.150, 0.158), hash(floor(cob)) * 0.6 + n3 * 0.4) * (1.0 - 0.3 * smoothstep(0.36, 0.5, max(cf.x, cf.y)));
   c += paved * l.w[5];
   c = mix(c, rock * 0.9, 0.7 * smoothstep(0.9, 1.6, steep) * (1.0 - l.w[4]));
 
@@ -214,7 +218,7 @@ void main() {
     c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3), pw);
     float rd = 1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06);
     float ruts = smoothstep(0.012, 0.03, abs(road - 0.062));
-    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts);
+    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.62, 0.62, 0.64), min(1.0, l.w[5] * 1.4));
     float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
     c = mix(c, vec3(0.085, 0.075, 0.035), verge * (1.0 - water));
     c = mix(c, dirt, rd * (1.0 - water * 0.6));
@@ -226,7 +230,7 @@ void main() {
     // Planks, a room's one way, its neighbour's the other.
     vec2 q = ((ci.x + ci.y) & 1) == 0 ? p : p.yx;
     float board = floor(q.x * 6.0);
-    c = mix(vec3(0.235, 0.15, 0.08), vec3(0.32, 0.215, 0.12), hash(vec2(board, floor(q.y * 1.5 + hash(vec2(board, 3.0)) * 4.0)))) * (0.8 + 0.4 * n3);
+    c = mix(vec3(0.165, 0.090, 0.045), vec3(0.235, 0.135, 0.070), hash(vec2(board, floor(q.y * 1.5 + hash(vec2(board, 3.0)) * 4.0)))) * (0.8 + 0.4 * n3);
     c *= smoothstep(0.0, 0.1, abs(fract(q.x * 6.0) - 0.5) - 0.0) * 0.35 + 0.65;
   } else if (k.b == 3) {
     c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);

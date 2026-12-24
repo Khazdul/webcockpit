@@ -129,15 +129,17 @@ Object.assign(window, {
     // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
     asks = 0;
     r.render(view);
-    let asked = asks;
+    let asked = 0;
     for (let i = 0; i < 10; i++) {
-      asks = 0;
       await new Promise((f) => setTimeout(f, 100));
-      if (asks) r.render(view), asked++;
+      if (!asks) continue;
+      asks = 0;
+      r.render(view);
+      asked++;
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, why: r.why, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

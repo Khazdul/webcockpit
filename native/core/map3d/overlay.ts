@@ -15,10 +15,11 @@ import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { type Drawing, Labels, type Tag } from './labels';
 import { Symbols } from './symbols';
-import { type World, LAYER_STEP, heightAt } from './world';
+import { type World, LAYER_STEP, SIDE, heightAt } from './world';
+import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
-const TOKEN_ROOM_MIN = 30;
+const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
@@ -330,12 +331,37 @@ void main() {
     gl.depthMask(false);
     // Behind a hill: faint. In sight: whole.
     gl.depthFunc(gl.GREATER);
-    ribbons.draw(cam, 0.28, time);
+    ribbons.draw(cam, 0.5, time);
     gl.depthFunc(gl.LEQUAL);
     ribbons.draw(cam, 1, time);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     return scene.path.length > 0;
+  }
+  /**
+   * The ways out of the room one stands in, as arrows round the token, where
+   * nothing hides them: gold, a door brown, a hidden one violet; up and down
+   * at the upper and lower right, blue.
+   */
+  private ways(cam: Camera, room: number, x: number, y: number, r: number, a: number): void {
+    const o = this.world!;
+    const mid = cam.project(cam.x, cam.y, cam.z);
+    for (let d = 0; d < 4 && mid; d++) {
+      const k = o.side[room * 4 + d]! & 7;
+      if (k === SIDE.WALL) continue;
+      const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][d] as [number, number];
+      const to = cam.project(cam.x + dx * 0.5, cam.y + dy * 0.5, cam.z);
+      if (!to) continue;
+      const l = Math.hypot(to.x - mid.x, to.y - mid.y) || 1;
+      const [u, v] = [(to.x - mid.x) / l, (to.y - mid.y) / l];
+      const c: Rgb = k === SIDE.DOOR ? [0.96, 0.5, 0.18] : k === SIDE.HIDDEN ? [0.82, 0.45, 1] : [1, 0.86, 0.5];
+      this.signV.push(x + u * r, y + v * r, 9, 1, ...c, a, Math.atan2(-v, u), 1);
+    }
+    for (const d of [4, 5]) {
+      if (!(o.map.exitFlags[room * DIR_COUNT + d]! & EXIT_FLAG.EXIT)) continue;
+      const v = d === 4 ? -1 : 1;
+      this.signV.push(x + r * 0.95, y + v * r * 0.82, 7.5, 1, 0.55, 0.82, 1, a, (-v * Math.PI) / 2, 1);
+    }
   }
   private square(r: number, c: Rgb, a: number, lift: number): void {
     const { map } = this.world!;
@@ -402,6 +428,7 @@ void main() {
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
+      if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
       const from = quads.length;
       layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
       for (let i = from; i < quads.length; i++) {

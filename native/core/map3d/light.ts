@@ -38,6 +38,8 @@ export interface Light {
   snow: number;
   /** How much of the world under the sky is seen: 1, less when the character is in a cave or a house. */
   outside: number;
+  /** 0 under the sky (or in a house) .. 1 in a cave: caves lie low in the land, or are cut open. */
+  cave: number;
   /** The player's lantern: how strong. Where: `Frame.you`. */
   lantern: number;
   /** Seconds, for what moves. */
@@ -59,22 +61,22 @@ export function lightOf(s: Readonly<SkyNow>): Light {
   // From the east over the south to the west, but never straight behind the eye: the land needs its shadows.
   const turn = mix(82, 278, u) + (u < 0.5 ? -1 : 1) * 14 * Math.sin(Math.PI * u);
   const az = (turn * Math.PI) / 180;
-  const height = up ? mix(11, 41, Math.sin(Math.PI * u)) : mix(26, 46, Math.sin(Math.PI * u));
+  const height = up ? mix(11, 37, Math.sin(Math.PI * u)) : mix(26, 46, Math.sin(Math.PI * u));
   const el = (height * Math.PI) / 180;
   const dir: V3 = [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)];
   const cloud = s.weather === ' ' || s.weather === null ? 0 : s.weather === '~' ? 0.65 : s.weather === '"' ? 1 : 0.85;
   const fog = s.fog === '=' ? 1 : s.fog === '-' ? 0.55 : 0;
   const low = up ? 1 - ramp(0.02, 0.2, Math.min(u, 1 - u)) : 0;
 
-  const high: V3 = mix3([2.75, 2.25, 1.6], [2.8, 1.3, 0.5], low);
+  const high: V3 = mix3([2.85, 2.5, 2.05], [2.8, 1.3, 0.5], low);
   const dawn = up ? Math.max(0.35, s.day) : 0;
   const moon = 0.22 + 0.55 * s.moon;
   let sun: V3 = up ? [high[0] * dawn, high[1] * dawn, high[2] * dawn] : [0.55 * moon, 0.74 * moon, 1.15 * moon];
   const dim = 1 - 0.8 * cloud;
   sun = [sun[0] * dim, sun[1] * dim, sun[2] * dim];
   const day = s.day;
-  let sky = mix3([0.085, 0.12, 0.2], mix3([0.3, 0.4, 0.56], [0.34, 0.31, 0.42], low), day);
-  let ground = mix3([0.035, 0.042, 0.06], mix3([0.2, 0.17, 0.12], [0.22, 0.14, 0.1], low), day);
+  let sky = mix3([0.085, 0.12, 0.2], mix3([0.24, 0.34, 0.5], [0.34, 0.31, 0.42], low), day);
+  let ground = mix3([0.035, 0.042, 0.06], mix3([0.15, 0.135, 0.11], [0.22, 0.14, 0.1], low), day);
   const grey = 0.45 * cloud * day;
   sky = mix3(sky, [0.6, 0.64, 0.7], grey);
   ground = mix3(ground, [0.27, 0.27, 0.27], grey);
@@ -88,6 +90,7 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     wet: s.weather === "'" ? 0.7 : s.weather === '"' ? 1 : 0,
     snow: s.weather === '*' ? 1 : 0,
     outside: roofed ? 0.1 : 1,
+    cave: s.place === 'cave' ? 1 : 0,
     lantern: Math.max(1 - day, s.place === 'cave' ? 0.9 : roofed ? 0.35 : 0, 0.12),
     time: 0,
   };
@@ -101,7 +104,7 @@ export const mistShown = (l: Readonly<Light>): V3 =>
   }) as V3;
 
 const KEYS = ['dir', 'sun', 'sky', 'ground', 'mist'] as const;
-const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'lantern'] as const;
+const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern'] as const;
 
 /** Glides from the light there was to the one there is. */
 export class LightNow {
@@ -140,7 +143,7 @@ export class LightNow {
 export function setLight(p: Program, l: Readonly<Light>, eye: { x: number; y: number; z: number }, you: readonly [number, number, number] | null, middle: number): void {
   p.set('uSunDir', ...l.dir).set('uSunCol', ...l.sun).set('uSkyCol', ...l.sky).set('uGroundCol', ...l.ground);
   p.set('uMist', ...l.mist, l.haze).set('uEye', eye.x, eye.y, eye.z, middle);
-  p.set('uNow', l.night, l.wet, l.snow, l.time).set('uOutside', l.outside);
+  p.set('uNow', l.night, l.wet, l.snow, l.time).set('uOutside', l.outside).set('uCave', l.cave);
   p.set('uLantern', ...(you ?? [0, 0, -99]), you ? l.lantern : 0);
 }
 
@@ -155,6 +158,7 @@ uniform vec4 uMist;    // rgb, thickness of the air
 uniform vec4 uEye;     // xyz, how far away what is looked at is
 uniform vec4 uNow;     // night, wet, snow, seconds
 uniform vec4 uLantern; // xyz, strength
+uniform float uCave; // 1: one is in a cave
 uniform float uOutside; // how much of the world under the sky is seen
 
 vec3 lantern(vec3 p, vec3 n) {

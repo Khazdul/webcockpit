@@ -17,10 +17,22 @@ const ACROSS = 7;
 const FROM = 24;
 const FULL = 34;
 const MOST = 3;
+/** Below this only the first of a room is shown, and only of those that matter; all from here, or under the mouse. */
+const ALL = 74;
+const MATTERS = 22;
 
 const NAMES = [...MOB_FILES.map((f) => `mob-${f}`), ...LOAD_FILES.map((f) => `load-${f}`)];
 const FIRST = ['load-deathtrap', 'mob-smob', 'mob-aggmob', 'mob-elitemob', 'load-attention', 'mob-rent', 'mob-guild', 'mob-warriorguild', 'mob-mageguild', 'mob-clericguild', 'mob-scoutguild', 'mob-rangerguild',
-  'mob-shop', 'mob-weaponshop', 'mob-armourshop', 'mob-foodshop', 'mob-petshop', 'load-stable', 'load-coach', 'load-ferry', 'load-mail', 'load-key', 'load-treasure', 'mob-questmob', 'load-herb', 'load-water'];
+  'mob-shop', 'mob-weaponshop', 'mob-armourshop', 'mob-foodshop', 'mob-petshop', 'load-stable', 'load-coach', 'load-ferry', 'load-mail', 'load-water', 'load-key', 'load-treasure', 'mob-questmob', 'load-herb'];
+/** The disc behind it says at a glance what kind it is. */
+const GROUNDS: readonly (readonly [RegExp, readonly [number, number, number]])[] = [
+  [/deathtrap|aggmob|elitemob|smob|attention|rattlesnake/, [0.42, 0.055, 0.045]],
+  [/shop|rent/, [0.40, 0.25, 0.06]],
+  [/guild/, [0.24, 0.13, 0.33]],
+  [/water|boat|ferry/, [0.05, 0.19, 0.34]],
+  [/stable|horse|mule|coach|mail/, [0.10, 0.24, 0.15]],
+];
+const groundOf = (name: string): readonly [number, number, number] => GROUNDS.find(([re]) => re.test(name))?.[1] ?? [0.09, 0.083, 0.075];
 const rank = (name: string): number => (FIRST.indexOf(name) + 1 || FIRST.length + 1);
 
 /** What a picture shows (its tile is a room, the picture in a corner of it), cut out and made to fill IN x IN dots; null: nothing. */
@@ -68,6 +80,8 @@ export class Symbols {
   private readonly box = new Float32Array(NAMES.length * 3);
   /** Rooms that have any: the room, and up to MOST pictures (-1: none). */
   private rooms = new Int32Array(0);
+  /** The room under the mouse, or -1. */
+  hover = -1;
 
   constructor(private readonly gl: GL, private readonly changed: () => void) {
     this.prog = new Program(gl, 'symbols', /* glsl */ `#version 300 es
@@ -75,12 +89,15 @@ precision highp float;
 layout(location = 0) in vec2 aQ;
 layout(location = 1) in vec4 aAt; // CSS px, half size, how much it is seen
 layout(location = 2) in vec3 aPic; // middle and half size in the texture
+layout(location = 3) in vec3 aGround;
+flat out vec3 vGround;
 uniform vec2 uSize;
 out vec2 vQ;
 out vec2 vUv;
 flat out float vSeen;
 void main() {
   vQ = aQ;
+  vGround = aGround;
   vSeen = aAt.w;
   vUv = aPic.xy + aQ * aPic.z * 1.42; // (the picture within the disc)
   vec2 p = aAt.xy + vec2(aQ.x, -aQ.y) * aAt.z;
@@ -91,18 +108,20 @@ uniform sampler2D uTex;
 in vec2 vQ;
 in vec2 vUv;
 flat in float vSeen;
+flat in vec3 vGround;
 out vec4 o;
 void main() {
   float d = length(vQ);
   float w = fwidth(d);
   float disc = 1.0 - smoothstep(0.96 - w, 0.96, d), rim = disc * smoothstep(0.86 - w, 0.86, d);
-  vec4 k = vec4(vec3(0.05, 0.046, 0.042) * disc, disc) * 0.72;
-  k = mix(k, vec4(0.55, 0.45, 0.3, 1.0) * 0.7, rim * 0.75);
+  vec4 k = vec4(vGround * disc, disc) * 0.94;
+  k = mix(k, vec4(mix(vGround, vec3(1.0, 0.93, 0.78), 0.62), 1.0), rim * 0.85);
+  k = k * smoothstep(1.0, 1.0 - w, d);
   vec2 q = abs(vQ * 1.42);
   vec4 t = texture(uTex, vUv) * step(max(q.x, q.y), 1.0);
   o = (t + k * (1.0 - t.a)) * vSeen;
 }`);
-    this.mesh = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4], [2, 3]]);
+    this.mesh = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4], [2, 3], [3, 3]]);
   }
 
   /** The pictures of a tileset. */
@@ -168,11 +187,13 @@ void main() {
       if (x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
       const p = cam.project(x + dx, y + dy, height(r, x + dx, y + dy));
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
-      const s = Math.min(14, Math.max(7, cam.scaleAt(p.d) * 0.17));
-      const n = rooms[i + 2]! < 0 ? 1 : rooms[i + 3]! < 0 ? 2 : 3;
+      const all = cam.scale >= ALL || r === this.hover;
+      if (!all && rank(NAMES[rooms[i + 1]!]!) > MATTERS) continue;
+      const s = all && cam.scale >= ALL ? Math.min(17, cam.scaleAt(p.d) * 0.17) : Math.min(13, Math.max(8, cam.scaleAt(p.d) * 0.25));
+      const n = !all || rooms[i + 2]! < 0 ? 1 : rooms[i + 3]! < 0 ? 2 : 3;
       for (let k = 0; k < n; k++) {
         const q = rooms[i + 1 + k]! * 3;
-        if (this.box[q + 2]) v.push(p.x + (k - (n - 1) / 2) * s * 1.85, p.y - s * 0.6, s, seen, this.box[q]!, this.box[q + 1]!, this.box[q + 2]!);
+        if (this.box[q + 2]) v.push(p.x + (k - (n - 1) / 2) * s * 1.85, p.y - s * 0.6, s, seen, this.box[q]!, this.box[q + 1]!, this.box[q + 2]!, ...groundOf(NAMES[q / 3]!));
       }
     }
     if (!v.n) return;

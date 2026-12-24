@@ -64,6 +64,7 @@ export class StyledRenderer implements Renderer {
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
   frames = 0;
+  why = '';
 
   constructor(private readonly h: StyledHost) {
     this.assets = h.assets;
@@ -150,9 +151,17 @@ export class StyledRenderer implements Renderer {
     zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
+      const under = (room: number): void => {
+        const s = this.overlay?.symbols;
+        if (!s || s.hover === room) return;
+        s.hover = room;
+        this.h.onChange();
+      };
+      under(-1);
       const p = this.cam.groundAt(x, y);
       if (!p || !this.world || this.world.map !== map) return null;
       const room = roomOn(this.world, p.x, p.y, v.layer);
+      under(room);
       const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!);
       return rect && { room, rect };
     },
@@ -231,8 +240,11 @@ export class StyledRenderer implements Renderer {
     this.last = now;
     this.frames++;
     let on = cam.step(view, dt, this.still);
+    this.why = `cam ${on}`;
     on = overlay.walk(this.scene, this.still ? 1 : dt) || on;
+    this.why += ` walk ${on}`;
     on = light.step(this.still ? 9 : dt) || on;
+    this.why += ` light ${on}`;
     light.now.time = this.still ? 7 : (now - this.born) / 1000;
     const stage = this.stage!;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
@@ -252,6 +264,7 @@ export class StyledRenderer implements Renderer {
     stage.end(w, h);
     // (The canvas is opaque: what is under the pane never shines through.)
     on = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer) || on;
+    this.why += ` top ${on} want ${want}`;
     if (on || want <= 0) this.h.onChange();
     else if (Number.isFinite(want)) this.timer = setTimeout(this.h.onChange, want);
   }
