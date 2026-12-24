@@ -8,6 +8,7 @@ import { whole } from '../core/map3d/slow';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
+import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
 import { kindsOf } from '../core/map3d/parchment/signs';
@@ -272,5 +273,37 @@ describe('the parchment', () => {
   });
   it('has room for a rose and a title where nothing is mapped', () => {
     for (const e of run(empties(o, 22))) expect(e.r).toBeGreaterThan(20);
+  });
+});
+
+describe('what people have made by the water and under the rock', () => {
+  const is = (name: string): number => map.names.findIndex((n, r) => n === name && map.z[r] === 0);
+  it('finds the bridges, not what lies beside or under them, nor a ford', () => {
+    expect(bridgeAt(o, is('Brandywine Bridge'))).toMatchObject({ north: false, stone: true });
+    expect(bridgeAt(o, is('Bridge across Stockbrook'))).toMatchObject({ north: true, stone: true });
+    expect(bridgeAt(o, is('A Wooden Bridge'))).toMatchObject({ stone: false });
+    expect(bridgeAt(o, roomOn(o, 45, -47, 0))).toMatchObject({ stone: false }); // (its door is a plank)
+    for (const n of ['East of the Bridge', 'Budge Ford', 'Under the Bridge', 'Bridgefields', 'A Natural Bridge', 'Trail by the Bridge', 'The Causeway']) expect(bridgeAt(o, is(n)), n).toBeNull();
+    const all = [...map.names.keys()].filter((r) => bridgeAt(o, r));
+    expect(all.length).toBeGreaterThan(40);
+    // From bank to bank, over the water in the middle.
+    for (const r of all) {
+      const b = bridgeAt(o, r)!;
+      const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
+      for (const s of [-SPAN, SPAN]) expect(Math.abs(deckAt(b, s) - heightAt(o, x + (b.north ? 0 : s), y + (b.north ? s : 0)))).toBeLessThan(0.05);
+      expect(Math.abs(b.slope)).toBeLessThan(0.98);
+    }
+  });
+  it('has boats where the map has them and there is water, and the ferry in the river', () => {
+    expect(boatAt(o, roomOn(o, 167, -77, 0))).toBe(0);
+    expect(boatAt(o, is('A Shack'))).toBe(-1);
+    expect(ferryAt(o, is('Bucklebury Ferry'))).toBe(true);
+    expect([...map.names.keys()].filter((r) => ferryAt(o, r))).toHaveLength(1);
+  });
+  it('lights the caves that the map says are lit, and not where the fire is long out', () => {
+    const at = (x: number, y: number): number => roomOn(o, x, y, 0);
+    for (const [x, y] of [[348, -170], [337, -144], [451, -35], [482, -118]] as const) expect(burns(map, at(x, y)), map.names[at(x, y)]).toBe('fire');
+    expect(burns(map, at(437, -67))).toBe('torch');
+    for (const [x, y] of [[406, -66], [429, -73], [383, -123], [118, -193], [350, -178]] as const) if (map.light[at(x, y)] !== 2) expect(burns(map, at(x, y)), map.names[at(x, y)]).toBeNull();
   });
 });

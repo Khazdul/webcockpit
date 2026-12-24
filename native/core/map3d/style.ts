@@ -70,6 +70,8 @@ export interface Style {
   readonly stepped?: boolean;
   /** Where in height a room's floor is, with `height` (tokens, the way, marks). */
   readonly heightOf?: (room: number, x: number, y: number) => number;
+  /** How much higher than the ground one walks in a room (a bridge). */
+  readonly rise?: (room: number, x: number, y: number) => number;
   /** Its highest point, with `height`. */
   readonly top?: number;
   /** A part of the work of getting ready, some 4 ms, never more than 8; true: done. The map there was shows meanwhile, and goes on living. Programs (gl.ts) are built on the side: those used here are waited for with `done`. */

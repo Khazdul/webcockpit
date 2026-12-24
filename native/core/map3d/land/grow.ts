@@ -9,6 +9,7 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+import { type Bridge, DX, DY, boatAt, bridgeAt, ferryAt } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
 export const EACH = 8;
@@ -19,11 +20,8 @@ export const TONE = {
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab', 'bridge', 'planks', 'boat', 'ferry'] as const;
 export type Kind = (typeof KINDS)[number];
-
-const DX = [0, 0, 1, -1] as const;
-const DY = [1, -1, 0, 0] as const;
 
 const mix32 = (a: number): number => {
   a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d);
@@ -103,6 +101,8 @@ const beside = (o: World, r: number, d: number): number => {
   return o.room[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0] ?? -1;
 };
 
+/** `group` of what rides on the water. */
+export const AFLOAT = 1e6;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
@@ -114,6 +114,9 @@ export class Grown {
   readonly cols: number;
   readonly rows: number;
   group: Int32Array = new Int32Array(0);
+  /** By room. */
+  readonly bridges = new Map<number, Bridge>();
+  readonly ferries = new Set<number>();
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
@@ -125,6 +128,12 @@ export class Grown {
   }
   /** All of it. */
   *grow(): Slow {
+    for (let r = 0; r < this.o.map.roomCount; r++) {
+      if (r % 2048 === 0) yield;
+      const b = bridgeAt(this.o, r);
+      if (b) this.bridges.set(r, b);
+      else if (ferryAt(this.o, r)) this.ferries.add(r);
+    }
     ({ of: this.group, size: this.size } = yield* groups(this.o));
     this.wood = yield* woods(this.o);
     while (!this.step(1)) yield;
@@ -162,10 +171,29 @@ export class Grown {
     const r = o.room[c]!;
     const [x, y] = [o.x0 + i, o.y0 + j];
     if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
+    if (r >= 0) this.afloat(r, x, y);
+    const b = this.bridges.get(r);
+    if (b) return this.add(b.stone ? 'bridge' : 'planks', x + 0.5, y + 0.5, b.north ? Math.PI / 2 : 0, 1, 1, b.arch, (b.stone ? TONE.dry : TONE.wood) + 0.5 + Math.max(-0.49, Math.min(0.49, b.slope / 2)), b.at);
+    if (this.ferries.has(r)) return this.add('ferry', x + 0.5, y + 0.5, 0, 0.7, 0.62, 0.3, TONE.wood + 0.5, AFLOAT);
     if (r >= 0 && o.inside[r] === BUILDING) return this.building(r, x, y);
     if (r >= 0 && o.inside[r] === CAVE) return this.cave(r, x, y);
     this.wild(c, r, x, y);
     if (r >= 0) this.fences(r, x, y);
+  }
+
+  /** A boat at the shore, or two. */
+  private afloat(r: number, x: number, y: number): void {
+    const d = boatAt(this.o, r);
+    if (d < 0) return;
+    for (let k = 0; k < (chance(x, y, 60) < 0.35 ? 2 : 1); k++) {
+      // Out from the bank, along it or with its stem to it.
+      const v = chance(x, y, 61 + k);
+      const out = 0.86 + 0.12 * v;
+      const along = (k ? -0.27 : 0.2) + 0.1 * (chance(x, y, 63 + k) - 0.5);
+      const turn = (d < 2 ? 0 : Math.PI / 2) + (v < 0.5 ? 0.25 : 1.2) * (chance(x, y, 65 + k) < 0.5 ? 1 : -1);
+      const s = 0.4 + 0.07 * v;
+      this.add('boat', x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along), turn, s, s, s, TONE.wood + v * 0.99, AFLOAT);
+    }
   }
 
   /** A tree of the wood that is there. */
@@ -257,6 +285,7 @@ export class Grown {
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = d === 0 ? [x + 0.5, y + 1] : [x + 1, y + 0.5];
       const turn = d === 0 ? 0 : Math.PI / 2;
+      if (this.bridges.has(r) || this.bridges.has(to)) continue;
       if ((s & 7) === SIDE.DOOR || (s & 7) === SIDE.HIDDEN || (to >= 0 && ((back & 7) === SIDE.DOOR || (back & 7) === SIDE.HIDDEN))) {
         this.gate(r, d, mx, my, turn);
         continue;

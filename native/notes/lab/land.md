@@ -13,6 +13,11 @@ the fields in fair weather, water that glitters most under a low sun, a flock of
 fish rings, camp fires, glow-worms at night, windows that are lit at dusk and go out one by one (a few stay). Snow lies while it falls in the game; the land
 has no seasons (the owner). With Weather off nothing of this is there and the water is still.
 
+By the water and under the rock (`land/crossing.ts`, read out of the map; pure): a bridge where a way goes from land to land with water beside (a room named
+so, or a road with water on both sides), of stone or of wood by its name; the river goes on under it and one walks on it (`Style.rise`). Boats ride where the map
+has a boat or a ferry, or the room is a dock or a pier, and the water is right beside; Bucklebury Ferry is a ferry, not a house. In caves fires burn where the
+name or the text says so and torches hang where it says so or the map has the room as lit; not those the text calls burnt out, empty or old.
+
 Try it:
 1. Settings, Mapper, Map: "Landscape" (1 to 4 s; the map shown goes on living meanwhile, then they fade over).
 2. Walk; wheel from a house to all of Middle-earth; drag to pan.
@@ -40,8 +45,7 @@ Checked: types, unit tests (`tests/map3d.test.ts`), the web's map tests, the app
 Not done, or not looked at:
 - Rooms on other layers (248) are hidden below the ground or plain slabs above it.
 - Latency of the text while the ground is painted is not measured.
-- The way, pins, layers, fog and tokens of a group are looked at in the app; a script's marks only in the tool (there the mark's label lies over the
-  player's face when the mark is on the same room).
+- The way, pins, layers, fog and tokens of a group are looked at in the app; a script's marks only in the tool.
 - The hour, the moon, rain, snow and fog of the game are followed (tried in the app: clear, rain, snow, fog, sunset, night, a full moon and none), once the client knows the game's clock
   (`time`, or saved from before). Until then the map has day, as the sky has.
 - Battery: the halved rate is not tried on a machine on battery.
@@ -51,4 +55,6 @@ Not done, or not looked at:
 
 Films: `look.mjs` with `film` in a shot (`seconds`, `sky` by the second, `walk`), needs ffmpeg.
 
-Next: bridges where a road crosses water; boats; fires in caves that flicker; smoke and birds on the parchment, drawn.
+- Bridges longer than a room, covered ones (they are houses in the map) and rope bridges over a gully are not made.
+
+Next: smoke and birds on the parchment, drawn.
