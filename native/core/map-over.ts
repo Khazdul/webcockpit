@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 The WebCockpit Authors
+// Draws in the projection derived from MMapper 26.06.0
+// (https://github.com/MUME/MMapper), Copyright (C) 2019-2026 The MMapper
+// Authors; see ../../src/map/render/shaders.ts and THIRD_PARTY_NOTICES.md
+// "MMapper-derived code".
+//
 // The flat map with what is the app's own drawn on it, over the rooms and
 // under the characters: the way to a room as a thread of light, the
 // player's pins, and the room that is pointed at in the search. The data
@@ -25,7 +32,7 @@ float here(float z) { return 1.0 - smoothstep(0.05, 0.6, abs(z - uPx.w)); }
 const LINE_VS = `${PROJ}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aSide; // the normal, and which side
-layout(location = 2) in float aAt; // rooms from its start
+layout(location = 2) in vec2 aAt; // rooms from its start, and 1 where one step is a long way over the map
 uniform float uWide;
 out float vSide;
 out float vAt;
@@ -35,8 +42,8 @@ void main() {
   p.xy += aSide.xy * uWide * 2.0 / uPx.xy * p.w;
   gl_Position = p;
   vSide = aSide.z;
-  vAt = aAt;
-  vHere = here(aPos.z);
+  vAt = aAt.x;
+  vHere = here(aPos.z) * (1.0 - 0.62 * aAt.y);
 }`;
 const LINE_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -71,7 +78,7 @@ void main() {
   float ga = glow * (0.5 + 0.4 * head) * (1.0 - a);
   col += uInk * ga;
   a += ga;
-  float k = lead * mix(0.26, 1.0, vHere);
+  float k = lead * mix(0.2, 1.0, vHere);
   // Straight alpha, for the map's own blending.
   o = vec4(a > 0.0 ? col / a : vec3(0.0), a * k);
 }`;
@@ -153,9 +160,16 @@ function program(gl: GL, vs: string, fs: string): Prog {
 
 type P3 = [number, number, number];
 
+interface Point {
+  p: P3;
+  s: number;
+}
+/** Rooms farther apart than this are drawn in different places, though one step leads between them. */
+const APART = 3;
+
 /** The line through the rooms' middles, its corners rounded; each point with its place along the route in rooms. */
-export function threadOf(at: readonly P3[]): { p: P3; s: number }[] {
-  const out: { p: P3; s: number }[] = [];
+export function threadOf(at: readonly P3[]): Point[] {
+  const out: Point[] = [];
   const mix = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const far = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
   // (Rooms drawn far apart are one step all the same, but the line is as long as it looks.)
@@ -177,8 +191,8 @@ export function threadOf(at: readonly P3[]): { p: P3; s: number }[] {
   });
   return out;
 }
-/** Triangles for it: place, normal and side, and how far along. */
-export function ribbon(line: readonly { p: P3; s: number }[]): Float32Array {
+/** Triangles for it: place, normal and side, how far along, and whether it is a long way over the map. */
+export function ribbon(line: readonly Point[]): Float32Array {
   const v: number[] = [];
   const dir = (i: number): [number, number] | null => {
     const [a, b] = [line[i]?.p, line[i + 1]?.p];
@@ -197,13 +211,14 @@ export function ribbon(line: readonly { p: P3; s: number }[]): Float32Array {
     return [-y, x];
   };
   const ns = line.map((_, i) => normal(i));
-  const put = (i: number, side: number): void => {
+  const put = (i: number, side: number, long: number): void => {
     const { p, s } = line[i]!;
-    v.push(p[0], p[1], p[2], ns[i]![0] * side, ns[i]![1] * side, side, s);
+    v.push(p[0], p[1], p[2], ns[i]![0] * side, ns[i]![1] * side, side, s, long);
   };
   for (let i = 0; i + 1 < line.length; i++) {
-    put(i, -1), put(i, 1), put(i + 1, 1);
-    put(i, -1), put(i + 1, 1), put(i + 1, -1);
+    const long = line[i + 1]!.s - line[i]!.s > APART ? 1 : 0;
+    put(i, -1, long), put(i, 1, long), put(i + 1, 1, long);
+    put(i, -1, long), put(i + 1, 1, long), put(i + 1, -1, long);
   }
   return new Float32Array(v);
 }
@@ -308,14 +323,14 @@ export class OverMap extends WebGLMapRenderer {
         this.vbo = g.createBuffer()!;
         g.bindVertexArray(this.vao);
         g.bindBuffer(g.ARRAY_BUFFER, this.vbo);
-        for (const [loc, n, off] of [[0, 3, 0], [1, 3, 3], [2, 1, 6]] as const) {
+        for (const [loc, n, off] of [[0, 3, 0], [1, 3, 3], [2, 2, 6]] as const) {
           g.enableVertexAttribArray(loc);
-          g.vertexAttribPointer(loc, n, g.FLOAT, false, 28, off * 4);
+          g.vertexAttribPointer(loc, n, g.FLOAT, false, 32, off * 4);
         }
       }
       g.bindBuffer(g.ARRAY_BUFFER, this.vbo);
       g.bufferData(g.ARRAY_BUFFER, data, g.DYNAMIC_DRAW);
-      this.made = { rooms, count: data.length / 7, long: line.at(-1)?.s ?? 0 };
+      this.made = { rooms, count: data.length / 8, long: line.at(-1)?.s ?? 0 };
     }
     this.line ??= program(g, LINE_VS, LINE_FS);
     const p = this.line;

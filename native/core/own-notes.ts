@@ -118,7 +118,7 @@ export class OwnNotes {
     const pin = what.pin ?? was?.pin ?? 'note';
     // A colour nobody chose follows the kind.
     const plain = !was || was.color === PIN_COLOR[was.pin];
-    const n: OwnNote = { ...key, id: was?.id ?? ++this.seq, text: (what.text ?? was?.text ?? '').replace(/\s+/g, ' ').slice(0, NOTE_MAX), pin, color: what.color ?? (plain ? PIN_COLOR[pin] : was.color) };
+    const n: OwnNote = { ...key, id: was?.id ?? ++this.seq, text: (what.text ?? was?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX), pin, color: what.color ?? (plain ? PIN_COLOR[pin] : was.color) };
     this.list = was ? this.list.map((o) => (o.id === n.id ? n : o)) : [...this.list, n];
     this.rooms.set(n.id, room);
     this.byRoom.set(room, n);

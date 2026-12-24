@@ -62,6 +62,7 @@ export class MapFinder {
   /** The answer that is awaited, and whether one has come for what is asked now. */
   private asked = 0;
   private known = true;
+  private hasty = false;
   private sel = -1;
   private top = 0;
   private body = { h: 0, all: 0, row: 1 };
@@ -85,7 +86,6 @@ export class MapFinder {
   private abouts = 0;
   /** What is done when the room is known, instead of its card. */
   private then: ((a: About | null) => void) | null = null;
-  private shutAt = -1;
 
   constructor(private readonly env: FinderEnv) {}
 
@@ -110,6 +110,8 @@ export class MapFinder {
       this.total = m.total;
       this.here = m.here;
       this.sel = m.hits.length ? Math.max(0, Math.min(this.sel, m.hits.length - 1)) : -1;
+      if (this.hasty && this.open) this.choose(this.sel);
+      this.hasty = false;
     } else if (m.t === 'way') {
       const was = this.way;
       this.way = m.done ? null : m.way;
@@ -239,13 +241,8 @@ export class MapFinder {
     return this.open || this.about !== null;
   }
   closeList(): void {
-    this.shutAt = host.now();
     this.shut();
     this.close(true);
-  }
-  /** The press that closed a card is not one on the map as well. */
-  get justShut(): boolean {
-    return host.now() - this.shutAt < 60;
   }
   /** Enter leaves the keys in the search while there is nothing to go to. */
   get keepsFocus(): boolean {
@@ -261,11 +258,13 @@ export class MapFinder {
     }
     if (e.type === 'cancel') return this.shut();
     if (e.type === 'change') {
+      this.hasty = false;
       this.text = e.text;
       return this.seek(true);
     }
     if (e.type === 'submit') {
       // (Typed and sent at once: the answer is on its way.)
+      if (!this.picking && !this.known) return void (this.hasty = true);
       if (!this.picking) return this.choose(this.sel);
       if (this.sel >= 0) this.choosePick(PICK_IDS[this.sel]!);
       return;
@@ -338,11 +337,10 @@ export class MapFinder {
 
   // ------------------------------------------------------------ drawing
 
-  /** Over the map; `over`: it hides the box about a room. */
-  render(s: Scene, cols: number, rows: number, t: PaneTheme, st: Readonly<Settings>): void {
+  /** Over the map, `W` × `H` logical px. */
+  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>): void {
     const { env } = this;
     const { w: cw, h: ch, dpr } = s.cell;
-    const [W, H] = [cols * cw, rows * ch];
     // (A little smaller than the pane's own letters: it is a guest on the map.)
     const em = Math.min((0.88 * cw) / ADVANCE, W / 20);
     const look = paneLook(st, 'map', s.place === 'dock');
@@ -355,7 +353,8 @@ export class MapFinder {
       s.sheets.push({ ...this.parts.get(`over-${key}`, `${state}|${part.x.toFixed(2)}|${part.y.toFixed(2)}|${stamp}`, () => make(part)), at, ...(cut ? { cut } : {}) });
     };
     const gap = 0.45 * em;
-    const topY = gap + (s.titled ? 0 : ch);
+    // (Under the frame's hood, and the buttons of a pane without a title.)
+    const topY = gap + (s.framed ? 0.75 * em : s.titled ? 0 : ch);
     const px = s.pointer ? { x: s.pointer.x * cw, y: s.pointer.y * ch } : null;
 
     this.whole = { x: 0, y: 0, w: W, h: H - 3.2 * em };

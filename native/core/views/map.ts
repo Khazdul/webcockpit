@@ -83,8 +83,6 @@ export class MapView implements Pane {
   private shown: { x: number; y: number; w: number; h: number } | null = null;
   /** The search on the map, the way and the notes (map-finder.ts). */
   readonly finder: MapFinder | null = null;
-  /** Where the button went down, until it has travelled. */
-  private press: { x: number; y: number } | null = null;
 
   /** The tokens: the web's own feed, but for the drawings (it bakes them in a page). */
   private readonly tokens: TokenFeed;
@@ -329,7 +327,7 @@ export class MapView implements Pane {
         this.shown = m.rect;
         const { info } = m;
         const mine = this.env.finder?.own.in(m.room);
-        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine));
+        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null));
       case 'tokenArt':
         return void this.art(m.key, m.look);
       case 'shared':
@@ -366,7 +364,10 @@ export class MapView implements Pane {
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
-    if (thread.state === 'ready' && thread.by === this) this.finder?.render(s, cols, rows, t, this.env.settings.get());
+    if (thread.state === 'ready' && thread.by === this) {
+      const { width, height } = this.css();
+      this.finder?.render(s, width, height, t, this.env.settings.get());
+    }
   }
   private sentBg = '';
 
@@ -395,21 +396,9 @@ export class MapView implements Pane {
     const p = this.px(x, y);
     const was = this.at;
     this.at = p;
-    if (what === 'drag' && this.press) {
-      // (A press that trembles is still a press.)
-      if (Math.hypot(p.x - this.press.x, p.y - this.press.y) < 4) {
-        this.at = was;
-        return true;
-      }
-      this.press = null;
-    }
     if (what === 'drag') {
       if (p.x !== was.x || p.y !== was.y) say({ t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
       return true;
-    }
-    if (what === 'up' && this.press) {
-      this.press = null;
-      this.finder?.ask(p);
     }
     const r = this.shown;
     if (what === 'move' && r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return true;
@@ -417,7 +406,6 @@ export class MapView implements Pane {
     const q = this.restAt;
     if (what === 'move' && this.rest !== null && Math.abs(p.x - q.x) <= HOVER_SLOP_PX && Math.abs(p.y - q.y) <= HOVER_SLOP_PX) return true;
     this.unhover();
-    if (what === 'down') this.press = this.finder && !this.finder.justShut ? p : null;
     if (what !== 'down') this.arm();
     return true;
   }
