@@ -23,7 +23,7 @@ import type { Ui } from './ui';
 
 const TABS = [
   { value: 'appearance', label: 'Appearance' },
-  { value: 'input', label: 'Text input' },
+  { value: 'text', label: 'Text' },
   { value: 'mapper', label: 'Mapper' },
   { value: 'docks', label: 'Docks' },
   { value: 'weather', label: 'Weather' },
@@ -67,15 +67,20 @@ export class SettingsPopup extends Popup {
 
   protected override fixed(p: Pen): void {
     const { e, sf } = p;
-    const f = p.font();
     const h = e(0.46 + 1.23 + 0.54) + 1;
+    // In a narrow popup they stand closer, then in smaller letters.
+    const names = TABS.reduce((w, t) => w + width(p.font(), t.label), 0);
+    const room = p.at.w - 2 * e(0.615) - 2 * (TABS.length - 1);
+    const pad = Math.max(e(0.25), Math.min(e(0.615), (room - names) / (2 * TABS.length)));
+    const k = Math.min(1, (room - 2 * TABS.length * pad) / names);
+    const f = p.font(k);
     let x = p.at.x + e(0.615);
     p.rule(p.y + h - 1);
     const from = x;
     for (const t of TABS) {
-      const r = { x, y: p.y, w: width(f, t.label) + 2 * e(0.615), h };
+      const r = { x, y: p.y, w: width(f, t.label) + 2 * pad, h };
       const on = t.value === tab;
-      p.text(x + e(0.615), p.y + e(0.46), e(1.23), t.label, on ? sf.hot : p.hot(`tab-${t.value}`) ? sf.fg : mix(sf.faint, sf.dim, 0.5));
+      p.text(x + pad, p.y + e(0.46), e(1.23), t.label, on ? sf.hot : p.hot(`tab-${t.value}`) ? sf.fg : mix(sf.faint, sf.dim, 0.5), { k });
       if (on) p.s.box({ x, y: p.y + h - 1, w: r.w, h: 1 }, { fill: [sf.fg] });
       p.hots.push({ id: `tab-${t.value}`, rect: r, press: () => (this.pressed('tabs'), this.go(t.value)) });
       if (on) p.ring('tabs', { ...r, x: r.x + 1, w: r.w - 2, y: r.y + 1, h: r.h - 2 });
@@ -86,11 +91,11 @@ export class SettingsPopup extends Popup {
     p.y += h;
   }
 
-  private page(t: Tab, p: Pen): void {
+  private page(t: Tab, p: Pen, tallest = false): void {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
-    else if (t === 'input') this.input(p);
-    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files);
+    else if (t === 'text') this.text(p);
+    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files, tallest);
     else if (t === 'docks') this.docks(p);
     else if (t === 'weather') this.weather(p);
     else this.notices(p);
@@ -103,14 +108,13 @@ export class SettingsPopup extends Popup {
     if (this.heights.of !== of) {
       const most = TABS.map((t) => {
         const q = new Pen(new Svg(p.at), this, { ...p.at, y: 0 }, p.em, p.sf, p.light);
-        this.page(t.value, q);
+        this.page(t.value, q, true);
         return q.y;
       });
       this.heights = { of, most: Math.max(...most) };
     }
-    const top = p.y;
+    this.least = this.heights.most;
     this.page(tab, p);
-    p.y = top + this.heights.most;
   }
 
   // ---------------------------------------------------------- appearance
@@ -154,7 +158,6 @@ export class SettingsPopup extends Popup {
     const cur = all.output.scrollback;
     const lines = SCROLLBACK_CHOICES.includes(cur) ? SCROLLBACK_CHOICES : [...SCROLLBACK_CHOICES, cur].sort((q, r) => q - r);
     p.setting('Scrollback', (x, m) => p.dropdown('scrollback', x, m, lines.map((n) => ({ value: n, label: `${groupDigits(n)} lines` })), cur, (scrollback) => this.store.update({ output: { scrollback } })));
-    p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports in the game text' });
     const { updates } = this;
     if (updates) p.setting('Look for updates', (x, m) => p.toggle('updates', x, m, updates.get(), (on) => (updates.set(on), this.ui.changed())), { help: 'Asks GitHub now and then for a new version of the app' });
     const help = this.sel === null ? 'Click a colour to change it' : `${this.sel} ${capital(ANSI_NAMES[this.sel]!)}`;
@@ -249,10 +252,19 @@ export class SettingsPopup extends Popup {
     p.y = r.y + r.h + e(0.15 * k);
   }
 
-  // --------------------------------------------------------------- input
+  // ---------------------------------------------------------------- text
 
-  private input(p: Pen): void {
-    const { input, appearance: a } = this.store.get();
+  /** What the app adds to the game text, and the line one types on. */
+  private text(p: Pen): void {
+    const { input, appearance: a, mapper } = this.store.get();
+    const { hiddenExits, exitWarnings } = lab.get().text;
+    const say = (text: { hiddenExits?: boolean; exitWarnings?: boolean }): void => (lab.update({ text }), this.ui.changed());
+    p.sub('In the game text', 0);
+    p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports' });
+    p.setting('Hidden exits', (x, m) => p.toggle('hidden-exits', x, m, hiddenExits, (on) => say({ hiddenExits: on })), { help: 'The exits line names those the map knows' });
+    p.setting('Exit warnings', (x, m) => p.toggle('exit-warnings', x, m, exitWarnings, (on) => say({ exitWarnings: on })), { help: 'Deadly, no way back and the like, after the exit' });
+    p.setting('Room notes', (x, m) => p.toggle('notes', x, m, mapper.notes, (notes) => this.store.update({ mapper: { notes } })), { help: "The map's note on a room, while the Map pane is open" });
+    p.sub('Where you type');
     p.setting('Auto-clear input', (x, m) => p.toggle('autoclear', x, m, input.autoClear, (autoClear) => this.store.update({ input: { autoClear } })));
     p.setting('Autosuggest', (x, m) => p.toggle('autosuggest', x, m, input.autosuggest, (autosuggest) => this.store.update({ input: { autosuggest } })));
     p.setting('Cursor style', (x, m) =>
@@ -286,8 +298,7 @@ export class SettingsPopup extends Popup {
     };
     row('enabled', 'Weather', 'The sky, the weather and the place you are in, behind the whole client', false);
     row('body', 'Character effects', 'What befalls your character: asleep, stunned, dying', !w.enabled);
-    row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game.', !w.enabled);
-    p.setting('New sky', (x, m) => p.toggle('lab-fresh', x, m, lab.get().weather.fresh, (fresh) => (lab.update({ weather: { fresh } }), this.ui.changed())), { help: 'Being tried: off gives the sky as it was' });
+    row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game', !w.enabled);
   }
 
   // ----------------------------------------------------------- notices

@@ -57,3 +57,14 @@ neither picture was updated.
 ## Next
 
 Notices on Windows and macOS.
+
+## The Settings popup as a whole
+
+- Tabs: Appearance, Text, Mapper, Docks, Weather, Notices. In a narrow popup they stand closer, then in smaller letters.
+- Text (was "Text input"): what the app adds to the game text (Event lines, Hidden exits, Exit warnings, Room notes), and the line one types on.
+- Mapper: the style on four pictures (`app/pictures/map-*.jpg`, 480 x 300, drawn by `tools/map3d/look.mjs`, in the program as `style:<name>`), fog, layers,
+  what is on the map, the map file; last what only some styles use: the background (Flat), the tileset (not Parchment).
+- Weather: Weather, Character effects, Balloons. "New sky" and `weather.fresh` are gone: the app's sky is drawn on a dark page, the web's on a light one.
+- Pictures over a popup are cut to what shows of its body (`Pen.pictures`). They spilled past its edge before, in `main` too.
+- The panel with its shadow is a sheet of its own (`popup-back`): a change on Mapper is painted in 15 to 60 ms instead of some 200 (at two dots a px).
+- A page is never lower than the highest (`Popup.least`), scrolls only when its own rows need it, and follows the Tab key.

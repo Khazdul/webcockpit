@@ -10,25 +10,22 @@ import type { Pen } from './popup';
 let asking: string | null = null;
 
 export function fogRows(p: Pen): void {
-  const { e, sf, at } = p;
   const { fog } = lab.get().map;
   const it = theFog.it;
-  p.setting('Fog of war', (x, y) => p.toggle('fog', x, y, fog, (on) => (lab.update({ map: { fog: on } }), p.p.ui.changed())));
-  // One line, there also when it is off: the page keeps its height.
-  const [left, right, k, h] = [at.x + e(1.077), at.x + at.w - e(1.077), 0.846, e(1.69)];
   const name = fog ? (it?.name ?? null) : null;
   const ask = name !== null && asking === name;
-  let end = right;
-  if (ask) {
-    end = p.button('fog-keep', right, p.y, 'Keep', () => (asking = null)) - e(0.46);
-    end = p.button('fog-forget', end, p.y, 'Forget', () => ((asking = null), it!.forget()), { danger: true }) - e(0.46);
-  } else {
-    end = p.button('fog-ask', right, p.y, 'Forget…', () => (asking = name), { off: name === null || !it!.count }) - e(0.46);
-    end = p.button('fog-all', end, p.y, it?.all ? 'Fog again' : 'Show all', () => it!.showAll(!it!.all), { off: !fog }) - e(0.46);
-  }
-  const text = ask ? `Forget the ${roomsText(it!.count)} ${name} has seen?` : (it?.line ?? '');
-  // (Two lines at most, in the height of the buttons.)
-  const lines = text.split(/(?<=\.) (?=Reading)/);
-  lines.forEach((t, i) => p.text(left, p.y + h / 2 + (i - lines.length / 2) * e(1.2 * k), e(1.2 * k), t, ask ? mix(sf.dim, sf.fg, 0.6) : sf.faint, { k, max: end - left }));
-  p.y += h + e(0.5);
+  const help = ask ? `Forget the ${roomsText(it!.count)} ${name} has seen?` : (it?.line ?? '');
+  p.setting('Fog of war', (x, y) => {
+    p.toggle('fog', x, y, fog, (on) => (lab.update({ map: { fog: on } }), p.p.ui.changed()));
+    if (!fog) return;
+    const [top, gap] = [y - p.e(0.845), p.e(0.46)];
+    const end = x - p.e(2) - p.e(0.92);
+    if (ask) {
+      const from = p.button('fog-keep', end, top, 'Keep', () => (asking = null));
+      p.button('fog-forget', from - gap, top, 'Forget', () => ((asking = null), it!.forget()), { danger: true });
+    } else {
+      const from = p.button('fog-ask', end, top, 'Forget…', () => (asking = name), { off: name === null || !it!.count });
+      p.button('fog-all', from - gap, top, it?.all ? 'Fog again' : 'Show all', () => it!.showAll(!it!.all));
+    }
+  }, { help, ...(ask ? { helpColor: mix(p.sf.dim, p.sf.fg, 0.6) } : {}) });
 }
