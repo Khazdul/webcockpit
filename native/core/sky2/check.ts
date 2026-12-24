@@ -33,6 +33,8 @@ interface Shot {
   /** The state before, which changes to `state` so many seconds before the picture. */
   from?: Partial<WeatherState>;
   change?: number;
+  /** And after that: other states, each so many seconds before the end. */
+  then?: [number, Partial<WeatherState>][];
   panes?: 'dock' | 'floats' | 'both' | 'none';
   size?: [number, number];
   scale?: number;
@@ -207,6 +209,7 @@ const api = {
         sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
         if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
       }
+      for (const [t, st] of o.then ?? []) if (i === n - Math.round(t * 30)) sky.handle({ t: 'state', s: full_(st), instant: false, settle: true });
       // (What is worked out in pictures is there from the first on.)
       if (i === 1 || i === change + 2) sky.draw();
       for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
