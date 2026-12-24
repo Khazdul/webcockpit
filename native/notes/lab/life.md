@@ -20,12 +20,10 @@ terrain, area and chance, with quiet after each; shooting stars keep the web's c
 | `snail` | up the iron after rain, at dawn, in fog; leaves a trail; draws in when much text comes |
 | `beetle` | a ladybird along an edge, spring and summer days; flies |
 | `butterfly`, `dragonfly` | rests on an edge and opens its wings on warm days; by water |
-| `mouse`, `rings` | in a building when it is quiet; smoke rings where there is a hearth, a hobbit's hole |
-| `roost` | a bat that hangs in a cave |
 | `eyes`, `fires` | at night: eyes in the dark; fires on a far hill |
 | `feather` | by day; sometimes after a flock has gone over |
 | `twin` | two shooting stars at once |
-| `drip` | drops down the dock's iron on coming in from the rain |
+| `drip` | drops down the dock's iron (only when asked for) |
 | `gleam` | a light down the irons when a level is gained |
 
 Crows may come up after much text.

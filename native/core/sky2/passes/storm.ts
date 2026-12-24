@@ -77,7 +77,7 @@ export class Storm implements Pass {
   private bolts = 0;
 
   event(s: SkyState, name: string): void {
-    if (name !== 'strike' || !s.cats.lightning || !s.mix.outdoors) return;
+    if (name !== 'strike' || !s.cats.lightning || !s.mix.outdoors || s.roof === 1) return;
     this.last = s.T;
     this.far = s.T + 3 + 6 * s.random();
     // (Every second one at least is a bolt.)

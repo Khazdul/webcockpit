@@ -25,7 +25,6 @@ export class Life implements Pass {
   private wet = 0;
   private silent = 0;
   private stir = 0;
-  private inside = false;
   private yearAt = -1e9;
 
   /** `glimpse`: lets the sun's rays out (passes/rays.ts), for the dust in them. */
@@ -59,10 +58,6 @@ export class Life implements Pass {
     this.stir *= Math.exp(-dt / 6);
     const wets = s.out * clamp(s.mix.rain + s.mix.heavy, 0, 1);
     this.wet = wets > this.wet ? ease(this.wet, wets, dt, 6) : this.wet * Math.exp(-dt / 150);
-    // In from the rain: it runs off.
-    const inside = s.placeTo === 'building' || s.placeTo === 'cave';
-    if (inside && !this.inside && this.wet > 0.3) this.plan.after('drip', 1, 60);
-    this.inside = inside;
     // (What is asked for waits until all of it can be drawn: gl.ts `Later`.)
     if (prepared()) this.plan.step(dt, () => this.see(s));
     else this.plan.due.clear();
@@ -81,7 +76,7 @@ export class Life implements Pass {
       moon: s.moon.show * s.moon.phase, place: s.placeTo, year: this.year,
       north: within(w, 'north'), dragon: within(w, 'dragon'), shire: within(w, 'shire'), shadow: within(w, 'shadow'), eagles: within(w, 'eagles'), swans: within(w, 'swans'),
       shower: shower(this.year.day), ledge: seats(s, 26, 50, 20).length > 0,
-      seat: seats(s, 16, 22, 20).length > 0, wall: !!wall(s), wet: this.wet, still: clamp(this.silent / 120, 0, 1), cosy: Math.max(s.look.hearth, s.look.smial),
+      seat: seats(s, 16, 22, 20).length > 0, wall: !!wall(s), wet: this.wet, still: clamp(this.silent / 120, 0, 1),
     };
   }
 }

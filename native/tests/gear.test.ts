@@ -250,6 +250,8 @@ it('stands under its button in a window of the pane\'s own', () => {
 
 it('a map file is asked for, and what went wrong is said', async () => {
   t.open('map');
+  t.go('map-pages');
+  t.key('ArrowLeft');
   t.go('import');
   t.key('Enter');
   expect(t.asked).toEqual(['file']);

@@ -4,7 +4,6 @@
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type WeatherEvent, type WeatherState } from '../../../src/weather/protocol';
 import { type PlaceKind, kindOf } from '../place';
 import { type Look, lookFor, lookOf } from '../place-look';
-import { pace } from './stage';
 import { Pen } from './passes/small';
 import type { Drawing } from './life/smallgl';
 import { Program, prepare, type Target, type Value, blend, full, gl, target, texture } from './gl';
@@ -18,7 +17,7 @@ import { NO_WORLD, type World } from './life/world';
 
 interface Shot {
   state?: Partial<WeatherState>;
-  /** A kind, traits of one (`{ kind: 'cave', flame: 1 }`), or a room as the game has it (`{ name, area, environment, light }`). */
+  /** A kind, traits of one (`{ kind: 'forest', mirk: 1 }`), or a room as the game has it (`{ name, area, environment, light }`). */
   place?: PlaceKind | (Partial<Look> & { kind: PlaceKind }) | { name: string; area?: string; environment: string; light?: string };
   /** The place before, left `change` seconds before the picture. */
   fromPlace?: Shot['place'];
@@ -143,13 +142,11 @@ function smalls(sky: Sky2, to: Target): void {
     ['beetle', 55, [[0, 1, 0, 1], [0.3, 1, 0, 1], [0.3, 0, 0.5, 1], [0, 0, 1, 1]], [O]],
     ['insect', 62, [[1.42, 0, 0, 1], [0.3, 0, 0, 1], [0.9, 0, 0, 1], [0.6, 0.5, 0, 1], [-0.2, 0.4, 0, 1]], [[0.26, 0, 0, 0], [0.26, 0, 0, 0], [0.26, 0, 0, 0], [0.5, 0.22, 0, 0], [0.5, 0.22, 0, 0]], undefined, { uCol: [0.86, 0.36, 0.09] }],
     ['insect', 62, [[0.06, 0, 1, 1], [-0.18, 0, 1, 1], [0.1, 1.1, 1, 1]], [[0.12, 0, 0, 0], [0.12, 0, 0, 0], [0.2, 0.22, 0, 0]], undefined, { uCol: [0.16, 0.42, 0.78] }],
-    ['mouse', 62, [[0, 0, 0, 0], [0, 0.3, 0.1, 1], [0, 0, 0.6, 1], [1, 0, 0, 0], [1, 0.1, 0, 0]], [O, [0, 0, 0, 1], [0, 0, 0, 2], O, [0, 1, 1, 2]]],
-    ['roost', 110, [[0, 0, 0, 1], [0, 1, 1, 1], [0.6, 0, 0, 1], [1, 1, 0, 1]], [O, [1, 0, 0, 0], O, O]],
     ['feather', 130, [[1, 0.42, 1, 0], [0.6, 0.5, 1, 0], [0.2, 0.3, 1, 0]], [O], undefined, { uCol: [0.86, 0.87, 0.9] }],
   ];
   rows.forEach(([what, size, a, b, , more], row) => a.forEach((p, i) => {
     const [x, y] = [s.geom.W * 0.5 + 90 + i * 170, 120 + row * 135];
-    pen.put(d, what, x, what === 'roost' ? y - 90 : y, { size, seen: 1, along: [1, 0], out: [0, -1], a: p, b: b[i % b.length]!, more, box: [x - 120, y - 120, 240, 240] });
+    pen.put(d, what, x, y, { size, seen: 1, along: [1, 0], out: [0, -1], a: p, b: b[i % b.length]!, more, box: [x - 120, y - 120, 240, 240] });
   }));
 }
 
@@ -219,7 +216,7 @@ const api = {
           return v;
         },
       },
-      { geom, cats: { ...ALL_CATEGORIES, ...Object.fromEntries((o.off ?? []).map((c) => [c, false])) }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
+      { geom, cats: { ...ALL_CATEGORIES, ...Object.fromEntries((o.off ?? []).map((c) => [c, false])) }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place) }, scale, world: { ...NO_WORLD, ...o.world } },
     );
     prepare(() => performance.now(), Infinity);
     if (o.panes === 'floats') sky.handle({ t: 'words', at: geom.panes.flatMap((p) => [p.x, p.y + 6, p.x + p.w, p.y + p.h]) });
@@ -244,12 +241,11 @@ const api = {
     };
     const n = Math.round(after * 30);
     const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
-    pace.boxes = 1000;
     const change = o.from || o.fromPlace ? n - Math.round((o.change ?? after) * 30) : -1;
     for (let i = 0; i <= n; i++) {
       if (i === change) {
         sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
-        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
+        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!) });
       }
       for (const [t, st] of o.then ?? []) if (i === n - Math.round(t * 30)) sky.handle({ t: 'state', s: full_(st), instant: false, settle: true });
       // (What is worked out in pictures is there from the first on.)

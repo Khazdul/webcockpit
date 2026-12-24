@@ -7,21 +7,11 @@ import { DWELL_MS, LOOK_DWELL_MS, LOOK_STAY_MS, PlaceSettle, STAY_MS } from '../
 
 const room = (name: string, environment: string, area = '', light = '!', desc?: string): Look => lookOf({ kind: kindOf(environment), environment, name, area, id: 1, ...(desc ? { desc } : {}) }, light);
 
-it('reads caves', () => {
-  expect(room('Durin\'s Avenue', 'cavern', 'Moria')).toMatchObject({ kind: 'cave', hewn: 1, cold: 1, narrow: 0 });
-  expect(room('A Natural Cave', 'cavern', 'Moria')).toMatchObject({ hewn: 0, cold: 1 });
-  expect(room('A Damp Passage', 'tunnel')).toMatchObject({ narrow: 1, damp: 1, flame: 1 });
-  expect(room('Webbed Tunnel', 'tunnel')).toMatchObject({ web: 1 });
-  expect(room('By a River of Lava', 'cavern')).toMatchObject({ hot: 1, pool: 0, damp: 0 });
-  expect(room('A Dark Cave', 'cavern', '', 'o').flame).toBe(0);
-});
-it('reads houses, and what is only called indoors', () => {
-  expect(room('The Prancing Pony Inn', 'indoors')).toMatchObject({ kind: 'building', hearth: 1, window: 0.8 });
-  expect(room("The Weaponsmith's Shop", 'indoors')).toMatchObject({ forge: 1, hearth: 0 });
-  expect(room('Hall of Fire', 'indoors', 'Rivendell')).toMatchObject({ elven: 1, stone: 0 });
-  expect(room('A Wine Cellar', 'indoors')).toMatchObject({ window: 0 });
+it('reads caves, and houses that are caves for those who stand in them', () => {
+  expect(room('A Dark Cave', 'cavern', '', 'o')).toMatchObject({ kind: 'cave', flame: 0 });
+  expect(room('The Prancing Pony Inn', 'indoors')).toMatchObject({ kind: 'building', flame: 1 });
   expect(room('A Dark Tunnel', 'indoors', 'Moria').kind).toBe('cave');
-  expect(room('A Filthy Hole', 'indoors', 'Goblin-town')).toMatchObject({ kind: 'cave', foul: 1 });
+  expect(room('A Filthy Hole', 'indoors', 'Goblin-town').kind).toBe('cave');
 });
 it('reads woods', () => {
   expect(room('Among Twisted Trees', 'forest', 'Southern Mirkwood')).toMatchObject({ mirk: 1, shire: 0 });
@@ -30,7 +20,7 @@ it('reads woods', () => {
 
 const seen = { weather: true, blind: false };
 const roofed = { weather: false, blind: false };
-const told = (kind: Look['kind'], more = {}): { look: Look; seed: number } => ({ look: lookFor(kind, more), seed: 0 });
+const told = (kind: Look['kind'], more = {}): Look => lookFor(kind, more);
 
 it('does not flicker when one runs in and out of doors', () => {
   const p = new PlaceSettle();
@@ -47,19 +37,19 @@ it('goes along after a moment, and stays for some seconds', () => {
   p.jump(told('open'), -10_000);
   p.say(told('cave'), roofed, 0);
   expect(p.step(0)).toEqual({ to: null, again: DWELL_MS });
-  expect(p.step(DWELL_MS).to?.look.kind).toBe('cave');
+  expect(p.step(DWELL_MS).to?.kind).toBe('cave');
   p.say(told('open'), seen, DWELL_MS + 100);
   expect(p.step(DWELL_MS + 100).again).toBe(STAY_MS - 100);
-  expect(p.step(DWELL_MS + STAY_MS).to?.look.kind).toBe('open');
+  expect(p.step(DWELL_MS + STAY_MS).to?.kind).toBe('open');
 });
 it('is slower with another room of the same kind, quick with a lamp', () => {
   const p = new PlaceSettle();
-  p.jump(told('cave', { flame: 1 }), 0);
-  p.say(told('cave', { flame: 1, narrow: 1 }), roofed, 1000);
+  p.jump(told('forest', { flame: 1 }), 0);
+  p.say(told('forest', { flame: 1, mirk: 1 }), seen, 1000);
   expect(p.step(1000 + LOOK_DWELL_MS).to).toBeNull();
-  expect(p.step(LOOK_STAY_MS).to?.look.narrow).toBe(1);
-  p.say(told('cave', { flame: 0, narrow: 1 }), roofed, LOOK_STAY_MS + 10);
-  expect(p.step(LOOK_STAY_MS + 710).to?.look.flame).toBe(0);
+  expect(p.step(LOOK_STAY_MS).to?.mirk).toBe(1);
+  p.say(told('forest', { flame: 0, mirk: 1 }), seen, LOOK_STAY_MS + 10);
+  expect(p.step(LOOK_STAY_MS + 710).to?.flame).toBe(0);
 });
 it('keeps what was, asleep, and in a dark room that does not name itself', () => {
   const p = new PlaceSettle();
@@ -67,9 +57,9 @@ it('keeps what was, asleep, and in a dark room that does not name itself', () =>
   p.say(told('unknown'), { weather: false, blind: true }, 10_000);
   expect(p.step(20_000).to).toBeNull();
   p.say(told('unknown'), roofed, 20_000);
-  expect(p.step(30_000).to?.look).toMatchObject({ kind: 'cave', flame: 0 });
+  expect(p.step(30_000).to).toMatchObject({ kind: 'cave', flame: 0 });
   p.say(told('unknown'), seen, 30_000);
-  expect(p.step(40_000).to?.look.kind).toBe('open');
+  expect(p.step(40_000).to?.kind).toBe('open');
 });
 
 it('is nowhere when the connection is gone', () => {

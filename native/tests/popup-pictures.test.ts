@@ -28,8 +28,10 @@ it('cuts the tilesets to the popup, wherever Mapper is scrolled', () => {
   const p = new SettingsPopup(ui, bar, store, cockpit, files, { get: () => false, set: () => {} });
   ui.push(p);
   const draw = () => p.draw({ w: W, h: H, dpr: 2 } as Parameters<SettingsPopup['draw']>[0]);
-  const tab = draw().hots.find((h) => h.id === 'tab-mapper')!;
-  tab.press!(tab.rect.x + 1, tab.rect.y + 1, 1);
+  for (const id of ['tab-mapper', 'map-page-tiles']) {
+    const tab = draw().hots.find((h) => h.id === id)!;
+    tab.press!(tab.rect.x + 1, tab.rect.y + 1, 1);
+  }
   let seen = 0;
   for (let i = 0; i < 30; i++) {
     const { sheets, hots } = draw();

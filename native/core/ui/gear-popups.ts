@@ -17,10 +17,10 @@ import type { CharacterPollEvery } from '../../../src/settings/types';
 import type { Cockpit } from '../cockpit';
 import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
-import { mapperRows } from './mapper-rows';
+import { MAP_PAGES, mapperRows } from './mapper-rows';
 import { COLOR_BUTTON, colorPicker } from './pickers';
 import { type Option, Pen, Popup } from './popup';
-import type { Rect } from './svg';
+import { type Rect, Svg } from './svg';
 import type { Ui } from './ui';
 
 export interface GearHost {
@@ -198,7 +198,21 @@ export class GearPopup extends Popup {
     p.y += p.e(0.615);
     this.gear.rows(p, this.h);
     p.y += p.e(0.46);
-    // (A style of the map with fewer rows does not make it smaller under the mouse.)
-    if (this.pane === 'map') this.least = Math.max(this.least, p.y - p.at.y);
+    if (this.pane === 'map') this.least = this.high(p);
   }
+  /** As high as the highest of the map's pages, so that none moves it. */
+  private high(p: Pen): number {
+    const of = `${p.em}|${p.at.w}`;
+    if (this.heights.of !== of) {
+      const { store, cockpit, files } = this.h;
+      const most = MAP_PAGES.map((only) => {
+        const q = new Pen(new Svg(p.at), this, { ...p.at, y: 0 }, p.em, p.sf, p.light);
+        mapperRows(q, store, cockpit, files, only);
+        return q.y + p.e(0.615 + 0.46);
+      });
+      this.heights = { of, most: Math.max(...most) };
+    }
+    return this.heights.most;
+  }
+  private heights = { of: '', most: 0 };
 }

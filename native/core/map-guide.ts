@@ -9,7 +9,7 @@
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
-import { type Found, type Hit, type Query, type Way, findRooms, wayFrom, wayTo } from './map-find';
+import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
 import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
 import type { Rect } from './ui/svg';
 
@@ -20,8 +20,12 @@ export type ToGuide =
   | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; home?: boolean }
   /** Draws the view out in `free`, till it holds the nearest of what was found. */
   | { t: 'wide'; free?: Rect }
-  /** What was found is no longer marked. */
-  | { t: 'unmark' }
+  /** What was found is no longer marked; `all`: nor what was kept. */
+  | { t: 'unmark'; all?: boolean }
+  /** This room alone stays marked when the search is closed, or (null) all that was found. It is shown with the player for a moment, in `free`. */
+  | { t: 'keep'; room: number | null; free?: Rect }
+  /** The search is closed: what was kept is marked, nothing else. */
+  | { t: 'kept' }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
@@ -85,6 +89,8 @@ export class MapGuide {
   private spot: SceneSpot | null = null;
   /** Every room of the last search, till it is taken away; how it is looked at. */
   private found: SceneFound | null = null;
+  /** Of what was found, what the player chose to have marked also when the search is closed. */
+  private kept: SceneFound | null = null;
   private wide: View | null = null;
   private light: number | null = null;
   private moves: { from: View; to: View; t0: number } | null = null;
@@ -103,12 +109,23 @@ export class MapGuide {
         const { rooms, weak, ...f } = findRooms(map, m.query, this.core.tracker.current.room, this.own);
         this.post({ t: 'sought', n: m.n, ...f });
         // (One letter is the beginning of a word.)
-        return this.mark(/^\s*\S?\s*$/.test(m.query.text) && m.query.text.trim() ? null : { rooms: rooms.slice(0, MARKS), weak: weak || rooms.length });
+        return this.mark(oneLetter(m.query.text) ? null : { rooms: rooms.slice(0, MARKS), weak: weak || rooms.length });
       }
       case 'wide':
         return this.widen(m.free);
       case 'unmark':
+        if (m.all) this.kept = null;
         return this.mark(null);
+      case 'kept':
+        return this.mark(this.kept);
+      case 'keep':
+        this.kept = m.room === null ? this.found : { rooms: [m.room], weak: 1 };
+        this.mark(this.kept);
+        this.spot = null;
+        this.stay();
+        this.widen(m.free);
+        this.back = setTimeout(() => this.goHome(), LOOK_MS);
+        return this.show();
       case 'spot':
         if (m.home) this.wide = null;
         return this.point(m.room, m.free, m.still);
@@ -138,8 +155,8 @@ export class MapGuide {
   said(m: { t: string; room?: number | null }): void {
     if (m.t === 'loaded') {
       this.home = this.wide = this.spot = this.moves = null;
-      if (this.found) this.post({ t: 'unmarked' });
-      this.found = null;
+      if (this.found || this.kept) this.post({ t: 'unmarked' });
+      this.found = this.kept = null;
       if (this.way) this.post({ t: 'way', way: (this.way = null) });
       this.place();
     } else if (m.t === 'status') this.walked(m.room ?? null);

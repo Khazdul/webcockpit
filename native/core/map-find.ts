@@ -63,14 +63,14 @@ export function placeOf(text: string): { scope: Scope; text: string } | null {
 // ---------------------------------------------------------------- the search
 
 export type Why = 'own' | 'note' | 'door' | 'contents' | 'flag' | 'desc';
+/** One letter is the beginning of a word: what has it says nothing yet. */
+export const oneLetter = (text: string): boolean => text.trim().length === 1;
 export interface Hit {
   room: number;
   name: string;
   area: string;
   /** Moves; null: no way from here, or nobody knows where the player is. */
   steps: number | null;
-  /** `3e n 2u`; '' where the player stands. */
-  dirs: string | null;
   /** What was found besides the name and the area; `at`: the word in it, from and to. */
   why?: { k: Why; text: string; at?: [number, number] };
   /** The way goes through a death trap, or ends in one. */
@@ -289,7 +289,7 @@ function answer(map: MapData, found: Match[], here: number | null, max = MANY, b
   found.sort((a, b) => Number(a.weak) - Number(b.weak) || worth.get(a.r)! - worth.get(b.r)! || a.r - b.r);
   const hits = found.slice(0, max).map(({ r }): Hit => {
     const p = tree && pathTo(tree, r);
-    const hit: Hit = { room: r, name: map.names[r]!, area: map.areas[r]!, steps: p ? p.steps : null, dirs: p ? p.dirs : null };
+    const hit: Hit = { room: r, name: map.names[r]!, area: map.areas[r]!, steps: p ? p.steps : null };
     const why = reason(r);
     if (why) hit.why = why;
     if (map.loadFlags[r]! & TRAP || (tree && tree.cost[r] !== Infinity && tree.cost[r]! >= 1000)) hit.deadly = true;

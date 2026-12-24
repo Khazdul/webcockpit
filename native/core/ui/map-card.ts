@@ -187,13 +187,14 @@ export interface Row {
   at?: [number, number];
   own?: boolean;
   steps: string;
-  dirs: string;
   deadly?: boolean;
+  /** It is chosen: so much is under it, for its buttons. */
+  more: number;
 }
 export const rowHeight = (k: CardInk): number => 2.75 * k.em;
 export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg {
   const { em } = k;
-  const h = rowHeight(k);
+  const h = rowHeight(k) + r.more;
   const s = sheet(k, { ...p, w, h });
   if (lit) {
     s.box({ ...p, w, h }, { r: 0.4 * em, fill: [k.sel] });
@@ -205,10 +206,6 @@ export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg
   const sw = width(small, r.steps);
   line(s, right, a, 1.2 * em, r.steps, small, { color: r.deadly ? k.warn : k.c.ink, anchor: 'end' }, k.dpr);
   line(s, x, a, 1.2 * em, cut(f, r.name, right - x - sw - 0.8 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
-  const most = r.sub ? 0.5 * (right - x) : right - x;
-  const dirs = cut(small, r.dirs, most);
-  const dw = width(small, dirs);
-  line(s, right, b, 1.1 * em, dirs, small, { color: r.deadly ? k.warn : k.c.light ? k.gold : mixSrgb(k.gold, 0.72, k.dim), anchor: 'end' }, k.dpr);
   let sx = x;
   if (r.own) {
     mark(s, 'note', PIN_COLOR.note, Math.round(x), Math.round(b + 0.08 * em), Math.round(0.95 * em));
@@ -216,12 +213,55 @@ export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg
   }
   const sf = hack(0.85 * em);
   if (r.sub) {
-    const t = cut(sf, r.sub, right - sx - dw - 0.8 * em);
+    const t = cut(sf, r.sub, right - sx);
     const [from, to] = (r.at ?? [t.length, t.length]).map((i) => Math.min(i, t.length)) as [number, number];
     for (const [i, j, f, color] of [[0, from, sf, k.dim], [from, to, hack(0.85 * em, true), k.gold], [to, t.length, sf, k.dim]] as const) {
       if (j > i) line(s, sx + width(sf, t.slice(0, i)), b, 1.1 * em, t.slice(i, j), f, { color }, k.dpr);
     }
   }
+  return s;
+}
+/** A button of the list with its key; from the left and top edge of what it stands on. */
+export interface Act extends Rect {
+  id: 'go' | 'mark' | 'all';
+  label: string;
+  press: string;
+  /** The key is written where there is room for it; else it is in the tooltip. */
+  told: boolean;
+}
+export const actsHeight = (k: CardInk): number => 2.25 * k.em;
+export const allHeight = (k: CardInk): number => 2.5 * k.em;
+const actBox = (k: CardInk, id: Act['id'], label: string, press: string, told: boolean, x: number, y: number): Act => {
+  const f = hack(0.9 * k.em);
+  return { id, label, press, told, x, y, w: width(f, label) + (told ? 0.7 * k.em + width(hack(0.8 * k.em), press) : 0) + 1.3 * k.em, h: 1.75 * k.em };
+};
+/** What can be done with the chosen one; `leads`: there is a way to it. Enter is the first one's. */
+export function actBoxes(k: CardInk, w: number, leads: boolean): Act[] {
+  const lay = (told: boolean): Act[] => {
+    const out: Act[] = leads ? [actBox(k, 'go', 'Set destination', 'Enter', told, 0.6 * k.em, 0.05 * k.em)] : [];
+    const x = leads ? out[0]!.x + out[0]!.w + 0.45 * k.em : 0.6 * k.em;
+    return [...out, actBox(k, 'mark', 'Mark', leads ? 'Shift+Enter' : 'Enter', told, x, 0.05 * k.em)];
+  };
+  const all = lay(true);
+  return all.at(-1)!.x + all.at(-1)!.w <= w - 0.4 * k.em ? all : lay(false);
+}
+export function allBox(k: CardInk, w: number, count: string): Act {
+  const b = actBox(k, 'all', `Mark all ${count}`, 'Ctrl+Enter', true, 0.6 * k.em, 0.4 * k.em);
+  return b.x + b.w <= w ? b : actBox(k, 'all', b.label, b.press, false, b.x, b.y);
+}
+export function acts(k: CardInk, p: Corner, w: number, all: readonly Act[], over: string | null): Svg {
+  const { em } = k;
+  const s = sheet(k, { ...p, w, h: actsHeight(k) });
+  const [f, small] = [hack(0.9 * em), hack(0.8 * em)];
+  all.forEach((a, i) => {
+    const r = { x: p.x + a.x, y: p.y + a.y, w: a.w, h: a.h };
+    const hot = over === `over-${a.id}`;
+    // (Enter's own is the golden one.)
+    const first = i === 0 && a.id !== 'all';
+    s.box(r, { r: 0.35 * em, fill: [thin(first ? k.gold : k.c.lamp, (first ? 0.17 : 0.06) + (hot ? 0.12 : 0))], shadow: [{ spread: 1, color: thin(first ? k.gold : k.c.lamp, first ? 0.55 : 0.25), inset: true }] });
+    line(s, r.x + 0.65 * em, r.y, r.h, a.label, f, { color: hot || first ? k.hot : k.c.ink }, k.dpr);
+    if (a.told) line(s, r.x + r.w - 0.65 * em, r.y, r.h, a.press, small, { color: k.dim, anchor: 'end' }, k.dpr);
+  });
   return s;
 }
 export const rule = (k: CardInk, p: Corner, w: number): Svg => sheet(k, { ...p, w, h: 1 }).box({ x: p.x + 0.5 * k.em, y: p.y, w: w - k.em, h: 1 }, { fill: [k.line] });

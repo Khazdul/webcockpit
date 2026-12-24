@@ -86,6 +86,7 @@ async function picture(name, scene) {
   const [dir, shot, steps, log] = ['app', 'p.ppm', 'steps', 'log'].map((f) => path.join(t, f));
   fs.mkdirSync(dir);
   summer(dir);
+  fs.writeFileSync(path.join(dir, 'lab.json'), '{"map":{"style":"flat"}}\n'); // (what the pictures were made with, and the same on every card)
   if (scene.sky) fs.writeFileSync(path.join(dir, 'check-sky.txt'), scene.sky);
   fs.writeFileSync(steps, [...scene.steps, `shot ${shot}`, ''].join('\n'));
   const port = await freePort();

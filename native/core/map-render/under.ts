@@ -57,8 +57,8 @@ export class Under {
   private grid: Grid | null = null;
   private floor = NaN;
 
-  /** Another place (settled: core/place-settle.ts); null: the weather is off. `lamp`: one burns. */
-  set(kind: PlaceKind | null, lamp: number, now: number): void {
+  /** Another place (settled: core/place-settle.ts). `lamp`: one burns. */
+  set(kind: PlaceKind, lamp: number, now: number): void {
     const cave = kind === 'cave' ? 1 : 0;
     const how = cave || kind === 'building' ? 1 : 0;
     this.to = { how, cave: how ? cave : this.to.cave, lamp: how ? lamp : this.to.lamp };

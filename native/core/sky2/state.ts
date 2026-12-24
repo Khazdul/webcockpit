@@ -12,7 +12,7 @@ import { sunPoint, sunPsi } from '../../../src/weather/worker/beams';
 import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
 import type { PlaceKind } from '../place';
-import { type Look, TRAITS, type Trait, lookFor } from '../place-look';
+import { type Look, TRAITS, type Trait, isInside, lookFor } from '../place-look';
 import { NO_WORLD, type World } from './life/world';
 import { Reach } from './reach';
 
@@ -23,6 +23,8 @@ export const times = (a: Readonly<Rgb>, k: number): Rgb => [a[0] * k, a[1] * k, 
 export const PLACES: readonly PlaceKind[] = ['unknown', 'open', 'road', 'forest', 'heights', 'water', 'city', 'building', 'cave'];
 /** A place comes and goes over about so long, s. */
 const PLACE_TAU = 1.4;
+/** In under a roof the weather is gone in so long, s, and comes back in as long. */
+const ROOF_S = 1.8;
 
 /** The sun's own light through a sunrise and a sunset, by how far each is (0 to 1). */
 type Keys = readonly (readonly [number, Rgb])[];
@@ -62,8 +64,6 @@ export interface Spark {
   r: number;
   k: number;
   color: Readonly<Rgb>;
-  /** It burns there all the time: no picture is drawn for it alone. */
-  calm?: boolean;
 }
 
 export class SkyState {
@@ -121,10 +121,11 @@ export class SkyState {
   /** Each kind's share of where the character stands, eased. */
   readonly place = Object.fromEntries(PLACES.map((p) => [p, 0])) as Record<PlaceKind, number>;
   placeTo: PlaceKind = 'unknown';
-  /** What the place is like (place-look.ts): each trait eased, and what they go to. `seed`: this cave, that house. */
+  /** What the place is like (place-look.ts): each trait eased, and what they go to. */
   readonly look = Object.fromEntries(TRAITS.map((t) => [t, 0])) as Record<Trait, number>;
   lookTo: Readonly<Look> = lookFor('unknown');
-  seed = 0;
+  /** How far under a roof the character has come (a house, a cave), 0 to 1 in ROOF_S: at 1 there is nothing of the weather, only the app's own ground. */
+  roof = 0;
   /** What is written in the panes, and the map: [left, top, right, bottom, …], logical px (cockpit.ts `words`); null: not told. */
   words: readonly number[] | null = null;
   /** The area, the room's name and the calendar (life/world.ts). */
@@ -202,9 +203,10 @@ export class SkyState {
   }
 
   /** Another place; `at once`: nothing of the way there. */
-  go(look: Readonly<Look>, seed: number, atOnce = false): void {
-    [this.placeTo, this.lookTo, this.seed] = [look.kind, look, seed];
+  go(look: Readonly<Look>, atOnce = false): void {
+    [this.placeTo, this.lookTo] = [look.kind, look];
     if (!atOnce) return;
+    this.roof = isInside(look.kind) ? 1 : 0;
     for (const t of TRAITS) this.look[t] = look[t];
     for (const p of PLACES) this.place[p] = p === look.kind ? 1 : 0;
   }
@@ -218,7 +220,8 @@ export class SkyState {
     this.dt = dt;
     this.T += dt;
     const { mix: m, settled, cats } = d;
-    this.out = sst(0, 1, m.outdoors) * (cats.sky ? 1 : 0);
+    this.roof = clamp(this.roof + (isInside(this.placeTo) ? dt : -dt) / ROOF_S, 0, 1);
+    this.out = sst(0, 1, m.outdoors) * (cats.sky ? 1 : 0) * (1 - sst(0, 1, this.roof));
     const all = m.sun + m.moon + m.dark || 1;
     [this.day, this.moonlit, this.dark] = [m.sun / all, m.moon / all, m.dark / all];
     this.blue = this.blue < 0 ? (cats.daySky ? 1 : 0) : ease(this.blue, cats.daySky ? 1 : 0, dt, 0.8);
@@ -229,8 +232,7 @@ export class SkyState {
     this.windStep(dt);
     this.reach.step(dt, H);
     this.spells();
-    // (A cave with weather in it is one near its mouth.)
-    this.out *= 1 - 0.7 * Math.max(this.place.cave, this.place.building, this.place.water * this.look.under);
+    this.out *= 1 - 0.7 * this.place.water * this.look.under;
     const k = 1 - Math.exp(-dt / PLACE_TAU);
     for (const t of TRAITS) this.look[t] += (this.lookTo[t] - this.look[t]) * k;
     for (const p of PLACES) this.place[p] += ((p === this.placeTo ? 1 : 0) - this.place[p]) * k;
@@ -397,7 +399,7 @@ export class SkyState {
   }
   /** Everything that a sky which stands still is drawn from, as one number: the same again needs no new picture. */
   still(): number {
-    const v = [this.out, this.day, this.moonlit, this.cover, this.grey, this.mix.fog, this.mix.rain, this.mix.snow, this.mix.down, this.moon.show, this.moon.day, this.spell, this.lift, ...PLACES.map((p) => this.place[p]), ...TRAITS.map((t) => this.look[t])];
+    const v = [this.out, this.roof, this.day, this.moonlit, this.cover, this.grey, this.mix.fog, this.mix.rain, this.mix.snow, this.mix.down, this.moon.show, this.moon.day, this.spell, this.lift, ...PLACES.map((p) => this.place[p]), ...TRAITS.map((t) => this.look[t])];
     // (A step of a hundredth shows; the sun's slow way over the day in parts of two hundred.)
     return v.reduce((h, x) => Math.imul(h ^ Math.round(x * 250), 16777619), this.laid ^ Math.round(this.sun.psi * 60));
   }

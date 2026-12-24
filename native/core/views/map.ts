@@ -65,9 +65,9 @@ const CLICK_PX = 4;
 const say = (m: ToMap): void => host.post(host.pack(m));
 
 /** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
-export function sayUnder(look: Readonly<Look> | null): void {
-  say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
-  settlePlace(look && look.kind);
+export function sayUnder(look: Readonly<Look>): void {
+  say({ t: 'under', kind: look.kind, lamp: look.flame });
+  settlePlace(look.kind);
 }
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
@@ -444,6 +444,10 @@ export class MapView implements Pane {
         return this.env.fog?.take(m);
       case 'turned':
         this.turned = m.on;
+        return;
+      case 'fell':
+        // The flat map is there already, whole: nothing stands over it.
+        this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
         return;
       case 'error':
         if (m.stage !== 'render') thread.state = 'failed';

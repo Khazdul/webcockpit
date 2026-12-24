@@ -21,8 +21,8 @@ import type { RunEvent } from '../../src/runs/events';
 import { KillRater } from '../../src/runs/kill-rating';
 import type { Cockpit } from './cockpit';
 import { NOWHERE, type PlaceWatch } from './place';
-import { type Look, TRY_PLACES, UNLIT, isInside, lookOf, seedOf } from './place-look';
-import { PlaceSettle, type Told } from './place-settle';
+import { type Look, TRY_PLACES, isInside, lookOf } from './place-look';
+import { PlaceSettle } from './place-settle';
 import type { ToSky } from './sky';
 import { heardSky, listenToSky } from './heard-sky';
 import { LIFE_STEPS, type LifeAct } from './sky2/life/demo';
@@ -39,8 +39,8 @@ export interface WeatherHost {
   /** The game view is there, not the start page. */
   playing(): boolean;
   post(m: ToSky): void;
-  /** The place the character has come to (settled), for the map's light; null: the weather is off. */
-  placed?(look: Readonly<Look> | null): void;
+  /** The place the character has come to (settled), for the map's light; told with the weather off too. */
+  placed?(look: Readonly<Look>): void;
   /** A line for the player, later than the command's answer (the demo's). */
   sys(text: string): void;
   /** The run's kills, for the balloons. */
@@ -75,16 +75,11 @@ const TRY: Readonly<Record<string, () => Partial<WeatherState>>> = {
 const PLACE_S = 11;
 const PLACES_SHOWN: readonly (readonly [string, readonly (keyof typeof TRY)[], string, string])[] = [
   ['town', ['night', 'clear'], 'Town', 'lamps in the windows, smoke from the chimneys'],
-  ['inn', ['night'], 'Inn', 'a fire to the right, a candle, the moon in the window'],
-  ['smial', ['day'], "A hobbit's hole", 'round, warm and dry'],
   ['shire', ['day', 'clear'], 'A light wood', 'shafts of light between the trees'],
   ['mirkwood', ['day', 'clear'], 'Mirkwood', 'something looks back'],
-  ['cave', ['day'], 'Into a cave', 'the daylight closes behind you; drops fall in the pool'],
-  ['webs', ['day'], 'A tunnel', 'green and damp, with webs in the corners'],
-  ['moria', ['day'], 'Moria', 'the halls of the Dwarves, cold and far'],
-  ['lava', ['day'], 'Fire under the mountain', 'rock that runs'],
-  ['mountains', ['day', 'clear'], 'Out again', 'the light dazzles, and settles'],
-  ['elven', ['night'], 'Rivendell', 'moonlight through the arches'],
+  ['mountains', ['day', 'clear'], 'In the mountains', 'ridges behind one another'],
+  ['cave', ['day'], 'Into a cave', 'the weather stays outside; the map dims what is not under the roof'],
+  ['river', ['day', 'clear'], 'By the water', 'the light that it throws'],
   ['underwater', ['day', 'clear'], 'Under water', 'the net of light, bubbles'],
 ];
 /** And what it can let happen once. */
@@ -113,6 +108,9 @@ export class Weather {
 
   constructor(private readonly h: WeatherHost) {
     listenToSky(h.bus);
+    h.place.subscribe((now) => this.heed(now === NOWHERE || this.settle.get().kind === 'unknown'));
+    // (With the weather on it hears the vitals first: `begin`.)
+    h.game.subscribe((part) => void (part === 'char' && !this.signals && this.heed()));
     // The last weather goes with the connection, and the game's is there with the character again.
     h.bus.on('conn.state', ({ state }) => {
       if (state === 'disconnected' || state === 'playing') this.veil((this.lost = state === 'disconnected'));
@@ -148,8 +146,7 @@ export class Weather {
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', ...this.told() }, world: this.world(), gone: this.gone });
-      h.placed?.(this.told().look);
+      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', look: this.told() }, world: this.world(), gone: this.gone });
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
       if (kinds !== this.cats) h.post({ t: 'cats', cats });
@@ -171,7 +168,7 @@ export class Weather {
     const shown = this.demoOff();
     if (/^stop$/i.test(args.trim())) return shown ? "The demo is over; the weather is the game's again." : 'No demo is on.';
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
-    const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(TRY_PLACES), UNLIT, ...Object.keys(SEASONS), ...LIVES];
+    const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(TRY_PLACES), ...Object.keys(SEASONS), ...LIVES];
     const odd = words.find((w) => !known.includes(w));
     if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. The sky and the places in turn: #weather demo; what lives in it: #weather demo life; the places: #weather demo places.`;
     this.held = words[0] === 'off';
@@ -187,9 +184,8 @@ export class Weather {
       return "The weather is the game's again.";
     }
     const place = words.filter((w) => w in TRY_PLACES).at(-1);
-    if (place || words.includes(UNLIT)) {
-      const look = place ? TRY_PLACES[place]!() : this.told().look;
-      this.tryPlace(words.includes(UNLIT) ? { ...look, flame: 0 } : look);
+    if (place) {
+      this.tryPlace(TRY_PLACES[place]!());
       if (!words.some((w) => w in TRY)) this.signals.pin(this.tried, true);
     }
     const pins = words.filter((w) => w in TRY);
@@ -205,11 +201,11 @@ export class Weather {
   }
   private tried: Partial<WeatherState> = {};
 
-  // Where the character is. The game's rooms go through `settle`; a try or the demo stands over it.
+  // Where the character is, with the weather off too (the map dims by it). The game's rooms go through `settle`; a try or the demo stands over it.
   private readonly settle = new PlaceSettle();
-  private triedPlace: Told | null = null;
+  private triedPlace: Look | null = null;
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
-  private told(): Told {
+  private told(): Look {
     return this.triedPlace ?? this.settle.get();
   }
   /** The room, the light or what the character can see has changed. */
@@ -217,13 +213,11 @@ export class Weather {
     const { place, game } = this.h;
     const p = place.get();
     const vit = vitalsState((k) => game.char.vitals.get(k));
-    const told: Told = { look: lookOf(p, vit.light), seed: seedOf(p.area) };
+    const told = lookOf(p, vit.light);
     const at = Date.now();
     if (atOnce) {
       this.settle.jump(told, at);
-      // (Before the engine is there it goes with its start.)
-      if (!this.signals) this.wasInside = isInside(told.look.kind);
-      else if (!this.triedPlace) this.sendPlace();
+      if (!this.triedPlace) this.sendPlace();
     } else this.settle.say(told, { weather: vit.weather !== null, blind: ['sleeping', 'stunned', 'incapacitated', 'dying'].includes(vit.position) }, at);
     this.stepPlace();
   }
@@ -235,21 +229,20 @@ export class Weather {
   }
   private wasInside = false;
   private sendPlace(): void {
-    if (!this.signals) return;
-    const told = this.told();
-    this.h.post({ t: 'place', ...told });
-    this.h.placed?.(told.look);
-    const inside = isInside(told.look.kind);
+    const look = this.told();
+    this.h.placed?.(look);
+    const inside = isInside(look.kind);
     // In at a door or out of it the sky goes along at once: it has waited for the place already.
-    if (inside !== this.wasInside) {
+    if (this.signals) this.h.post({ t: 'place', look });
+    if (this.signals && inside !== this.wasInside) {
       const { weather, fog, light } = this.signals.state();
       if ((weather === null) === inside) this.h.post({ t: 'state', s: { weather, fog, light }, instant: false, settle: true });
     }
     this.wasInside = inside;
   }
-  private goTo(told: Told | null): void {
-    if (!told && !this.triedPlace) return;
-    this.triedPlace = told;
+  private goTo(look: Look | null): void {
+    if (!look && !this.triedPlace) return;
+    this.triedPlace = look;
     this.sendPlace();
   }
   /** A place of `#weather`'s or the demo's, with no weather under a roof and some out of doors. */
@@ -257,7 +250,7 @@ export class Weather {
     const under = isInside(look.kind);
     const now = this.signals?.state().weather ?? null;
     this.tried = { ...this.tried, ...(under ? { weather: null, fog: '' } : now === null ? { weather: ' ' } : {}), ...over };
-    this.goTo({ look, seed: 0 });
+    this.goTo(look);
   }
   /** Where and when it is, for the living things; `month`: a season held fast. */
   private world(): World {
@@ -467,8 +460,6 @@ export class Weather {
     }, WORDS_MS);
     this.stop = [
       () => clearInterval(timer),
-      this.h.place.subscribe((now) => this.heed(now === NOWHERE || this.settle.get().look.kind === 'unknown')),
-      () => clearTimeout(this.placeTimer),
       () => clearTimeout(telling),
       () => clearInterval(reading),
       // A level gained: a light runs down the irons.
@@ -513,9 +504,8 @@ export class Weather {
     if (this.demoOff()) this.h.sys('The demo is over: the weather is not shown now.');
     this.leave();
     this.tried = {};
-    this.triedPlace = null;
-    this.h.placed?.(null);
     this.h.post({ t: 'off' });
+    this.goTo(null);
   }
 
   /** src/weather/geometry.ts `measureGeometry`; null while there is no layout. */

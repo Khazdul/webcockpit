@@ -13,7 +13,7 @@ export const SLOW = 20;
 export const FAST = 30;
 
 /** `text`: so many lines have come from the game just now. */
-export type Name = WeatherEvent | LifeWord | 'position' | 'jump' | 'place' | 'text';
+export type Name = WeatherEvent | LifeWord | 'position' | 'jump' | 'text';
 
 export interface Draw extends Shared {
   s: SkyState;
@@ -30,6 +30,8 @@ export interface Draw extends Shared {
 
 export interface Pass {
   readonly id: string;
+  /** Under a roof all of the weather is gone but these: what befalls the character, and the iron that a new level lights. */
+  readonly inside?: true;
   /** Pictures a second it needs now; 0: it shows nothing, and is not drawn. Asked after `step`. */
   wants(s: SkyState): number;
   /** Once a frame, shown or not. */

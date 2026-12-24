@@ -11,7 +11,7 @@ import { NO_WORLD, shower, within, yearOf } from '../core/sky2/life/world';
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const seen = (o: Partial<Seen> & { month?: number } = {}): Seen => ({
   out: 1, day: 1, night: 0, dawn: 0, dusk: 0, clear: 1, clouds: 0, rain: 0, snow: 0, fog: 0, moon: 0, place: 'open', year: yearOf({ ...NO_WORLD, month: o.month ?? 7 }, 0),
-  north: false, dragon: false, shire: false, shadow: false, eagles: false, swans: false, shower: 0, ledge: true, seat: true, wall: true, wet: 0, still: 0.3, cosy: 1, ...o,
+  north: false, dragon: false, shire: false, shadow: false, eagles: false, swans: false, shower: 0, ledge: true, seat: true, wall: true, wet: 0, still: 0.3, ...o,
 });
 const play = (s: Seen, minutes: number): string[] => {
   const plan = new Plan(rng(7));
@@ -47,8 +47,7 @@ describe('the living things of the sky', () => {
     expect(came.length).toBeGreaterThan(8);
     expect(came.length).toBeLessThan(65);
     expect(play(seen({ out: 0, place: 'city' }), 30)).toEqual([]);
-    expect(new Set(play(seen({ out: 0, place: 'building' }), 240))).toEqual(new Set(['mouse', 'rings']));
-    expect(new Set(play(seen({ out: 0, place: 'cave' }), 240))).toEqual(new Set(['roost']));
+    expect(play(seen({ out: 0, place: 'cave' }), 240)).toEqual([]);
   });
   it('gives each thing where it belongs only', () => {
     const summer = new Set(play(seen(), 240));

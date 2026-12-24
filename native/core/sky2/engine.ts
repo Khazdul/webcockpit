@@ -41,7 +41,7 @@ export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife
 /** The connection is lost, or there again: all of the sky fades to the plain page, or comes back. */
 export type Gone = { t: 'gone'; on: boolean };
 /** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
-export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
+export type PlaceSaid = { t: 'place'; look: Look; jump?: boolean };
 /** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
 export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'words'; at: number[] } | { t: 'life'; word: LifeWord };
 
@@ -97,7 +97,7 @@ export class Sky2 {
 
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
-    if (m.place) this.s.go(m.place.look, m.place.seed, true);
+    if (m.place) this.s.go(m.place.look, true);
     if (m.world) this.s.world = m.world;
     if (m.gone) [this.gone, this.veil] = [true, 0];
     this.scale = m.scale;
@@ -196,14 +196,10 @@ void main() {
       case 'focus':
         this.focused = m.on;
         break;
-      case 'place': {
-        const from = s.placeTo;
-        s.go(m.look, m.seed, m.jump);
+      case 'place':
+        s.go(m.look, m.jump);
         if (m.jump) this.tell('jump');
-        else if (from !== m.look.kind) this.tell('place', { from, to: m.look.kind });
         break;
-        break;
-      }
       case 'gone':
         this.gone = m.on;
         break;
@@ -261,7 +257,7 @@ void main() {
     if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
     this.each('step', (p) => {
       p.step?.(s, dt);
-      this.wants.set(p, p.wants(s));
+      this.wants.set(p, s.roof === 1 && !p.inside ? 0 : p.wants(s));
     });
   }
 
@@ -279,8 +275,8 @@ void main() {
     }
     const fps = Math.max(0, ...this.wants.values());
     // (A change on its way is seen in every step of it, whoever it is for.)
-    const fading = this.veil !== (this.gone ? 0 : 1);
-    const moving = fading || s.director.moving(undefined, !!s.director.turn);
+    const fading = this.veil !== (this.gone ? 0 : 1) || (s.roof > 0 && s.roof < 1);
+    const moving = fading || (s.roof < 1 && s.director.moving(undefined, !!s.director.turn));
     let need = fps <= STILL && moving ? FAST : fps;
     // (Text that comes while the sky stands still: it gives way at once.)
     if (fading) need = FAST;
@@ -326,7 +322,12 @@ void main() {
     // All of it first in a picture of its own: behind the text no place of it may be bright, whoever drew it.
     const all = d.picture('all', 1);
     d.into(all, true);
+    const { roof } = s;
+    // (On the way in or out: all that comes before what befalls the character.)
+    const last = this.list.filter((p) => p.inside).at(-1);
+    const under = (p: Pass): void => void (p === last && roof > 0 && roof < 1 && this.less(roof));
     this.each('back', (p) => {
+      under(p);
       if (on(p) && p.back) d.blend('over'), p.back(d), d.to !== all && d.into(all);
     });
     d.into(back);
@@ -337,6 +338,7 @@ void main() {
     d.into(front, true);
     this.frontEmpty = true;
     this.each('front', (p) => {
+      if (!this.frontEmpty) under(p);
       if (!on(p) || !p.front) return;
       d.blend('over');
       if (p.front(d) !== false) this.frontEmpty = false;
@@ -351,13 +353,17 @@ void main() {
     }
     if (this.veil < 1) for (const to of this.frontEmpty ? [back] : [back, front]) {
       d.into(to);
-      d.blend('cut');
-      this.thin.use(d, { uK: 1 - this.veil });
-      full(to);
+      this.less(1 - this.veil);
     }
     d.blend('over');
     this.empty = fps === 0;
     if (d.no % 200 === 0) for (const [name, no] of this.asked) if (d.no - no > 200) free(this.own.get(name) ?? null), this.own.delete(name), this.asked.delete(name);
+  }
+  /** What is drawn so far is thinned by `k`. */
+  private less(k: number): void {
+    this.d.blend('cut');
+    this.thin.use(this.d, { uK: k });
+    full(this.d.to);
   }
   private fade(to: Target, p: Geometry['protect']): void {
     const { d } = this;

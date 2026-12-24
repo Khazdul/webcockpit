@@ -231,8 +231,8 @@ export class StyledRenderer implements Renderer {
     this.light.set(s);
     if (this.on) this.h.onChange();
   }
-  /** The character has come under a roof, or out from under it (settled); null: the weather is off. */
-  setUnder(kind: PlaceKind | null, lamp: number): void {
+  /** The character has come under a roof, or out from under it (settled). */
+  setUnder(kind: PlaceKind, lamp: number): void {
     this.flat.setUnder(kind, lamp, () => !this.on && this.h.onChange());
   }
   turn(dx: number, dy: number): void {
