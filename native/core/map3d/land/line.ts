@@ -33,7 +33,7 @@ const luma = (c: readonly number[]): number => 0.2126 * c[0]! + 0.7152 * c[1]! +
 /** 1 where the ground is so dark that a line has to be lighter than it: at night, and in the rock. */
 export function pale(l: Readonly<Light>): number {
   const ground = tone(0.13 * (luma(l.sky) * 0.9 + luma(l.sun) * Math.max(0, l.dir[2])));
-  const t = Math.min(1, Math.max(0, (0.27 - ground) / 0.05));
+  const t = Math.min(1, Math.max(0, (0.25 - ground) / 0.035));
   return Math.max(t * t * (3 - 2 * t), l.cave);
 }
 /** What `lined` goes by; the light a program is given (`setLight`). */
