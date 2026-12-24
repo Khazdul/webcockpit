@@ -20,7 +20,8 @@ The weather behind the whole client, drawn by the graphics card (`core/sky2/`). 
 
 ## To try
 
-1. Settings, Weather: the new sky (`weather.fresh`; off is today's engine).
+1. It is there on every dark page background, without a switch of its own (`weather.fresh` was taken away on 2026-12-24, in 6c796609). A light
+   background has today's engine; to compare on a dark one, start the released app beside it.
 2. `#weather sunset clouds`, and wait a minute; `#weather sunrise clouds` the same way.
 3. `#weather day heavy`, then `#weather strike` a few times.
 4. `#weather day snow`, wait a minute, and move a pane.
@@ -29,6 +30,7 @@ The weather behind the whole client, drawn by the graphics card (`core/sky2/`). 
 ## What it costs
 
 `weather-load.sh`, 2026-12-24, on mains, a window with the keys; other tracks worked on the machine, so the card's share is rough.
+"Today" was measured with `weather.fresh` off, in builds that still had it; clouds, snow and rain for today some minutes before the new one's.
 
 | Weather | Processor, new / today | Card, new / today |
 | --- | --- | --- |
