@@ -79,10 +79,10 @@ it('#weather balloon sends one with Balloons off too, and says why none comes', 
 it('#weather demo plays the script and gives the game its weather back', () => {
   vi.useFakeTimers();
   const t = setup([]);
-  t.settings.update((d) => void (d.weather.fog = false));
+  t.settings.update((d) => void (d.weather.body = false));
   expect(t.weather.command('demo hail')).toMatch(/^#weather demo \[sunrise\|/);
   expect(t.weather.command('demo')).toMatch(/^Weather demo: about \d:\d\d\./);
-  expect(t.all.at(-1)).toMatchObject({ t: 'cats', cats: { fog: true } });
+  expect(t.all.at(-1)).toMatchObject({ t: 'cats', cats: { body: true } });
   vi.advanceTimersByTime(60_000);
   expect(t.said[0]).toMatch(/^1\/\d+ Night · stars: /);
   expect(t.all.some((m) => m.t === 'speed' && m.speed > 1)).toBe(true);
@@ -90,7 +90,7 @@ it('#weather demo plays the script and gives the game its weather back', () => {
   expect(t.said.at(-1)).toMatch(/^The demo is over/);
   expect(t.sent.length).toBeGreaterThan(0);
   expect(t.all.filter((m) => m.t === 'speed').at(-1)).toEqual({ t: 'speed', speed: 1 });
-  expect(t.all.filter((m) => m.t === 'cats').at(-1)).toMatchObject({ cats: { fog: false } });
+  expect(t.all.filter((m) => m.t === 'cats').at(-1)).toMatchObject({ cats: { body: false } });
   // Stopped, and ended by the switch.
   t.weather.command('demo rain');
   expect(t.weather.command('stop')).toMatch(/^The demo is over/);

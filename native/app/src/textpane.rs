@@ -140,6 +140,12 @@ impl TextPane {
         std::mem::replace(&mut self.hover, on) != on
     }
 
+    /// More at the end of an older line: its places stay what they were.
+    pub fn append(&mut self, id: u32, more: Line, links: Vec<(u32, u32, String)>) {
+        self.linked |= !links.is_empty();
+        self.out.append(id, more, links);
+    }
+
     /// A line of ours after an older one: what is in view keeps its place.
     pub fn after(&mut self, id: u32, line: Line) {
         let Some(n) = self.out.after(id, line) else { return };

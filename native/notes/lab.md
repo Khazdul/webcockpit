@@ -62,7 +62,7 @@ on `main`, released, pushed or written to an account until they have chosen.
 
 | Track | What | State |
 |---|---|---|
-| text | hidden exits and warnings after the exits line | wave 1 |
+| text | hidden exits and warnings after the exits line | in `native/lab` 2026-12-24 |
 | search | magnifying glass, route, notes and pins | wave 1 |
 | room | room pane, map layers | wave 1 |
 | land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | wave 1 |

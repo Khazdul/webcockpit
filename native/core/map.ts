@@ -13,6 +13,7 @@ import { appDrawing } from './map3d/drawing';
 import { STYLES } from './map3d/index';
 import { NOON, type SkyNow } from './map3d/light';
 import { StyledRenderer } from './map3d/styled';
+import { exitHints } from './exits-line';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
@@ -72,6 +73,7 @@ const core = new MapWorkerCore({
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
   inflate,
   now: () => host.now(),
+  roomExits: exitHints,
   ids,
   createRenderer: (gl, assets, onChange, tiles) => {
     styled = new StyledRenderer({

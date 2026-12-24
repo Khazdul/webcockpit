@@ -22,6 +22,7 @@ import { compassBox } from '../map3d/compass';
 import { MapLight } from '../map-light';
 import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
+import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
@@ -34,6 +35,8 @@ export interface MapEnv extends PaneEnv {
   place: PlaceWatch;
   marks: MapMarkHub;
   notes: MapNotesPort;
+  /** What the exits line gets from the map, also when the pane is off. */
+  exits: ExitsLine;
   looks: Looks;
   files: MapFiles;
   /** A cell in device pixels, and those to a CSS pixel. */
@@ -102,7 +105,7 @@ export class MapView implements Pane {
       ownBytes: async (id) => ((await env.looks.bytes({ kind: 'own', id, from: 'choice' })) as Uint8Array<ArrayBuffer> | null)?.buffer ?? null,
       lib: 'app:tokens/t/',
     });
-    this.forwarder.stampRooms = () => env.notes.wanted();
+    this.forwarder.stampRooms = () => env.notes.wanted() || env.exits.wanted();
     env.settings.subscribe((n, p) => {
       if (n.mapper === p.mapper || this.idle) return;
       if (n.mapper.npcMode !== p.mapper.npcMode) say({ t: 'npcs', mode: n.mapper.npcMode });
@@ -160,6 +163,7 @@ export class MapView implements Pane {
     if (thread.state === 'idle') return;
     say({ t: 'visible', visible: false });
     this.game?.settle();
+    this.game?.sync();
   }
 
   // ------------------------------------------------------------- the thread
@@ -192,8 +196,7 @@ export class MapView implements Pane {
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
-      this.forward(false);
-      return;
+      return this.unseen();
     }
     const css = this.css();
     const key = JSON.stringify(css);
@@ -206,6 +209,16 @@ export class MapView implements Pane {
     }
     this.sent = key;
     this.forward(thread.state === 'ready');
+  }
+
+  /** No pane shows it: the thread still says what the exits line wants, once the character is somewhere. It draws nothing. */
+  private unseen(): void {
+    const on = thread.state !== 'failed' && this.last.has('room.info') && this.env.exits.wanted();
+    if (on && thread.state === 'idle') {
+      this.start({ width: 1, height: 1, dpr: 1 });
+      say({ t: 'visible', visible: false });
+    } else if (on && this.game && !this.told) this.settle();
+    this.forward(on && thread.state === 'ready');
   }
 
   private told = false;
@@ -269,8 +282,9 @@ export class MapView implements Pane {
   }
 
   private forward(on: boolean): void {
+    // (The tokens are only for the picture.)
+    this.tokens.setActive(on && this.sent !== '');
     if (on === this.forwarding.length > 0) return;
-    this.tokens.setActive(on);
     if (!on) {
       for (const off of this.forwarding.splice(0)) off();
       this.forwarder.stop();
@@ -287,14 +301,21 @@ export class MapView implements Pane {
     if (this.handed) this.forwarder.onConn({ state: 'connecting', prev: 'idle' });
     this.handed = false;
     this.forwarder.resync();
+    // The rooms gone through while the map loaded: their exits lines wait too.
+    for (const m of this.passed.splice(0)) this.forwarder.onGmcp(m);
     for (const m of this.last.values()) this.forwarder.onGmcp(m);
   }
+  /** Rooms left before the map had loaded, as many as the window has lines that may get more (app/src/output.rs `anchor`). */
+  private readonly passed: BusEvents['gmcp'][] = [];
   /** The last messages that say who and where the player is. */
   private readonly last = new Map<string, BusEvents['gmcp']>();
   keep(key: string, m: BusEvents['gmcp']): void {
     if (key !== 'room.info' && key !== 'char.statusvars') return;
+    const left = this.last.get(key);
+    if (left && key === 'room.info' && thread.state === 'loading' && this.passed.push(left) > 7) this.passed.shift();
     this.last.delete(key);
     this.last.set(key, m);
+    if (key === 'room.info' && this.sent === '' && !this.forwarding.length) this.sync();
   }
 
   take(m: FromMap): void {
@@ -304,7 +325,8 @@ export class MapView implements Pane {
         thread.state = 'ready';
         thread.notice = '';
         if (this.forwarding.length) this.catchUp();
-        else this.forward(this.sent !== '');
+        else if (this.sent !== '') this.forward(true);
+        else this.sync();
         return this.env.changed(this);
       case 'checked':
         return this.env.files.checked(m.n, m.answer);
@@ -323,7 +345,11 @@ export class MapView implements Pane {
       case 'roomNotes':
         for (const n of m.notes) {
           const info = this.forwarder.takeInfo(n.seq);
-          if (info) notes.note(info, n.note);
+          if (!info) continue;
+          // (First what is on the line itself.)
+          if (n.exits) this.env.exits.hints(info, n.exits as ExitHint[]);
+          // (Room notes are the map pane's, as before: none while it is off.)
+          if (this.sent !== '') notes.note(info, n.note);
         }
         return;
       case 'status':

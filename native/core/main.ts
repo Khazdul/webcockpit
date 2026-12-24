@@ -48,6 +48,7 @@ import { MapView, fromMap } from './views/map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
+import { ExitsLine } from './exits-line';
 import { lab } from './lab-now';
 import { PlaceWatch } from './place';
 import { RunEventDeriver } from '../../src/runs/events';
@@ -268,7 +269,8 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const place = new PlaceWatch(bus);
-const map = new MapView({ ...paneEnv, bus, place, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
+const exits = new ExitsLine(() => lab.get().text);
+const map = new MapView({ ...paneEnv, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
   ...paneEnv, ...liveRuns,
@@ -280,7 +282,7 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-lab.subscribe(() => weather.sync());
+lab.subscribe(() => (weather.sync(), map.sync()));
 const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
@@ -537,7 +539,7 @@ const menus = new Menus({
   play: (chain, events, info, reel) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info, reel);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events, said: () => lab.get().text }, chain, events, info, reel);
     played = player;
     return {
       player,
@@ -605,7 +607,7 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-text.attach(bus, notes);
+text.attach(bus, notes, exits);
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
 let charName = '';
 bus.on('gmcp', (m) => {
