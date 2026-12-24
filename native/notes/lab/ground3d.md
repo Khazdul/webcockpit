@@ -37,9 +37,8 @@ The right button: a drag turns, a click (under 4 px) is a room's card (`core/vie
 
 **Fog of war** (`frame.fog`, null when it is off; `core/fog/fog.ts` `FogNow`). A number a room, 0 nobody has been there, about 0.4 beside a seen room,
 1 seen, in one picture over the whole map (R8, a cell a dot, smooth between them): `tex`, `grid` (x0, y0, w, h), `lift` (1: the fog is
-gone, "Show all"; take the larger of the two), `look` (`mist`, `ink`). It is of the layer that is looked at. The number is eased: a room entered glides from 0.4 to 1 in about a
-second, so what follows the number needs no clock of its own. When it changed: `moments`, the rooms entered for the first time just now, `{x, y, age}` with
-age 0..1 over 1.3 s, the newest first, four at most. Frames come by themselves while anything glides; ask for none.
+gone, "Show all"; take the larger of the two). It is of the layer that is looked at. The number is eased: a room entered glides from 0.4 to 1 in about a
+second, so what follows the number needs no clock of its own. Frames come by themselves while anything glides; ask for none.
 - `misty` has it already: a style that uses `setLight` and `LIGHT_GLSL` is veiled with nothing to do.
 - In a shader of your own (also a vertex shader): `UNSEEN_GLSL` and `setFog(program, frame.fog)` of `core/fog/unseen.ts`, texture unit 7. `unseen(p)`: 1 in the
   fog. `drawn(p, noise)`: for ink, 1 where it is drawn; give it the paper's fibres (0..1) and the ink runs out along them. Call `setFog` also when

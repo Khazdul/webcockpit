@@ -7,6 +7,7 @@ import type { PaneGeom } from '../../../../src/weather/protocol';
 import { type Draw, type Pass, SLOW, STILL } from '../pass';
 import { Program, Quads } from '../gl';
 import { SOFT } from '../glsl';
+import { seen } from '../ledges';
 import type { SkyState } from '../state';
 
 /** So many sparks (`SkyState.sparks`) light the iron at once. */
@@ -55,7 +56,7 @@ void main() {
     vec2 v = (uFlash.xy - p) / uSize.x; float d = length(v * vec2(1.0, 0.8));
     // The edges that face it most.
     float face = how.w == 3.0 ? 0.8 : 0.35 + 0.65 * sat(0.35 + dot(normalize(v + 1e-4), how.xy));
-    l += vec3(0.78, 0.85, 1.0) * uFlash.z * band(p.x) * (glass ? 0.05 : 1.1 * face) * exp(-d * 5.5);
+    l += vec3(0.78, 0.85, 1.0) * uFlash.z * band(p.x) * (glass ? 0.05 : 1.6 * face) * exp(-d * 5.5);
   }
   for (int i = 0; i < int(uSparks); i++) {
     vec4 s = uSpark[i];
@@ -80,19 +81,25 @@ export class Rims implements Pass {
     const box = (p: PaneGeom): [number, number, number, number] => [p.x, p.y, p.w, p.h];
     for (const p of s.rims) {
       const b = p.border;
+      const [x1, y1] = [p.x + p.w, p.y + p.h];
+      // (A pane before it hides its part of the iron.)
+      const across = (x: number, n: number, y: number, up: number, kind: number): void => {
+        for (const [a, e] of seen(p, x, x + n, y + b / 2, false, s.rims)) q.push(a, y, e - a, b, ...box(p), 0, up, b, kind);
+      };
+      const down = (y: number, n: number, x: number, out: number, kind: number): void => {
+        for (const [a, e] of seen(p, y, y + n, x + b / 2, true, s.rims)) q.push(x, a, b, e - a, ...box(p), out, 0, b, kind);
+      };
       if (p.rims) {
         for (const r of p.rims) {
-          const [a, n] = [r.a0, r.a1 - r.a0];
-          if (r.side === 't') q.push(a, p.y, n, b, ...box(p), 0, -1, b, 3);
-          else if (r.side === 'b') q.push(a, p.y + p.h - b, n, b, ...box(p), 0, 1, b, 3);
-          else if (r.side === 'l') q.push(p.x, a, b, n, ...box(p), -1, 0, b, 3);
-          else q.push(p.x + p.w - b, a, b, n, ...box(p), 1, 0, b, 3);
+          const n = r.a1 - r.a0;
+          if (r.side === 't' || r.side === 'b') across(r.a0, n, r.side === 't' ? p.y : y1 - b, r.side === 't' ? -1 : 1, 3);
+          else down(r.a0, n, r.side === 'l' ? p.x : x1 - b, r.side === 'l' ? -1 : 1, 3);
         }
       } else {
-        q.push(p.x, p.y, p.w, b, ...box(p), 0, -1, b, 0);
-        q.push(p.x, p.y + p.h - b, p.w, b, ...box(p), 0, 1, b, 0);
-        q.push(p.x, p.y + b, b, p.h - 2 * b, ...box(p), -1, 0, b, 0);
-        q.push(p.x + p.w - b, p.y + b, b, p.h - 2 * b, ...box(p), 1, 0, b, 0);
+        across(p.x, p.w, p.y, -1, 0);
+        across(p.x, p.w, y1 - b, 1, 0);
+        down(p.y + b, p.h - 2 * b, p.x, -1, 0);
+        down(p.y + b, p.h - 2 * b, x1 - b, 1, 0);
         if (p.plate) q.push(p.plate.x, p.y + b, p.plate.w, p.plate.y1 - p.y - b, p.plate.x, p.y, p.plate.w, p.plate.y1 - p.y, 0, -1, p.plate.y1 - p.y, 1);
       }
       if (!p.clear) q.push(p.x + b, p.y + b, p.w - 2 * b, p.h - 2 * b, ...box(p), 0, -1, b, 2);

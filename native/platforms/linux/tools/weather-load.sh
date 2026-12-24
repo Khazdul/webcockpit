@@ -3,7 +3,7 @@
 # (on another workspace), in a Hyprland of its own on hidden workspace 8:
 # weather-load.sh ['#weather heavy night'...] (typed first). APP=... : another build.
 # Processor: % of one core, by thread. Card: % of its time (what the driver counts for the app). Pictures: commits a second.
-# LAB='{"weather":{"fresh":false}}': the switches (core/lab.ts).
+# LAB='{"map":{"fog":true}}': the switches (core/lab.ts).
 cd "$(dirname "$0")/../../.." || exit 1
 SECS=150 . platforms/linux/tools/nested.sh
 # (Its window is hidden, so its screen stands still: a screen without one has a clock of its own.)

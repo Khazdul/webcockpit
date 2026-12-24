@@ -81,6 +81,29 @@ describe('the field', () => {
     for (let i = 0; i < f.bytes.length; i++) most = Math.max(most, Math.abs(f.bytes[i]! - g.bytes[i]!));
     expect(most).toBeLessThan(2);
   });
+  it('lifts the ink from where the character came to, and goes on when the next room is entered', () => {
+    const [room, next] = walk(named('Prancing Pony'), 2) as [number, number];
+    const seen = new Set<number>();
+    const f = new Field(map, 0, (r) => (seen.has(r) ? 1 : 0));
+    const cell = (r: number): number[] => {
+      const at = 4 * ((map.y[r]! - f.y0) * f.w + map.x[r]! - f.x0);
+      return [...f.lifts.subarray(at, at + 4)];
+    };
+    f.takenLifts();
+    seen.add(room);
+    f.changed([room], room);
+    expect(cell(room)).toEqual([0, 255, 0, 32 + 12]);
+    f.step(0.3);
+    expect(cell(room)[2]).toBeGreaterThan(120);
+    const half = cell(room);
+    seen.add(next);
+    f.changed([next], next);
+    expect(cell(room)).toEqual(half);
+    expect(f.takenLifts()!.w).toBeLessThan(10);
+    for (let i = 0; i < 40; i++) f.step(0.1);
+    expect([cell(room)[2], cell(next)[2]]).toEqual([255, 255]);
+    expect(f.step(0.1)).toBe(false);
+  });
   it('tells nothing of what is behind a hidden door', () => {
     const slot = [...map.doorNames.keys()].find((s) => s % 7 < 6 && map.doorFlags[s]! & 1 && map.exitFlags[s]! & 2 && map.outStart[s + 1]! > map.outStart[s]!)!;
     const [room, to] = [Math.floor(slot / 7), map.outTo[map.outStart[slot]!]!];
@@ -94,7 +117,7 @@ const thread = (): { fog: Fog; said: FromFog[] } => {
   const fog = new Fog({ post: (m) => void said.push(m), now: () => 0, redraw: () => {}, hash: () => 'h' });
   return { fog, said };
 };
-const on = { t: 'fog', on: true, look: 'mist', live: true, all: false } as const;
+const on = { t: 'fog', on: true, live: true, all: false } as const;
 
 describe('what is hidden', () => {
   it('shows marks, the way and friends, and keeps them out of the memory', () => {
@@ -108,7 +131,10 @@ describe('what is hidden', () => {
     expect(fog.remembered).toBe(1);
     expect(fog.hides(a)).toBe(true);
     fog.setScene({ ...EMPTY_SCENE, path: [a], members: [{ id: 1, room: b, text: 'Borin', color: 0, npc: false }], marks: [{ rooms: [c], color: 0, alpha: 1, arrows: false }] });
-    expect([a, b, c, d].map((r) => fog.hides(r))).toEqual([false, false, false, true]);
+    expect([b, c, d].map((r) => fog.hides(r))).toEqual([false, false, true]);
+    // Where a typed step leads is dim till one is there: the ink lifts then, not before.
+    expect(fog.hides(a)).toBe(true);
+    expect((fog as unknown as { level(r: number): number }).level(a)).toBe(NEAR);
     fog.setScene(EMPTY_SCENE);
     expect([a, b, c].every((r) => fog.hides(r))).toBe(true);
     expect(fog.remembered).toBe(1);
@@ -182,7 +208,7 @@ describe('the keeper', () => {
     expect(found).toBeGreaterThan(36); // (Some read alike.)
     expect(rooms.slice(40).every((r) => a.fog.hides(r))).toBe(true);
     expect(a.read).toHaveLength(50);
-    expect(a.keeper.line).toMatch(/^Gittan: \d+ rooms, .* % of the map\.$/);
+    expect(a.keeper.line).toMatch(/^Gittan: \d+ rooms, .* %\.$/);
     a.keeper.save();
     // The next start reads nothing twice.
     const b = await setup('Gittan', files, store);

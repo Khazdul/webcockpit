@@ -110,7 +110,7 @@ export class Snow implements Pass {
   private readonly prog = new Program('snow', SNOW);
   private readonly packP = new Program('snow that lies', PACK, PACK_V);
   private readonly quads = new Quads([4, 4], 512);
-  private readonly bits = new Bits(420);
+  private readonly bits = new Bits(900);
   private readonly gone = DEPTHS.map(() => [0, 0] as [number, number]);
   private packs: Pack[] = [];
   private much = 0;
@@ -151,9 +151,9 @@ export class Snow implements Pass {
       if (h < 0.8) continue;
       const u = i / (p.h.length - 1);
       const [x, y] = [p.x0 + (p.x1 - p.x0) * u + p.nx * 2, p.y0 + (p.y1 - p.y0) * u + p.ny * h * 0.5];
-      const lumps = Math.min(3, Math.round(h / 2.4));
-      for (let k = 0; k < lumps; k++) this.bits.add({ x: x + (s.random() - 0.5) * EACH, y: y + s.random() * 3, vx: (s.random() - 0.5) * 26 + p.nx * 14, vy: 6 + 20 * s.random(), r: 0.9 + h * 0.2 * s.random(), long: 0.004, life: 0.55 + 0.5 * s.random(), a: 0.9, weight: 420, drag: 0.6 });
-      for (let k = 0; k < 2; k++) this.bits.add({ x: x + (s.random() - 0.5) * EACH * 2, y, vx: (s.random() - 0.5) * 40, vy: 10 + 34 * s.random(), r: 0.5 + 0.8 * s.random(), life: 1.1 + 1.5 * s.random(), a: 0.4, weight: 34, drag: 1.4 });
+      const lumps = Math.min(4, Math.round(h / 1.7));
+      for (let k = 0; k < lumps; k++) this.bits.add({ x: x + (s.random() - 0.5) * EACH, y: y + s.random() * 3, vx: (s.random() - 0.5) * 34 + p.nx * 14, vy: -14 + 70 * s.random() ** 2, r: 0.9 + h * 0.3 * s.random() ** 2, long: 0.004, life: 0.7 + 0.7 * s.random(), a: 0.95, weight: 190 + 260 * s.random(), drag: 0.4 + 2.6 * s.random() });
+      for (let k = 0; k < 3; k++) this.bits.add({ x: x + (s.random() - 0.5) * EACH * 2, y, vx: (s.random() - 0.5) * 60, vy: -12 + 60 * s.random(), r: 0.5 + 1.1 * s.random(), life: 1.2 + 1.9 * s.random(), a: 0.5, weight: 20 + 60 * s.random(), drag: 1.4 });
     }
   }
 

@@ -29,7 +29,8 @@ export const passes = (): Pass[] => {
   const life = new Life((s) => rays.event(s, 'glimpse'));
   return [
     life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life), new Clouds(), new Storm(), rays, new Ground(), new Birds(life),
+    // (The spell first: rain and snow glow in its light.)
     // (Rain and fog that are still on their way out stay outside a cave's mouth.)
-    new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life), new Body(),
+    new Darkness('out'), new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness('in'), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life), new Body(),
   ];
 };

@@ -258,6 +258,13 @@ fn hinted(text: &str, scale: f32) -> Cow<'_, str> {
 /// ones, so they may be anything.
 type Held = HashMap<String, usvg::ImageKind>;
 const HELD: &str = "held:";
+/// The map's styles, for their choice in the settings (app/pictures, drawn by tools/map3d/look.mjs).
+const STYLES: [(&str, &[u8]); 4] = [
+    ("style:flat", include_bytes!("../pictures/map-flat.jpg")),
+    ("style:land", include_bytes!("../pictures/map-land.jpg")),
+    ("style:board", include_bytes!("../pictures/map-board.jpg")),
+    ("style:parchment", include_bytes!("../pictures/map-parchment.jpg")),
+];
 /// The service takes 32 KB for an own image and 16 for a shared one, 256 px at most.
 const PICTURE_BYTES: usize = 64 << 10;
 const PICTURE_SIDE: usize = 512;
@@ -323,13 +330,16 @@ fn tree(text: &str, scale: f32, held: &Held) -> Option<usvg::Tree> {
     let file = usvg::ImageHrefResolver::default_string_resolver();
     let resolve_string = Box::new(move |href: &str, o: &usvg::Options, r: &usvg::Resolvers| match href.strip_prefix(HELD) {
         Some(name) => held.get(name).cloned(),
-        None => file(href, o, r),
+        None => match STYLES.iter().find(|s| s.0 == href) {
+            Some(s) => Some(usvg::ImageKind::JPEG(Arc::new(s.1.to_vec()))),
+            None => file(href, o, r),
+        },
     });
     let images = usvg::ImageHrefResolver { resolve_string, ..Default::default() };
     let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
     usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
-        eprintln!("{text}"); // (what a sheet says may be private: not in the file)
+        crate::log::err(text); // (what a sheet says may be private: not in the file)
         crate::log::say(&format!("a sheet: {e}"));
     }).ok()
 }

@@ -125,8 +125,21 @@ export class Sky2 {
     this.mask = new Program('mask', 'uniform vec2 uFade; void main() { float a = sat((P.y - uFade.x) / max(uFade.y - uFade.x, 1.0)); o = vec4(0.0, 0.0, 0.0, a); }');
     this.calm = new Program('calm behind the text', `
 uniform sampler2D uAll; uniform float uMost;
+uniform vec2 uDrain;   // how far the world has drained away, the heart's beat
 void main() {
   vec4 c = texelFetch(uAll, ivec2(gl_FragCoord.xy), 0);
+  if (uDrain.x > 0.002) {
+    // Bleeding out: the colours go first, then the light, and red comes in from the edges with every beat.
+    float d = uDrain.x; vec2 u = P / uSize * 2.0 - 1.0;
+    vec3 grey = luma(c.rgb) * vec3(0.60, 0.47, 0.46) * (1.0 - 0.26 * d);
+    c.rgb = mix(c.rgb, grey, min(1.0, d * 1.25));
+    float n = noise(P * 0.00062 + vec2(uTime * 0.007, -uTime * 0.004)).r - 0.5, v = noise(u * vec2(0.42, 0.30) + n * 0.10).b;
+    float r = length(u * vec2(0.94, 1.0)) + n * 0.42 + (v - 0.5) * 0.22;
+    float w = smoothstep(1.02 - 0.34 * d - 0.20 * uDrain.y * d, 1.60, r);
+    float b = sat(w * (0.55 + 0.45 * uDrain.y) * 1.25 + 0.10 * uDrain.y * d) * min(1.0, d * 1.3);
+    vec3 red = mix(vec3(0.20, 0.004, 0.012), vec3(0.62, 0.035, 0.03), sat(w * (0.35 + 0.75 * uDrain.y) + (v - 0.5) * 0.5));
+    c = vec4(mix(c.rgb, red, b), c.a + (1.0 - c.a) * b);
+  }
   float k = text(P);
   if (k > 0.0) {
     vec3 s = pow(c.rgb, vec3(2.2)); float l = luma(s);
@@ -283,7 +296,7 @@ void main() {
     });
     d.into(back);
     d.blend('none');
-    this.calm.use(d, { uMost: BEHIND_TEXT }, [all.tex]);
+    this.calm.use(d, { uMost: BEHIND_TEXT, uDrain: [s.drain, s.beat] }, [all.tex]);
     full(back);
     this.fade(back, protect);
     d.into(front, true);

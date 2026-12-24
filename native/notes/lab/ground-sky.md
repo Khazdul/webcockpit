@@ -1,7 +1,6 @@
 # The sky's ground: how to write a pass
 
-The app's own weather is `core/sky2/`, on while `weather.fresh` is (`core/lab.ts`; off: the web's engine; switched
-live). It has the web engine's messages and one more, `{ t: 'place', kind }`. It runs in the weather's thread
+The app's own weather is `core/sky2/`, on a dark page. It has the web engine's messages and one more, `{ t: 'place', kind }`. It runs in the weather's thread
 (`core/sky.ts`), draws with WebGL2 right into the two pictures the window shows, one behind the text and one over the
 panes, premultiplied, and is asked for a picture only when the window has shown the last. A light page has the web's
 engine always.
@@ -46,13 +45,15 @@ export class Embers implements Pass {
   light there, at every moment (a flash too), and takes four fifths away of what comes over it in front. So the richness belongs
   beside the lines, behind the panes, on the iron. `node tools/sky-sheet.mjs` prints what every shot does to the plain, dim, dark green and
   dark blue text and **fails** when a word keeps under three quarters of its contrast on the bare page, or more than a quarter of it is
-  covered. `"line": [500, 1180]` in a shot puts a long line there. Give it your worst moment.
+  covered, or when something lies at large over the panes with more than half. `"line": [500, 1180]` in a shot puts a long line there. Give it your worst moment.
 
 ## To look
 
 `node tools/sky-sheet.mjs shots.json out/ --over text.png --sheet 3` (its head says what a shot can be; `text.png`: a picture of
 the app after `#weather off`). In the app: `tools/lab-shot.sh`, where `snap <absolute path>` in the steps takes a picture and goes on.
 `gl-shim.js` holds the constants, `app/src/map.rs` `gl_functions` the calls there are: one that is not there is `undefined` in the app and works in the browser.
+
+`"film": { "seconds": 12 }` in a shot makes an mp4 of its end, `"costs": true` tells what each pass takes the card.
 
 ## The state of it
 

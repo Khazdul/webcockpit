@@ -11,7 +11,6 @@ import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
-import type { FogLook } from '../../core/lab';
 import type { Drawing } from '../../core/map3d/labels';
 import { wayTo } from '../../core/map-find';
 import { PINS, PIN_COLORS } from '../../core/own-notes';
@@ -133,8 +132,8 @@ interface Shot {
   hp?: number;
   /** Marks some rooms along the way. */
   marks?: number[];
-  /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
-  fog?: FogLook;
+  /** Fog of war; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
+  fog?: boolean;
   seen?: number | string[];
   enter?: number;
   back?: [number, number, number];
@@ -265,13 +264,14 @@ Object.assign(window, {
       ...(o.tokens !== false ? { tokens: { hp: true, self: face(faces[0]!, o.hp ?? 0.7), members: new Map(members.map((m, i) => [m.id, face(faces[(i + 1) % faces.length]!, [0.95, 0.4, 0.15, 0.8, 0.6][i % 5]!)])), colors: { ok: 0x5fbf5a, low: 0xe0b040, critical: 0xe04a3a } } } : {}),
     };
     if (o.fog) {
+      fog.still = true;
       clock = 1e6;
       const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
-      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been), fresh: true });
+      fog.take({ t: 'fogWho', who: `x${clock}${Math.random()}`, rows: rowsOf(map, been), fresh: false });
     }
     if (o.back) r.setBackground([...o.back, 1]);
-    fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
-    r.setScene(full);
+    fog.take({ t: 'fog', on: !!o.fog, live: true, all: false });
+    r.setScene(o.enter ? { ...full, room: null } : full); // (where one stands is always shown)
     last = { view, scene: full };
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     // (The flat map's tiles are fetched.)
@@ -288,10 +288,11 @@ Object.assign(window, {
     while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
+      r.setScene(full);
       fog.still = false;
       // (As it goes, picture by picture.)
       for (const end = clock + o.enter; clock < end; clock += 16) r.render(view);
-      fog.still = true;
+      // (And the clock stands: the pictures after this are of the same moment.)
     }
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
     const px = new Uint8Array(4);

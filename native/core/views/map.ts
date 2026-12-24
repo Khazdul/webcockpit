@@ -282,7 +282,7 @@ export class MapView implements Pane {
   }
   private fog(): void {
     if (this.env.fog) this.env.fog.tell();
-    else say({ t: 'fog', on: false, look: 'mist', live: false, all: false });
+    else say({ t: 'fog', on: false, live: false, all: false });
   }
 
   private told = false;

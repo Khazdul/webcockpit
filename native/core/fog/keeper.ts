@@ -101,10 +101,10 @@ export class FogKeeper {
       setTimeout(() => ((this.left = undefined), this.soon()), 5000);
     });
     h.lab.subscribe((n, w) => {
-      if (n.map.fog === w.map.fog && n.map.fogLook === w.map.fogLook) return;
+      if (n.map.fog === w.map.fog) return;
       this.all = false;
       this.mode();
-      if (n.map.fog && !w.map.fog) this.start();
+      if (n.map.fog) this.start();
       this.soon();
     });
   }
@@ -154,8 +154,7 @@ export class FogKeeper {
     this.h.changed();
   }
   private mode(): void {
-    const { fog, fogLook } = this.h.lab.get().map;
-    this.h.say({ t: 'fog', on: fog, look: fogLook, live: true, all: this.all });
+    this.h.say({ t: 'fog', on: this.on, live: true, all: this.all });
   }
   /** The map's thread has begun, or is the game's again: all it needs to know. */
   tell(fresh = false): void {
@@ -215,8 +214,8 @@ export class FogKeeper {
     if (!this.on) return 'Rooms a character has not been in lie in fog';
     if (!book) return 'Begins when a character logs in';
     const share = book.of ? (100 * book.count) / book.of : 0;
-    const part = share >= 10 || share === 0 ? Math.round(share) : share < 0.1 ? 'less than 0.1' : share.toFixed(1);
-    const seen = `${book.name}: ${roomsText(book.count)}, ${part} % of the map.`;
+    const part = share >= 10 || share === 0 ? Math.round(share) : share < 0.1 ? 'under 0.1' : share.toFixed(1);
+    const seen = `${book.name}: ${roomsText(book.count)}, ${part} %.`;
     if (!this.left) return seen;
     return this.left.length || this.at ? `${seen} Reading old runs: ${this.total - this.left.length} of ${this.total}` : seen;
   }

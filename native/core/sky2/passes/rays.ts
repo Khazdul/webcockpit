@@ -105,11 +105,11 @@ export class Rays implements Pass {
       const mid = sunMid(sun.x, sun.y, W, H);
       for (let i = 0; i < DAY_RAYS; i++) put(dayRayAngle(i, mid, T), 0.02 + 0.028 * rayHash(i), this.pulse * (0.35 + 0.65 * rayHash(i + 5)), 0.8);
     }
-    const pic = d.picture('rays', 0.25 + 0.25 * s.quality);
+    const pic = d.picture('rays', 0.25 + 0.11 * s.quality);
     const clouds = d.left.clouds;
     d.into(pic, true);
     d.blend('none');
-    this.make.use(d, { uFrom: [sun.x, sun.y], 'uRay[0]': R, uHow: [n, reach, air, clouds ? sst(0.05, 0.5, s.cover) : 0], uPart: clouds ? clouds.h / clouds.k / H : 1, uLooks: Math.round(8 + 16 * s.quality) }, [clouds?.tex ?? d.noise]);
+    this.make.use(d, { uFrom: [sun.x, sun.y], 'uRay[0]': R, uHow: [n, reach, air, clouds ? sst(0.05, 0.5, s.cover) : 0], uPart: clouds ? clouds.h / clouds.k / H : 1, uLooks: Math.round(8 + 10 * s.quality) }, [clouds?.tex ?? d.noise]);
     full(pic);
     d.left.rays = pic;
   }

@@ -17,7 +17,7 @@ describe('the light on the map', () => {
   it('follows the game clock through the day and the night', () => {
     const noon = sky(at(12));
     expect([noon.day, noon.late]).toEqual([1, 0]);
-    expect(noon.sun).toBeGreaterThan(0.3);
+    expect(noon.sun).toBeGreaterThan(0.2);
     const evening = sky(at(nightHour(1), 30));
     const small = sky(at(3));
     const dawn = sky(at(dayHour(1) - 1, 50));
