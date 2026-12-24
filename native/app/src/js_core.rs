@@ -511,6 +511,7 @@ enum Wire {
     Cells(tag::Cells, String, String, Option<Cells>),
     Tool(tag::Tool, String, Option<String>, f32, f32),
     Copy(tag::Copy, String, bool),
+    Fill(tag::Fill, String),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
     Browse(tag::Browse, String),
@@ -539,7 +540,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" Fill "fill" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after" Append "append"
         Player "player" At "at" Clear "clear" Mark "mark" Behind "behind");
 }
@@ -586,6 +587,7 @@ impl From<Wire> for CoreEvent {
             Wire::Cells(_, win, id, cells) => CoreEvent::Cells { win, id, cells },
             Wire::Tool(_, id, title, w, h) => CoreEvent::Tool { id, title, size: [w, h] },
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
+            Wire::Fill(_, s) => CoreEvent::Fill(s),
             Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Browse(_, address) => CoreEvent::Browse(address),

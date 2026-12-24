@@ -26,6 +26,13 @@ on `main`, released, pushed or written to an account until they have chosen.
   battery.
 - **Not**: sound and music, seasons on the map, search through saved evenings, a film of a journey, pictures of areas.
 
+Chosen from the pictures, 2026-12-24:
+
+- Hidden exits in MMapper's short form on the exits line (A).
+- Map layers: slanting bands where they overlap (A); no layer is missing.
+- The Room pane changes by itself between cards and rows; no weapons.
+- The route: a glowing thread with pins (A). A room's card opens by a right-click only.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
@@ -63,13 +70,18 @@ on `main`, released, pushed or written to an account until they have chosen.
 | Track | What | State |
 |---|---|---|
 | text | hidden exits and warnings after the exits line | in `native/lab` 2026-12-24 |
-| search | magnifying glass, route, notes and pins | wave 1 |
-| room | room pane, map layers | wave 1 |
-| land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | wave 1 |
-| sky | the new sky, rain, snow, fog, lightning, light on the panes | wave 1 |
-| notices | desktop notices; the map in full screen | wave 1 |
-| board | 3D: today's tiles raised | when land's ground is in |
-| parchment | 3D: the drawn map | when land's ground is in |
-| life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | when sky's ground is in |
-| place | cave, building, town, forest in the whole client; the map's fading outside | when sky's ground is in |
-| fog | fog of war | when land's ground is in |
+| search | magnifying glass, route, notes and pins | at work |
+| room | room pane, map layers | at work |
+| land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | at work |
+| sky | the new sky, rain, snow, fog, lightning, light on the panes | at work |
+| notices | desktop notices; the map in full screen | at work |
+| board | 3D: today's tiles raised | at work |
+| parchment | 3D: the drawn map | at work |
+| life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
+| place | cave, building, town, forest in the whole client; the map's fading outside | at work |
+| fog | fog of war | at work |
+
+## Known
+
+- `tools/scenes.mjs` fails `play` when MUME's season has turned since its picture was made (the map's tiles are of the season: only
+  the field's tiles differ), and `settings` for the new tab. Neither is a fault. The pictures are made again when the owner has chosen.

@@ -8,6 +8,7 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import { litRooms } from './map-layers';
 import type { MapStyle } from './lab';
 import { Fog, type FromFog, type ToFog } from './fog/fog';
 import { appDrawing } from './map3d/drawing';
@@ -20,9 +21,11 @@ import { exitHints } from './exits-line';
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
 /** A file to look at before it becomes the map. */
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
+/** The layers to light over the map, by id (map-layers.ts). */
+type Layers = { t: 'layers'; ids: string[] };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
-export type ToMap = MainToWorker | ToFog | TokenArt | Check | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type ToMap = MainToWorker | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
@@ -114,6 +117,7 @@ Object.assign(globalThis, {
       return void pictures.delete(m.id);
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
+    if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));

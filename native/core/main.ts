@@ -38,6 +38,7 @@ import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
 import { RecordingPaneSurface } from '../../src/panes/script-surface';
 import type { PaneEnv } from './views/builtin';
+import { RoomPane } from './views/room';
 import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
 import { GroupView } from './views/group';
@@ -80,6 +81,7 @@ type Wire =
   | PlayerWire
   | ['player', [inset: [number, number, number, number], band: number] | null] // a run is played on this part of the window
   | ['mask', boolean]
+  | ['fill', string] // a word for the input line
   | ['macros', string[]]
   | ['state', string, string]
   | ['quit']
@@ -257,7 +259,7 @@ const paneEnv: PaneEnv = {
 };
 const looks = new Looks(game, store, openDb);
 looks.subscribe(() => {
-  for (const id of ['character', 'group'] as const) cockpit.changed(id);
+  for (const id of ['character', 'group', room.id] as const) cockpit.changed(id);
 });
 const character = new CharacterView(paneEnv, looks, (who) => menus.openLook(who));
 const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
@@ -294,9 +296,11 @@ const statistics = new StatisticsView({
   tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
 });
 for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
+const room = new RoomPane({ ...paneEnv, bus, fill: (text) => out(['fill', text]) }, looks);
+cockpit.add(room, { app: { dock: 'float', rows: 20, cols: 46 } });
 game.subscribe((part) => {
   if (part === 'char') (character.settle(), statistics.settle());
-  if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
+  if (part !== 'clock') for (const id of ['character', 'group', 'timers', room.id] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
 lab.subscribe(() => (weather.sync(), map.sync()));

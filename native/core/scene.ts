@@ -69,6 +69,8 @@ export class Scene {
   readonly fields: Field[] = [];
   /** Pictures under the text, in logical px of the pane's content. */
   readonly sheets: SceneSheet[] = [];
+  /** Pictures over all the pane draws, the map's too. */
+  readonly above: SceneSheet[] = [];
 
   constructor(
     readonly cell: CellPx = { w: 10, h: 18, dpr: 1 },

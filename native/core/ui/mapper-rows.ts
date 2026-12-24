@@ -13,6 +13,7 @@ import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
 import { fogRows } from './fog-rows';
+import { layersButton, layersPage } from './layer-rows';
 import { type Option, type Pen, alpha } from './popup';
 import { type Rect, Svg, wrap } from './svg';
 
@@ -40,11 +41,13 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
 ];
 
 export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles): void {
+  if (layersPage(p)) return;
   const { e, sf, s, at } = p;
   const m = store.get().mapper;
   const l = lab.get().map;
   p.setting('Map', (x, y) => p.segmented('map-style', x, y, STYLES, l.style, (style) => (lab.update({ map: { style } }), p.p.ui.changed())), { help: 'Flat, or one of three in 3D' });
   fogRows(p);
+  layersButton(p);
   let row = p.y;
   p.setting('Show map pane', (x, y) => p.toggle('map', x, y, cockpit.isOn('map'), (on) => cockpit.setOn('map', on)), { wide: at.w / 2 });
   p.y = row;
