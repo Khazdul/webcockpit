@@ -50,9 +50,8 @@ that it leaves out the pins and colours, but is whole. The layers' legend stands
   (core/ui/pins.ts) give the pictures, for `host.drawing`.
 - `spot: { room, grown }`: the room pointed at; `grown` 0…1 as it comes.
 
-The flat map draws them in `core/map-over.ts`, a `WebGLMapRenderer` with the hook
-`under` (before the characters). `core/map.ts` gives it in `createRenderer`: a
-track that chooses renderers there keeps `OverMap` as its flat one (`map3d/styled.ts` does; it is a `FlatMap`, with the layers). A renderer with
+The flat map draws them in `core/map-over.ts`: `OverMap`, the flat map with its layers, whose
+`drawOver` comes after the fog and before the characters (`map3d/styled.ts` calls it). A renderer with
 another camera gives a `Lens` (`core/map-guide.ts`); the map in 3D does
 (`map3d/styled.ts` `lens`), and draws the way, pins and mark for all its styles in
 `map3d/guide.ts` (ground3d.md says how). `threadOf` gives the rounded line.
@@ -60,6 +59,9 @@ another camera gives a `Lens` (`core/map-guide.ts`); the map in 3D does
 Other seams: `MapWorkerCore.setOver`; `roomNotes` has `room`; `RoomNotes.note`
 takes rows of the app's own; sheets named `over-…` lie over a pane's drawing
 (`app/src/scene.rs`); `Pane.onMenu` is a click of the right button; `--play` has `menu x y`.
+
+With fog of war on, the search still finds every room, and what it shows is seen through the fog (the fog's
+track chose so); the card of an unseen room that is clicked says "Not seen yet".
 
 ## Cost
 

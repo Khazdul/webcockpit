@@ -299,7 +299,8 @@ export class MapGuide {
     let server = 0;
     for (const [id, r] of tracker.learned) if (r === room) server = id;
     return {
-      room, name: map.names[room]!, area: map.areas[room]!, key: roomKey(map, room, server),
+      // (A room nobody has seen does not say its name: core/fog.)
+      room, name: this.hides(room) ? 'Not seen yet' : map.names[room]!, area: this.hides(room) ? '' : map.areas[room]!, key: roomKey(map, room, server),
       steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly,
       // (The camera of the map in 3D comes a little after.)
       moving: this.moves !== null || (this.lens() !== null && this.now() - this.moved < 350),
@@ -308,6 +309,8 @@ export class MapGuide {
   }
   /** Set by core/map.ts: the hit test of the renderer that draws (flat: src/map/hover.ts `roomAt`). */
   under: (x: number, y: number, w: number, h: number) => number | null = () => null;
+  /** Set by core/map.ts: a room in the fog. */
+  hides: (room: number) => boolean = () => false;
   /** Set by core/map.ts: the map in 3D's, while it is that that is drawn. */
   lens: () => Lens | null = () => null;
 }

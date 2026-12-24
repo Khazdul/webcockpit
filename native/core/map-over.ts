@@ -243,7 +243,6 @@ export class OverMap extends FlatMap {
   constructor(gl: GL, ...rest: ConstructorParameters<typeof FlatMap> extends [unknown, ...infer R] ? R : never) {
     super(gl, ...rest);
     this.g = gl;
-    this.under = (v) => this.drawOver(v);
   }
   override setMap(map: MapData | null): void {
     super.setMap(map);
@@ -280,11 +279,13 @@ export class OverMap extends FlatMap {
     return [m.x[r]! + 0.5, m.y[r]! + 0.5, m.z[r]!];
   }
 
-  private drawOver(v: View): void {
+  /** Over the finished map (and its fog), under the characters: called by map3d/styled.ts. */
+  drawOver(v: View): void {
     const m = this.rooms;
     const { route, pins, spot } = this.own;
     if (!m || (!route && !pins && !spot)) return;
     const { g } = this;
+    g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA);
     const s = pxPerRoom(v.zoom, v.layer);
     this.none ??= g.createVertexArray()!;
     if (route) this.route(v, route.rooms, route.light, s);
