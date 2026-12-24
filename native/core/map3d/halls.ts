@@ -11,13 +11,16 @@ import { DIR_COUNT, type MapData } from '../../../src/map/model';
 const ROCK = /\b(tunnels?|caves?|caverns?|mines?|miners'?|mineshaft|shaft|chasm|grotto|cairn|burrows?|barrows?|(burial )?mound|tombs?|crypts?|catacombs?|underground|subterranean|hewn|lairs?|den|dungeons?|pits?|hollow(ed)?|crevice|cistern|hole|(in|inside|within|beneath|under) the (rock|mountain|earth))\b/i;
 /** Hobbits' holes: in a hill, round and warm. */
 export const SMIAL = /\b(smials?|hobbit (hole|home)|lockholes)\b/i;
+/** Its words say that one stands in one. */
+export const smialSaid = (desc: string): boolean =>
+  /\b(you (are in|enter)|this (is )?|inside|home in)\b[^.]{0,30}\b(smial|hobbit[- ]hole)\b|\bthis hole is a\b/i.test(desc) || (SMIAL.test(desc) && /\b(earthen|round\w*|hobbit\w*)\b/i.test(desc));
 /** Under a house, or under nothing that is left. */
 const BELOW = /\b(cellar|basement|vaults?|prison|escape)\b/i;
 /** Names that stand under the sky; the first are so even with a word of the others in them. */
 const BUILT = /\b(house|farm\w*|cottage|huts?|inn|tavern|tents?|barn|stables?|(watch|guard|bell)?-?tower|cabin|shack|shops?|store|mill|castle|loft|attic|treehouse|balcony|battlements?|roof|buildings?|lodge|camp|guardhouse|gatehouse|outhouse|chapel|mansion|citadel|wooden|building|street|plank|bridge|shanty|floorboards|oak|tree|stump|sheepfold|garden|above)\b/i;
 /** The peoples' great places under the mountains, by the map's areas. */
-const DEEP_AREA = /\b(moria|khazad|goblin-town)\b/i;
-const HALLS = /\b(avenue|dark road|durin|mahal|fror|thror|thrain|khazad|muranog|uruk|burzruth|durghash)\b/i;
+export const DEEP_AREA = /\b(moria|khazad|goblin-town)\b/i;
+export const HALLS = /\b(avenue|dark road|durin|mahal|fror|thror|thrain|khazad|muranog|uruk|burzruth|durghash)\b/i;
 
 /** Before a cave, not in it. */
 const AT_IT = /\b(entrance|outside|mouth|before a|path|between|through)\b/i;
@@ -25,7 +28,7 @@ const AT_IT = /\b(entrance|outside|mouth|before a|path|between|through)\b/i;
 const CARVED = /\b(hewn|carved|dug|cut|chisel\w*|hollowed|excavated|mined|tunnel\w*)\b[^.]{0,40}\b(rock|stone|mountain|earth|cliff|hill\w*|granite|ground)\b/i;
 const DEEP = /\b(underground|subterranean|cavern\w*|caves?|tunnels?|bedrock|living rock|solid rock|natural rock|rock (walls?|ceiling|floor)|rocky (walls?|ceiling|floor)|(heart|roots|depths|bowels) of the (mountain|earth)|earthen (walls?|floor|ceiling)|burrow\w*|smials?|stalactites?|stalagmites?|miners?)\b/i;
 /** Told of in the words of a room that is there. */
-const DWARVES = /\b(moria|khazad\W?d[uû]m|narvi|naurond|mithril|ered luin|obsidian pillars?|living stone)\b/i;
+export const DWARVES = /\b(moria|khazad\W?d[uû]m|narvi|naurond|mithril|ered luin|obsidian pillars?|living stone)\b/i;
 const WINDOW = /\b(windows?|curtains?|rulers? of the castle|this building|winding building|sunlight|thatch\w*|plaster\w*|bricks?|outside wall|view of the (town|village|city|street|garden)|canvas)\b/i;
 const TIMBER = /\b(wooden (walls?|floors?|planks?|house|building|beams?|boards?)|planks|timbers?|floorboards|logs)\b/i;
 /** A building is a house until something says otherwise. */
@@ -34,7 +37,7 @@ const PRIOR = -0.06;
 export function rockiness(name: string, area: string, desc: string): number {
   let k = PRIOR;
   if (ROCK.test(name)) k += 2.5;
-  if (SMIAL.test(name)) k += 4;
+  if (SMIAL.test(name) || smialSaid(desc)) k += 4;
   if (BELOW.test(name)) k += 1.5;
   if (BUILT.test(name)) k -= 3.5;
   if (DEEP_AREA.test(area)) k += 2;
@@ -142,6 +145,13 @@ function agree(map: MapData, roof: ArrayLike<number>, at: readonly number[], fel
       for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) if (roof[map.outTo[k]!] === 2) return true;
       return false;
     });
+    // (Of a hobbit's hole every room is one, with its windows and its panels.)
+    const holes = all.filter((r) => own[r]! > SURE && (SMIAL.test(map.names[r]!) || smialSaid(map.descs[r]!))).length;
+    if (holes && all.length <= holes * 12) {
+      for (const r of all) now[r] = Math.max(now[r]!, 0.01);
+      continue;
+    }
+    for (const r of all) if (SMIAL.test(map.names[r]!) || smialSaid(map.descs[r]!)) own[r] = now[r] = Math.max(own[r]!, SURE + 1);
     const share = all.filter((r) => now[r]! > 0).length / all.length;
     if (share > MOST) for (const r of all) now[r] = own[r]! < -SURE ? now[r]! : Math.max(now[r]!, 0.01);
     else if (share < 1 - MOST || !caves) for (const r of all) now[r] = own[r]! > SURE ? now[r]! : Math.min(now[r]!, 0);

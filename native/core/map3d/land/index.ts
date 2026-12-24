@@ -139,7 +139,17 @@ void main() {
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (k.b == 3) {
+  if (k.b == 5) {
+    // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
+    if (uCave < 0.99) {
+      vec3 m = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near);
+      vec3 top = mix(a * mix(1.0, 0.62, uNow.y), vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * smoothstep(0.5, 0.9, m.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
+      low = lit(top, m, vP, sunAt(vP, m) * cloudy(vP.xy) * mix(1.0, g.a, 0.45), g.a);
+      low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside);
+    }
+    a = vec3(0.24, 0.205, 0.165) * (0.55 + 0.9 * d2.b) * (0.8 + 0.4 * d3.b);
+  }
+  if (k.b == 3 || k.b == 5) {
     // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
     vec2 f = fract(at) - 0.5;
     float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
@@ -246,9 +256,10 @@ void main() {
   // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
   float dressed = step(19.5, aJ.z) * uDug;
   p.xy += j * 0.045 * (1.0 - dressed);
-  p.z *= vPart.y == 21.0 ? uDug : mix(0.4, 1.0, uDug);
+  p.z *= vPart.y == 21.0 ? uDug : mix(aJ.w > 0.2 ? 0.0 : 0.4, 1.0, uDug);
+  p.z -= aJ.w > 0.2 ? 0.3 * (1.0 - uDug) : 0.0; // (earth lies over it)
   p.z *= dressed + (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
-  ${how === 'drape' && !rough ? 'if (abs(aJ.w - 0.25) < 0.1) p.z *= uDug; // a door in the rock' : ''}
+  ${how === 'drape' && !rough ? 'p.z = aJ.w > 0.2 && aJ.w < 0.3 ? p.z * uDug - 0.3 * (1.0 - uDug) : aJ.w > 0.3 && aJ.w < 0.4 ? p.z * (1.0 - uDug) - 0.3 * uDug : p.z; // a door in the rock, and what is over it' : ''}
   // (Aloft, a bridge: its height goes with the land, and it slopes.)
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * step(0.5, aPart) * step(aPart, 1.5) * aJ.y;
@@ -279,21 +290,22 @@ in float vHigh;
 flat in vec2 vPart;
 flat in vec4 vSeed;
 out vec4 o;
-const vec3 TONE[23] = vec3[23](
+const vec3 TONE[26] = vec3[26](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
   vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
   vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
-  vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130));
+  vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
+  vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
-  vec3 t = TONE[min(tone, 22)];
+  vec3 t = TONE[min(tone, 25)];
   float near = smoothstep(14.0, 50.0, uPx);
   vec4 g = tiled(vP.xy * 2.3 + vP.z * 1.7), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0);
   vec3 a = t;
   float ao = 1.0, thin = 0.0;
-  bool hewn = tone >= 20;
+  bool hewn = tone >= 20 && tone <= 22;
   bool roofed = tone == 15 || tone == 16 || hewn;
   if (part == 1) {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
@@ -319,7 +331,7 @@ void main() {
       a *= 1.0 - 0.45 * near * (1.0 - step(0.5, n.z)) * max(smoothstep(0.44, 0.5, abs(fract(vHigh * 4.5) - 0.5)), smoothstep(0.46, 0.5, abs(fract(run * 5.0 + 0.5 * mod(row, 2.0)) - 0.5)));
     }
     if (tone == 13 || tone == 14) a *= 0.8 + 0.4 * step(0.12, fract(vP.z * 14.0 + g.b));
-  } else if (part == 3) { a *= 0.85 + 0.3 * g.b; ao = mix(0.55, 1.0, smoothstep(0.0, 0.35, vHigh)); }
+  } else if (part == 3) { a *= tone == 23 ? 0.6 + 0.55 * g.b + 0.3 * near * g2.b : 0.85 + 0.3 * g.b; ao = mix(0.55, 1.0, smoothstep(0.0, 0.35, vHigh)); }
   else if (part == 4) {
     // Thatch, shingles or slate.
     a = vSeed.x < 0.4 ? vec3(0.150, 0.108, 0.060) : vSeed.x < 0.72 ? vec3(0.150, 0.060, 0.038) : vec3(0.075, 0.084, 0.102);
@@ -439,7 +451,7 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
 type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft' | 'span';
 /** Not seen from high up. */
 const TINY: ReadonlySet<Kind> = new Set<Kind>(['bush', 'rock', 'door', 'boat', 'ferry']);
-const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house', hewn: 'crag', pillar: 'crag' };
+const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house', hewn: 'crag', pillar: 'crag', mound: 'wall', hole: 'wall' };
 
 class Things {
   readonly far: Mesh | null;

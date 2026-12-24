@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { rockiness } from '../core/map3d/halls';
+import { COVERED, MOUND } from '../core/map3d/earth';
 import { FLOOR, floorOf, hallCell, pillarsOf } from '../core/map3d/land/hall';
 import { BUILDING, CAVE, HALL, T, type World, worldOf } from '../core/map3d/world';
 
@@ -44,6 +45,20 @@ describe('halls in the rock', () => {
   });
   it('touches no cave', () => {
     for (let r = 0; r < map.roomCount; r++) if (map.terrain[r] === T.CAVERN || map.terrain[r] === T.TUNNEL) expect(o.inside[r]).toBe(CAVE);
+  });
+});
+
+describe('what lies over it', () => {
+  const over = (name: string): number[] => [...new Set(of(name).filter((r) => o.inside[r] === HALL).map((r) => o.earth[r]!))];
+  it('is a green mound over a hobbit\'s hole, all through', () => {
+    for (const n of ['Bag End', "Twofoot's House", 'A Poor Smial', 'Deserted Smial', 'Inside Brandy Hall']) expect(over(n), n).toEqual([MOUND]);
+  });
+  it('is the ground as it was over cellars and tunnels in a field or a town', () => {
+    for (const n of ['Entrance of the Sewer', 'Littered Cellar', 'Inside the Cairn']) expect(over(n), n).toContain(COVERED);
+  });
+  it('is rock over Moria and Goblin-town, and nothing over a house or under the sky', () => {
+    for (const n of ['The Royal Antechamber', 'Obsidian Hall', 'Lore Stairs', 'Slave Pits', 'The Copper Road']) expect(over(n), n).toEqual([0]);
+    for (let r = 0; r < map.roomCount; r++) if (o.earth[r]) expect(o.inside[r]).toBeGreaterThanOrEqual(CAVE);
   });
 });
 

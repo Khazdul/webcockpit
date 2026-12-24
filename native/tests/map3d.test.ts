@@ -270,7 +270,7 @@ describe('the parchment', () => {
   it('knows the rock of every floor', () => {
     for (const z of map.layers.keys()) {
       const rock = run(rockOf(o, floorOf(o, z)));
-      for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
+      for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE && !o.earth[r]) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
     }
   });
   it('has room for a rose and a title where nothing is mapped', () => {
