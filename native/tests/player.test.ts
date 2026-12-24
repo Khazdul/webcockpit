@@ -45,7 +45,7 @@ beforeEach(() => {
   out = [];
   touched.length = 0;
   settings = new SettingsStore({ factory: null, storage: null, win: null });
-  const map = { lend: () => {}, settle: () => {} } as unknown as MapView;
+  const map = { lend: () => {}, settle: () => {}, sync: () => {} } as unknown as MapView;
   player = new Player({ out: (w) => out.push(w), settings, files: { store: { source: () => Promise.resolve(null) } } as unknown as MapFiles, map, events: () => false }, chain(), [
     { type: 'pkill', us: T0 + 3603 * S, name: 'Gorbag', race: 'the Orc' },
   ], { character: 'Gittan' });

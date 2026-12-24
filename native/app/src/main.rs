@@ -314,7 +314,8 @@ fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Pan
     }
     *told = text.hover;
     let address = text.hover.and_then(|l| text.address(l)).unwrap_or("");
-    panes.tip = (String::new(), x, y, address.to_string());
+    let says = address.strip_prefix(output::INPUT).map_or_else(|| address.to_string(), |t| format!("To the input line: {t}"));
+    panes.tip = (String::new(), x, y, says);
     window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
 }
 
@@ -373,6 +374,7 @@ impl App {
                     }
                 }
                 CoreEvent::Anchor(id) => self.text.out.anchor(id),
+                CoreEvent::Append(id, more, links) => self.text.append(id, more, links),
                 CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Modal(on) => {
                     self.modal = on;
@@ -1366,7 +1368,12 @@ impl App {
                 self.copy(t.clone(), false);
                 self.copy(t, true);
             } else if let Some(address) = self.text.clicked(x, y) {
-                self.open(address);
+                match address.strip_prefix(output::INPUT) {
+                    Some(_) if self.modal || self.input.masked => {}
+                    // (Over what is marked, as if it were typed; the player sends it.)
+                    Some(t) => self.input.insert(t),
+                    None => self.open(address),
+                }
             } else if self.aside.is_some()
                 && let Some(at) = self.text.mark_at(y)
             {
