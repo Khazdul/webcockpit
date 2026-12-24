@@ -7,7 +7,7 @@
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
-import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../../world';
+import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
 import { DX, DY } from '../crossing';
 import { landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
@@ -367,7 +367,10 @@ export class Placing {
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
         // (A house has its own door, violet when it is hidden: `house`. What has no roof has gates.)
         if (to >= 0 && this.grown.home(to) && !this.bare.has(this.grown.group[to]!)) continue;
-        this.add(`yard:${GATES[folk]!}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
+        // (It stands in the rock where that is, in a wall in a town, else in a hedge or a bank.)
+        const rock = [t, to < 0 ? t : map.terrain[to]!].includes(T.MOUNTAINS) || (to >= 0 && inRock(o.inside[to]!));
+        const gate = rock && folk !== FOLK.DWARF ? 'gateRock' : GATES[folk] === 'gatePost' && t === T.CITY ? 'gateWall' : GATES[folk]!;
+        this.add(`yard:${gate}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
         continue;
       }
       if (!both || s !== SIDE.WALL) continue;

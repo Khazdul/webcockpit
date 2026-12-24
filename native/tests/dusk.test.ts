@@ -57,6 +57,15 @@ describe('the near view, the film at dusk', () => {
     // Open, they stand in the square before it: not in the way through that.
     for (const [x, y, z] of before(holeModel('bankWay', 0), 1)) expect(y < 0.36 && (x > 0.2 || z < 0.02)).toBe(true);
   });
+  it('sets a door out of doors in something, from side to side', () => {
+    for (const y of YARD) if (y.startsWith('gate')) for (const fine of [true, false]) {
+      const m = yardModel(y, fine);
+      const at = [-1, 1].map((s) => Math.max(...Array.from({ length: m.data.length / CORNER }, (_, i) => m.data[i * CORNER]! * s)));
+      expect(Math.min(...at), y).toBeGreaterThan(0.45);
+      // Not out over the middles of the rooms beside.
+      for (let i = 0; i < m.data.length; i += CORNER) expect(Math.abs(m.data[i + 1]!)).toBeLessThan(0.25);
+    }
+  });
   it('has a piece of roof for every way a room can go on', () => {
     for (let k = 1; k < 16; k++) expect(pieceFor([0, 1, 2, 3].map((d) => (k >> d & 1) === 1))).not.toBeNull();
     expect(pieceFor([true, false, false, false])).toEqual({ piece: 'end', turn: 0 });
