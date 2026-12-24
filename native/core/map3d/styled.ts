@@ -53,6 +53,7 @@ export class StyledRenderer implements Renderer {
   private src: TokenImageSource | null = null;
   private last = -Infinity;
   private born = 0;
+  private assets: AssetResolver;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
@@ -65,6 +66,7 @@ export class StyledRenderer implements Renderer {
   frames = 0;
 
   constructor(private readonly h: StyledHost) {
+    this.assets = h.assets;
     this.flat = createRenderer(h.gl, h.assets, h.onChange, h.style);
   }
 
@@ -75,7 +77,10 @@ export class StyledRenderer implements Renderer {
     this.name = name;
     this.leave();
     if (name !== 'flat') {
-      this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
+      if (!this.overlay) {
+        this.overlay = new Overlay(this.h.gl, this.h.drawing, this.h.onChange);
+        void this.overlay.symbols.load(this.assets);
+      }
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
       this.style = this.h.styles[name](this.h);
@@ -171,6 +176,8 @@ export class StyledRenderer implements Renderer {
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
+    this.assets = assets;
+    void this.overlay?.symbols.load(assets);
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);

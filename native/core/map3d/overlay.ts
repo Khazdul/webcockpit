@@ -14,6 +14,7 @@ import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { type Drawing, Labels, type Tag } from './labels';
+import { Symbols } from './symbols';
 import { type World, LAYER_STEP, heightAt } from './world';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
@@ -137,7 +138,8 @@ export class Overlay {
   /** The player's own place on the ground, as it is drawn now. */
   you: [number, number, number] | null = null;
 
-  constructor(private readonly gl: GL, drawing: Drawing) {
+  readonly symbols: Symbols;
+  constructor(private readonly gl: GL, drawing: Drawing, changed: () => void) {
     this.ribbons = new Ribbons(gl);
     this.labels = new Labels(gl, drawing);
     this.tokens = new TokenTextures(gl);
@@ -225,12 +227,14 @@ void main() {
   }
   o = k;
 }`);
+    this.symbols = new Symbols(gl, changed);
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
   setWorld(o: World | null): void {
     this.world = o;
     this.labels.setWorld(o);
+    this.symbols.setWorld(o);
     this.walkers.clear();
     this.you = null;
   }
@@ -446,6 +450,7 @@ void main() {
       this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
       this.signs.give(v).draw();
     };
+    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y));
     draw(this.signV.data);
     const on = this.labels.draw(cam, tags, dt, hush, layer);
     if (quads.length) {
@@ -470,6 +475,7 @@ void main() {
   dispose(): void {
     this.ribbons.dispose();
     this.labels.dispose();
+    this.symbols.dispose();
     this.tokens.dispose();
     for (const p of [this.token, this.sign]) p.dispose();
     for (const m of [this.tokenMesh, this.signs]) m.dispose();

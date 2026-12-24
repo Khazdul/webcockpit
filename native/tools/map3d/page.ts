@@ -63,8 +63,9 @@ const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
 for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
 let errors: string[] = [];
+let asks = 0;
 const r = new StyledRenderer({
-  gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
@@ -113,6 +114,7 @@ Object.assign(window, {
     let n = 0;
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
+    if (n) await new Promise((f) => setTimeout(f, 2500)); // (The symbols are loading.)
     for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
     const px = new Uint8Array(4);
     let ms: number[] = [];
@@ -124,9 +126,18 @@ Object.assign(window, {
     }
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
+    asks = 0;
+    r.render(view);
+    let asked = asks;
+    for (let i = 0; i < 10; i++) {
+      asks = 0;
+      await new Promise((f) => setTimeout(f, 100));
+      if (asks) r.render(view), asked++;
+    }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;
