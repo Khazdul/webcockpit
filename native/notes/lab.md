@@ -119,7 +119,7 @@ several can be on; distance in locate life's words (Very near, Near, Far away â€
 | board | 3D: today's tiles raised | at work |
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
 | life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
-| place | cave, building, town, forest in the whole client; the map's fading outside | at work |
+| place | cave, building, town, forest in the whole client; the map's fading outside | on `native/lab` |
 | fog | fog of war | done on `native/lab-fog`, notes in `lab/fog.md` |
 
 ## Known
