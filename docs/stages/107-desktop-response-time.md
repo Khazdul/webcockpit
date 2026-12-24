@@ -44,13 +44,38 @@ Chromium run again with the released 0.35.0: weather off, day, night, cloudy, bo
 cell and profile. The same script and rules as M69 (`series-102-m69.sh`, a plan of its own). The page keeps M69's figures; a cell that
 differs from M69 by the page's own rule is reported to the owner, and the rows are then measured in full.
 
+**After four blocks (04:32):** 60 of 64 figures level with M69; four moved by the rule (one later, three sooner, by 1 to 3 ms), about what
+two runs beside four give by chance. As decided, the rows are then measured in full: four more blocks, `pbbp`, so four runs a cell
+as M69, and the charts' browser rows become M72's. The things that move stay M69's, beside M69's own still page.
+
+**The whole of it (06:36):** 128 runs, none left out. 61 of 64 figures level with M69; the others moved by 1.0 to 2.6 ms.
+
+## Results (performance; typical / slowest tenth, ms)
+
+| | text by itself | reply to a command |
+|---|---|---|
+| the app, weather off | 1.5 / 1.7 | 1.0 / 1.2 |
+| the app, weather on (the slowest sky) | 1.0 / 1.6 | 0.9 / 1.1 |
+| the app, as in play | 1.1 / 1.8 | 1.0 / 2.3 |
+| powwow, the same night | 1.7 / 1.8 | 1.1 / 1.3 |
+
+Level with powwow in every state, on both profiles, by the page's rule. The weather costs the app no time, so nothing had to be
+mended. The one figure that stands out is as in play, the reply's slowest tenth (runs 1.5 to 2.8).
+
 ## Tasks
 
 - [x] The bench: the app by WebSocket with the browsers' GMCP; the series, its reducer, a smoke run
-- [ ] M71 run and reduced; block 9 (the run over midnight)
-- [ ] M72: the browsers at 0.35.0
-- [ ] The report rebuilt: the app's rows, instant paint and the second setting gone (`facts-107.json`)
-- [ ] About's text and its tests
-- [ ] Tests, ADR 0215, progress; the owner reads
+- [x] M71 run and reduced; block 9 (the run over midnight)
+- [x] M72: the browsers at 0.35.0
+- [x] The report rebuilt: the app's rows, instant paint and the second setting gone (`facts-107.json`)
+- [x] About's text and its tests
+- [x] Tests, ADR 0215, progress
+- [ ] The owner reads
 - [ ] Release on the owner's word
 - [ ] The text to the community
+
+## Test guide (the owner)
+
+1. `npm run dev`, then the start page → About → Response time. Is the choice clear: the app for the fastest, else the browser?
+2. `/latency.html`: the first chart, the box under it, "The weather". Is anything claimed too strongly, or too modestly?
+3. The two pictures to share: `public/latency/chart-1-main.png` and `chart-2-balanced.png`.

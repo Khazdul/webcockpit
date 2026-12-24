@@ -512,6 +512,8 @@ and §9's open items predate stage 99's M50. What came after:
   powwow), written by `m41-numbers.mjs`, `m42-numbers.mjs`,
   `m54-numbers.mjs`; `page/facts-97.json`; `page/build-latency-page.mjs`
   → `page/render-charts.mjs`.
+- **Since then:** M69 (stage 102, the report's main series) and M70 (MMapper's own client), ADR 0192's addenda; M71 (the desktop
+  app 0.1.0) and M72 (the browsers at 0.35.0), stage 107, ADR 0215: `review/m69-…m72-numbers.json`, `page/facts-107.json`.
 - **Notes:** `night-tail-98.md`, `hold-cause-99.md` (written before
   M50; see M50 for what held), `movers-100.md`.
 - **Branches:** the trial and bench branches of stages 93–98 are tags

@@ -110,6 +110,7 @@
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
+| 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Built 2026-12-24, ADR 0215; waits for the owner's reading, not released | `docs/stages/107-desktop-response-time.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7497,3 +7498,13 @@ Newest first.
   0.34.3. The live site: 40 passed, and D, both pages and both downloads by hand.
 - 0.1.0's setup, `.dmg` and AppImage lie on `native-latest` (on the owner's word): the download buttons work.
 - Next: the dialogs' words beside a real Windows and a real Mac; at 0.1.1, look that `native-latest` got its files.
+
+### 2026-12-24 — Stage 107, the desktop app's response time (not released)
+
+- About's Response time and `/latency` tell of the desktop app 0.1.0, first on both charts. Instant paint and the other Firefox
+  setting are gone from both (the owner): the app for the fastest client, else the browser as it is. ADR 0215.
+- Measured: M71 (the app, powwow, tt++; 132 runs) and M72 (Firefox and Chromium at 0.35.0; 128 runs). The app is level with powwow in
+  every state, weather and panes on; 0.9 to 1.5 ms typically on performance. Linux only.
+- Checked: typecheck, unit 7104 passed and 2 whose expected words were old (mended, pass), e2e 2489 passed and 3 failed under load
+  (`looks-own:84`, `start-sky-clock:37`, `quiet-page:136`), all 32 of 32 alone.
+- Next: the owner reads (the stage's test guide), then release and the text to the community. Not pushed.
