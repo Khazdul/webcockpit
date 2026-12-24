@@ -157,6 +157,8 @@ export interface WorkerHost {
   ids?: LearnedIdStore;
   /** A one-shot timer (default `setTimeout`): a lingering mark's end (ADR 0057). */
   setTimer?(cb: () => void, ms: number): void;
+  /** What a located room's `roomNotes` says of its exits (the desktop app; default nothing). */
+  roomExits?(map: MapData, room: number): unknown;
 }
 
 export class MapWorkerCore {
@@ -657,7 +659,12 @@ export class MapWorkerCore {
     if (draw) this.requestRender();
     this.postStatus();
     if (r.infos.length > 0) {
-      const notes = r.infos.map((i) => ({ seq: i.seq, note: map && i.room !== null ? (map.notes[i.room] ?? '') : '' }));
+      const exits = this.host.roomExits;
+      const notes = r.infos.map((i) => ({
+        seq: i.seq,
+        note: map && i.room !== null ? (map.notes[i.room] ?? '') : '',
+        ...(exits && map && i.room !== null ? { exits: exits(map, i.room) } : {}),
+      }));
       this.host.post({ t: 'roomNotes', notes });
     }
     if (r.learned.length > 0 && this.persistIds && this.host.ids && this.tracker.mapHash !== '') {
