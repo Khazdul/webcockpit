@@ -2,10 +2,11 @@
 // the land larger than the picture and kept until the camera leaves it or the
 // sun has moved, so that a still picture and most steps cost nothing.
 
-import type { Camera } from '../camera';
 import { type GL } from '../gl';
 
 const SIZE = 2048;
+/** Seconds a shadow is kept while the view moves. */
+const KEEP = 0.15;
 
 export const SHADOW_GLSL = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
@@ -33,7 +34,15 @@ export class Sun {
   readonly matrix = new Float32Array(16);
   readonly tex: WebGLTexture;
   private readonly fbo: WebGLFramebuffer;
-  private has: (Box & { dir: readonly number[]; key: string }) | null = null;
+  private has: (Box & { dir: readonly number[]; key: string; up: number; at: number }) | null = null;
+  private readonly leaning = new Float32Array(16);
+  /** `matrix` for a land that stands up `up` times: the shadow may be of one that stood a little lower or higher. */
+  for(up: number): Float32Array {
+    this.leaning.set(this.matrix);
+    const k = (this.has?.up ?? up) / up;
+    for (let i = 8; i < 12; i++) this.leaning[i]! *= k;
+    return this.leaning;
+  }
   /** A dot of the shadow, in rooms. */
   dot = 0.01;
   box: Box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
@@ -54,13 +63,17 @@ export class Sun {
     gl.drawBuffers([gl.NONE]);
   }
 
-  /** The shadow is to cover `b`; true: it must be drawn anew, and is bound for it. */
-  begin(cam: Camera, b: Box, dir: readonly [number, number, number], top: number, key: string): boolean {
+  /**
+   * The shadow is to cover `b`, of a land that stands up `up` times; true: it must be drawn anew, and is bound for it.
+   * `moving`: then one is kept a while that is only a little wrong, and a new one is for a larger part.
+   */
+  begin(b: Box, dir: readonly [number, number, number], top: number, key: string, up: number, moving: boolean, now: number): boolean {
     const o = this.has;
-    if (o && o.key === key && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
-    const grow = 0.16 * Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || (moving && now - o.at < KEEP));
+    if (o && same && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
+    const grow = (moving ? 0.3 : 0.16) * Math.max(b.maxX - b.minX, b.maxY - b.minY);
     const box = (this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow });
-    this.has = { ...box, dir: [...dir], key };
+    this.has = { ...box, dir: [...dir], key, up, at: now };
     // The picture seen along the light: `u` across, `v` up.
     const l = Math.hypot(dir[0], dir[1]) || 1;
     const u = [-dir[1] / l, dir[0] / l, 0];
@@ -79,7 +92,6 @@ export class Sun {
     });
     m[15] = 1;
     this.dot = Math.max(lim[1]! - lim[0]!, lim[3]! - lim[2]!) / SIZE;
-    void cam;
     const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, SIZE, SIZE);

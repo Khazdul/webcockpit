@@ -609,7 +609,9 @@ class Land implements Style {
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     // The shadows, when the picture has left them.
-    if (this.sun.begin(cam, box, light.dir, (o.top + 4) * this.up, `${this.up.toFixed(2)}|${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`)) {
+    // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
+    const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
       const all = this.chunks(this.sun.box);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
@@ -624,8 +626,9 @@ class Land implements Style {
     }
 
     const sky = this.life.clouds(f, box);
+    const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;

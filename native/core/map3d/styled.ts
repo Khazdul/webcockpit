@@ -19,6 +19,7 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
+import { Pace, REST } from './pace';
 import { LightNow, NOON, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
 import { type Slow, some, until } from './slow';
@@ -95,6 +96,17 @@ export class StyledRenderer implements Renderer {
   /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
   private get sharp(): number {
     return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+  }
+  private readonly pace = new Pace();
+  /** When the hand last moved the view, and whether the last picture was made for a view on its way. */
+  private hand = -Infinity;
+  private moving = false;
+  private touch(): void {
+    this.hand = this.h.now();
+  }
+  /** The picture that was drawn last took so long, till the card was done with it, ms. */
+  took(ms: number): void {
+    if (this.on && this.moving) this.pace.took(ms);
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
@@ -241,6 +253,7 @@ export class StyledRenderer implements Renderer {
   }
   turn(dx: number, dy: number): void {
     if (!this.on) return;
+    this.touch();
     this.cam.turn(dx, dy);
     this.tell();
     this.h.onChange();
@@ -262,8 +275,8 @@ export class StyledRenderer implements Renderer {
     return this.on ? this.slanted : undefined;
   }
   private readonly slanted: Projection = {
-    pan: (v, dx, dy) => this.cam.pan(v, dx, dy),
-    zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
+    pan: (v, dx, dy) => (this.touch(), this.cam.pan(v, dx, dy)),
+    zoomAt: (v, steps, x, y) => (this.touch(), this.cam.zoomAt(v, steps, x, y)),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
       const under = (room: number): void => {
@@ -409,6 +422,9 @@ export class StyledRenderer implements Renderer {
     cam.lift = style.lift?.(cam.scale) ?? 1;
     let on = cam.step(view, dt, this.still || this.fresh);
     this.fresh = false;
+    const held = now - this.hand;
+    this.moving = !this.still && (on || held < REST);
+    const { moving } = this;
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
     const at = this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!);
@@ -423,7 +439,8 @@ export class StyledRenderer implements Renderer {
     if (light.now.live > 0.99 && !this.mains(now)) light.now.live = 0.6;
     const stage = this.stage!;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
-    stage.begin(sw, sh);
+    const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
+    stage.begin(sw, sh, pw, ph);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
@@ -432,8 +449,8 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
-      back: () => stage.begin(sw, sh),
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: pw, h: ph, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);
         laid = true;
@@ -448,7 +465,11 @@ export class StyledRenderer implements Renderer {
     // (The canvas is opaque: what is under the pane never shines through.)
     on = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog) || on;
     if (on || want <= 0) this.h.onChange();
-    else if (Number.isFinite(want)) this.timer = setTimeout(this.h.onChange, want);
+    else {
+      // (When the hand has rested a moment: the picture with all its dots.)
+      const wait = Math.min(want, moving ? Math.max(1, REST - held + 1) : Infinity);
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.h.onChange, wait);
+    }
   }
 
   dispose(): void {

@@ -27,6 +27,8 @@ export interface Frame {
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
+  /** The view is on its way: what is dear and hardly seen then may wait until it rests. */
+  moving: boolean;
   /** Binds the picture again, after a style has drawn in one of its own (shadows). */
   back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */

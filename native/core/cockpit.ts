@@ -20,7 +20,7 @@ import type { PaneGeom } from '../../src/weather/protocol';
 import { UI_COLORS } from '../../src/theme/presets';
 import { type Boundary, boundaryAt, dropPane } from './docking';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
-import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
+import { type CellPx, Parts, type SceneSheet, Sheets, sheetRect } from './sheets';
 import type { Svg } from './ui/svg';
 import { parseColor } from './ui/color';
 import { type HotLine, type Patch, dockButtons, docksInWeather, drawDocks, headSheet, hotSheets } from './ui/dock';
@@ -93,9 +93,11 @@ interface TempGroup {
 }
 
 type XYWH = [number, number, number, number];
+/** A frame's sheet as it is to be, before it is painted: its id, where, and where its hood is (px from its left side; 0, 0: none). The window stretches the old one to it. */
+type AwaitedFrame = [string, ...XYWH, number, number];
 /** To the window: see app/src/scene.rs. */
 export type CockpitWire =
-  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; blur?: XYWH; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
+  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; blur?: XYWH; frames?: AwaitedFrame[]; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
@@ -693,6 +695,12 @@ export class Cockpit {
         iron.push(this.sets.get(`rim/${b.id}`, `${state}${cover}`, () => rimSheet(frame, metal, view, cover)));
       } else if (!docked && look.glass) glass.push(this.sets.get(`window/${b.id}`, JSON.stringify([area, metal, view]), () => windowSheet(area, false, metal, view)));
       // What fills its frame would hide the hood: there the iron is laid over it.
+      const [glassIds, ironIds] = [glass.map((g) => [`pane/${b.id}/_window`, g] as const), iron.map((g) => [`${pane.onFill ? 'top' : 'pane'}/${b.id}/${pane.onFill ? '' : '_'}rim`, g] as const)];
+      const frames = frame ? [...glassIds, ...ironIds].map(([id, g]): AwaitedFrame => {
+        const r = sheetRect(g, x * view.w, y * view.h, view.dpr);
+        const [h0, h1] = frame.plate ? [frame.plate.x0, frame.plate.x1].map((v) => frame.g.l + v - g.svg.area.x) as [number, number] : [0, 0];
+        return [id, ...r, h0, h1];
+      }) : [];
       const over = pane.onFill ? iron.splice(0) : [];
       this.sheets.put(`frame/${b.id}`, `pane/${b.id}/`, [...glass.map((g) => ({ ...g, key: '_window', scale: 1 })), ...iron.map((g) => ({ ...g, key: '_rim' }))], x * view.w, y * view.h, view.dpr, -1200);
       const heads: SceneSheet[] = b.docked?.head ? [headSheet({ title, w: w * view.w, hot, until: set.length ? from : null }, settings, view, this.sky)] : [];
@@ -724,7 +732,7 @@ export class Cockpit {
       this.sheets.put(`top/${b.id}`, `top/${b.id}/`, [...over.map((m) => ({ ...m, key: 'rim' })), ...marks.map((m) => ({ ...m, key: 'set' }))], x * view.w, y * view.h, view.dpr, -500);
       const see = this.sky && !docked && look.glass;
       const hole = frame ? holeOf(frame) : area;
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b), blur: [x + hole.x / view.w, y + hole.y / view.h, hole.w / view.w, hole.h / view.h] } : {}), ops: [], top: top.ops });
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b), blur: [x + hole.x / view.w, y + hole.y / view.h, hole.w / view.w, hole.h / view.h] } : {}), ...(frames.length ? { frames } : {}), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;

@@ -1,7 +1,7 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `menu x y` (a click of it), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate` (from the middle of the window, round about, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
 use std::time::{Duration, Instant};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -60,10 +60,18 @@ pub fn parse(text: &str) -> Vec<Step> {
                 let right = rest.starts_with("right");
                 let button = |d| if right { Step::Right(d) } else { Step::Button(d) };
                 let (rate, all) = (n[1], (n[0] * n[1]) as u32);
-                out.extend([Step::Move(PULL[0], PULL[1]), button(true), Step::Pace((1e6 / rate) as u64)]);
+                let line = (n.len() == 6).then(|| [n[2], n[3], n[4], n[5]]);
+                let [x, y] = line.map_or(PULL, |l| [l[0], l[1]]);
+                out.extend([Step::Move(x, y), button(true), Step::Pace((1e6 / rate) as u64)]);
                 out.extend((1..=all).map(|i| {
                     let t = i as f32 / rate;
-                    Step::Move(PULL[0] + 0.16 * (t * 2.1).sin(), PULL[1] + 0.1 * (t * 1.3).sin())
+                    match line {
+                        Some([_, _, dx, dy]) => {
+                            let far = (t * std::f32::consts::PI / 2.0).sin().abs();
+                            Step::Move(x + dx * far, y + dy * far)
+                        }
+                        None => Step::Move(x + 0.16 * (t * 2.1).sin(), y + 0.1 * (t * 1.3).sin()),
+                    }
                 }));
                 out.extend([Step::Pace(0), button(false)]);
             }
