@@ -143,7 +143,7 @@ export class MapView implements Pane {
       this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
       finder.own.changed = () => this.finder!.noted();
     }
-    this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    this.light = new MapLight({ game: env.game, now: env.now, weather: () => env.settings.get().weather.enabled, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;

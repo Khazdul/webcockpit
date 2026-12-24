@@ -869,7 +869,7 @@ fn text_reach(scope: &mut Scope, _: Args, mut r: Ret) {
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
 /// `onMains()`: the computer is on mains, or has no battery.
-fn on_mains(_: &mut Scope, _: Args, mut r: Ret) {
+pub fn on_mains(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_bool(crate::system::on_mains());
 }
 

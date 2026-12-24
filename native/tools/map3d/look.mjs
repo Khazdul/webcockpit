@@ -2,6 +2,8 @@
 // (a list of page.ts `Shot`, each with a `name`; `-`: from stdin). Drawn by the graphics card in a hidden Chromium.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -37,6 +39,17 @@ fs.mkdirSync(out, { recursive: true });
 for (const { name, ...o } of shots) {
   try {
     console.log(name, JSON.stringify(await page.evaluate((v) => window.shot(v), o)));
+    if (o.film) {
+      const { seconds, fps = 30, mbit = 1.9 } = o.film;
+      const to = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', `${fps}`, '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-b:v', `${mbit}M`, '-maxrate', `${mbit * 1.6}M`, '-bufsize', `${mbit * 3}M`, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] });
+      for (let i = 0; i < seconds * fps; i++) {
+        const b = await page.evaluate(([f, n]) => window.frame(f, n), [o.film, i]);
+        if (!to.stdin.write(Buffer.from(b.slice(23), 'base64'))) await once(to.stdin, 'drain');
+      }
+      to.stdin.end();
+      await once(to, 'close');
+      continue;
+    }
     if (o.save === false) continue;
     const b = await page.evaluate(() => document.querySelector('canvas').toDataURL('image/png'));
     fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(b.slice(22), 'base64'));

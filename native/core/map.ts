@@ -97,6 +97,7 @@ const core = new MapWorkerCore({
       gl, assets, onChange, fog, style: tiles, styles: STYLES, drawing: appDrawing,
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
+      mains: () => host.onMains(),
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
     });
     styled.setSky(sky);

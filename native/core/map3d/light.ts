@@ -20,6 +20,10 @@ export interface SkyNow {
   /** '' none, '-' fog, '=' dense. */
   fog: string;
   place: PlaceKind;
+  /** How far the night has gone, 0..1 (0 by day). */
+  late?: number;
+  /** The small things that live in the land: not with the weather off. */
+  live?: boolean;
 }
 export const NOON: Readonly<SkyNow> = { sun: 0.4, day: 1, moon: 0, moonU: 0, weather: ' ', fog: '', place: 'unknown' };
 
@@ -44,6 +48,14 @@ export interface Light {
   cave: number;
   /** The player's lantern: how strong. Where: `Frame.you`. */
   lantern: number;
+  /** The small things that live in the land: 0 none, 1 all, between: calmer (on the battery). */
+  live: number;
+  /** How much of a sun there is that clouds pass before: 1 in fair weather, 0 under a grey sky. */
+  fair: number;
+  /** 0 still .. 1 a storm. */
+  wind: number;
+  /** How far the night has gone, 0..1. */
+  late: number;
   /** Seconds, for what moves. */
   time: number;
   /** Fog of war (core/fog/fog.ts); null: none. */
@@ -96,6 +108,10 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     outside: roofed ? 0.1 : 1,
     cave: s.place === 'cave' ? 1 : 0,
     lantern: Math.max(1 - day, s.place === 'cave' ? 0.9 : roofed ? 0.35 : 0, 0.12),
+    live: s.live === false ? 0 : 1,
+    fair: (s.weather === ' ' || s.weather === null ? 1 : s.weather === '~' ? 0.6 : 0) * (1 - fog),
+    wind: fog ? 0.1 : s.weather === '"' ? 1 : s.weather === "'" ? 0.7 : s.weather === '~' ? 0.55 : s.weather === '*' ? 0.4 : 0.3,
+    late: s.late ?? 0,
     time: 0,
     fog: null,
   };
@@ -109,7 +125,7 @@ export const mistShown = (l: Readonly<Light>): V3 =>
   }) as V3;
 
 const KEYS = ['dir', 'sun', 'sky', 'ground', 'mist'] as const;
-const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern'] as const;
+const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern', 'live', 'fair', 'wind', 'late'] as const;
 
 /** Glides from the light there was to the one there is. */
 export class LightNow {

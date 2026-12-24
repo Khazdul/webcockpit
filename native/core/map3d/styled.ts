@@ -40,6 +40,8 @@ export interface StyledHost {
   /** The compass comes or goes (the core's thread takes its presses). */
   turned(on: boolean): void;
   now(): number;
+  /** The computer is on mains (without it: yes). */
+  mains?(): boolean;
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
@@ -96,6 +98,8 @@ export class StyledRenderer implements Renderer {
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
+  /** With `still`: the second it stands at. */
+  second = 7;
   frames = 0;
   /** The longest the thread was held while a look was made ready, ms, and how long it took in all. */
   readonly held = { longest: 0, all: 0 };
@@ -381,6 +385,13 @@ export class StyledRenderer implements Renderer {
     }
   }
 
+  /** On mains: asked for now and then. */
+  private mains(now: number): boolean {
+    if (now - this.mainsAt > 5000) [this.onMains, this.mainsAt] = [this.h.mains?.() ?? true, now];
+    return this.onMains;
+  }
+  private onMains = true;
+  private mainsAt = -Infinity;
   private draw(view: View): void {
     const { gl } = this.h;
     const { cam, light } = this;
@@ -397,9 +408,10 @@ export class StyledRenderer implements Renderer {
     this.fresh = false;
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
     on = light.step(this.still ? 9 : dt) || on;
-    light.now.time = this.still ? 7 : (now - born) / 1000;
+    light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
     light.now.fog = fog;
+    if (light.now.live > 0.99 && !this.mains(now)) light.now.live = 0.6;
     const stage = this.stage!;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
     stage.begin(sw, sh);

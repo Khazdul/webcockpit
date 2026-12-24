@@ -11,6 +11,7 @@ import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { type Shapes, shapes } from './shapes';
+import { CLOUD_GLSL, Life } from './live';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 
 const TILED = /* glsl */ `
@@ -65,10 +66,12 @@ precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
 uniform float uHouses; // uOutside for what is in a house
+uniform float uGlint;
 ${GRID}
 ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
+${CLOUD_GLSL}
 ${SEA}
 ${BEHIND}
 in vec3 vP;
@@ -144,7 +147,7 @@ void main() {
   } else {
     n = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
-    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy))));
+    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     float ao = g.a;
     // Shade where walls meet the ground.
     vec2 q = fract(at);
@@ -170,11 +173,15 @@ void main() {
       vec3 wn = normalize(vec3(((big.rg - 0.5) * 0.55 + (fine.rg - 0.5) * 0.4 * near) * calm * (1.0 + fl.b), 1.0));
       float fres = 0.05 + 0.75 * pow(1.0 - max(0.0, dot(wn, v)), 4.0);
       vec3 h = normalize(uSunDir + v);
-      float spec = pow(max(0.0, dot(wn, h)), 180.0) * 5.0 + pow(max(0.0, dot(wn, h)), 26.0) * 0.12;
+      // By the hour: a low sun strews its light over all of it.
+      float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
+      vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
+      float glint = smoothstep(0.66, 0.84, ripple.b * 0.5 + rip2.b * 0.5) * smoothstep(0.50, 0.78, big.b) * smoothstep(18.0, 44.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (ripple.rg - 0.5) * 0.9, 1.0)), h));
+      float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14;
       vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
       float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
-      float foam = smoothstep(0.6, 0.78, fine.b * 0.6 + big.b * 0.4 + edge * 0.22 + fl.b * 0.3) * (edge * 0.8 + fl.b) * near;
+      float foam = smoothstep(0.6, mix(0.78, 1.12, fl.b), fine.b * 0.6 + big.b * 0.4 + edge * 0.22 + fl.b * 0.24) * (edge * 0.8 + fl.b) * near;
       wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.75, clamp(foam, 0.0, 0.8));
       col = mix(col, wat, water);
     }
@@ -245,6 +252,8 @@ uniform vec4 uGrid;
 ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
+${CLOUD_GLSL}
+uniform float uLate;
 ${SEA}
 ${BEHIND}
 uniform float uLift;
@@ -307,14 +316,16 @@ void main() {
     vec3 shut = lit(mix(vec3(0.085, 0.082, 0.075), vec3(0.18, 0.165, 0.14), g.b), n, vP, sunAt(vP, n), 0.9);
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
-    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy))));
+    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     float snow = max(uNow.z * 0.85, smoothstep(4.2, 5.2, vP.z)) * smoothstep(0.3, 0.75, n.z);
     a = mix(a, vec3(0.6, 0.64, 0.71), snow * float(part != 5));
     a *= mix(1.0, 0.7, uNow.y);
     col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao);
     // Light through the leaves.
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
-    if (part == 5) col += vec3(2.4, 1.25, 0.42) * smoothstep(0.25, 0.8, uNow.x) * (0.6 + 0.6 * vSeed.x);
+    if (part == 5) col += vec3(2.4, 1.25, 0.42) * smoothstep(0.25, 0.8, uNow.x) * (0.6 + 0.6 * vSeed.x)
+      // They are lit one by one, and go out as it grows late; some never do, and some are up early.
+      * smoothstep(0.0, 0.03, uNow.x - 0.25 - 0.5 * vSeed.y) * (vSeed.z > 0.86 ? 1.0 : 1.0 - smoothstep(0.0, 0.05, uLate - 0.28 - 0.42 * vSeed.z) * (1.0 - step(0.72, vSeed.y) * smoothstep(0.86, 0.9, uLate)));
     bool house = part == 2 && tone >= 11 && tone <= 13;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, house ? uHouses : uOutside);
   }
@@ -428,6 +439,7 @@ class Land implements Style {
   private noise: WebGLTexture | null = null;
   private readonly painters: readonly [Program, Program];
   private readonly sun: Sun;
+  private readonly life: Life;
   private world: World | null = null;
   private baked: Baked | null = null;
   private grown: Grown | null = null;
@@ -455,6 +467,7 @@ class Land implements Style {
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
+    this.life = new Life(gl);
   }
   setWorld(o: World): void {
     this.clear();
@@ -473,9 +486,11 @@ class Land implements Style {
     yield* grown.grow();
     const of = (made ??= shapes());
     yield;
+    let houses: Float32Array = new Float32Array(0);
     for (const kind of [...KINDS].reverse()) {
       const s = of[kind];
       const { data, start } = yield* grown.slowly(kind);
+      if (kind === 'house') houses = data;
       yield;
       const mesh = (d: Float32Array): Mesh => new Mesh(gl, [[0, 3], [1, 3], [2, 1]], d, null, [[3, 4], [4, 4]]);
       const t = new Things(HOW[kind], mesh(s instanceof Float32Array ? s : s[0]), s instanceof Float32Array ? null : mesh(s[1]), start);
@@ -485,6 +500,7 @@ class Land implements Style {
         yield;
       }
     }
+    yield* this.life.setWorld(o, grown, houses);
     this.baked = new Baked(gl, o, this.painters);
     yield* this.baked.bake((r) => grown.small(r));
   }
@@ -562,8 +578,9 @@ class Land implements Style {
       f.back();
     }
 
+    const sky = this.life.clouds(f, box);
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
@@ -581,6 +598,8 @@ class Land implements Style {
     // (Unit 7 is the fog's.)
     common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(this.ground, sheetOf, seen);
+
+    const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;
 
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
@@ -617,7 +636,7 @@ class Land implements Style {
         r.line(pts, [0.93, 0.78, 0.5], 0.34, 0.03, 1);
       }
     });
-    return px > 5 && this.waterIn(box, seen) ? 80 : Infinity;
+    return Math.min(lives, sky.wait, px > 5 && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   /** Water in the picture: then it flows, at a low rate. */
@@ -632,6 +651,7 @@ class Land implements Style {
 
   private clear(): void {
     this.baked?.dispose();
+    this.life.clear();
     for (const t of this.made.values()) t.dispose();
     this.made.clear();
     this.baked = this.grown = this.work = null;
@@ -642,6 +662,7 @@ class Land implements Style {
     for (const p of [...this.painters, this.mist, this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
+    this.life.dispose();
     if (this.noise) this.gl.deleteTexture(this.noise);
   }
 }

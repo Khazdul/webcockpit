@@ -61,6 +61,48 @@ const drawing: Drawing = (svg, w, h) => {
 // (The flat map's signs ask the app's own way: map-over.ts.)
 Object.assign(globalThis, { host: { drawing: (svg: string, w: number, h: number) => { const p = drawing(svg, w, h); return [p.width, p.height, p.data]; } } });
 
+/** A film goes on from a shot: `sky` at times (s) with what is between them, `walk`: from its room to another, a room each `pace` ms, `px`: how near, at the start and at the end. */
+interface Film {
+  seconds: number;
+  /** The second of the land's clock it begins at. */
+  from?: number;
+  fps?: number;
+  sky?: [number, Partial<typeof NOON>][];
+  walk?: { to: string; pace: number };
+  px?: [number, number];
+}
+let last: { view: { x: number; y: number; zoom: number; layer: number }; scene: Scene } | null = null;
+let reel: { rooms: number[]; from: number } | null = null;
+function frame(f: Film, i: number): string {
+  const { view, scene } = last!;
+  if (!reel) console.log(`film: ${f.walk ? wayTo(map, scene.room!, find(f.walk.to))?.rooms.length : 0} rooms`);
+  reel ??= { rooms: f.walk ? [scene.room!, ...(wayTo(map, scene.room!, find(f.walk.to))?.rooms ?? []).filter((q) => q !== scene.room)] : [], from: performance.now() };
+  const t = i / (f.fps ?? 30);
+  tick = reel.from + (f.from ?? 60) * 1000 + t * 1000;
+  r.still = false;
+  if (f.sky) {
+    const k = Math.max(0, f.sky.findLastIndex(([at]) => at <= t));
+    const [a, b] = [f.sky[k]!, f.sky[k + 1] ?? f.sky[k]!];
+    const g = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
+    const now: Record<string, unknown> = { ...NOON, ...a[1] };
+    for (const n of ['sun', 'day', 'moon', 'moonU', 'late'] as const) {
+      const [u, v] = [Number(now[n] ?? 0), Number((b[1] as Record<string, unknown>)[n] ?? now[n] ?? 0)];
+      now[n] = u < 0 || v < 0 ? u : u + (v - u) * g;
+    }
+    r.setSky(now as unknown as typeof NOON);
+  }
+  const zoom = f.px ? (f.px[0] * (f.px[1] / f.px[0]) ** Math.min(1, t / f.seconds)) / pxPerRoom(1, 0) : view.zoom;
+  if (f.walk) {
+    const at = Math.min(reel.rooms.length - 1, Math.max(0, Math.floor(((t - 1.5) * 1000) / f.walk.pace)));
+    const room = reel.rooms[at]!;
+    r.setScene({ ...scene, room });
+    r.render({ ...view, x: map.x[room]! + 0.5, y: map.y[room]! + 0.5, layer: map.z[room]!, zoom });
+  } else r.render({ ...view, zoom });
+  if (i + 1 >= f.seconds * (f.fps ?? 30)) [tick, reel, r.still] = [0, null, true];
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
+Object.assign(window, { frame });
+
 interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
@@ -81,6 +123,8 @@ interface Shot {
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
+  /** The second the land's moving things stand at. */
+  second?: number;
   /** A tileset's id (src/map/tilesets.ts). */
   tiles?: string;
   /** Others in rooms so many steps along the way, and who they are (tokens of public/tokens); the player's own health. */
@@ -108,8 +152,10 @@ let clock = 0;
 const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
 fog.still = true;
 let asks = 0;
+/** The clock of a film, ms; 0: the real one. */
+let tick = 0;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => tick || performance.now(), failed: (w) => errors.push(w),
   assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
@@ -183,6 +229,7 @@ Object.assign(window, {
     for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
     r.choose(o.style ?? 'land');
+    r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });
     r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
@@ -225,6 +272,7 @@ Object.assign(window, {
     if (o.back) r.setBackground([...o.back, 1]);
     fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
     r.setScene(full);
+    last = { view, scene: full };
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     // (The flat map's tiles are fetched.)
     for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));

@@ -6,6 +6,7 @@
 // place dims the map.
 
 import type { GameState } from '../../src/gmcp/state';
+import { isDay, momentAt } from '../../src/gmcp/clock';
 import { almanacState, vitalsState } from '../../src/weather/signals';
 import type { SkyNow } from './map3d/light';
 import type { PlaceKind } from './place';
@@ -14,7 +15,14 @@ import type { PlaceKind } from './place';
 const TURN_MS = 60_000;
 const MIN_MS = 1000;
 
-export function skyNow(game: GameState, place: PlaceKind, now: number): SkyNow {
+/** How far the night has gone (in twentieths), by what is left of it, ms: a minute is an hour of MUME's. */
+function late(left: number, month: number): number {
+  let hours = 0;
+  for (let h = 0; h < 24; h++) if (!isDay(month, h)) hours++;
+  return Math.round(Math.min(1, Math.max(0, 1 - left / (hours * 60_000))) * 20) / 20;
+}
+
+export function skyNow(game: GameState, place: PlaceKind, now: number, live = true): SkyNow {
   const v = vitalsState((k) => game.char.vitals.get(k));
   const a = almanacState(game.clock.state, now);
   const up = a.sky ? a.sky.clock === 'day' : true;
@@ -30,6 +38,8 @@ export function skyNow(game: GameState, place: PlaceKind, now: number): SkyNow {
     weather: v.weather,
     fog: v.fog,
     place,
+    late: a.sky && !up && a.dayAt > 0 ? late(a.dayAt - now, momentAt(game.clock.state.epoch, Math.floor(now / 1000)).month) : 0,
+    live,
   };
 }
 
@@ -45,7 +55,7 @@ export class MapLight {
   private sent: SkyNow | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private held: Partial<SkyNow> = {};
-  constructor(private readonly h: { game: GameState; now: () => number; send: (s: SkyNow) => void }) {
+  constructor(private readonly h: { game: GameState; now: () => number; weather(): boolean; send: (s: SkyNow) => void }) {
     h.game.subscribe((part) => part === 'char' || part === 'clock' ? this.look() : undefined);
   }
   /** A map in 3D is chosen, or no longer. */
@@ -65,10 +75,10 @@ export class MapLight {
   }
   look(): void {
     if (this.timer === undefined) return;
-    const s = { ...skyNow(this.h.game, settled, this.h.now()), ...this.held };
+    const s = { ...skyNow(this.h.game, settled, this.h.now(), this.h.weather()), ...this.held };
     const w = this.sent;
     // The sun creeps: a step of it is seen first after half a minute or so.
-    const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && (s.sun < 0) === (w.sun < 0)
+    const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && s.live === w.live && Math.abs((s.late ?? 0) - (w.late ?? 0)) < 0.04 && (s.sun < 0) === (w.sun < 0)
       && Math.abs(s.sun - w.sun) < 0.02 && Math.abs(s.day - w.day) < 0.08 && (s.day === 1) === (w.day === 1) && (s.day === 0) === (w.day === 0)
       && Math.abs(s.moon - w.moon) < 0.05 && Math.abs(s.moonU - w.moonU) < 0.04;
     if (same) return;
