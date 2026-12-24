@@ -75,6 +75,7 @@ behind the text is on from the start for a new player. The search's rows: Set de
 several can be on; distance in locate life's words (Very near, Near, Far away …), the steps on hover. The halls in the rock (Moria): right as they are.
 The map's weather (20:44): rain and clouds right as they are; fog thinner about the player and dense farther off; snow a little darker and bluer; the moon's
 path in the water a little weaker. The houses' style: they want to see more before they choose. The app is not locked to one map file: `map3d/atlas.ts` says which land a room is in.
+The lands (pictures place/19, 20): "looks right, but we need to look closer later": take it up again when the houses' style is chosen.
 
 ## Rules for every track
 
