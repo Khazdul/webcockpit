@@ -74,8 +74,9 @@ vec2 stuff(vec2 p) {
   float n = pf(p, 8.0), f = pf(p + 0.37, 32.0);
   if (k == 0) {
     vec2 w = p + (vec2(pn(p * 6.0, vec2(6.0)), pn(p * 6.0 + 3.0, vec2(6.0))) - 0.5) * 0.02;
-    vec3 c = cells(w * 11.0, 11.0, 0.72);
-    return vec2(sqrt(smoothstep(0.02, 0.34, c.x)) * (0.72 + 0.28 * c.y) + 0.10 * (f - 0.5), c.y);
+    vec3 c = cells(w * 10.0, 10.0, 0.78);
+    // (Worn flat on top, and no two as high; the joints are narrow and deep.)
+    return vec2(sqrt(smoothstep(0.015, 0.15, c.x)) * (0.70 + 0.24 * c.y) + 0.16 * (f - 0.5) + 0.08 * (n - 0.5), c.y);
   }
   if (k == 1) {
     vec4 c = rows(p + (n - 0.5) * 0.012, 5.0, 4.0, 0.75);
