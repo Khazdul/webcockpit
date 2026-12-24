@@ -115,6 +115,7 @@ several can be on; distance in locate life's words (Very near, Near, Far away â€
 | room | room pane, map layers | at work |
 | land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | at work |
 | sky | the new sky, rain, snow, fog, lightning, light on the panes | ready to try: `lab/sky.md` |
+| sky | the weather on the map in 3D, always on | ready to try: `lab/map-weather.md` |
 | notices | desktop notices; the map in full screen | at work |
 | board | 3D: today's tiles raised | at work |
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
