@@ -45,6 +45,7 @@ Chosen from the pictures, 2026-12-24:
   not for good. Notices, weather, fog of war and the Room pane: fine. The full map over the game goes: "one does not want the mapper
   full screen over one's game screen"; who wants a large map takes the pane out to a window of its own. Search must also find by
   notes (sage: every room whose note says sage), as MMapper does, perhaps with a choice of where to look, useful and not cluttered.
+- The parchment at night: a little darker, as in candlelight. The bundled script `mapsearch` is hidden in the app (the web keeps it).
 
 ## Rules for every track
 
