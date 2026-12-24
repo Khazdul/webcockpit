@@ -27,17 +27,12 @@ export interface Lab {
     /** Falls, damage, no flee, one way … after the exits line. */
     exitWarnings: boolean;
   };
-  weather: {
-    /** The app's own sky; off: the web client's engine, as before. */
-    fresh: boolean;
-  };
   notices: { on: boolean; kinds: Record<NoticeKind, boolean> };
 }
 
 export const LAB: Readonly<Lab> = {
   map: { style: 'flat', fog: false, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
-  weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };
 
