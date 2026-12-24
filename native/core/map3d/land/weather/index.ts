@@ -96,7 +96,8 @@ export class LandWeather {
     const l = this.light!;
     const drift = this.seconds * DRIFT;
     this.lay(p).set('uMoon', ...this.moon);
-    p.set('uWeather', this.now.wet * l.outside, this.now.lying, l.night * l.fair * l.outside, this.seconds % 3600).set('uFlash', ...this.flash);
+    // (No moon in the water while the sun still gives half its light.)
+    p.set('uWeather', this.now.wet * l.outside, this.now.lying, ramp(0.55, 0.9, l.night) * l.fair * l.outside, this.seconds % 3600).set('uFlash', ...this.flash);
     return p.set('uValley', this.mist.thick, this.mist.high, (-WIND[0] * drift) % 1, (-WIND[1] * drift) % 1).tex('uHollow', UNIT, this.hollow);
   }
   /** Ms until the land wants to be drawn again for it. */

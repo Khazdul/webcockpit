@@ -171,10 +171,18 @@ void main() {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
-    float sh = mix(1.0, NEAR && uPx > 40.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    float sh = mix(1.0, NEAR && uPx > 90.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     float ao = g.a * (1.0 - 0.86 * t.r);
     // (Under a roof it is dry; a road is trodden, and has the most puddles.)
-    float under = k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy) && uHouses > uOutside) ? 0.0 : 1.0, trodden = k.r == 11 || k.r == 2 ? 1.0 : 0.0;
+    float under = k.b == 2 && uHouses > uOutside && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? 0.0 : 1.0, trodden = 0.0;
+    if (uWeather.x + uWeather.y > 0.0 && under > 0.0) {
+      // (No squares: it goes over from room to room, and out in the land it is the road itself.)
+      vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.5, f = smoothstep(0.2, 0.8, fract(q));
+      ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
+      vec4 w;
+      for (int j = 0; j < 4; j++) { int r = int(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0).r * 255.0 + 0.5); w[j] = r == 2 ? 1.0 : r == 11 ? 0.2 + 0.8 * smoothstep(0.02, 0.14, (c.r - c.g) / (c.r + c.g + 1e-3)) : 0.0; }
+      trodden = mix(mix(w.x, w.y, f.x), mix(w.z, w.w, f.x), f.y);
+    }
     a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * t.g * uLamp));
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
@@ -232,7 +240,14 @@ void main() {
   float hereabouts = 1.0 - smoothstep(1.5, 5.0, distance(vP.xy, uLantern.xy));
   if (room && k.b != 2) col *= 1.0 - line * mix(k.b == 1 ? 0.06 : 0.16, 0.26, hereabouts) * smoothstep(0.30, 0.62, d2.b + 0.3 * hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.78, smoothstep(0.0, 1.4, far));
-  float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(veiled(film(mix(misty(aired(inValley(col, vP), vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
+  // (The sea of mist and its drift are five looks at a texture: only where there is some of it.)
+  float gone = unseen(vP.xy);
+  if (far > 5.0) {
+    float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
+    gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
+  }
+  col = misty(aired(inValley(col, vP), vP), vP, 0.0);
+  if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
+  o = vec4(veiled(film(col)), 1.0);
 }`;
 

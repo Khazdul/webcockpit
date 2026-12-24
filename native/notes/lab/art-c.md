@@ -28,3 +28,49 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 - `textureLod` with the size reckoned once, not `textureGrad`. The sheet of `touch.ts` has smaller sizes: read whole from high up it was most of the ground's extra price.
 - From high up (26 dots a room and less) the ground has a program without what is only seen near.
 
+- Shapes by rank (`../rank.ts`): three of each house and wall; the far one (`far.ts`) has some twenty triangles in the same materials.
+- `discard` only in the program for trees with leaves: with it in the common one a wood cost 5 ms more, for the card then draws what is hidden too.
+- The sea of mist and its drift are reckoned only where there is some of it.
+- The finest sheets of the ground begin at 10 px a room, not 7: the smaller triangles cost 5 ms there and showed nothing.
+
+## What it costs
+
+Milliseconds a frame with the view moving, 3456 x 2160, Iris Xe. The land of `native/lab` (669524ba) and this one take turns, frame by frame, in one page
+(`bench` in `look.mjs`; best eighth). On battery, both alike; a busy card gives larger numbers for both.
+
+| px a room | where | before | now | more |
+|---|---|---|---|---|
+| 110 | Bree | 10.2 | 12.5 | 2.3 |
+| 60 | Bree | 11.6 | 13.9 | 2.3 |
+| 60 | Bree, night | 12.2 | 14.5 | 2.3 |
+| 60 | Bree, seen lower | 15.6 | 17.7 | 2.1 |
+| 60 | a wood | 15.6 | 16.4 | 0.8 |
+| 30 | Bree | 17.5 | 20.5 | 3.0 |
+| 18 | Bree | 23.6 | 26.4 | 2.8 |
+| 12 | Bree | 22.1 | 23.4 | 1.3 |
+| 9.5 | Bree | 16.6 | 17.3 | 0.7 |
+| 8 | Bree | 16.5 | 16.9 | 0.4 |
+| 5 | Bree | 18.8 | 18.1 | -0.7 |
+
+In the app (`drag.sh land`) only the run at `ZOOM=-9` was undisturbed: 51-66 pictures/s against 57-66. The near ones were spoilt by others on the card, and
+that build is older than the last two savings: to be run again on a quiet machine, on mains.
+Getting ready: 1.4 s of work in all on a fairly calm machine, some 0.3 s more than before (2.3 s on a busy one). Triangles in the picture: 430 000 to 880 000 (`TRIANGLES=1`, tests/dusk.test.ts).
+
+## Weather
+
+The near ground, houses and streets take wet, puddles, snow, flashes and valley mist from `../weather`. Two things mended on the way:
+snow lay thinner on roads in squares (now it goes over from room to room), and the moon's road lay in the water while the sun was up (`weather/index.ts`: it went by how dark the day was).
+
+## Not done, or not good enough
+
+- Bag End from inside is a box with thick straight walls: a hobbit's hole should have round passages.
+- Tables, stools and other small things are spidery close by.
+- Rivendell's paving lies as islands in the grass with straight walks between; the elves' houses are much alike.
+- The outsides of large caves are a flat field of rock with a kerb.
+- Houses of very many rooms have no roof, as before, and stand out as brown floors from high up.
+- Not looked at in the app's own window by eye, nor on Windows or macOS.
+
+## Next
+
+1. `drag.sh land` on a quiet machine, both builds, at 0, 6 and -9 notches.
+2. Round walls for hobbits' holes; then the elves' courts.

@@ -255,8 +255,15 @@ void main() {
   }
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
-  float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(veiled(film(mix(misty(aired(inValley(col, vP), vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
+  // (The sea of mist and its drift are five looks at a texture: only where there is some of it.)
+  float gone = unseen(vP.xy);
+  if (far > 5.0) {
+    float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
+    gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
+  }
+  col = misty(aired(inValley(col, vP), vP), vP, 0.0);
+  if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
+  o = vec4(veiled(film(col)), 1.0);
 }`;
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
@@ -381,6 +388,7 @@ class Land implements Style {
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
   private readonly first: Program;
+  private readonly leaves: Program;
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
@@ -411,7 +419,9 @@ class Land implements Style {
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
     });
-    this.things = make(THING_FS, 'things');
+    this.things = make(THING_FS.replace(CUT, ''), 'things');
+    // (No leaves to cut out: `discard` keeps the card from leaving out what is hidden.)
+    this.leaves = new Program(gl, 'trees', thingVs('stand', false), THING_FS);
     this.first = new Program(gl, 'trees, how deep', thingVs('stand', false), FIRST_FS);
     this.dark = { ...make(NOTHING, 'shadows'), ground: new Program(gl, 'shadow', LAND_VS, NOTHING) };
     this.sheets = [64, 32, 16].map((n) => {
@@ -488,7 +498,7 @@ class Land implements Style {
     const blocks = this.blocks!;
     const view = blocks.seen(cam);
     const seen = view.blocks;
-    const sheetOf = this.sheets[px > 30 ? 0 : px > 14 ? 1 : 2]!;
+    const sheetOf = this.sheets[px > 30 ? 0 : px > 20 ? 1 : 2]!;
     // Fewer and larger trees as one rises.
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
@@ -545,7 +555,7 @@ class Land implements Style {
         if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), view.each(t.start, t.steps, 1, t.draw);
         continue;
       }
-      this.dusk.dress(common(pick(this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
+      this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
       const again = leafy && t.how === 'tree';
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);
@@ -633,7 +643,7 @@ class Land implements Style {
   dispose(): void {
     this.clear();
     this.plane.dispose();
-    for (const p of [...this.painters, this.mist, this.first, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    for (const p of [...this.painters, this.mist, this.first, this.leaves, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.life.dispose();
