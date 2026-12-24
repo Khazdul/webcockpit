@@ -1,0 +1,121 @@
+// The flat map with its layers lit (field.ts, core/map-layers.ts): the web
+// client's renderer and two draws of its own, each one triangle over the
+// picture: the lit rooms under the walls and signs, the patches from afar
+// over the rooms. What is not lit steps back under both.
+
+import type { MapData } from '../../../src/map/model';
+import { type RGBA, isTransparentBackground } from '../../../src/map/render/palette';
+import type { RoomLayers } from '../../../src/map/render/renderer';
+import { WebGLMapRenderer } from '../../../src/map/render/webgl';
+import type { View } from '../../../src/map/view';
+import { type GL, LitField, type Shader, nearness, program, softLevel } from './field';
+
+const VS = /* glsl */ `#version 300 es
+uniform vec4 uView;
+uniform float uW;
+out vec2 vAt;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
+  vAt = p * uW / uView.zw + uView.xy;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const VEIL_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 oColor;
+void main() { oColor = uColor; }`;
+
+export class FlatMap extends WebGLMapRenderer {
+  private lit: RoomLayers | null = null;
+  private data: MapData | null = null;
+  /** Made at the first draw that needs it, let go when nothing is lit. */
+  private made: { field: LitField; veil: Shader; vao: WebGLVertexArrayObject; gl: GL } | null = null;
+  private back: RGBA = [0, 0, 0, 1];
+  private size = { w: 1, dpr: 1 };
+
+  override setBackground(color: RGBA): void {
+    super.setBackground(color);
+    this.back = color;
+  }
+  override resize(width: number, height: number, dpr: number): void {
+    super.resize(width, height, dpr);
+    this.size = { w: Math.max(1, width), dpr: dpr > 0 ? dpr : 1 };
+  }
+  override setMap(map: MapData | null): void {
+    super.setMap(map);
+    this.data = map;
+    this.setLayers(null);
+  }
+  setLayers(layers: RoomLayers | null): void {
+    this.lit = this.data && layers;
+    if (this.lit) this.made?.field.set(this.data!, this.lit);
+    else this.free();
+  }
+
+  protected override overGround(gl: GL, view: View, kx: number, ky: number): boolean {
+    if (!this.lit) return false;
+    const field = this.begin(gl);
+    const near = nearness(44 * view.zoom);
+    if (field.ground) this.draw(gl, view, kx, ky, -2, 0.94);
+    if (field.layers && near > 0) {
+      this.veil(gl, 0.5 * near);
+      this.draw(gl, view, kx, ky, -1, near);
+    }
+    return true;
+  }
+  protected override overLayers(gl: GL, view: View, kx: number, ky: number): void {
+    const far = 1 - nearness(44 * view.zoom);
+    if (!this.lit?.lit.length || far <= 0) return;
+    this.begin(gl);
+    this.veil(gl, 0.42 * far);
+    this.draw(gl, view, kx, ky, softLevel(44 * view.zoom), far);
+  }
+
+  private begin(gl: GL): LitField {
+    if (!this.made) {
+      this.made = { field: new LitField(gl, VS, ['uView', 'uW']), veil: program(gl, VS, VEIL_FS, ['uView', 'uW', 'uColor']), vao: gl.createVertexArray()!, gl };
+      this.made.field.set(this.data!, this.lit!);
+    }
+    return this.made.field;
+  }
+  private draw(gl: GL, view: View, kx: number, ky: number, level: number, share: number): void {
+    const { field, vao } = this.made!;
+    const w = 60 - 7 * view.layer;
+    const u = field.use(view.layer, (kx * this.size.w) / 2 / w, this.size.dpr);
+    gl.uniform4f(u.uView!, view.x, view.y, kx, ky);
+    gl.uniform1f(u.uW!, w);
+    field.what(level, share);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** The background over all that is drawn, not over a clear pane's empty space (webgl.ts `fade`). */
+  private veil(gl: GL, a: number): void {
+    const { p, u } = this.made!.veil;
+    const clear = isTransparentBackground(this.back);
+    gl.useProgram(p);
+    gl.uniform4f(u.uView!, 0, 0, 1, 1);
+    gl.uniform1f(u.uW!, 1);
+    const [r, g, b] = this.back;
+    if (clear) {
+      gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.uniform4f(u.uColor!, r * a, g * a, b * a, a);
+    } else gl.uniform4f(u.uColor!, r, g, b, a);
+    gl.bindVertexArray(this.made!.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (clear) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  private free(): void {
+    if (!this.made) return;
+    const { field, veil, vao, gl } = this.made;
+    field.dispose();
+    gl.deleteProgram(veil.p);
+    gl.deleteVertexArray(vao);
+    this.made = null;
+  }
+  override dispose(): void {
+    super.dispose();
+    this.free();
+  }
+}

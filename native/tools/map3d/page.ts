@@ -1,0 +1,135 @@
+// The map in 3D in a browser, for looking at its styles: tools/map3d/look.mjs
+// opens it and takes pictures. The same code as the app's thread runs, with a
+// canvas for the picture and for the names.
+import { readMm2, inflateZlib } from '../../../src/map/mm2';
+import { StyledRenderer } from '../../core/map3d/styled';
+import { litRooms } from '../../core/map-layers';
+import { STYLES } from '../../core/map3d/index';
+import { NOON } from '../../core/map3d/light';
+import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
+import type { Drawing } from '../../core/map3d/labels';
+import { pxPerRoom } from '../../../src/map/view';
+
+const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+/** Reads back the one kind of SVG labels.ts writes. */
+const drawing: Drawing = (svg, w, h) => {
+  pad.canvas.width = w;
+  pad.canvas.height = h;
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  for (const t of doc.querySelectorAll('text')) {
+    const a = (n: string) => t.getAttribute(n) ?? '';
+    pad.font = `${a('font-weight')} ${a('font-size')}px ${a('font-family')}, monospace`;
+    pad.letterSpacing = `${a('letter-spacing') || 0}px`;
+    pad.textAlign = 'center';
+    pad.lineJoin = 'round';
+    if (a('fill') === 'none') {
+      pad.strokeStyle = a('stroke');
+      pad.lineWidth = Number(a('stroke-width'));
+      pad.strokeText(t.textContent!, Number(a('x')), Number(a('y')));
+    } else {
+      pad.fillStyle = a('fill');
+      pad.fillText(t.textContent!, Number(a('x')), Number(a('y')));
+    }
+  }
+  const d = pad.getImageData(0, 0, w, h).data;
+  const data = new Uint8Array(d.length);
+  for (let i = 0; i < d.length; i += 4) {
+    for (let k = 0; k < 3; k++) data[i + k] = (d[i + k]! * d[i + 3]!) / 255;
+    data[i + 3] = d[i + 3]!;
+  }
+  return { width: w, height: h, data };
+};
+
+interface Shot {
+  style?: 'flat' | 'land' | 'board' | 'parchment';
+  /** CSS size and device px to one. */
+  w?: number; h?: number; dpr?: number;
+  /** Where: a room's name (its first), `#index`, or x, y. */
+  at?: string | [number, number];
+  /** Among the rooms of that name. */
+  n?: number;
+  /** View.zoom, or px a room. */
+  zoom?: number;
+  px?: number;
+  yaw?: number; tilt?: number;
+  sky?: Partial<typeof NOON>;
+  you?: boolean;
+  path?: number;
+  time?: number;
+  /** The map's layers (core/map-layers.ts). */
+  layers?: string[];
+  /** Draws so many frames and says how long each took. */
+  bench?: number;
+}
+
+const canvas = document.querySelector('canvas')!;
+const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
+for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
+let errors: string[] = [];
+const r = new StyledRenderer({
+  gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  assets: async (p) => (await fetch(`/map/${p}`)).blob(),
+});
+r.still = true;
+const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
+const g0 = performance.now();
+r.setMap(map);
+await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack')]);
+
+const find = (name: string, n = 0): number => {
+  if (name.startsWith('#')) return Number(name.slice(1));
+  for (let i = 0; i < map.roomCount; i++) if (map.names[i]!.toLowerCase().includes(name.toLowerCase()) && n-- <= 0) return i;
+  throw new Error(`no room ${name}`);
+};
+
+Object.assign(window, {
+  gpu: () => {
+    const e = gl.getExtension('WEBGL_debug_renderer_info');
+    return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?';
+  },
+  async shot(o: Shot): Promise<unknown> {
+    errors = [];
+    const { w = 850, h = 550, dpr = 2 } = o;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    r.resize(canvas.width, canvas.height, dpr);
+    r.choose(o.style ?? 'land');
+    r.setSky({ ...NOON, ...o.sky });
+    r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
+    r.cam.north();
+    const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;
+    const zoom = o.zoom ?? (o.px ?? 44) / pxPerRoom(1, 0);
+    const view = { x: room >= 0 ? map.x[room]! + 0.5 : (o.at as [number, number])?.[0] ?? 217, y: room >= 0 ? map.y[room]! + 0.5 : (o.at as [number, number])?.[1] ?? -83, zoom, layer: room >= 0 ? map.z[room]! : 0 };
+    const path: number[] = [];
+    for (let q = room, d = -1, i = 0; q >= 0 && i < (o.path ?? 0); i++) {
+      const open = [0, 1, 2, 3].filter((k) => k !== (d ^ 1) && map.outStart[q * 7 + k + 1]! > map.outStart[q * 7 + k]!);
+      d = open.includes(d) ? d : open[0] ?? -1;
+      if (d < 0) break;
+      q = map.outTo[map.outStart[q * 7 + d]!]!;
+      path.push(q);
+    }
+    const scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    r.setScene(scene);
+    r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
+    const t0 = performance.now();
+    let n = 0;
+    do r.render(view); while (!r.complete && ++n < 4000);
+    const made = performance.now() - t0;
+    for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
+    const px = new Uint8Array(4);
+    let ms: number[] = [];
+    for (let i = 0; i < (o.bench ?? 0); i++) {
+      const a = performance.now();
+      r.render({ ...view, x: view.x + i * 0.02 });
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      ms.push(performance.now() - a);
+    }
+    ms = ms.sort((a, b) => a - b);
+    const e = gl.getError();
+    if (e) errors.push(`GL ${e}`);
+    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+  },
+});
+document.title = `ready ${Math.round(performance.now() - g0)}`;

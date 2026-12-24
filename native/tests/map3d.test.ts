@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readMm2 } from '../../src/map/mm2';
+import type { MapData } from '../../src/map/model';
+import { defaultView, pxPerRoom } from '../../src/map/view';
+import { Camera } from '../core/map3d/camera';
+import { LightNow, NOON, lightOf } from '../core/map3d/light';
+import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
+
+let map: MapData;
+let o: World;
+beforeAll(async () => {
+  map = await readMm2(new Uint8Array(readFileSync('public/map/arda.mm2')));
+  o = worldOf(map);
+});
+const named = (name: string): number => map.names.findIndex((n) => n.includes(name));
+
+describe('the ground', () => {
+  it('is the same every time, and made once for a map', () => {
+    expect(worldOf(map)).toBe(o);
+    expect(Buffer.from(buildWorld(map).corner.buffer).equals(Buffer.from(o.corner.buffer))).toBe(true);
+  });
+  it('is high in the mountains, low in the rivers, and never so steep that a room is hidden', () => {
+    const mean = (t: number): number => {
+      const all = [...map.terrain.keys()].filter((r) => map.terrain[r] === t && map.z[r] === 0);
+      return all.reduce((n, r) => n + o.floor[r]!, 0) / all.length;
+    };
+    expect(mean(T.MOUNTAINS)).toBeGreaterThan(2.5);
+    expect(mean(T.HILLS)).toBeGreaterThan(mean(T.FIELD) + 0.3);
+    expect(mean(T.WATER)).toBeLessThan(mean(T.FIELD));
+    let steep = 0;
+    for (let c = 0; c < o.w * o.h; c++) {
+      if (o.room[c]! < 0) continue;
+      const k = Math.floor(c / o.w) * (o.w + 1) + (c % o.w);
+      steep = Math.max(steep, Math.abs(o.corner[k]! - o.corner[k + o.w + 1]!), Math.abs(o.corner[k]! - o.corner[k + 1]!));
+    }
+    expect(steep).toBeLessThan(0.9);
+  });
+  it('knows houses, caves and the sky, also a pond in a cave', () => {
+    expect(o.inside[named('Sign of the Prancing Pony')]).toBe(OUTSIDE);
+    expect(o.inside[map.terrain.indexOf(T.INDOORS)]).toBe(BUILDING);
+    expect(o.inside[map.terrain.indexOf(T.CAVERN)]).toBe(CAVE);
+    expect([...map.terrain.keys()].some((r) => isWet(map.terrain[r]!) && map.terrain[r] !== T.UNDERWATER && o.inside[r] === CAVE)).toBe(true);
+  });
+  it('has the sides of the rooms and the exits that lead elsewhere', () => {
+    for (let r = 0; r < map.roomCount; r += 7) {
+      for (let d = 0; d < 4; d++) {
+        const s = o.side[r * 4 + d]!;
+        if ((s & 7) === SIDE.WALL) expect(map.exitFlags[r * 7 + d]! & 1).toBe(0);
+        if (s & NEXT && map.z[r] === 0) expect(roomOn(o, map.x[r]! + [0, 0, 1, -1][d]!, map.y[r]! + [1, -1, 0, 0][d]!, 0)).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(o.links.count).toBeGreaterThan(2000);
+  });
+  it('gives the ground between the rooms the kind of what is around', () => {
+    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) expect([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS]).toContain(o.kind[c]);
+  });
+});
+
+describe('the camera', () => {
+  const made = (): Camera => {
+    const cam = new Camera((x, y) => heightAt(o, x, y), o.top);
+    cam.resize(850, 550, 2);
+    return cam;
+  };
+  const at = { ...defaultView(), x: 400, y: -60, zoom: 0.7 };
+  it('looks at the place, at the flat map\'s scale, and finds the way back from the picture', () => {
+    const cam = made();
+    cam.step(at, 0, true);
+    const p = cam.project(cam.x, cam.y, cam.z)!;
+    expect([p.x, p.y]).toEqual([expect.closeTo(425, 1), expect.closeTo(275, 1)]);
+    expect(cam.scaleAt(p.d)).toBeCloseTo(pxPerRoom(0.7, 0), 3);
+    for (const [x, y] of [[402.5, -58.5], [395.5, -63.5], [404.5, -55.5]] as const) {
+      const q = cam.project(x, y, heightAt(o, x, y))!;
+      const g = cam.groundAt(q.x, q.y)!;
+      expect(Math.hypot(g.x - x, g.y - y)).toBeLessThan(0.3);
+    }
+  });
+  it('north is up: a room to the north is higher in the picture, one to the east to the right', () => {
+    const cam = made();
+    cam.step(at, 0, true);
+    const [c, n, e] = [[400, -60], [400, -58], [402, -60]].map(([x, y]) => cam.project(x!, y!, 0)!);
+    expect(n!.y).toBeLessThan(c!.y);
+    expect(e!.x).toBeGreaterThan(c!.x);
+    cam.turn(150, 40);
+    expect(cam.turned).toBe(true);
+    cam.north();
+    expect(cam.turned).toBe(false);
+    while (cam.step(at, 0.016));
+    expect(cam.yaw).toBe(0);
+  });
+  it('drags the ground with the hand and keeps what is under the wheel', () => {
+    const cam = made();
+    cam.setGround(() => 0, 0);
+    cam.step(at, 0, true);
+    const v = cam.pan(at, 40, -25);
+    cam.step(v, 0.016);
+    const p = cam.project(400, -60, 0)!;
+    expect(Math.hypot(p.x - 465, p.y - 250)).toBeLessThan(3);
+    const g = cam.groundAt(600, 160)!;
+    cam.step(cam.zoomAt(v, 3, 600, 160), 0, true);
+    const q = cam.project(g.x, g.y, 0)!;
+    expect(Math.hypot(q.x - 600, q.y - 160)).toBeLessThan(1);
+  });
+  it('glides after ten steps a second without a jerk, and comes to rest', () => {
+    const cam = made();
+    cam.step(at, 0, true);
+    let v = at;
+    let last = cam.x;
+    const speeds: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      if (i % 6 === 0 && i < 60) v = { ...v, x: v.x + 1 };
+      cam.step(v, 1 / 60);
+      speeds.push((cam.x - last) * 60);
+      last = cam.x;
+    }
+    const mid = speeds.slice(24, 60);
+    expect(Math.min(...mid)).toBeGreaterThan(5);
+    expect(Math.max(...mid)).toBeLessThan(15);
+    let n = 0;
+    while (cam.step(v, 1 / 60) && n < 200) n++;
+    expect(n).toBeLessThan(60);
+    expect(cam.x).toBe(v.x);
+  });
+});
+
+describe('the light', () => {
+  it('has a sun that goes from east to west, a dark night and a dim cave', () => {
+    expect(lightOf({ ...NOON, sun: 0.05 }).dir[0]).toBeGreaterThan(0.5);
+    expect(lightOf({ ...NOON, sun: 0.95 }).dir[0]).toBeLessThan(-0.5);
+    const night = lightOf({ ...NOON, sun: -1, day: 0 });
+    expect(night.sun[0]).toBeLessThan(0.2);
+    expect(night.night).toBe(1);
+    expect(lightOf({ ...NOON, place: 'cave' }).outside).toBeLessThan(0.5);
+  });
+  it('is there at once the first time, then glides and rests', () => {
+    const l = new LightNow();
+    l.set({ ...NOON, sun: -1, day: 0 });
+    expect(l.now.night).toBe(1);
+    l.set(NOON);
+    expect(l.step(0.1)).toBe(true);
+    expect(l.now.night).toBeGreaterThan(0.5);
+    for (let i = 0; i < 30; i++) l.step(0.1);
+    expect(l.now.night).toBe(0);
+    expect(l.step(0.1)).toBe(false);
+  });
+});

@@ -8,6 +8,7 @@ import { SettingsStore } from '../../src/settings/store';
 import type { Cockpit } from '../core/cockpit';
 import type { SendUp } from '../core/balloons';
 import { passengerOf } from '../../src/weather/balloons/passenger';
+import { PlaceWatch } from '../core/place';
 import { Weather } from '../core/weather';
 
 const kill = (seq: number, xpDelta: number): RunEvent => ({ type: 'kill', us: seq, logUs: seq, mobName: 'an orc', xpDelta });
@@ -19,8 +20,10 @@ function setup(chain: RunEvent[]) {
   let tell: ((e: RunEvent) => void) | null = null;
   const at = { W: 1200, H: 900, out: { x: 0, y: 0, w: 900, h: 880 }, panes: [], cell: { w: 9, h: 18, dpr: 2 } };
   const [all, said]: [ToSky[], string[]] = [[], []];
+  const bus = new Bus();
   const weather = new Weather({
-    bus: new Bus(),
+    bus,
+    place: new PlaceWatch(bus),
     game: new GameState(),
     settings,
     cockpit: { setSky: () => {}, inWeather: () => at } as unknown as Cockpit,
