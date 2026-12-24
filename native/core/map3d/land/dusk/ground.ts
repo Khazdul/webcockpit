@@ -55,11 +55,11 @@ void main() {
   // (How fine a texture is asked for is reckoned once: textureGrad is several times as dear.)
   vec2 gx = dFdx(vP.xy), gy = dFdy(vP.xy);
   float grain = 0.25 * log2(max(dot(gx, gx) * dot(gy, gy), 1e-20)) + 9.0;
-  if (NEAR && uPx > 26.0) {
+  if (NEAR && uPx > 34.0) {
     float ratio = (a.g - a.r) / (a.g + a.r + 1e-3);
     float green = smoothstep(-0.11, -0.01, ratio + (d3.b - 0.5) * 0.05) * (1.0 - water);
     vec2 q = vP.xy + (d2.rg - 0.5) * 0.06;
-    float detail = near * smoothstep(26.0, 44.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
+    float detail = near * smoothstep(34.0, 50.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
     if (t.a > 0.02) {
       // (Up to a half: cobbles; over it: laid flags, paler.)
       float fine_ = smoothstep(0.515, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;

@@ -27,11 +27,11 @@ precision mediump float;
 void main() {}`;
 const DRAPED = /^(in|on|den):(floor|wallIn|wallGap|rug)$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
-const HOUSE: Steps = { plain: 36, far: 9, none: 0 };
-const WALL: Steps = { plain: 36, far: 10, none: 0 };
+const HOUSE: Steps = { plain: 36, far: 12.5, none: 0 };
+const WALL: Steps = { plain: 36, far: 14, none: 0 };
 /** Gone before the house itself is only walls and roof. */
-const PART: Steps = { plain: 9, far: 9, none: 9 };
-const SMALL: Steps = { plain: 26, far: 7, none: 7 };
+const PART: Steps = { plain: 12.5, far: 12.5, none: 12.5 };
+const SMALL: Steps = { plain: 26, far: 13, none: 13 };
 
 interface Thing {
   key: Key;
@@ -81,7 +81,7 @@ export class Dusk {
   private readonly dark: Program;
   private readonly glow: Program;
   readonly ground: Program;
-  /** The same without what is only seen near by (px <= 26). */
+  /** The same without what is only seen near by (px <= 34). */
   readonly plain: Program;
   private readonly matter: Matter;
   private readonly touch: Touch;

@@ -616,7 +616,7 @@ class Land implements Style {
     this.dusk.dress(common(this.stairs.prog), light).set('uOpen', open);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
-    const ground = px > 26 ? this.dusk.ground : this.dusk.plain;
+    const ground = px > 34 ? this.dusk.ground : this.dusk.plain;
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
