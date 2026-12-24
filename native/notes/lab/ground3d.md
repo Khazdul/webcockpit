@@ -3,14 +3,18 @@
 `lab.map.style`: `flat` (the web's renderer, untouched) or a look in `core/map3d/`: `land`, `board`, `parchment`. All runs on the
 map's own thread; the window never waits for it. A style is one file that exports a `MakeStyle` (`style.ts`); `index.ts` has them by name.
 
-**What a style does.** `setWorld(world)`: a new map. `prepare()`: some 5 ms of work at a time until true (the flat map shows meanwhile).
+**What a style does.** `setWorld(world)`: a new map. `prepare()`: some 4 ms of work at a time, never more than 8, until true. The look that is shown goes on
+living meanwhile (`Side` in `styled.ts`: one shown, one being made; 3 ms of work, 2 ms of rest), then a cross-fade of 320 ms. Long work is a generator (`slow.ts`:
+`some(work, ms)`); `yield true` waits for something, as `until(() => program.done)`. Shaders: make every `Program` (gl.ts) at once and wait for `done`; a
+thread of its own compiles them in the app (`Builder`, `app/src/map.rs`). One used before it is done holds the map up.
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
-own accord (`Infinity`: none, `0`: at once). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
+own accord (`Infinity`: none, `0`: at once). `frame.light` has the hour, the moon, the weather and what lives: `live` (0 with Weather off: nothing
+moves of itself), `fair`, `wind`, `late` (0 dusk to 1 dawn). On the battery the frames are half as many (`StyledHost.mains`). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
 everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
 through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`; `look.signs`: the style has its own), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
 A style that throws is dropped for the flat map and says why.
 
-**The world** (`world.ts`, ~150 ms, made once a map). Coordinates are the map's: room (x, y) covers [x, x+1] x [y, y+1], +y north; heights in rooms.
+**The world** (`world.ts`, ~150 ms in slices, made once a map). Coordinates are the map's: room (x, y) covers [x, x+1] x [y, y+1], +y north; heights in rooms.
 The grid is `w x h` cells from `(x0, y0)`: `room` (index or -1), `kind` (terrain, also where no room is), `dist` (cells to the nearest room), `corner`
 (heights, `heightAt(world, x, y)`). A room: `inside` (OUTSIDE, BUILDING, CAVE), `island`, `floor`, `side[r*4 + N S E W]` (`& 7`: WALL, OPEN, DOOR, HIDDEN,
 CLIMB; `& NEXT`: it leads to the room beside). `links`: exits that lead elsewhere. Rooms of other layers (248) stand `LAYER_STEP` a layer up or down.

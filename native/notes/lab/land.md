@@ -8,32 +8,47 @@ on discs by kind (blue water, brown shop, red danger, violet guild, green stable
 the important ones, all from there on or under the mouse. Caves are low rock from outside, cut open and lit when one is in one; in a cave or a house
 the world outside darkens (`uOutside`). From afar the heights grow up to 2.7 times (`Style.lift`) and the great names show.
 
+The land lives (`land/live.ts`), near the player's eye only (from 13 CSS px a room): smoke from chimneys and camps that leans with the wind, clouds' shadows over
+the fields in fair weather, water that glitters most under a low sun, a flock of birds over a wood now and then, flags on inns, mills whose sails turn,
+fish rings, camp fires, glow-worms at night, windows that are lit at dusk and go out one by one (a few stay). Snow lies while it falls in the game; the land
+has no seasons (the owner). With Weather off nothing of this is there and the water is still.
+
 Try it:
-1. Settings, Mapper, Map: "Landscape" (some seconds the first time; the flat map shows meanwhile).
+1. Settings, Mapper, Map: "Landscape" (1 to 4 s; the map shown goes on living meanwhile, then they fade over).
 2. Walk; wheel from a house to all of Middle-earth; drag to pan.
 3. Right button (or Shift) and drag: turn and tilt. The compass, bottom right: north again.
 4. Go into the inn in Bree, and into a cave. Come back at dusk and at night.
-5. Zoomed out: hover a room for its symbols.
+5. Bree in the evening for smoke and windows; "A Mill Yard" for the sails. Settings, Weather off: all still.
 
 Cost (Iris Xe, mains, some other work on the machine, `tools/map3d/look.mjs` with `bench`, from call to finished picture, median):
 pane 1700x1100: 5 ms at 44 px a room, 8 at 20 (12 tilted low), 11 at 8, 19 for the whole land. Full screen 3456x2160: 12, 24, 26, 24 ms (with
 the machine fully busy with builds up to 43); there the land is drawn with 4.4 million dots at most and made larger, names and tokens sharp. A still picture: no
-frames; with water in it 12 a second. Getting ready: 2 to 5 s in the
-tool's browser, in some 250 steps, most of them a few ms, **but one of 1.7 to 2 s** (the ground's shaders are compiled, `Baked`) and one of 0.3 to 0.4 (the
-look's own shaders): the map's thread stands still then, so the flat map does not move. Not measured in the app. Memory on the card by reckoning:
+frames; 12 a second with water in it, 15 with smoke, up to 30 while birds or sails are there.
+With the living land: 3 to 5 ms in a pane 1000x828, 12 in full screen 3432x2112 (11 without).
+
+In the app (stand-in's world, to the finished picture): pane median 4 to 8 ms, worst mostly 8 to 20; full screen 16 to 23, worst 26 to 35 (52 as it opens).
+Getting ready, from the choice: first start 3.0 to 3.7 s, second 1.0 to 1.8 s (before: up to 11 and 6 s, of which 3.6 s and more at a stand). The longest hold
+of the map's thread: 10 to 16 ms on a quiet machine, 25 to 30 on a very busy one, 40 once; the first frame of the land 27 to 35 ms. What is left over 8 ms
+is single calls to the driver (a large picture made, its smaller copies) that cannot be cut. Parchment: 1.4 s, longest 7 to 9 ms; board: 1.2 s, 8 ms.
+The drawing card's driver keeps compiled shaders on disk itself, so the app keeps none; the world's own work is under a second in slices, so nothing is kept for it either.
+Memory on the card by reckoning:
 about 130 MB, all let go when the look is left.
 
 Checked: types, unit tests (`tests/map3d.test.ts`), the web's map tests, the app on the stand-in's world (walking, wheel, turning, compass, a shop entered).
 `tools/scenes.mjs`: `play` differs as it did before this track, `settings` by the Notices tab.
 
 Not done, or not looked at:
-- The long steps above: smaller shaders, or compiled one a step.
 - Rooms on other layers (248) are hidden below the ground or plain slabs above it.
-- Latency of the text while the ground is painted is not measured; nor frame times in the app's own window.
-- The way, pins, layers, fog and names are looked at over this ground in the tool's pictures, not in the app; a script's marks and a group's tokens in neither.
+- Latency of the text while the ground is painted is not measured.
+- The way, pins, layers, fog and tokens of a group are looked at in the app; a script's marks only in the tool (there the mark's label lies over the
+  player's face when the mark is on the same room).
+- The hour, the moon, rain, snow and fog of the game are followed (tried in the app: clear, rain, snow, fog, sunset, night, a full moon and none), once the client knows the game's clock
+  (`time`, or saved from before). Until then the map has day, as the sky has.
+- Battery: the halved rate is not tried on a machine on battery.
 - Decided by the owner (24 Dec): colours A (natural) drawn a bit towards B (dark); caves from outside as low stone with a dark mouth.
 - A room with more than three symbols shows three. Trails and notes of the flat map (no ride, sundeath) are not shown.
 - The great names find their places by room names; a map with other names has fewer.
 
-Next: bridges where a road crosses water; boats, smoke from chimneys; fires in caves that flicker; keep the painted
-ground on disk so that it is there at once.
+Films: `look.mjs` with `film` in a shot (`seconds`, `sky` by the second, `walk`), needs ffmpeg.
+
+Next: bridges where a road crosses water; boats; fires in caves that flicker; smoke and birds on the parchment, drawn.

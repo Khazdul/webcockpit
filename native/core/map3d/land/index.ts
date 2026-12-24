@@ -636,7 +636,7 @@ class Land implements Style {
         r.line(pts, [0.93, 0.78, 0.5], 0.34, 0.03, 1);
       }
     });
-    return Math.min(lives, sky.wait, px > 5 && this.waterIn(box, seen) ? 80 : Infinity);
+    return Math.min(lives, sky.wait, px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   /** Water in the picture: then it flows, at a low rate. */
