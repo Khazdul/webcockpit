@@ -4,10 +4,17 @@
 import type { Pass } from '../pass';
 import { Cave } from './cave';
 import { Clouds } from './clouds';
+import { Body } from './body';
+import { Fog } from './fog';
 import { Ground } from './ground';
-import { Heaven } from './heaven';
+import { Darkness, Heaven } from './heaven';
 import { House } from './house';
+import { Rain } from './rain';
 import { Rays } from './rays';
 import { Rims } from './rims';
+import { Snow } from './snow';
+import { Storm } from './storm';
 
-export const passes = (): Pass[] => [new Heaven(), new Clouds(), new Rays(), new Ground(), new Cave(), new House(), new Rims()];
+// (Rain and fog that are still on their way out stay outside a cave's mouth.)
+export const passes = (): Pass[] =>
+  [new Heaven(), new Clouds(), new Storm(), new Rays(), new Ground(), new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Rims(), new Body()];

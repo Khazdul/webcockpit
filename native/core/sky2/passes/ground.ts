@@ -64,7 +64,7 @@ void main() {
     }
   }
   float show = uK.x * mix(0.14, 1.0, band(P.x)) * smoothstep(uSize.y * ${TOP}, uSize.y * ${TOP} + 80.0, P.y);
-  o = dithered(quietly(c, P.x) * show);
+  o = dithered(quietly(c, P) * show);
 }`;
 
 const WOOD = `
@@ -131,7 +131,7 @@ void main() {
     c.rgb += vec3(0.62, 0.52, 0.10) * (smoothstep(2.6, 0.8, length(v * vec2(0.8, 1.2))) * 0.42 + 0.03 * exp(-dot(v, v) / 90.0)) * e.z;
   }
   float show = uK.x * mix(0.10, 1.0, pow(smoothstep(0.10, 0.70, p.x / uSize.x), 1.3));
-  o = dithered(quietly(c, P.x) * show);
+  o = dithered(quietly(c, P) * show);
 }`;
 
 const RIDGE = `
@@ -159,7 +159,7 @@ void main() {
       c.rgb += uShine * uK.z * smoothstep(0.42, 0.72, w) * (0.35 + 0.65 * at) * smoothstep(0.0, 0.25, far) * 0.30;
     }
   }
-  o = dithered(quietly(c, P.x) * uK.x * mix(0.14, 1.0, band(P.x)) * smoothstep(uSize.y * 0.50, uSize.y * 0.62, P.y));
+  o = dithered(quietly(c, P) * uK.x * mix(0.14, 1.0, band(P.x)) * smoothstep(uSize.y * 0.50, uSize.y * 0.62, P.y));
 }`;
 
 const UNDER = `
@@ -179,7 +179,7 @@ void main() {
   float f = down > 0.70 ? net(vec2((P.x - uSize.x * 0.58) / (0.16 + (down - 0.62)) * 0.0011, 1.9 / (0.16 + (down - 0.62)))) * smoothstep(0.70, 0.92, down) : 0.0;
   c += (vec3(0.45, 0.85, 0.80) * s * 0.30 + vec3(0.25, 0.60, 0.52) * f * 0.16) * uK.y;
   c *= mix(0.16, 1.0, pow(smoothstep(0.10, 0.72, uv.x), 1.2));
-  c = quietly(vec4(c, 1.0), P.x).rgb;
+  c = quietly(vec4(c, 1.0), P).rgb;
   o = dithered(vec4(c, 0.85) * uK.x);
 }`;
 

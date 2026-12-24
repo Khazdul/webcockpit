@@ -1,0 +1,74 @@
+// How far the game's text reaches to the right, by height: the sky keeps calm
+// behind it (engine.ts), and what is placed at random finds a place beside
+// it. It gives way to a new line at once and comes back slowly, and a line
+// has some room above and below it, so that the edge is a soft slope and
+// never the lines' own shape. Pure.
+
+const N = 64;
+/** Room above and below a line, px, before the slope begins. */
+const ROOM = 104;
+const LEAST = 14;
+/** Seconds: giving way, coming back. */
+const AWAY = 0.12;
+const BACK = 3.5;
+/** The soft edge begins and ends so far from the text, px (glsl.ts `text`). */
+const EDGE = [14, 210] as const;
+
+export class Reach {
+  /** What is so now, by height; 0: no text there. */
+  readonly now = new Float32Array(N);
+  private readonly to = new Float32Array(N);
+  private height = 1;
+  private first = true;
+  moving = false;
+
+  /** The rows as they are drawn: y of the middle, x of the end, … logical px. */
+  rows(v: ArrayLike<number>, H: number): void {
+    const { to } = this;
+    const [raw, own] = [new Float32Array(N), new Float32Array(N)];
+    const put = (into: Float32Array, y: number, x: number, room: number): void => {
+      for (let k = Math.max(0, Math.floor(((y - room) / H) * N)); k <= Math.min(N - 1, Math.floor(((y + room) / H) * N)); k++) into[k] = Math.max(into[k]!, x);
+    };
+    for (let i = 0; i + 1 < v.length; i += 2) {
+      const [y, x] = [v[i]!, v[i + 1]!];
+      if (x <= 0) continue;
+      put(raw, y, x, ROOM);
+      put(own, y, x, LEAST);
+    }
+    // The slope from a long line to short ones: never under what a line needs.
+    for (let i = 0; i < N; i++) {
+      let [s, w] = [0, 0];
+      for (let k = -9; k <= 9; k++) {
+        const q = Math.exp((-k * k) / 18);
+        s += q * raw[Math.min(N - 1, Math.max(0, i + k))]!;
+        w += q;
+      }
+      to[i] = Math.max(own[i]!, s / w);
+    }
+    if (this.first) this.now.set(to);
+    this.first = false;
+    this.moving = true;
+  }
+  step(dt: number, H: number): void {
+    this.height = H;
+    if (!this.moving) return;
+    let most = 0;
+    for (let i = 0; i < N; i++) {
+      const d = this.to[i]! - this.now[i]!;
+      this.now[i] = this.now[i]! + d * (1 - Math.exp(-dt / (d > 0 ? AWAY : BACK)));
+      most = Math.max(most, Math.abs(d));
+    }
+    if (most > 2) return;
+    this.now.set(this.to);
+    this.moving = false;
+  }
+  at(y: number): number {
+    return this.now[Math.min(N - 1, Math.max(0, Math.floor((y / this.height) * N)))]!;
+  }
+  /** 1 behind the text, 0 well beside it. */
+  k(x: number, y: number): number {
+    const r = this.at(y);
+    const u = Math.min(1, Math.max(0, (x - r - EDGE[0]) / (EDGE[1] - EDGE[0])));
+    return r <= 0 ? 0 : 1 - u * u * (3 - 2 * u);
+  }
+}

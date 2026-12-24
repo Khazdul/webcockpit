@@ -17,7 +17,7 @@ uniform vec3 uFire, uFireCol, uCandle, uCandleCol;
 uniform vec2 uSway;
 uniform vec3 uWindow, uInCol, uSkyCol;    // where it is; what falls in through it, and its own soft light
 uniform vec3 uWood, uPlaster, uStone;
-uniform float uReach;
+uniform float uFalls;
 void main() {
   vec2 uv = P / uSize;
   vec4 g = texture(uHow, uv), w = texture(uWhat, uv);
@@ -30,9 +30,9 @@ void main() {
   vec3 c0 = uWood * (0.65 + 0.75 * a), c1 = uPlaster * (0.72 + 0.56 * b), c2 = uStone * (0.62 + 0.76 * b);
   vec3 of = w.g < 0.5 ? mix(c0, c1, w.g * 2.0) : mix(c1, c2, w.g * 2.0 - 1.0);
   vec3 l = uFire - p; float far = length(l); l /= far;
-  float fall = 1.0 / (1.0 + far * far * uReach);
+  float fall = 1.0 / (1.0 + far * far * uFalls);
   vec3 c = of * uFireCol * sat((dot(n, l) + 0.15) / 1.15) * seen * fall;
-  c += of * uFireCol * vec3(0.95, 0.72, 0.58) * 0.085 * g.w * g.w / (1.0 + far * far * uReach * 0.4);
+  c += of * uFireCol * vec3(0.95, 0.72, 0.58) * 0.085 * g.w * g.w / (1.0 + far * far * uFalls * 0.4);
   if (luma(uCandleCol) > 0.0) { vec3 k = uCandle - p; float q = dot(k, k); c += of * uCandleCol * sat((dot(n, normalize(k)) + 0.25) / 1.25) / (1.0 + q * 2.2) * g.w; }
   // From without: a patch on the floor, and what the window gives the room round it.
   c += of * uInCol * w.a;
@@ -94,13 +94,13 @@ void main() {
   float lu = luma(c); c *= 1.22 * lu / (lu + 0.036) + 0.07;
   vec2 e = (uv - 0.5) * 2.0;
   c *= (1.0 - 0.18 * dot(e, e));
-  c = quiet(c, P.x);
+  c = quiet(c, P);
   // The candle's own flame: small, and the brightest there is.
   if (luma(uCandleCol) > 0.0) {
     vec2 f = P - placeOf(uCandle); float px = uLens.z * uSize.x / uCandle.z;
     vec2 q = f / px; q.x += 0.006 * sin(uTime * 3.1) * sat(-q.y * 20.0);
     float body = smoothstep(1.0, 0.55, length(vec2(q.x / (0.0115 * sat(0.35 + (q.y + 0.045) * 14.0)), (q.y + 0.012) / 0.040)));
-    c += (vec3(1.0, 0.62, 0.24) * body * 0.16 + uCandleCol * (0.016 * exp(-dot(q, q) * 130.0) + 0.004 * exp(-length(q) * 4.5))) * beside(P.x);
+    c += (vec3(1.0, 0.62, 0.24) * body * 0.16 + uCandleCol * (0.016 * exp(-dot(q, q) * 130.0) + 0.004 * exp(-length(q) * 4.5))) * beside(P);
   }
   o = dithered(vec4(pow(c * uAll, vec3(1.0 / 2.2)), 0.0));
 }`;
@@ -109,13 +109,13 @@ const MOTE_V = `
 layout(location=0) in vec4 aAt;     // place (px), size, how long
 layout(location=1) in vec4 aLit;
 layout(location=2) in vec2 aWay;    // which way it is drawn out
-out vec2 q; flat out vec4 lit; out float at;
+out vec2 q; flat out vec4 lit; out vec2 at;
 void main() {
   q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; lit = aLit;
-  vec2 p = aAt.xy + (q.x * aWay * aAt.w + q.y * vec2(-aWay.y, aWay.x)) * aAt.z; at = p.x;
+  vec2 p = aAt.xy + (q.x * aWay * aAt.w + q.y * vec2(-aWay.y, aWay.x)) * aAt.z; at = p;
   gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
-const MOTE = 'in vec2 q; flat in vec4 lit; in float at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at)) * mix(0.55, 1.0, panes(at)), 0.0); }';
+const MOTE = 'in vec2 q; flat in vec4 lit; in vec2 at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at)) * mix(0.55, 1.0, panes(at.x)), 0.0); }';
 
 const HEARTH: Rgb = [1, 0.54, 0.22];
 const MOTES = 40;
@@ -239,7 +239,7 @@ export class House implements Pass {
       uCandle: r.candle ?? [0, 0, 1], uCandleCol: r.candle ? times([1, 0.6, 0.27], 0.55 * l.flame * (0.9 + 0.1 * Math.sin(s.T * 7.1))) : [0, 0, 0],
       uSway: [f.x, f.y], uWindow: r.window, uInCol: times(out.in, l.window * (this.room === 'arcade' ? 0.9 : 1.1)), uSkyCol: times(out.soft, l.window * (this.room === 'arcade' ? 1.6 : 0.8)),
       uWood: mix3([0.34, 0.20, 0.115], [0.44, 0.27, 0.13], l.smial), uPlaster: mix3([0.50, 0.42, 0.31], [0.60, 0.50, 0.30], l.smial),
-      uStone: mix3([0.36, 0.34, 0.32], [0.56, 0.58, 0.62], l.elven), uReach: r.reach,
+      uStone: mix3([0.36, 0.34, 0.32], [0.56, 0.58, 0.62], l.elven), uFalls: r.reach,
     }, [b.how.tex, b.what.tex]);
     full(pic);
     d.left.room = pic;

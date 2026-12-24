@@ -29,6 +29,8 @@ interface Shot {
   size?: [number, number];
   scale?: number;
   quality?: number;
+  /** How far the text reaches; without: as in the picture of the text. `line`: a long one, there and as far (px). */
+  line?: [number, number];
   /** Without the text and the panes. */
   bare?: boolean;
 }
@@ -47,6 +49,8 @@ function geometry(o: Shot): Geometry {
 
 let canvas: HTMLCanvasElement;
 let overlay: WebGLTexture | null = null;
+/** The text's rows in the picture of it: y, x of the end. */
+let lines: number[] = [];
 const out = { back: null as Target | null, front: null as Target | null };
 let clock = 1.8e12;
 const now = (): number => clock;
@@ -82,13 +86,23 @@ const api = {
       const img = await createImageBitmap(await (await fetch(over)).blob());
       const c = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
       c.drawImage(img, 0, 0);
+      const px = c.getImageData(0, 0, img.width, img.height).data;
+      const k = img.width / W0;
+      for (let y = 0; y < H0 - 40; y += 6) {
+        let end = 0;
+        for (let x = 0; x < W0 * 0.695; x += 1) {
+          const i = 4 * (Math.floor(y * k) * img.width + Math.floor(x * k));
+          if (px[i]! + px[i + 1]! + px[i + 2]! > 150) end = x + 6;
+        }
+        if (end) lines.push(y, end);
+      }
       overlay = texture(img.width, img.height, { data: new Uint8Array(c.getImageData(0, 0, img.width, img.height).data.buffer) });
     }
     const e = g.getExtension('WEBGL_debug_renderer_info');
     return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '?';
   },
   /** The picture as a PNG, what went wrong, and what the brightest places behind the text are. */
-  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[] }> {
+  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[]; text: number; hidden: number }> {
     const g = gl();
     const errors: string[] = [];
     const geom = geometry(o);
@@ -101,6 +115,7 @@ const api = {
     });
     let seed = 7;
     Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let news: number[] | null = o.bare ? null : [...lines, ...(o.line ?? [])].flatMap((v, i, a) => (i % 2 ? [] : [(v * geom.H) / H0, a[i + 1]! > 0.46 * W0 && o.panes === 'floats' && !o.line ? 0 : a[i + 1]!]));
     const sky = new Sky2(
       {
         begin(w, h, fw, fh) {
@@ -111,6 +126,11 @@ const api = {
         mains: () => (o.quality ?? 1) > 0.8,
         error: (w, e) => errors.push(`${w}: ${String(e)}`),
         date: now,
+        reach: () => {
+          const v = news;
+          news = null;
+          return v;
+        },
       },
       { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale },
     );
@@ -168,7 +188,23 @@ const api = {
       for (let y = 4; y < b.h * 0.93; y += 5) for (let x = Math.floor(x0 * b.w); x < x1 * b.w; x += 5) { const i = (y * b.w + x) * 4; v.push(0.2126 * lin(rows[i]!) + 0.7152 * lin(rows[i + 1]!) + 0.0722 * lin(rows[i + 2]!)); }
       return v.sort((p, q) => p - q)[Math.floor(v.length * 0.9995)]!;
     };
-    return { png: btoa(bin), errors, ms, mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
+    // Where a word can be: the brightest places behind it, and how much of it what comes over the panes takes away.
+    const f = out.front!;
+    const over = new Uint8Array(f.w * f.h * 4);
+    g.bindFramebuffer(g.FRAMEBUFFER, f.fbo);
+    g.readPixels(0, 0, f.w, f.h, g.RGBA, g.UNSIGNED_BYTE, over);
+    const behind: number[] = [];
+    const before: number[] = [];
+    for (let y = 6; y < geom.H - 80; y += 3) {
+      const end = sky.s.reach.at(y);
+      for (let x = 2; x < end; x += 4) {
+        const i = 4 * (Math.floor((y * b.h) / geom.H) * b.w + Math.floor((x * b.w) / geom.W));
+        behind.push(0.2126 * lin(rows[i]!) + 0.7152 * lin(rows[i + 1]!) + 0.0722 * lin(rows[i + 2]!));
+        before.push(sky.frontEmpty ? 0 : over[4 * (Math.floor((y * f.h) / geom.H) * f.w + Math.floor((x * f.w) / geom.W)) + 3]! / 255);
+      }
+    }
+    const top = (v: number[]): number => v.sort((p, q) => p - q)[Math.floor(v.length * 0.998)] ?? 0;
+    return { png: btoa(bin), errors, ms, text: top(behind), hidden: top(before), mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
   },
 };
 (globalThis as { sky?: typeof api }).sky = api;

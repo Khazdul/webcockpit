@@ -21,6 +21,8 @@ export const UNIFORMS = {
   uWind: 'vec3',
   /** Lightning in the clouds: x, y, strength (0: none). */
   uFlash: 'vec3',
+  /** How far the game's text reaches, 64 heights from the top to the bottom (reach.ts; `text()` reads it). */
+  'uReach[0]': 'vec4[16]',
   /** How dark a darkness spell has it, 0 to 1. */
   uDark: 'float',
 } as const;
@@ -31,7 +33,7 @@ precision highp sampler3D;
 uniform float uScale;
 uniform sampler2D uNoise;
 uniform sampler3D uVolume;
-${Object.entries(UNIFORMS).map(([n, t]) => `uniform ${t} ${n};`).join('\n')}
+${Object.entries(UNIFORMS).map(([n, t]) => (t === 'vec4[16]' ? 'uniform vec4 uReach[16];' : `uniform ${t} ${n};`)).join('\n')}
 #define P (gl_FragCoord.xy / uScale)
 const float PI = 3.14159265;
 float sat(float x) { return clamp(x, 0.0, 1.0); }
@@ -47,6 +49,12 @@ float band(float x) {
   float u = sat((x / uBand - 0.57) / 0.43);
   return u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
 }
+// How much a place belongs to the game's text: 1 behind it, 0 well to the right of the lines that are there now.
+float text(vec2 p) {
+  float y = clamp(p.y / uSize.y * 64.0 - 0.5, 0.0, 63.0); int i = int(y), j = min(i + 1, 63);
+  float r = mix(uReach[i >> 2][i & 3], uReach[j >> 2][j & 3], fract(y));
+  return r <= 0.0 ? 0.0 : 1.0 - smoothstep(r + 14.0, r + 210.0, p.x);
+}
 // uNoise tiles at 1: r value noise in 5 octaves, g the same elsewhere, b in ridges, a cells (1 in their middle).
 vec4 noise(vec2 p) { return textureLod(uNoise, p, 0.0); }
 `;
@@ -57,22 +65,22 @@ vec4 noise(vec2 p) { return textureLod(uNoise, p, 0.0); }
  * rule, 2026-12-24: what comes behind the text complements it and never makes
  * it hard to read. A ceiling, not a wish: no flicker or flash comes over it.
  */
-export const MOST = { lines: 0.006, beside: 0.014, panes: 0.075 } as const;
+export const MOST = { lines: 0.006, beside: 0.030, panes: 0.12 } as const;
 
 /** For fragment shaders only. */
 export const FRAG = `out vec4 o;
-// 0 under the lines of the text, 1 to the right of them.
-float beside(float x) { return smoothstep(0.0, 0.10 * uSize.x, x - uText.x); }
+// 0 under the lines of the text, 1 to the right of them: of those that are there now, and of 80 always (so that it seldom moves).
+float beside(vec2 p) { return smoothstep(0.0, 0.10 * uSize.x, p.x - uText.x) * (1.0 - text(p)); }
 float panes(float x) { return smoothstep(0.0, 0.03 * uSize.x, x - uText.y); }
 // A place's light as the text can bear it (linear in, linear out): MOST.
-vec3 quiet(vec3 c, float x) {
-  float b = beside(x), p = panes(x);
+vec3 quiet(vec3 c, vec2 at) {
+  float b = beside(at), p = panes(at.x);
   float most = mix(mix(${MOST.lines}, ${MOST.beside}, b), ${MOST.panes}, p);
-  c *= mix(mix(0.20, 0.75, b), 1.0, p);
+  c *= mix(mix(0.20, 1.0, b), 1.2, p);
   return c * most / (most + luma(c));
 }
 // The same for a colour that is on its way to the screen, premultiplied.
-vec4 quietly(vec4 c, float x) { return vec4(pow(quiet(pow(max(c.rgb, 0.0), vec3(2.2)), x), vec3(1.0 / 2.2)), c.a); }
+vec4 quietly(vec4 c, vec2 at) { return vec4(pow(quiet(pow(max(c.rgb, 0.0), vec3(2.2)), at), vec3(1.0 / 2.2)), c.a); }
 // A step of 1/255 is spread over the pixels round it: no bands in a wide soft light. The last thing done to a colour.
 vec4 dithered(vec4 c) { float d = (grain(gl_FragCoord.xy) - 0.5) / 255.0; return c.a <= 0.0 && luma(c.rgb) <= 0.0 ? c : max(vec4(c.rgb + d, c.a + d), 0.0); }
 `;

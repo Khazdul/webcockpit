@@ -895,6 +895,10 @@ impl App {
         if !text {
             win.surface.next_buffer();
         }
+        if !played {
+            // (The weather keeps out of the text's way: core/sky2/reach.ts.)
+            sky::reach(self.shown.as_ref().unwrap_or(&self.text).reach(), win.gfx.cell.scale);
+        }
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
         } else if sky {

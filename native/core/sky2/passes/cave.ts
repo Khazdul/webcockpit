@@ -20,7 +20,7 @@ uniform vec2 uSway;                 // how far it has moved from where the shado
 uniform vec3 uStone, uMoss, uAir;   // the rock, what grows on it, the colour of the dark itself
 uniform vec4 uDeep;                 // light from far within: colour, strength
 uniform vec4 uHeat;                 // from under the floor: colour, strength
-uniform float uReach, uWetness, uCrystal;
+uniform float uFalls, uWetness, uCrystal;
 void main() {
   vec2 uv = P / uSize;
   vec4 g = texture(uHow, uv);
@@ -35,10 +35,10 @@ void main() {
   float fine = noise(p.xy * 0.33 + p.z * 0.21).r + noise(p.zy * 0.37 + p.x * 0.13).g - 1.0;
   vec3 stone = mix(uStone, uMoss, smoothstep(0.35, 0.8, w.b + n.y * 0.25 + fine * 0.3) * step(0.001, luma(uMoss))) * (0.72 + 0.75 * fine + 0.35 * w.b);
   float wrap = sat((dot(n, l) + 0.18) / 1.18);
-  float fall = 1.0 / (1.0 + far * far * uReach);
+  float fall = 1.0 / (1.0 + far * far * uFalls);
   vec3 c = stone * uFlameCol * wrap * seen * fall;
   // Light that has met a wall already: warm, from everywhere near the flame.
-  c += stone * uFlameCol * vec3(0.9, 0.55, 0.42) * 0.07 * g.w * g.w / (1.0 + far * far * uReach * 0.45);
+  c += stone * uFlameCol * vec3(0.9, 0.55, 0.42) * 0.07 * g.w * g.w / (1.0 + far * far * uFalls * 0.45);
   // Wet rock has points of light.
   vec3 h = normalize(l - rd); float wet = w.g * uWetness;
   c += uFlameCol * seen * fall * wet * pow(sat(dot(normalize(n + fine * 0.35), h)), 42.0) * 1.1;
@@ -136,7 +136,7 @@ void main() {
   float lu = luma(c); c *= 1.30 * lu / (lu + 0.034) + 0.08;
   vec2 e = (uv - 0.5) * 2.0;
   c *= uBreath * (1.0 - 0.35 * dot(e, e) * 0.5);
-  c = quiet(c, P.x);
+  c = quiet(c, P);
   c *= uHow2.x;
   o = dithered(vec4(pow(c, vec3(1.0 / 2.2)), 0.0));
 }`.replace(/WATER_Y/g, '-1.42');
@@ -167,9 +167,9 @@ void main() {
   lit = aLit;
   gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
-const DUST = 'in vec2 q; flat in vec4 lit; in vec2 at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at.x)) * mix(0.5, 1.0, panes(at.x)), 0.0); }';
+const DUST = 'in vec2 q; flat in vec4 lit; in vec2 at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at)) * mix(0.5, 1.0, panes(at.x)), 0.0); }';
 /** A drop on its way, drawn out by its speed. */
-const DROP = 'uniform vec4 uDrop; uniform vec4 uCol; void main() { vec2 q = (P - uDrop.xy) / vec2(1.1, uDrop.z); float a = sat(1.0 - dot(q, q)); o = vec4(uCol.rgb * uCol.a * a * mix(0.12, 0.6, beside(P.x)), 0.0); }';
+const DROP = 'uniform vec4 uDrop; uniform vec4 uCol; void main() { vec2 q = (P - uDrop.xy) / vec2(1.1, uDrop.z); float a = sat(1.0 - dot(q, q)); o = vec4(uCol.rgb * uCol.a * a * mix(0.12, 0.6, beside(P)), 0.0); }';
 
 const FLAME: Rgb = [1, 0.52, 0.2];
 const MOTES = 46;
@@ -318,7 +318,7 @@ export class Cave implements Pass {
     d.blend('none');
     this.lit.use(d, {
       uLens: LENS, uFlame: this.at(), uFlameCol: flame, uSway: [this.flare.x, this.flare.y], uStone: stone,
-      uMoss: times([0.17, 0.27, 0.13], l.damp), uAir: air, uReach: this.rock === 'narrow' ? 0.6 : this.rock === 'wide' ? 0.36 : 0.27,
+      uMoss: times([0.17, 0.27, 0.13], l.damp), uAir: air, uFalls: this.rock === 'narrow' ? 0.6 : this.rock === 'wide' ? 0.36 : 0.27,
       uDeep: [...deep, (this.rock === 'halls' ? 0.20 : 0.055) * (1 + 1.6 * dark)], uHeat: [1, 0.22, 0.04, 0.32 * l.hot], uWetness: 0.35 + 0.65 * Math.max(l.damp, l.pool), uCrystal: l.crystal,
     }, [b.how.tex, b.what.tex]);
     full(pic);
