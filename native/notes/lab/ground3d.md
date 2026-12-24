@@ -62,4 +62,18 @@ GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what
 `{"name", "style", "at": "Prancing Pony" | "#123" | [x, y], "px": CSS px a room, "yaw", "tilt", "path", "sky": {"sun": 0..1 | -1, "day": 0..1, "weather", "place"}, "w", "h", "bench": frames}`.
 Then in the app: `LAB='{"map":{"style":"board"}}' tools/lab-shot.sh` (steps `turn x y x y` for the right button). Tests: `tests/map3d.test.ts`.
 
+**What a frame may cost** (full screen, 3456 x 2160, Iris Xe, the card free). While the view is turned, zoomed or dragged a picture has **13 ms**, to the finished picture:
+60 a second, the hand at most two pictures ahead. `Pace` (`pace.ts`) keeps to it by drawing fewer dots (down to half as many each way, one step up again when there is room)
+and 0.14 s after the last movement one picture comes with all of them. So what costs by the dot is paid with softness while it moves, and what costs by the triangle is not paid
+by anything: the far view (`ZOOM=-16`) is where it breaks first.
+With all dots, medians, on a machine that was not quiet (read them against each other, not as limits): near, ground 12.4 ms, trees and houses 7.2, shadows 3.2, resolve 3.9,
+mist 1.8, what is laid on the ground 1.8, names and tokens 1.3, life 1.2: 37 in all. Far: trees and houses 8.8, ground 6.6, the rest 3.5.
+- Buildings and trees together: no more than they cost now, near and far. A finer house needs a plainer one from afar (its rooms under some 20 px).
+- Weather in the air: 1 to 1.5 ms with all dots, and less while `frame.moving`.
+- `Frame.moving`: the view is under the hand. Leave out or make cheaper what nobody misses for that moment, nothing that would be seen to jump. The sun's shadows are made
+  at most every 0.15 s then, for a larger piece of land, and lean along as the heights change with the zoom.
+- `Stage.begin(w, h, pw, ph)` draws in a part of its picture: no picture on the card is made anew when the number of dots changes. Do not keep or copy the land while it moves.
+- Measure: `tools/map3d/drag.sh` (25 s; `ZOOM=-16`, `drag.sh flat`, `drag.sh land 10`) before and after, some runs of each in turns. Its last line says how much of the card
+  others had. Over some 10 % the numbers are theirs: with two browsers of another agent drawing, every build falls to 0 to 40 pictures a second, the flat map too.
+
 **Rules of the house**: nothing on the GPU longer than some ms at a time (the text shares it); a picture where nothing moves asks for no frames.
