@@ -51,6 +51,8 @@ export class StyledRenderer implements Renderer {
   private ready = false;
   private overlay: Overlay | null = null;
   private stage: Stage | null = null;
+  /** The room the mouse rests on (Frame.over). */
+  private over = -1;
   /** The map's layers, and the cloth they lie on in 3D. */
   private lit: RoomLayers | null = null;
   private drape: Drape | null = null;
@@ -172,6 +174,10 @@ export class StyledRenderer implements Renderer {
       if (!p || !this.world || this.world.map !== map) return null;
       const room = roomOn(this.world, p.x, p.y, v.layer);
       const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
+      if (rect && room !== this.over) {
+        this.over = room;
+        this.h.onChange();
+      }
       return rect && { room, rect };
     },
   };
@@ -189,6 +195,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
+    this.over = -1;
     this.world = null;
     this.lit = null; // (it is of the old one: the worker says it again)
     this.overlay?.setWorld(null);
@@ -201,6 +208,7 @@ export class StyledRenderer implements Renderer {
     this.cam.resize(w / this.size.dpr, h / this.size.dpr, this.size.dpr);
   }
   setScene(scene: Scene): void {
+    if (scene.room !== this.scene.room) this.over = -1;
     this.scene = scene;
     this.h.fog?.setScene(scene);
     if (!this.deep) this.flat.setScene(scene);
@@ -210,13 +218,14 @@ export class StyledRenderer implements Renderer {
     this.flat.setLayers?.(layers);
     this.drapeOver();
   }
-  /** The cloth is there only while something is lit in 3D. */
+  /** Layers are lit that are not drawn yet (tools/map3d waits for them). */
+  get waits(): boolean {
+    return this.deep ? !!this.drape?.waits : this.flat.waits;
+  }
+  /** The cloth is made when something is lit in 3D, and empty when nothing is. */
   private drapeOver(): void {
-    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl)).set(this.world, this.lit, this.style.height, this.style.stepped);
-    else {
-      this.drape?.dispose();
-      this.drape = null;
-    }
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl, this.h.onChange)).set(this.world, this.lit, this.style.height, this.style.stepped);
+    else this.drape?.clear();
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
@@ -290,7 +299,7 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let laid = false;
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, feet: overlay.feet(cam, this.scene), fog,
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       cloth: () => {
         if (!laid) this.drape?.draw(cam, view.layer, fog);
         laid = true;

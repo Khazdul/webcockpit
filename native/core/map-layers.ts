@@ -80,16 +80,29 @@ export const TERRAIN_COLORS: readonly number[] = [
 ];
 export const TERRAIN_NAMES: readonly string[] = TERRAIN;
 
+/** Kept while the map is: the renderers keep what they make of a layer by its `rooms`. */
+const found = new WeakMap<MapData, Map<string, RoomLayer>>();
+const grounds = new WeakMap<MapData, Uint32Array>();
 /** What `ids` light in `map`; null: nothing. */
 export function litRooms(map: MapData, ids: readonly string[]): RoomLayers | null {
   const lit: RoomLayer[] = [];
+  let kept = found.get(map);
+  if (!kept) found.set(map, (kept = new Map()));
   for (const k of ALL) {
     if (!ids.includes(k.id)) continue;
-    const rooms = new Uint8Array(map.roomCount);
-    for (let r = 0; r < map.roomCount; r++) if (k.lit(map, r)) rooms[r] = 255;
-    lit.push({ id: k.id, color: k.color, rooms });
+    let one = kept.get(k.id);
+    if (!one) {
+      const rooms = new Uint8Array(map.roomCount);
+      for (let r = 0; r < map.roomCount; r++) if (k.lit(map, r)) rooms[r] = 255;
+      kept.set(k.id, (one = { id: k.id, color: k.color, rooms }));
+    }
+    lit.push(one);
   }
-  const ground = ids.includes(TERRAIN_LAYER) ? Uint32Array.from(map.terrain, (t) => TERRAIN_COLORS[t] ?? TERRAIN_COLORS[0]!) : null;
+  let ground: Uint32Array | null = null;
+  if (ids.includes(TERRAIN_LAYER)) {
+    ground = grounds.get(map) ?? Uint32Array.from(map.terrain, (t) => TERRAIN_COLORS[t] ?? TERRAIN_COLORS[0]!);
+    grounds.set(map, ground);
+  }
   return lit.length || ground ? { lit, ground } : null;
 }
 

@@ -567,14 +567,15 @@ void main() {
 }
 
 /** Draws the table's material into a square that repeats: slate, boards of wood, or hardly anything. */
-export const clothProgram = (gl: GL): Program =>
+/** `kind`: only what is asked for is compiled, which is what takes the time. */
+export const clothProgram = (gl: GL, kind: number): Program =>
   new Program(gl, 'cloth', /* glsl */ `#version 300 es
 layout(location = 0) in vec2 aAt;
 out vec2 vAt;
 void main() { vAt = aAt; gl_Position = vec4(aAt * 2.0 - 1.0, 0.0, 1.0); }`, /* glsl */ `#version 300 es
 precision highp float;
+#define KIND ${kind}
 uniform vec3 uA, uB;
-uniform float uKind;
 in vec2 vAt;
 out vec4 o;
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030) + 0.37); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -587,12 +588,12 @@ float noise(vec2 p, vec2 n) {
 float cloud(vec2 p, vec2 n) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p * n, n); n *= 2.0; a *= 0.5; } return s; }
 void main() {
   float k, lean;
-  if (uKind < 0.5) { // slate: split stone, fine grain, a few pale veins
+#if KIND == 0 // slate: split stone, fine grain, a few pale veins
     float c = cloud(vAt, vec2(4.0)), d = cloud(vAt + 0.31, vec2(3.0, 9.0));
     float v = abs(cloud(vAt + vec2(d * 0.1), vec2(3.0)) - 0.48);
     k = 0.25 + 0.55 * c + 0.12 * (noise(vAt * 512.0, vec2(512.0)) - 0.5) + 0.2 * smoothstep(0.012, 0.0, v);
     lean = 0.5 + (cloud(vAt + 0.004, vec2(6.0, 12.0)) - cloud(vAt, vec2(6.0, 12.0))) * 6.0;
-  } else if (uKind < 1.5) { // boards of wood, along x
+#elif KIND == 1 // boards of wood, along x
     float board = floor(vAt.y * 6.0), off = hash(vec2(board, 7.0));
     vec2 p = vec2(vAt.x, vAt.y);
     float ring = cloud(p + vec2(off, 0.0), vec2(2.0, 24.0));
@@ -601,10 +602,9 @@ void main() {
     float knot = sin((ring * 9.0 + cloud(p, vec2(3.0, 6.0)) * 5.0) * 3.14159);
     k = (0.45 + 0.16 * knot + 0.22 * (grain - 0.5) + 0.35 * (off - 0.5)) * (0.35 + 0.65 * seam);
     lean = 0.5 + 0.2 * (grain - 0.5);
-  } else { // plain, hardly there
+#else // plain, hardly there
     k = 0.5 + 0.35 * (cloud(vAt, vec2(6.0)) - 0.5) + 0.1 * (noise(vAt * 512.0, vec2(512.0)) - 0.5);
     lean = 0.5;
-  }
-  vec3 c = mix(uB, uA, clamp(k, 0.0, 1.2));
-  o = vec4(pow(c, vec3(1.0 / 2.2)), lean);
+#endif
+  o = vec4(pow(mix(uB, uA, clamp(k, 0.0, 1.2)), vec3(1.0 / 2.2)), lean);
 }`);

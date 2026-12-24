@@ -260,7 +260,7 @@ void main() {
     this.on = height ?? ((x, y) => heightAt(o!, x, y));
     this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
-    this.labels.setWorld(o, heightOf && o ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look.hands);
+    this.labels.setWorld(o, heightOf && o ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
     this.walkers.clear();
     this.you = null;
   }

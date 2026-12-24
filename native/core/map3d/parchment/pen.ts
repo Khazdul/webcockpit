@@ -5,9 +5,13 @@
 
 export const CELL = 256;
 export const COLS = 8;
-export const ROWS = 5;
+export const ROWS = 8;
 /** Where each kind begins, and how many there are. */
 export const DRAWN = { peak: [0, 8], hill: [8, 4], fir: [12, 4], tree: [16, 4], house: [20, 6], town: [26, 3], reed: [29, 3], rose: [32, 1] } as const;
+const SIGNS = ['skull', 'mage', 'cleric', 'warrior', 'ranger', 'scout', 'guild', 'bed', 'sword', 'shield', 'mug', 'paw', 'purse', 'crown', 'quest', 'claws', 'attention', 'key', 'boat', 'horseshoe', 'wheel', 'letter', 'chest', 'drop', 'herb', 'apple', 'helm', 'rune'] as const;
+export type SignName = (typeof SIGNS)[number];
+/** The signs' squares (signs.ts). */
+export const SIGN_AT = Object.fromEntries(SIGNS.map((n, i) => [n, 34 + i])) as Record<SignName, number>;
 export type Drawn = keyof typeof DRAWN;
 
 type P = readonly [number, number];
@@ -28,19 +32,21 @@ export const chance = (seed: number): (() => number) => {
 };
 
 class Pen {
-  readonly data = new Uint8Array(CELL * COLS * CELL * ROWS * 4);
-  private ox = 0;
-  private oy = 0;
+  /** The square that is drawn. */
+  data = new Uint8Array(0);
+  cell = 0;
+  /** What is still to be drawn, in small steps: the thread has other things to do. */
+  readonly todo: (() => void)[] = [];
   r = chance(1);
   /** The next square; places in it are 0..1, y up from its foot. */
   begin(cell: number): void {
-    this.ox = (cell % COLS) * CELL;
-    this.oy = Math.floor(cell / COLS) * CELL;
+    this.cell = cell;
+    this.data = new Uint8Array(CELL * CELL * 4);
     this.r = chance(cell * 7919 + 13);
   }
   private put(x: number, y: number, part: number, v: number): void {
     if (x < 3 || y < 3 || x >= CELL - 3 || y >= CELL - 3) return;
-    const i = ((this.oy + CELL - 1 - y) * CELL * COLS + this.ox + x) * 4 + part;
+    const i = ((CELL - 1 - y) * CELL + x) * 4 + part;
     if (v * 255 > this.data[i]!) this.data[i] = v * 255;
   }
   /** A line through points, `width` in parts of the square; thin where the pen comes and goes. */
@@ -52,7 +58,7 @@ class Pen {
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1]!, pts[i]!];
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const n = Math.max(1, Math.ceil(l / 0.03));
+      const n = Math.max(1, Math.ceil(l / Math.max(0.03, width * 0.3)));
       for (let k = i === 1 ? 0 : 1; k <= n; k++) {
         const t = k / n;
         const s = (along + l * t) * 38;
@@ -61,9 +67,13 @@ class Pen {
       along += l;
     }
     const n = all.length - 1;
-    for (let i = 0; i < n; i++) {
-      const w = (t: number): number => (width * CELL * (ends + (1 - ends) * Math.min(1, 5 * Math.min(t, 1 - t))) * (0.85 + 0.3 * Math.sin(t * 17 + a) ** 2)) / 2;
-      this.piece(all[i]!, all[i + 1]!, w(i / n), w((i + 1) / n), part, ink);
+    const w = (t: number): number => (width * CELL * (ends + (1 - ends) * Math.min(1, 5 * Math.min(t, 1 - t))) * (0.85 + 0.3 * Math.sin(t * 17 + a) ** 2)) / 2;
+    // (A broad one is dear: some pieces at a time.)
+    const some = width > 0.1 ? 6 : 24;
+    for (let from = 0; from < n; from += some) {
+      this.todo.push(() => {
+        for (let i = from; i < Math.min(n, from + some); i++) this.piece(all[i]!, all[i + 1]!, w(i / n), w((i + 1) / n), part, ink);
+      });
     }
   }
   private piece(p: P, q: P, w0: number, w1: number, part: number, ink: number): void {
@@ -82,6 +92,9 @@ class Pen {
   }
   /** Fills a form; a body hides the ink behind it. */
   fill(pts: readonly P[], part: number, v = 1): void {
+    this.todo.push(() => this.fillNow(pts, part, v));
+  }
+  private fillNow(pts: readonly P[], part: number, v: number): void {
     const n = pts.length;
     const ys = pts.map((p) => p[1] * CELL);
     const cover = new Float32Array(CELL);
@@ -104,7 +117,7 @@ class Pen {
         const c = cover[x]!;
         if (c <= 0) continue;
         if (part === BODY) {
-          const i = ((this.oy + CELL - 1 - y) * CELL * COLS + this.ox + x) * 4;
+          const i = ((CELL - 1 - y) * CELL + x) * 4;
           for (const k of [INK, WASH, RED]) this.data[i + k] = this.data[i + k]! * (1 - c);
         }
         this.put(x, y, part, c * v);
@@ -327,15 +340,186 @@ function rose(p: Pen): void {
   p.line([[0.462, 0.885], [0.462, 0.965], [0.538, 0.885], [0.538, 0.965]], 0.013, { ends: 1, shake: 0.001 });
 }
 
-/** Draws them all; gives way after each. */
-export function* draw(): Generator<void, Uint8Array> {
+/** One sign, thick enough to be read at 16 px; paper around its lines keeps it off what is behind. */
+function sign(p: Pen, name: SignName): void {
+  const line = (pts: readonly P[], w = 0.075): void => {
+    p.line(pts, w + 0.13, { part: BODY, ends: 1 });
+    p.line(pts, w, { ends: 0.8 });
+  };
+  const solid = (pts: readonly P[], w = 0.05): void => {
+    line([...pts, pts[0]!], w);
+    p.fill(pts, BODY);
+    p.fill(pts, INK);
+  };
+  /** A form with paper in it. */
+  const form = (pts: readonly P[], w = 0.075): void => {
+    p.line([...pts, pts[0]!], w + 0.13, { part: BODY, ends: 1 });
+    p.fill(pts, BODY);
+    p.line([...pts, pts[0]!], w, { ends: 0.9 });
+  };
+  const round = (x: number, y: number, a: number, b = a, from = 0, to = 2 * Math.PI, n = 22): P[] => Array.from({ length: n + 1 }, (_, i) => {
+    const t = from + ((to - from) * i) / n;
+    return [x + a * Math.cos(t), y + b * Math.sin(t)] as const;
+  });
+  const PI = Math.PI;
+  const seal = (): void => form(round(0.5, 0.5, 0.41), 0.055);
+  const draws: Record<SignName, () => void> = {
+    skull: () => {
+      form([[0.34, 0.14], [0.35, 0.3], [0.18, 0.42], [0.16, 0.62], [0.28, 0.82], [0.5, 0.89], [0.72, 0.82], [0.84, 0.62], [0.82, 0.42], [0.65, 0.3], [0.66, 0.14]]);
+      solid(round(0.36, 0.55, 0.07, 0.085), 0.03);
+      solid(round(0.64, 0.55, 0.07, 0.085), 0.03);
+      line([[0.5, 0.15], [0.5, 0.27]], 0.05);
+    },
+    mage: () => {
+      seal();
+      for (let i = 0; i < 3; i++) p.line([[0.5 + 0.27 * Math.cos((i * PI) / 3 + PI / 2), 0.5 + 0.27 * Math.sin((i * PI) / 3 + PI / 2)], [0.5 - 0.27 * Math.cos((i * PI) / 3 + PI / 2), 0.5 - 0.27 * Math.sin((i * PI) / 3 + PI / 2)]], 0.075, { ends: 0.5 });
+    },
+    cleric: () => {
+      seal();
+      p.fill([[0.5, 0.79], [0.38, 0.6], [0.34, 0.42], [0.42, 0.27], [0.5, 0.23], [0.58, 0.27], [0.66, 0.42], [0.62, 0.52], [0.57, 0.5], [0.57, 0.63]], INK);
+    },
+    warrior: () => {
+      seal();
+      for (const s of [-1, 1]) {
+        p.line([[0.5 - s * 0.24, 0.26], [0.5 + s * 0.24, 0.76]], 0.075, { ends: 0.5 });
+        p.line([[0.5 - s * 0.27, 0.42], [0.5 - s * 0.09, 0.3]], 0.06, { ends: 1 });
+      }
+    },
+    ranger: () => {
+      seal();
+      p.line(round(0.36, 0.5, 0.24, 0.28, -PI / 2, PI / 2, 12), 0.07, { ends: 0.7 });
+      p.line([[0.36, 0.22], [0.36, 0.78]], 0.035, { ends: 1 });
+      p.line([[0.24, 0.5], [0.78, 0.5]], 0.055, { ends: 1 });
+    },
+    scout: () => {
+      seal();
+      p.line([...round(0.5, 0.36, 0.28, 0.26, PI * 0.93, PI * 0.07, 10), ...round(0.5, 0.64, 0.28, 0.26, -PI * 0.07, -PI * 0.93, 10)], 0.06, { ends: 1 });
+      p.fill(round(0.5, 0.5, 0.1), INK);
+    },
+    guild: () => {
+      form([[0.24, 0.9], [0.24, 0.16], [0.5, 0.34], [0.76, 0.16], [0.76, 0.9]]);
+      line([[0.38, 0.66], [0.62, 0.66]]);
+    },
+    bed: () => {
+      line([[0.1, 0.82], [0.1, 0.2]], 0.085);
+      line([[0.1, 0.36], [0.9, 0.36], [0.9, 0.2]], 0.085);
+      solid([[0.38, 0.42], [0.38, 0.6], [0.9, 0.54], [0.9, 0.42]], 0.03);
+      solid(round(0.24, 0.53, 0.08), 0.03);
+    },
+    sword: () => {
+      line([[0.3, 0.3], [0.84, 0.88]], 0.1);
+      line([[0.16, 0.52], [0.5, 0.2]], 0.085);
+      line([[0.32, 0.32], [0.14, 0.13]], 0.085);
+    },
+    shield: () => {
+      form([[0.16, 0.86], [0.5, 0.92], [0.84, 0.86], [0.82, 0.46], [0.68, 0.22], [0.5, 0.09], [0.32, 0.22], [0.18, 0.46]]);
+      p.fill([[0.5, 0.88], [0.81, 0.83], [0.79, 0.47], [0.66, 0.24], [0.5, 0.12]], INK);
+    },
+    mug: () => {
+      line(round(0.7, 0.45, 0.19, 0.19, -PI / 2, PI / 2, 10), 0.07);
+      form([[0.2, 0.14], [0.17, 0.72], [0.68, 0.72], [0.65, 0.14]]);
+      line([[0.15, 0.76], [0.25, 0.86], [0.38, 0.8], [0.5, 0.88], [0.68, 0.76]], 0.07);
+      p.line([[0.34, 0.28], [0.33, 0.58]], 0.05);
+      p.line([[0.51, 0.28], [0.52, 0.58]], 0.05);
+    },
+    paw: () => {
+      solid(round(0.5, 0.33, 0.21, 0.17));
+      for (const [x, y] of [[0.2, 0.55], [0.38, 0.77], [0.62, 0.77], [0.8, 0.55]] as const) solid(round(x, y, 0.065, 0.095), 0.03);
+    },
+    purse: () => {
+      form([[0.4, 0.7], [0.22, 0.5], [0.15, 0.3], [0.24, 0.13], [0.5, 0.09], [0.76, 0.13], [0.85, 0.3], [0.78, 0.5], [0.6, 0.7]]);
+      line([[0.34, 0.9], [0.43, 0.72], [0.57, 0.72], [0.66, 0.9]], 0.07);
+      solid(round(0.5, 0.35, 0.1), 0.03);
+    },
+    crown: () => {
+      solid([[0.15, 0.2], [0.1, 0.72], [0.32, 0.5], [0.5, 0.86], [0.68, 0.5], [0.9, 0.72], [0.85, 0.2]]);
+    },
+    quest: () => {
+      line([[0.3, 0.68], [0.34, 0.82], [0.5, 0.89], [0.67, 0.82], [0.71, 0.67], [0.64, 0.54], [0.52, 0.45], [0.5, 0.32]], 0.115);
+      solid(round(0.5, 0.14, 0.055), 0.04);
+    },
+    claws: () => {
+      for (const x of [0.22, 0.47, 0.72]) line([[x + 0.13, 0.88], [x + 0.08, 0.5], [x - 0.06, 0.14]], 0.12);
+    },
+    attention: () => {
+      solid([[0.4, 0.9], [0.6, 0.9], [0.55, 0.36], [0.45, 0.36]]);
+      solid(round(0.5, 0.17, 0.07), 0.04);
+    },
+    key: () => {
+      form(round(0.3, 0.68, 0.18));
+      line([[0.43, 0.55], [0.84, 0.14]], 0.09);
+      line([[0.7, 0.28], [0.82, 0.4]], 0.08);
+      line([[0.82, 0.16], [0.92, 0.26]], 0.08);
+    },
+    boat: () => {
+      line([[0.5, 0.34], [0.5, 0.92]], 0.06);
+      solid([[0.57, 0.86], [0.57, 0.44], [0.86, 0.44]], 0.03);
+      solid([[0.08, 0.36], [0.24, 0.14], [0.76, 0.14], [0.92, 0.36]]);
+    },
+    horseshoe: () => {
+      line([[0.32, 0.12], [0.2, 0.32], [0.17, 0.56], [0.28, 0.78], [0.5, 0.87], [0.72, 0.78], [0.83, 0.56], [0.8, 0.32], [0.68, 0.12]], 0.15);
+    },
+    wheel: () => {
+      form(round(0.5, 0.5, 0.38), 0.085);
+      for (let i = 0; i < 4; i++) p.line([[0.5 + 0.36 * Math.cos((i * PI) / 4), 0.5 + 0.36 * Math.sin((i * PI) / 4)], [0.5 - 0.36 * Math.cos((i * PI) / 4), 0.5 - 0.36 * Math.sin((i * PI) / 4)]], 0.05, { ends: 1 });
+      p.fill(round(0.5, 0.5, 0.1), INK);
+    },
+    letter: () => {
+      form([[0.1, 0.2], [0.1, 0.78], [0.9, 0.78], [0.9, 0.2]]);
+      p.line([[0.12, 0.76], [0.5, 0.44], [0.88, 0.76]], 0.065, { ends: 1 });
+    },
+    chest: () => {
+      form([[0.12, 0.16], [0.12, 0.62], [0.24, 0.82], [0.76, 0.82], [0.88, 0.62], [0.88, 0.16]]);
+      p.line([[0.12, 0.54], [0.88, 0.54]], 0.07, { ends: 1 });
+      solid([[0.42, 0.38], [0.42, 0.62], [0.58, 0.62], [0.58, 0.38]], 0.03);
+    },
+    drop: () => {
+      solid([[0.5, 0.92], [0.4, 0.7], [0.27, 0.48], [0.25, 0.3], [0.35, 0.15], [0.5, 0.09], [0.65, 0.15], [0.75, 0.3], [0.73, 0.48], [0.6, 0.7]]);
+    },
+    herb: () => {
+      line([[0.44, 0.08], [0.5, 0.4], [0.52, 0.72]], 0.07);
+      solid([[0.52, 0.68], [0.42, 0.8], [0.54, 0.94], [0.63, 0.8]], 0.03);
+      solid([[0.48, 0.36], [0.24, 0.4], [0.1, 0.62], [0.36, 0.6]], 0.03);
+      solid([[0.5, 0.3], [0.62, 0.5], [0.88, 0.54], [0.78, 0.34]], 0.03);
+    },
+    apple: () => {
+      solid([[0.5, 0.66], [0.34, 0.72], [0.18, 0.6], [0.16, 0.4], [0.28, 0.17], [0.42, 0.11], [0.5, 0.15], [0.58, 0.11], [0.72, 0.17], [0.84, 0.4], [0.82, 0.6], [0.66, 0.72]]);
+      line([[0.5, 0.66], [0.58, 0.9]], 0.07);
+    },
+    helm: () => {
+      form([[0.18, 0.14], [0.16, 0.5], [0.28, 0.76], [0.5, 0.88], [0.72, 0.76], [0.84, 0.5], [0.82, 0.14], [0.62, 0.14], [0.62, 0.4], [0.38, 0.4], [0.38, 0.14]]);
+      p.line([[0.5, 0.86], [0.5, 0.26]], 0.085, { ends: 1 });
+    },
+    rune: () => {
+      line([[0.36, 0.1], [0.36, 0.9]], 0.1);
+      line([[0.36, 0.88], [0.7, 0.68], [0.37, 0.48], [0.72, 0.12]], 0.09);
+    },
+  };
+  draws[name]();
+}
+
+/** One that is ready: `CELL` x `CELL`, to be taken before the next. */
+export interface Square {
+  cell: number;
+  data: Uint8Array;
+}
+
+/** Draws them all; gives way after each stroke or two. */
+export function* draw(): Generator<Square | void> {
   const p = new Pen();
-  const each = function* (kind: Drawn, f: (i: number, r: () => number) => void): Generator<void> {
+  const each = function* (kind: Drawn, f: (i: number, r: () => number) => void): Generator<Square | void> {
     const [first, n] = DRAWN[kind];
     for (let i = 0; i < n; i++) {
       p.begin(first + i);
+      yield;
       f(i, p.r);
       yield;
+      for (const step of p.todo) {
+        step();
+        yield;
+      }
+      p.todo.length = 0;
+      yield p;
     }
   };
   yield* each('peak', (i, r) => {
@@ -372,5 +556,14 @@ export function* draw(): Generator<void, Uint8Array> {
     }
   });
   yield* each('rose', () => rose(p));
-  return p.data;
+  for (const name of SIGNS) {
+    p.begin(SIGN_AT[name]);
+    sign(p, name);
+    for (const step of p.todo) {
+      step();
+      yield;
+    }
+    p.todo.length = 0;
+    yield p;
+  }
 }

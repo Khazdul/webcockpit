@@ -76,6 +76,8 @@ interface Shot {
   sky?: Partial<typeof NOON>;
   you?: boolean;
   path?: number;
+  /** The mouse rests on the room so many east and north of it. */
+  over?: [number, number];
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
@@ -230,8 +232,24 @@ Object.assign(window, {
     for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
     const t0 = performance.now();
     let n = 0;
+    let longest = 0;
+    const style = (r as unknown as { style: { prepare(): boolean } | null }).style;
+    if (style && !('timed' in style)) {
+      const prepare = style.prepare.bind(style);
+      Object.assign(style, { timed: true, prepare: () => {
+        const a = performance.now();
+        const done = prepare();
+        longest = Math.max(longest, performance.now() - a);
+        return done;
+      } });
+    }
     do r.render(view); while (!r.complete && ++n < 4000);
+    if (o.over) {
+      const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
+      r.projection?.roomAt(map, view, p.x, p.y);
+    }
     const made = performance.now() - t0;
+    while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
       fog.still = false;
@@ -256,7 +274,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

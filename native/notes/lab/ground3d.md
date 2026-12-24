@@ -33,6 +33,8 @@ The right button: a drag turns, a click (under 4 px) is a room's card (`core/vie
 (`core/map-light.ts`). `uOutside`: how much of the world under the sky is seen (1; less in a cave or house): fade rooms with `inside` 0 by it.
 `HEIGHT_GLSL` is `heightAt` in a shader (`cornerTexture`, `gridOf`).
 
+**The room under the mouse**: `frame.over` (-1: none). **Names on dark ground**: `Style.look.dark(x, y)` says where, `look.pale` gives the letters used there.
+
 **Fog of war** (`frame.fog`, null when it is off; `core/fog/fog.ts` `FogNow`). A number a room, 0 nobody has been there, about 0.4 beside a seen room,
 1 seen, in one picture over the whole map (R8, a cell a dot, smooth between them): `tex`, `grid` (x0, y0, w, h), `lift` (1: the fog is
 gone, "Show all"; take the larger of the two), `look` (`mist`, `ink`). It is of the layer that is looked at. The number is eased: a room entered glides from 0.4 to 1 in about a

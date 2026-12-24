@@ -23,7 +23,9 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 
 **Cost** (Iris Xe, 1700 x 1100 dots, on mains, in `look.mjs`, the camera moving; medians at a load of 10): 4.7 ms near, 6.4 at zoom 0.3, 7.2 at zoom 0.08,
 9.6 with two layers lit. The longest single one was 29 ms. Not measured as a frame rate in the app's window. Nothing moves: no frames are asked for.
-Getting ready: 0.2 to 1.0 s by the machine's load, 5 ms at a time; the flat map shows meanwhile.
+Getting ready: 0.2 to 1.0 s by the machine's load, some 5 ms at a time; the flat map shows meanwhile. The longest single step is compiling the table's
+shader, about 50 ms in the browser, once when the board is chosen (it cannot be split; not measured in the app). Its other shaders are compiled at the
+same moment, which is not in that number.
 
 **Not done**
 - The middle of a cord from one's own room is thin over light tiles.

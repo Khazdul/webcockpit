@@ -153,6 +153,7 @@ class Board implements Style {
   private readonly tableMesh: Mesh;
   private readonly footMesh: Mesh;
   private cloth: WebGLTexture | null = null;
+  private weaving: Generator<void, void> | null = null;
   private world: World | null = null;
   private tops: Float32Array = new Float32Array(0);
   private building: Generator<void, Level> | null = null;
@@ -219,30 +220,42 @@ class Board implements Style {
 
   // ---------------------------------------------------------------- the table
 
-  /** The table's material, made once by the graphics card: a square that repeats, colour and how it leans. */
-  private weave(): WebGLTexture {
+  /** The table's material, made once by the graphics card, a strip at a time: a square that repeats, colour and how it leans. */
+  private *weave(): Generator<void, void> {
     const { gl, stuff: look } = this;
     const S = 1024;
+    const STRIP = 128;
+    const p = clothProgram(gl, look.table);
+    const m = new Mesh(gl, [[0, 2]], QUAD);
     const tex = texture(gl, { w: S, h: S, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null, repeat: true });
     const fbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, S, S);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    const p = clothProgram(gl);
-    const m = new Mesh(gl, [[0, 2]], QUAD);
-    p.use().set('uA', ...srgb(look.tableA)).set('uB', ...srgb(look.tableB)).set('uKind', look.table);
-    m.draw();
-    p.dispose();
-    m.dispose();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fbo);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, ANISOTROPY, 8);
-    return tex;
+    try {
+      for (let y = 0; y < S; y += STRIP) {
+        yield;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        gl.viewport(0, 0, S, S);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, y, S, STRIP);
+        gl.disable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST);
+        p.use().set('uA', ...srgb(look.tableA)).set('uB', ...srgb(look.tableB));
+        m.draw();
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+      yield;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, ANISOTROPY, 8);
+      this.cloth = tex;
+    } finally {
+      p.dispose();
+      m.dispose();
+      gl.deleteFramebuffer(fbo);
+      if (!this.cloth) gl.deleteTexture(tex);
+    }
   }
 
   // ------------------------------------------------------------- getting ready
@@ -259,12 +272,19 @@ class Board implements Style {
     const o = this.world;
     if (!o) return true;
     const until = now() + 5;
-    if (!this.cloth) this.cloth = this.weave();
+    if (!this.cloth) {
+      (this.weaving ??= this.weave()).next();
+      return false;
+    }
+    this.weaving = null;
     while (now() < until) {
       const z = this.zs.find((l) => !this.stock.has(l));
       if (z === undefined) {
+        // (The cords in a step of their own.)
+        if (this.cords) return true;
+        if (now() > until - 4) return false;
         this.tie(this.layer);
-        return true;
+        return false;
       }
       this.building ??= buildLevel(o, z, this.tops);
       const got = this.building.next();
@@ -478,6 +498,7 @@ class Board implements Style {
 
   dispose(): void {
     this.drop();
+    this.weaving?.return();
     for (const p of this.progs.values()) p.dispose();
     for (const m of [this.ghosts, this.cordMesh, this.endMesh, this.tableMesh, this.footMesh]) m.dispose();
     if (this.cloth) this.gl.deleteTexture(this.cloth);
