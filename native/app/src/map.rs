@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -274,11 +274,16 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         heap.look(scope, "mapHeap", "mapOutside");
         crate::trace::took("map", || call(scope, &tick, &[]));
         let wait = call(scope, &next, &[]);
-        let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
-        match got {
-            Ok(MapIn::Say(b)) => crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)])),
-            Err(RecvTimeoutError::Timeout) => {}
-            Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+        let mut got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
+        // All that has come, before the next picture: one at a time, with a picture between, a hand on the mouse is
+        // faster than the map, and what it did waits in a longer and longer line.
+        loop {
+            match got {
+                Ok(MapIn::Say(b)) => crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)])),
+                Err(RecvTimeoutError::Timeout) => break,
+                Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            }
+            got = rx.try_recv().map_err(|e| if e == TryRecvError::Empty { RecvTimeoutError::Timeout } else { RecvTimeoutError::Disconnected });
         }
     }
 }
