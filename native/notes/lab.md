@@ -80,6 +80,9 @@ The lands (pictures place/19, 20): "looks right, but we need to look closer late
 From a quick try of the build, 2026-12-24, 21:40: ways up and down do not show on Parchment and Landscape: a cave's opening, stairs or the like (track `place`); an icon that
 brings the map back to the character after the view has been dragged away (track `search`).
 
+Later the same evening: the faint grid lines between rooms that Landscape once had are wanted back, they showed where one can go; a setting to toggle, and when on
+as visible as in the owner's example in every weather and at every hour (track `land`).
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
