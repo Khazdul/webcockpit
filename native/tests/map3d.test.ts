@@ -6,8 +6,9 @@ import { defaultView, pxPerRoom } from '../../src/map/view';
 import { drape } from '../core/map3d/guide';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
-import { MARK, empties, rockOf, strew } from '../core/map3d/parchment/marks';
-import { DRAWN } from '../core/map3d/parchment/pen';
+import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
+import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
+import { kindsOf } from '../core/map3d/parchment/signs';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -56,7 +57,11 @@ describe('the ground', () => {
     expect(o.links.count).toBeGreaterThan(2000);
   });
   it('gives the ground between the rooms the kind of what is around', () => {
-    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) expect([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS]).toContain(o.kind[c]);
+    // (One `expect`, not one a square: hundreds of thousands of them met the time limit on a busy machine.)
+    const found = new Set<number>();
+    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) found.add(o.kind[c]!);
+    expect(found.size).toBeGreaterThan(0);
+    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
   });
 });
 
@@ -190,9 +195,9 @@ describe('the parchment', () => {
     }
   };
   it('strews its drawings the same every time, near never in a cave, and never on a road or in a river', () => {
-    const all = run(strew(o));
-    expect(run(strew(o))[2]!.tiles[40]).toEqual(all[2]!.tiles[40]);
-    const rock = rockOf(o);
+    const rock = run(rockOf(o));
+    const all = run(strew(o, rock));
+    expect(run(strew(o, rock))[2]!.tiles[40]).toEqual(all[2]!.tiles[40]);
     for (const [level, m] of all.entries()) {
       let n = 0;
       for (const t of m.tiles) {
@@ -208,7 +213,19 @@ describe('the parchment', () => {
       expect(n).toBeGreaterThan(500);
     }
   });
+  it('says what is in a room with signs, the most important first', () => {
+    const shown = new Set<string>();
+    for (let r = 0; r < map.roomCount; r++) for (const k of kindsOf(map, r)) shown.add(k);
+    expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).sort());
+    for (let r = 0; r < map.roomCount; r++) if (map.loadFlags[r]! & (1 << 24)) expect(kindsOf(map, r)[0]).toBe('skull');
+  });
+  it('knows the rock of every floor', () => {
+    for (const z of map.layers.keys()) {
+      const rock = run(rockOf(o, floorOf(o, z)));
+      for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
+    }
+  });
   it('has room for a rose and a title where nothing is mapped', () => {
-    for (const e of empties(o, 22)) expect(e.r).toBeGreaterThan(20);
+    for (const e of run(empties(o, 22))) expect(e.r).toBeGreaterThan(20);
   });
 });

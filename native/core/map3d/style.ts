@@ -28,6 +28,8 @@ export interface Frame {
   h: number;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** The room the mouse rests on (as long as the hover box asks), or -1. */
+  over: number;
   /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
   fog: FogNow | null;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
@@ -37,6 +39,9 @@ export interface Frame {
 /** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
 export interface Look {
   hands?: Partial<Record<HandName, Hand>>;
+  /** Where the ground is dark, and the letters for there. */
+  dark?: (x: number, y: number) => boolean;
+  pale?: Partial<Record<HandName, Hand>>;
   /** The way: a dotted line of this colour; the ring one stands in. */
   path?: readonly [number, number, number];
   ring?: readonly [number, number, number];

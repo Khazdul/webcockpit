@@ -18,15 +18,22 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
 4. The right button turns it.
 5. `goto #16873` on the stand-in: Moria.
 
-**Cost** (Iris Xe, 1700 x 1100 dots, on mains, in `look.mjs`): 4 to 8 ms a frame with the camera moving, the forest the dearest; 9 to 25 ms while other builds
-loaded the machine. Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).
-Getting ready: about 0.5 s in the browser, 1.3 to 2.6 s on a loaded machine; one step (a peak) can take 20 ms, over the 5 ms asked for.
+**To play by** (the second round)
+- `signs.ts`: 28 signs drawn by the same pen (skull, guilds, bed, shops, quest, claws, key, water, herbs and so on), the most important first and from
+  afar, the rest nearer or under the mouse; never under 17 px, always turned to the eye, light on cave ink. They keep to the fog of war.
+- Names that lie mostly on cave ink are written in light letters (`Look.dark`, `Look.pale`).
+- Exits that lead elsewhere: where they are many (the Old Forest) only those near the character; the whole way, in red, for the room one stands in and
+  the one under the mouse (`Frame.over`).
+- Every floor has a plan of its own; the ground shows faintly beneath it. The map has few: -1 (180 rooms), 1 (61), 2 (2). Moria and Goblin-town are on the ground's.
+
+**Cost** (Iris Xe, on mains, other builds running): 700 x 500 at two dots a px about 4 ms a frame (`look.mjs`); 1700 x 1100 dots 4 to 8 ms in the first round.
+Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).
+Getting ready is cut into some thousands of steps, taken for 3 ms at a time. The least of eight runs for each, on a loaded machine: under 5 ms, but for two
+that come once a start: the noise's picture (4.5 to 5.5 ms) and the sheet's title (5 to 7 ms). The longest stop seen in those runs was 8 to 16 ms, with the load in it.
+**The shared `worldOf` (`world.ts`) is still one step of about 150 ms**, for every style, when one is chosen
+or a map loads.
 
 **Not done**
-- Which rooms have been seen is not known here: the ink does not flow in room by room (the fog's track could give it).
-- Rooms of other layers are drawn on the sheet in place of the ground's, without marks; not looked at closely.
-- Room signs of the flat map (shops, water, herbs, mobs) are not drawn. A map to play by would want them, as small ink signs.
-- Names in dark ink are weak on cave ink; the maze of the Old Forest is full of small arrows.
+- Peaks and trees stand only on the ground's floor.
 - At a change of scale the drawings sink to a quarter and rise again; somebody who stops just there sees them low.
-
-**Next, if the owner likes it**: ink signs for shops and water; light letters over caves; seen rooms from the fog's track.
+- What the signs mean is not told anywhere but in the room's card; a legend may be wanted.
