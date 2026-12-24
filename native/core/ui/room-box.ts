@@ -5,15 +5,18 @@ import type { RoomHoverInfo } from '../../../src/map/hover';
 import { hoverLines, placeHoverBox } from '../../../src/panes/map-hover';
 import type { Settings } from '../../../src/settings/types';
 import { themeColors } from '../../../src/theme/apply';
-import { lineHighlight } from '../../../src/theme/color';
+import { lineHighlight, mix } from '../../../src/theme/color';
+import type { OwnNote } from '../own-notes';
 import { webCell, webMono } from './bar';
 import { type Font, Svg, baseline, width, wrap } from './svg';
 
 const SIZE = { small: 0.72, medium: 0.85, large: 1 } as const;
 const MARGIN = 4;
+type Line = readonly [string, string, string?];
+const OWN: Line[] = [];
 
 /** `x`, `y`: the pointer; `v`: the window. Logical px. */
-export function roomBox(info: RoomHoverInfo, s: Readonly<Settings>, x: number, y: number, v: { w: number; h: number; dpr: number }): Svg {
+export function roomBox(info: RoomHoverInfo, s: Readonly<Settings>, x: number, y: number, v: { w: number; h: number; dpr: number }, mine?: Pick<OwnNote, 'text'>, more = false): Svg {
   const k = SIZE[s.mapper.hoverSize];
   const cell = webCell(s, v.dpr);
   const line = cell.h * k;
@@ -26,9 +29,13 @@ export function roomBox(info: RoomHoverInfo, s: Readonly<Settings>, x: number, y
     'wc-map-hover-contents': [ui.body!, { italic: true }],
     'wc-map-hover-exits': [ui.item!, {}],
     'wc-map-hover-note': [ui.hint!, { italic: true }],
+    own: [ui.item!, { italic: true }],
+    more: [mix(ui.body!, lineHighlight(s.appearance.bg), 0.45), {}],
   };
   const most = Math.min((info.desc !== undefined ? 56 : 36) * ch, v.w - 2 * MARGIN) - 2 * ch;
-  const rows = hoverLines(info).flatMap(([text, cls, label = '']) => {
+  const own: typeof OWN = mine?.text ? [[mine.text, 'own', 'My note: ']] : [];
+  const hint: Line[] = more ? [['Right-click for the way and notes', 'more']] : [];
+  const rows = [...(hoverLines(info) as readonly Line[]), ...own, ...hint].flatMap(([text, cls, label = '']) => {
     const [color, more] = looks[cls]!;
     const f = { ...plain, ...more };
     // (Two spaces before a line of a longer note are kept.)

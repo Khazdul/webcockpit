@@ -12,6 +12,7 @@ import { sunPoint, sunPsi } from '../../../src/weather/worker/beams';
 import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
 import type { PlaceKind } from '../place';
+import { Reach } from './reach';
 
 export type Rgb = [number, number, number];
 export const mix3 = (a: Readonly<Rgb>, b: Readonly<Rgb>, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
@@ -24,7 +25,7 @@ const PLACE_TAU = 1.4;
 /** The sun's own light through a sunrise and a sunset, by how far each is (0 to 1). */
 type Keys = readonly (readonly [number, Rgb])[];
 const RISE: Keys = [[0, [0.42, 0.26, 0.62]], [0.2, [0.95, 0.44, 0.5]], [0.42, [1, 0.62, 0.3]], [0.7, [1, 0.84, 0.58]], [1, [1, 0.95, 0.85]]];
-const SET: Keys = [[0, [1, 0.88, 0.62]], [0.22, [1, 0.68, 0.32]], [0.5, [1, 0.4, 0.2]], [0.8, [0.88, 0.24, 0.3]], [0.95, [0.52, 0.22, 0.5]], [1, [0.3, 0.26, 0.55]]];
+const SET: Keys = [[0, [1, 0.88, 0.62]], [0.22, [1, 0.74, 0.36]], [0.5, [1, 0.56, 0.20]], [0.8, [0.96, 0.38, 0.16]], [0.93, [0.72, 0.30, 0.30]], [1, [0.3, 0.26, 0.5]]];
 const along = (K: Keys, p: number): Rgb => {
   for (let i = 1; i < K.length; i++) if (p <= K[i]![0]) return mix3(K[i - 1]![1], K[i]![1], (p - K[i - 1]![0]) / (K[i]![0] - K[i - 1]![0]));
   return [...K[K.length - 1]![1]];
@@ -62,6 +63,8 @@ export interface Spark {
 }
 
 export class SkyState {
+  /** Where the game's text is: `reach.at(y)`, `reach.k(x, y)` (glsl.ts `text`). */
+  readonly reach = new Reach();
   readonly director: Director;
   geom: Geometry;
   /** Glass and iron in the scene, and all lit rims (env.ts `panes`, `rims`): changed whole, never in place. */
@@ -90,6 +93,8 @@ export class SkyState {
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
+  /** The colour of what is in the air (drops, flakes, mist, dust): bright by day, silver by the moon, amber where there is a torch. */
+  air: Rgb = [0.7, 0.77, 0.85];
   /** How much of the sky is covered (0 to 1), and how grey it is. */
   cover = -1;
   grey = 0;
@@ -196,6 +201,7 @@ export class SkyState {
     this.moonStep(dt, W, H);
     this.lights();
     this.windStep(dt);
+    this.reach.step(dt, H);
     this.spells();
     const k = 1 - Math.exp(-dt / PLACE_TAU);
     for (const p of PLACES) this.place[p] += ((p === this.placeTo ? 1 : 0) - this.place[p]) * k;
@@ -318,8 +324,12 @@ export class SkyState {
     const dayAmb: Rgb = mix3([0.44, 0.6, 0.86], [0.56, 0.6, 0.66], g);
     const night: Rgb = mix3([0.05, 0.06, 0.1], [0.13, 0.17, 0.26], this.moonlit * (0.3 + 0.7 * moon.phase));
     this.ambient = mix3(night, dayAmb, this.day);
-    if (turn) this.ambient = mix3(this.ambient, times(turn.kind === 'rise' ? [0.62, 0.42, 0.52] : [0.6, 0.34, 0.42], 0.75), turn.palette * 0.7);
+    if (turn) this.ambient = mix3(this.ambient, times(turn.kind === 'rise' ? [0.62, 0.42, 0.52] : [0.62, 0.40, 0.36], 0.75), turn.palette * 0.7);
     this.ambient = times(this.ambient, this.out * (1 - 0.6 * this.spell));
+    const lit = mix3(mix3([0.34, 0.41, 0.52], [0.56, 0.68, 0.9], this.moonlit * (0.35 + 0.65 * moon.phase)), [0.72, 0.79, 0.87], this.day);
+    this.air = mix3(lit, [0.88, 0.62, 0.36], this.mix.torch * (0.55 - 0.45 * this.day));
+    if (turn) this.air = mix3(this.air, mix3(this.ambient, sun.color, 0.6), turn.palette * 0.6);
+    this.air = mix3(this.air, [0.4, 0.1, 0.12], this.spell * 0.6);
   }
 
   private windStep(dt: number): void {

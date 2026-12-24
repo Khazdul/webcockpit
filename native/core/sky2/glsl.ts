@@ -19,6 +19,8 @@ export const UNIFORMS = {
   uWind: 'vec3',
   /** Lightning in the clouds: x, y, strength (0: none). */
   uFlash: 'vec3',
+  /** How far the game's text reaches, 64 heights from the top to the bottom (reach.ts; `text()` reads it). */
+  'uReach[0]': 'vec4[16]',
   /** How dark a darkness spell has it, 0 to 1. */
   uDark: 'float',
 } as const;
@@ -29,7 +31,7 @@ precision highp sampler3D;
 uniform float uScale;
 uniform sampler2D uNoise;
 uniform sampler3D uVolume;
-${Object.entries(UNIFORMS).map(([n, t]) => `uniform ${t} ${n};`).join('\n')}
+${Object.entries(UNIFORMS).map(([n, t]) => (t === 'vec4[16]' ? 'uniform vec4 uReach[16];' : `uniform ${t} ${n};`)).join('\n')}
 #define P (gl_FragCoord.xy / uScale)
 const float PI = 3.14159265;
 float sat(float x) { return clamp(x, 0.0, 1.0); }
@@ -44,6 +46,12 @@ float band(float x) {
   if (uBand <= 0.0) return 1.0;
   float u = sat((x / uBand - 0.57) / 0.43);
   return u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+}
+// How much a place belongs to the game's text: 1 behind it, 0 well to the right of the lines that are there now.
+float text(vec2 p) {
+  float y = clamp(p.y / uSize.y * 64.0 - 0.5, 0.0, 63.0); int i = int(y), j = min(i + 1, 63);
+  float r = mix(uReach[i >> 2][i & 3], uReach[j >> 2][j & 3], fract(y));
+  return r <= 0.0 ? 0.0 : 1.0 - smoothstep(r + 14.0, r + 210.0, p.x);
 }
 // uNoise tiles at 1: r value noise in 5 octaves, g the same elsewhere, b in ridges, a cells (1 in their middle).
 vec4 noise(vec2 p) { return textureLod(uNoise, p, 0.0); }

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { defaultView, pxPerRoom } from '../../src/map/view';
+import { drape } from '../core/map3d/guide';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
@@ -114,6 +115,19 @@ describe('the camera', () => {
     const q = cam.project(g.x, g.y, 0)!;
     expect(Math.hypot(q.x - 600, q.y - 160)).toBeLessThan(1);
   });
+  it('puts a place where it is wanted in the picture, also turned and on a hill, and finds rooms of another layer', () => {
+    const cam = made();
+    cam.turn(120, -30);
+    for (const [x, y] of [[402.5, -58.5], [90.5, -40.5], [600.5, -200.5]] as const) {
+      const z = heightAt(o, x, y);
+      cam.step(cam.aim({ ...at, x, y }, x, y, z, 610, 180), 0, true);
+      const p = cam.project(x, y, z)!;
+      expect(Math.hypot(p.x - 610, p.y - 180)).toBeLessThan(3);
+      const r = cam.roomRect(x - 0.5, y - 0.5, 1.6)!;
+      const g = cam.groundAt(r.x + r.w / 2, r.y + r.h / 2, 1.6)!;
+      expect(Math.hypot(g.x - x, g.y - y)).toBeLessThan(0.4);
+    }
+  });
   it('glides after ten steps a second without a jerk, and comes to rest', () => {
     const cam = made();
     cam.step(at, 0, true);
@@ -189,6 +203,26 @@ describe('what grows and stands in the landscape', () => {
         if ((o.side[r * 4 + s]! & 7) !== SIDE.WALL) expect(Math.min(Math.abs(u), Math.abs(v))).toBeGreaterThan(0.2);
       }
     }
+  });
+});
+
+describe('the way over the ground', () => {
+  it('follows the ground, its sides too, and is as long as the way', () => {
+    // A slope to the east, 1 up a room; the layer adds to it.
+    const { data, long } = drape([[0.5, 0.5, 0], [1.5, 0.5, 0], [2.5, 0.5, 1]], (x, _y, z) => x + z * 1.6);
+    expect(long).toBe(2);
+    for (let i = 0; i < data.length; i += 9) {
+      const [x, , z, , ny, slope, side, s, far] = data.subarray(i, i + 9);
+      expect(z).toBeCloseTo(x! + Math.max(0, x! - 1.5) * 1.6 + 0.035, 4);
+      expect([ny, slope, far]).toEqual([side, 0, 0]);
+      expect(s).toBeCloseTo(x! - 0.5, 5);
+    }
+    // Across the slope one side is up, the other down.
+    const across = drape([[0.5, 0.5, 0], [0.5, 1.5, 0]], (x) => x).data;
+    expect(across[5]).toBeCloseTo(across[3]!, 4);
+    expect(drape([[0, 0, 0]], () => 0).data.length).toBe(0);
+    // One step over the map is drawn faint.
+    expect(drape([[0, 0, 0], [9, 0, 0]], () => 0).data[8]).toBe(1);
   });
 });
 

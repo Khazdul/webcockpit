@@ -13,6 +13,7 @@ import { vitalTone } from '../../../src/gmcp/vital-tone';
 import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
+import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag } from './labels';
 import type { Look } from './style';
 import { Symbols } from './symbols';
@@ -25,6 +26,7 @@ const TOKEN_ROOM_MAX = 92;
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
 const WALK_MAX = 7;
+const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 const YOU = -1;
 
 type Rgb = readonly [number, number, number];
@@ -132,6 +134,7 @@ interface Walker {
 export class Overlay {
   private readonly ribbons: Ribbons;
   private readonly labels: Labels;
+  private readonly guide: Guide3d;
   private readonly tokens: TokenTextures;
   private readonly token: Program;
   private readonly tokenMesh: Mesh;
@@ -150,6 +153,7 @@ export class Overlay {
   constructor(private readonly gl: GL, drawing: Drawing, changed: () => void) {
     this.ribbons = new Ribbons(gl);
     this.labels = new Labels(gl, drawing);
+    this.guide = new Guide3d(gl, drawing);
     this.tokens = new TokenTextures(gl);
     this.token = new Program(gl, 'tokens', /* glsl */ `#version 300 es
 layout(location = 0) in vec4 aA; // place in CSS px, -, the picture's radius
@@ -248,13 +252,14 @@ void main() {
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
-  private own: ((x: number, y: number) => number) | undefined;
   private look: Look = {};
   /** `height`: a style's own ground, where all layers lie in one plane. */
   setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
     this.world = o;
     this.symbols.setWorld(o);
-    this.own = height;
+    this.step = height ? 0 : LAYER_STEP;
+    this.on = height ?? ((x, y) => heightAt(o!, x, y));
+    this.guide.setWorld(o, (x, y, z) => this.on(x, y) + z * this.step);
     this.look = look;
     this.symbols.ink = look.ink === true;
     this.labels.setWorld(o, height, look.hands);
@@ -267,9 +272,10 @@ void main() {
 
   /** `Style.lift` of this frame. */
   private lift = 1;
+  private on: (x: number, y: number) => number = () => 0;
+  private step = LAYER_STEP;
   private height(room: number, x: number, y: number): number {
-    const o = this.world!;
-    return this.lift * (this.own ? this.own(x, y) : heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP);
+    return this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step);
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
@@ -344,7 +350,7 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, this.lift * (this.own ? this.own(u, v) : heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP) + LIFT);
+            pts.push(u, v, this.lift * (this.on(u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * this.step) + LIFT);
           }
           from = to;
         }
@@ -352,13 +358,18 @@ void main() {
         else ribbons.line(pts, c, 0.95, 0.12, 3, true);
       }
     }
-    if (ribbons.empty) return false;
+    const guide = this.guide.ready(cam, scene);
+    if (ribbons.empty && !guide) return false;
     gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     // Behind a hill: faint. In sight: whole.
     gl.depthFunc(gl.GREATER);
+    if (guide) this.guide.ground(cam, scene, 0.4);
     ribbons.draw(cam, 0.5, time);
     gl.depthFunc(gl.LEQUAL);
+    if (guide) this.guide.ground(cam, scene, 1);
     ribbons.draw(cam, 1, time);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -450,7 +461,7 @@ void main() {
         arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
         continue;
       }
-      const s = Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, cam.scaleAt(p.d) * 0.86));
+      const s = tokenRoom(cam.scaleAt(p.d));
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
@@ -506,6 +517,8 @@ void main() {
     };
     this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog);
     draw(this.signV.data);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.guide.top(cam, scene, tokenRoom);
     const on = this.labels.draw(cam, tags, dt, hush, layer, fog);
     if (quads.length) {
       for (const k of quads) {
@@ -530,6 +543,7 @@ void main() {
     this.ribbons.dispose();
     this.labels.dispose();
     this.symbols.dispose();
+    this.guide.dispose();
     this.tokens.dispose();
     for (const p of [this.token, this.sign]) p.dispose();
     for (const m of [this.tokenMesh, this.signs]) m.dispose();
