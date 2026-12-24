@@ -12,6 +12,8 @@ import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, STILL } from './pass';
 import { passes } from './passes';
 import { SkyState } from './state';
+import type { LifeWord } from './life/plan';
+import type { World } from './life/world';
 
 export interface SkyHost {
   /** The two framebuffers of the next picture, at these sizes. */
@@ -27,10 +29,13 @@ export interface Begin {
   cats: Categories;
   state: WeatherState;
   place?: PlaceKind;
+  world?: World;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | { t: 'place'; kind: PlaceKind };
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | { t: 'place'; kind: PlaceKind } | ToLife;
+/** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
+export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'life'; word: LifeWord };
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
@@ -74,6 +79,7 @@ export class Sky2 {
       this.s.placeTo = m.place;
       this.s.place[m.place] = 1;
     }
+    if (m.world) this.s.world = m.world;
     this.scale = m.scale;
     const g = gl();
     this.own.set('', target(1, 1, 1));
@@ -137,6 +143,14 @@ export class Sky2 {
         break;
       case 'place':
         s.placeTo = m.kind;
+        break;
+      case 'world':
+        s.world = m.world;
+        return;
+      case 'text':
+        return this.tell('text', m.lines);
+      case 'life':
+        this.tell(m.word);
         break;
       default:
         return;
