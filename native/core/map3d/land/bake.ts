@@ -110,7 +110,9 @@ float groundAt(vec2 p, Land l) {
   h += crag * (mtn * 0.5 + hill * 0.2) * (0.45 + 0.9 * noise(p * 6.0));
   float wet = l.w[6] + l.w[7];
   h -= 0.2 * smoothstep(0.1, 0.42, wet);
-  return h;
+  // Where nobody has been the land goes down under the mist, mountains by their own foot.
+  float sink = smoothstep(8.0, 18.5, d + (r - 0.4) * 5.0);
+  return mix(h, -0.6, sink * step(3.0, d));
 }
 `;
 

@@ -188,7 +188,7 @@ void main() {
   if (room) col *= 1.0 - line * mix(k.b == 1 ? 0.045 : 0.16, 0.3, hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -320,7 +320,7 @@ void main() {
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))), 1.0);
 }`;
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
