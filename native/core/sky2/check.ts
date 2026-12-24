@@ -33,6 +33,8 @@ interface Shot {
   /** The state before, which changes to `state` so many seconds before the picture. */
   from?: Partial<WeatherState>;
   change?: number;
+  /** And after that: other states, each so many seconds before the end. */
+  then?: [number, Partial<WeatherState>][];
   panes?: 'dock' | 'floats' | 'both' | 'none';
   size?: [number, number];
   scale?: number;
@@ -147,7 +149,7 @@ const api = {
     return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '?';
   },
   /** The picture as a PNG, what went wrong, and what the brightest places behind the text are. */
-  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[]; text: number; hidden: number }> {
+  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[]; text: number; hidden: number; panes: number }> {
     const g = gl();
     const errors: string[] = [];
     let geom = geometry(o);
@@ -207,6 +209,7 @@ const api = {
         sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
         if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
       }
+      for (const [t, st] of o.then ?? []) if (i === n - Math.round(t * 30)) sky.handle({ t: 'state', s: full_(st), instant: false, settle: true });
       // (What is worked out in pictures is there from the first on.)
       if (i === 1 || i === change + 2) sky.draw();
       for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
@@ -310,8 +313,12 @@ const api = {
         before.push(sky.frontEmpty ? 0 : over[4 * (Math.floor((y * f.h) / geom.H) * f.w + Math.floor((x * f.w) / geom.W)) + 3]! / 255);
       }
     }
+    // And over the panes, whose numbers are read as well: what lies there at large (a snowflake or a drop does not count).
+    const panes: number[] = [];
+    if (!sky.frontEmpty) for (const p of geom.panes) for (let y = p.y + 4; y < p.y + p.h - 4; y += 5) for (let x = p.x + 4; x < p.x + p.w - 4; x += 5) panes.push(over[4 * (Math.floor((y * f.h) / geom.H) * f.w + Math.floor((x * f.w) / geom.W)) + 3]! / 255 || 0);
+    const most = panes.sort((p, q) => p - q)[Math.floor(panes.length * 0.95)] ?? 0;
     const top = (v: number[]): number => v.sort((p, q) => p - q)[Math.floor(v.length * 0.998)] ?? 0;
-    return { png: base64(all), errors, ms, text: top(behind), hidden: top(before), mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
+    return { png: base64(all), errors, ms, text: top(behind), hidden: top(before), panes: most, mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
   },
 };
 (globalThis as { sky?: typeof api }).sky = api;
