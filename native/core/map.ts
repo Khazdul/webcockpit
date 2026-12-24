@@ -8,6 +8,8 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import { roomAt } from '../../src/map/hover';
+import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
 import { litRooms } from './map-layers';
 import type { MapStyle } from './lab';
 import { Fog, type FromFog, type ToFog } from './fog/fog';
@@ -25,8 +27,8 @@ type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 type Layers = { t: 'layers'; ids: string[] };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
-export type ToMap = MainToWorker | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -68,6 +70,7 @@ const core = new MapWorkerCore({
     if (m.t === 'frame') return;
     // (A room nobody has seen does not say its name.)
     post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
+    guide.said(m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => host.glPresent() }) as unknown as OffscreenCanvas,
   requestFrame: (cb) =>
@@ -95,6 +98,15 @@ const core = new MapWorkerCore({
     return styled;
   },
 });
+/** The search, the way to a room and the player's own notes (map-guide.ts). */
+const guide = new MapGuide(core, post, () => host.now());
+guide.under = (x, y, w, h) => {
+  const { map, view } = core;
+  const slanted = styled?.projection;
+  return map && ((slanted ? slanted.roomAt(map, view, x, y) : roomAt(map, view, w, h, x, y))?.room ?? null);
+};
+guide.hides = (room) => fog.hides(room);
+guide.lens = () => styled?.lens ?? null;
 
 
 const bitmap = (svg: string): ImageBitmap => {
@@ -122,12 +134,16 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
     if (m.t === 'style') return styled ? styled.choose((look = m.name)) : void (look = m.name);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return styled?.north();
     if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);
-    if (m.t !== 'ids') return core.handle(m);
+    if (m.t !== 'ids') {
+      guide.told(m);
+      return core.handle(m);
+    }
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);
   },

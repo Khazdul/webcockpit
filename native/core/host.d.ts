@@ -45,6 +45,8 @@ interface Host {
   skyBegin(w: number, h: number, frontW: number, frontH: number): [number, number];
   /** The computer is on mains, or has no battery. */
   onMains(): boolean;
+  /** How far the game's text reaches on each row, logical px: y, x, y, x …; null: as when it was last asked. */
+  textReach(): number[] | null;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
   skyArt(id: number, svg: string, scale: number): void;
   /** The core's: a packed message to the weather. */

@@ -3,8 +3,13 @@
 
 import type { Pass } from '../pass';
 import { Clouds } from './clouds';
-import { Heaven } from './heaven';
+import { Darkness, Heaven } from './heaven';
+import { Body } from './body';
+import { Fog } from './fog';
+import { Rain } from './rain';
 import { Rays } from './rays';
 import { Rims } from './rims';
+import { Snow } from './snow';
+import { Storm } from './storm';
 
-export const passes = (): Pass[] => [new Heaven(), new Clouds(), new Rays(), new Rims()];
+export const passes = (): Pass[] => [new Heaven(), new Clouds(), new Storm(), new Rays(), new Darkness(), new Fog(), new Rain(), new Snow(), new Rims(), new Body()];

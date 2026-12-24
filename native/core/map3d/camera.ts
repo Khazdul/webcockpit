@@ -164,29 +164,40 @@ export class Camera {
   zoomAt(v: View, steps: number, px: number, py: number): View {
     const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom * ZOOM_STEP ** steps));
     if (zoom === v.zoom) return v;
-    const s0 = pxPerRoom(v.zoom, 0);
-    const s1 = pxPerRoom(zoom, 0);
-    const off = (s: number, z: number): [number, number] => {
-      // On the level the camera looks at, with perspective.
-      const p = this.pitchAt(Math.log2(z), this.stilt.at);
-      const d = this.h / 2 / TAN / s;
-      const u = (px - this.w / 2) / s;
-      const q = (this.h / 2 - py) / s;
-      const t = d / Math.max(0.2, d * Math.sin(p) - q * Math.cos(p));
-      const right = u * t * Math.sin(p);
-      const on = q * t;
-      const [c, n] = [Math.cos(this.yaw), Math.sin(this.yaw)];
-      return [right * c - on * n, right * n + on * c];
-    };
-    const a = off(s0, v.zoom);
-    const b = off(s1, zoom);
+    const a = this.off(v.zoom, px, py);
+    const b = this.off(zoom, px, py);
     return { ...v, zoom, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] };
   }
+  /** How far from the place looked at (px, py) is, on a level `up` above it, with perspective. */
+  private off(zoom: number, px: number, py: number, up = 0): [number, number] {
+    const p = this.pitchAt(Math.log2(zoom), this.stilt.at);
+    const s = pxPerRoom(zoom, 0);
+    const d = this.h / 2 / TAN / s;
+    const u = (px - this.w / 2) / s;
+    const q = (this.h / 2 - py) / s;
+    // (So many eye distances along the ray, for each part of its slope.)
+    const t = (d * Math.sin(p) - up) / Math.max(0.2, d * Math.sin(p) - q * Math.cos(p));
+    const right = u * t;
+    const on = d * Math.cos(p) * (t - 1) + q * Math.sin(p) * t;
+    const [c, n] = [Math.cos(this.yaw), Math.sin(this.yaw)];
+    return [right * c - on * n, right * n + on * c];
+  }
+  /** The view, as near as `v`, that has the place (x, y, z) at (px, py) of the picture. */
+  aim(v: View, x: number, y: number, z: number, px: number, py: number): View {
+    let at = { x, y };
+    // (It looks at the ground where it is, which is not as high as the place: some steps.)
+    for (let i = 0; i < 5; i++) {
+      const o = this.off(v.zoom, px, py, z - this.ground(at.x, at.y));
+      at = { x: x - o[0], y: y - o[1] };
+    }
+    return { ...v, ...at };
+  }
   /** src/map/view.ts `fitRooms`, with room for the slant. */
-  fitRooms(v: View, player: { x: number; y: number; z: number } | null, targets: readonly { x: number; y: number; z: number }[]): View {
+  /** `w`, `h`, `margin`: in a part of the picture that is so large. */
+  fitRooms(v: View, player: { x: number; y: number; z: number } | null, targets: readonly { x: number; y: number; z: number }[], w = this.w, h = this.h, margin = 72): View {
     const upright = Math.abs(Math.sin(this.yawTo)) < 0.2;
-    const small = Math.min(this.w, this.h);
-    return fitRooms(v, player, targets, upright ? this.w : small, upright ? this.h : small, 72);
+    const small = Math.min(w, h);
+    return fitRooms(v, player, targets, upright ? w : small, upright ? h : small, margin);
   }
 
   // ----------------------------------------------------------------- the frames
@@ -302,14 +313,14 @@ export class Camera {
     const l = Math.hypot(o[0]!, o[1]!, o[2]!);
     return [o[0]! / l, o[1]! / l, o[2]! / l];
   }
-  /** The place on the ground under (px, py), or null (the sky). */
-  groundAt(px: number, py: number): { x: number; y: number; z: number } | null {
+  /** The place on the ground (or `up` above it) under (px, py), or null (the sky). */
+  groundAt(px: number, py: number, up = 0): { x: number; y: number; z: number } | null {
     const [a, b, c] = this.ray(px, py);
     if (c > -0.02) return null;
     const { eye } = this;
-    const at = (t: number): number => eye.z + c * t - this.ground(eye.x + a * t, eye.y + b * t);
-    let t = Math.max(0, (this.top - eye.z) / c);
-    const end = (-1.5 - eye.z) / c;
+    const at = (t: number): number => eye.z + c * t - up - this.ground(eye.x + a * t, eye.y + b * t);
+    let t = Math.max(0, (this.top + up - eye.z) / c);
+    const end = (-1.5 + up - eye.z) / c;
     const step = Math.max(0.12, (end - t) / 90);
     while (t < end && at(t) > 0) t += step;
     let lo = Math.max(0, t - step);
@@ -321,12 +332,12 @@ export class Camera {
     }
     return { x: eye.x + a * hi, y: eye.y + b * hi, z: eye.z + c * hi };
   }
-  /** The square in the picture that a room's floor fills, or null. */
-  roomRect(x: number, y: number): Rect | null {
+  /** The square in the picture that a room's floor fills (`up` above the ground), or null. */
+  roomRect(x: number, y: number, up = 0): Rect | null {
     let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < 4; i++) {
       const [u, v] = [x + (i & 1), y + (i >> 1)];
-      const p = this.project(u, v, this.ground(u, v));
+      const p = this.project(u, v, this.ground(u, v) + up);
       if (!p) return null;
       [l, t, r, b] = [Math.min(l, p.x), Math.min(t, p.y), Math.max(r, p.x), Math.max(b, p.y)];
     }

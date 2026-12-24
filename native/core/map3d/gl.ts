@@ -132,6 +132,13 @@ export class Mesh {
     this.instances = data.length / strideOf(this.each!);
     return this;
   }
+  /** Only these vertices (no index, no instances). */
+  part(first: number, n: number): void {
+    const { gl } = this;
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, first, n);
+    gl.bindVertexArray(null);
+  }
   /** All of it, or of the instances those from `first`. */
   draw(first = 0, n = this.instances): void {
     const { gl } = this;

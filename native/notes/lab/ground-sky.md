@@ -39,7 +39,14 @@ export class Embers implements Pass {
   when the card is slow: fewer steps, fewer things, never another look.
 - Something bright of yours makes the iron gleam: `s.sparks.push({ x, y, r, k, color })` in `step`.
 - Many small things: `new Quads([4, 3])` with a vertex shader (`passes/heaven.ts`, the stars).
-- The text must stay easy to read: `sky-sheet.mjs` prints the light behind it (left, middle, panes).
+- **The text comes first** (the owner: weather behind the text must not make it hard to read, it shall complement it). The window
+  tells how far the text reaches on each row; the sky gives way to a new line in a tenth of a second and comes back over some
+  seconds (`reach.ts`). In a shader `text(P)` is 1 behind it and 0 well to the right of it; on the core's side `s.reach.k(x, y)`:
+  what you place at random, place where that is 0. Whatever a pass draws behind the text, the engine brings all of it down to one dim, even
+  light there, at every moment (a flash too), and takes four fifths away of what comes over it in front. So the richness belongs
+  beside the lines, behind the panes, on the iron. `node tools/sky-sheet.mjs` prints what every shot does to the plain, dim, dark green and
+  dark blue text and **fails** when a word keeps under three quarters of its contrast on the bare page, or more than a quarter of it is
+  covered. `"line": [500, 1180]` in a shot puts a long line there. Give it your worst moment.
 
 ## To look
 
@@ -49,5 +56,6 @@ the app after `#weather off`). In the app: `tools/lab-shot.sh`, where `snap <abs
 
 ## The state of it
 
-In: the sky's colours, sunrise and sunset, stars, moon, clouds, rays, the light on the iron. Coming (track sky): rain, snow, fog,
-lightning, birds and shooting stars as today, darkness, the character's effects. Until then `fresh` off has them.
+In: the sky's colours, sunrise and sunset, stars, moon, clouds, rays, the light on the iron, rain, snow, fog, lightning, darkness, the
+character's effects. Shared besides: `bits.ts` (small things that fly from an edge), `ledges.ts` (the panes' upper edges and the docks'
+sides), `s.air` (the colour of what is in the air). Track `life` has birds, shooting stars, drops on the panes.
