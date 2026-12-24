@@ -10,6 +10,8 @@ export const UNIFORMS = {
   uTime: 'float',
   /** Where the dark band on the left ends, px (0: there is none); it is all dark to 0.57 of it. */
   uBand: 'float',
+  /** The game's text: x where a line of 80 ends, y where its part of the window ends, px. */
+  uText: 'vec2',
   /** The light that falls on things: where it stands (often outside the window), its strength. */
   uLight: 'vec3',
   uLightCol: 'vec3',
@@ -49,8 +51,28 @@ float band(float x) {
 vec4 noise(vec2 p) { return textureLod(uNoise, p, 0.0); }
 `;
 
+/**
+ * How light it may be behind the text (WCAG luminance): under the lines, to
+ * the right of them, behind the panes (which dim it once more). The owner's
+ * rule, 2026-12-24: what comes behind the text complements it and never makes
+ * it hard to read. A ceiling, not a wish: no flicker or flash comes over it.
+ */
+export const MOST = { lines: 0.006, beside: 0.014, panes: 0.075 } as const;
+
 /** For fragment shaders only. */
 export const FRAG = `out vec4 o;
+// 0 under the lines of the text, 1 to the right of them.
+float beside(float x) { return smoothstep(0.0, 0.10 * uSize.x, x - uText.x); }
+float panes(float x) { return smoothstep(0.0, 0.03 * uSize.x, x - uText.y); }
+// A place's light as the text can bear it (linear in, linear out): MOST.
+vec3 quiet(vec3 c, float x) {
+  float b = beside(x), p = panes(x);
+  float most = mix(mix(${MOST.lines}, ${MOST.beside}, b), ${MOST.panes}, p);
+  c *= mix(mix(0.20, 0.75, b), 1.0, p);
+  return c * most / (most + luma(c));
+}
+// The same for a colour that is on its way to the screen, premultiplied.
+vec4 quietly(vec4 c, float x) { return vec4(pow(quiet(pow(max(c.rgb, 0.0), vec3(2.2)), x), vec3(1.0 / 2.2)), c.a); }
 // A step of 1/255 is spread over the pixels round it: no bands in a wide soft light. The last thing done to a colour.
 vec4 dithered(vec4 c) { float d = (grain(gl_FragCoord.xy) - 0.5) / 255.0; return c.a <= 0.0 && luma(c.rgb) <= 0.0 ? c : max(vec4(c.rgb + d, c.a + d), 0.0); }
 `;

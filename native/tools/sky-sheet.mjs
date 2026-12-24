@@ -3,7 +3,7 @@
 // [--sheet columns]. The shots: { name: { state: { weather: "~", clock: "day",
 // sunU: 0.5 }, after: 12, set: -20, events: [[0.2, "strike"]], panes: "floats",
 // size: [900, 600], from: {…}, change: 4 } } (core/sky2/check.ts `Shot`). Beside each name: what the
-// card took, and the light behind the text (left, middle, panes: WCAG luminance; grey text on it keeps 4.5 to one below 0.08).
+// card took, and the brightest spot behind the text (under the lines, beside them, panes: WCAG luminance; grey text on it keeps 4.5 to one below 0.08).
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -35,7 +35,7 @@ for (const [name, o] of Object.entries(shots)) {
   const at = path.join(out, `${name}.png`);
   fs.writeFileSync(at, Buffer.from(r.png, 'base64'));
   names.push(at);
-  console.log(`${name.padEnd(18)} ${r.ms.toFixed(1).padStart(6)} ms  ${r.mean.map((v) => v.toFixed(3)).join(' ')}  ${r.errors.join('\n   ')}`);
+  console.log(`${name.padEnd(18)} ${r.ms.toFixed(1).padStart(6)} ms  ${r.mean.map((v) => v.toFixed(4)).join(' ')}  ${r.errors.join('\n   ')}`);
 }
 await browser.close();
 server.close();

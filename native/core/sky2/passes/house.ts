@@ -92,16 +92,15 @@ void main() {
   vec2 at = placeOf(uFire); float d = length((P - at) * vec2(1.0, 1.1)) / uSize.x;
   c += uFireCol * (0.020 * exp(-d * 4.5) + 0.014 * exp(-d * d * 10.0)) * (0.8 + 0.4 * noise(P * 0.0007 + uTime * 0.003).g);
   float lu = luma(c); c *= 1.22 * lu / (lu + 0.036) + 0.07;
-  float quiet = mix(0.06, 1.0, pow(smoothstep(0.16, 0.74, uv.x), 1.4));
   vec2 e = (uv - 0.5) * 2.0;
-  c *= quiet * (1.0 - 0.18 * dot(e, e));
-  float y = luma(c), most = mix(0.045, 0.12, smoothstep(0.62, 0.80, uv.x)); c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
+  c *= (1.0 - 0.18 * dot(e, e));
+  c = quiet(c, P.x);
   // The candle's own flame: small, and the brightest there is.
   if (luma(uCandleCol) > 0.0) {
     vec2 f = P - placeOf(uCandle); float px = uLens.z * uSize.x / uCandle.z;
     vec2 q = f / px; q.x += 0.006 * sin(uTime * 3.1) * sat(-q.y * 20.0);
     float body = smoothstep(1.0, 0.55, length(vec2(q.x / (0.0115 * sat(0.35 + (q.y + 0.045) * 14.0)), (q.y + 0.012) / 0.040)));
-    c += vec3(1.0, 0.62, 0.24) * body * 0.5 + uCandleCol * (0.10 * exp(-dot(q, q) * 130.0) + 0.030 * exp(-length(q) * 4.5));
+    c += (vec3(1.0, 0.62, 0.24) * body * 0.16 + uCandleCol * (0.016 * exp(-dot(q, q) * 130.0) + 0.004 * exp(-length(q) * 4.5))) * beside(P.x);
   }
   o = dithered(vec4(pow(c * uAll, vec3(1.0 / 2.2)), 0.0));
 }`;
@@ -110,13 +109,13 @@ const MOTE_V = `
 layout(location=0) in vec4 aAt;     // place (px), size, how long
 layout(location=1) in vec4 aLit;
 layout(location=2) in vec2 aWay;    // which way it is drawn out
-out vec2 q; flat out vec4 lit;
+out vec2 q; flat out vec4 lit; out float at;
 void main() {
   q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; lit = aLit;
-  vec2 p = aAt.xy + (q.x * aWay * aAt.w + q.y * vec2(-aWay.y, aWay.x)) * aAt.z;
+  vec2 p = aAt.xy + (q.x * aWay * aAt.w + q.y * vec2(-aWay.y, aWay.x)) * aAt.z; at = p.x;
   gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
-const MOTE = 'in vec2 q; flat in vec4 lit; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a, 0.0); }';
+const MOTE = 'in vec2 q; flat in vec4 lit; in float at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at)) * mix(0.55, 1.0, panes(at)), 0.0); }';
 
 const HEARTH: Rgb = [1, 0.54, 0.22];
 const MOTES = 40;

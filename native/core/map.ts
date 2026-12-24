@@ -63,10 +63,9 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
-/** What the weather says of the place: it has waited until it is one; undefined: nothing yet. */
-let under: PlaceKind | null | undefined;
+/** Under what roof the character is; null: the weather is off. */
+let under: PlaceKind | null = null;
 let lamp = 1;
-const placed = (s: SkyNow): SkyNow => (under === undefined ? s : { ...s, place: under ?? 'unknown' });
 
 const core = new MapWorkerCore({
   post: (m) => {
@@ -92,8 +91,8 @@ const core = new MapWorkerCore({
       now: () => host.now(),
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
     });
-    styled.setSky(placed(sky));
-    styled.setUnder(under ?? null, lamp);
+    styled.setSky(sky);
+    styled.setUnder(under, lamp);
     styled.choose(look);
     return styled;
   },
@@ -126,11 +125,10 @@ Object.assign(globalThis, {
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
     if (m.t === 'style') return styled ? styled.choose((look = m.name)) : void (look = m.name);
-    if (m.t === 'light') return void ((sky = m.sky), styled?.setSky(placed(sky)));
+    if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {
       [under, lamp] = [m.kind, m.lamp];
-      styled?.setUnder(under, lamp);
-      return styled?.setSky(placed(sky));
+      return styled?.setUnder(under, lamp);
     }
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return styled?.north();

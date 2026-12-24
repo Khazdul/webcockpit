@@ -132,14 +132,11 @@ void main() {
   // The flame's own haze, low to the right.
   vec2 at = placeOf(uFlame); float d = length((P - at) * vec2(1.0, 1.15)) / uSize.x;
   c += uFlameCol * (0.030 * exp(-d * 5.5) + 0.018 * exp(-d * d * 14.0)) * (0.8 + 0.4 * noise(P * 0.0007 + uTime * 0.003).g);
-  // Quiet behind the text's beginning, and the corners go under.
-  float quiet = mix(0.07, 1.0, pow(smoothstep(0.16, 0.74, uv.x), 1.4));
   // What is dim goes under, what the flame falls on stays: a dark room, not a grey one.
   float lu = luma(c); c *= 1.30 * lu / (lu + 0.034) + 0.08;
   vec2 e = (uv - 0.5) * 2.0;
-  c *= quiet * uBreath * (1.0 - 0.35 * dot(e, e) * 0.5);
-  // Never more behind the text than it can bear.
-  float y = luma(c), most = mix(0.045, 0.13, smoothstep(0.62, 0.80, uv.x)); c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
+  c *= uBreath * (1.0 - 0.35 * dot(e, e) * 0.5);
+  c = quiet(c, P.x);
   c *= uHow2.x;
   o = dithered(vec4(pow(c, vec3(1.0 / 2.2)), 0.0));
 }`.replace(/WATER_Y/g, '-1.42');
@@ -170,9 +167,9 @@ void main() {
   lit = aLit;
   gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
-const DUST = 'in vec2 q; flat in vec4 lit; in vec2 at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.1, 1.0, band(at.x)), 0.0); }';
+const DUST = 'in vec2 q; flat in vec4 lit; in vec2 at; void main() { float a = sat(1.0 - dot(q, q)); o = vec4(lit.rgb * lit.a * a * a * mix(0.05, 1.0, beside(at.x)) * mix(0.5, 1.0, panes(at.x)), 0.0); }';
 /** A drop on its way, drawn out by its speed. */
-const DROP = 'uniform vec4 uDrop; uniform vec4 uCol; void main() { vec2 q = (P - uDrop.xy) / vec2(1.1, uDrop.z); float a = sat(1.0 - dot(q, q)); o = vec4(uCol.rgb * uCol.a * a, 0.0); }';
+const DROP = 'uniform vec4 uDrop; uniform vec4 uCol; void main() { vec2 q = (P - uDrop.xy) / vec2(1.1, uDrop.z); float a = sat(1.0 - dot(q, q)); o = vec4(uCol.rgb * uCol.a * a * mix(0.12, 0.6, beside(P.x)), 0.0); }';
 
 const FLAME: Rgb = [1, 0.52, 0.2];
 const MOTES = 46;
@@ -237,11 +234,11 @@ export class Cave implements Pass {
     m.t += dt;
     if (m.out) {
       m.open = 0.03 + 1.25 * sst(0, 2.2, m.t) ** 1.6;
-      m.glare = m.k * 0.30 * sst(0, 0.9, m.t) * (1 - sst(1.4, 5.2, m.t));
+      m.glare = m.k * 0.12 * sst(0, 0.9, m.t) * (1 - sst(1.4, 5.2, m.t));
       if (m.t > 5.2) m.on = false;
     } else {
       m.open = 0.72 * (1 - sst(-0.8, 3.4, m.t)) ** 1.3;
-      m.glare = m.k * 0.16 * sst(0, 0.5, m.t) * (1 - sst(2.2, 3.5, m.t));
+      m.glare = m.k * 0.08 * sst(0, 0.5, m.t) * (1 - sst(2.2, 3.5, m.t));
       // (By then the sky itself has gone: state.ts.)
       if (m.t > 5) m.on = false;
     }

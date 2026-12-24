@@ -20,7 +20,7 @@ import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
 import { compassBox } from '../map3d/compass';
-import { MapLight } from '../map-light';
+import { MapLight, settlePlace } from '../map-light';
 import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
 import type { ExitHint, ExitsLine } from '../exits-line';
@@ -52,7 +52,10 @@ export interface MapEnv extends PaneEnv {
 const say = (m: ToMap): void => host.post(host.pack(m));
 
 /** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
-export const sayUnder = (look: Readonly<Look> | null): void => say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
+export function sayUnder(look: Readonly<Look> | null): void {
+  say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
+  settlePlace(look && look.kind);
+}
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
 const arcHp = (hp: number | null): number | null => (hp === null || hp >= 1 ? hp : Math.min(0.99, Math.round(hp * 100) / 100));
@@ -120,7 +123,7 @@ export class MapView implements Pane {
       env.changed(this);
     });
     env.game.subscribe((part) => part === 'clock' && this.syncTiles());
-    this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;

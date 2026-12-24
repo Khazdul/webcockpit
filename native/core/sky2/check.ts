@@ -157,7 +157,7 @@ const api = {
     const all = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < all.length; i += 32768) bin += String.fromCharCode(...all.subarray(i, i + 32768));
-    // The light behind the text (the game's own part), as WCAG has it: its brightest hundredth, and at the end of a line of 80.
+    // The light behind the text (the game's own part), as WCAG has it: its brightest spot, and at the end of a line of 80.
     const b = out.back!;
     const rows = new Uint8Array(b.w * b.h * 4);
     g.bindFramebuffer(g.FRAMEBUFFER, b.fbo);
@@ -166,7 +166,7 @@ const api = {
     const lum = (x0: number, x1: number): number => {
       const v: number[] = [];
       for (let y = 4; y < b.h * 0.93; y += 5) for (let x = Math.floor(x0 * b.w); x < x1 * b.w; x += 5) { const i = (y * b.w + x) * 4; v.push(0.2126 * lin(rows[i]!) + 0.7152 * lin(rows[i + 1]!) + 0.0722 * lin(rows[i + 2]!)); }
-      return v.sort((p, q) => p - q)[Math.floor(v.length * 0.99)]!;
+      return v.sort((p, q) => p - q)[Math.floor(v.length * 0.9995)]!;
     };
     return { png: btoa(bin), errors, ms, mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
   },
