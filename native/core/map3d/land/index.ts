@@ -178,7 +178,6 @@ ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
 ${CLOUD_GLSL}
-uniform float uLate;
 ${SEA}
 ${BEHIND}
 ${FILM_GLSL}
@@ -567,7 +566,7 @@ class Land implements Style {
     const sky = this.life.clouds(f, box);
     const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);

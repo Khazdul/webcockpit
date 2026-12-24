@@ -374,8 +374,8 @@ void main() {
     if (!sunk) a = whitened(soaked(a, 0.85), n, g1.b * 0.5 + g2.b * 0.3 + 0.2, vAt.z > 0.5 ? 0.0 : 0.95);
     col = lit(a, n, vP, sh, 1.0) * ao + flashed(a, n, vP) * ao;
     // The light of the windows beside it.
-    vec4 t = texture(uTouch, (vP.xy - uGrid.xy) / uGrid.zw);
-    if (vAt.z < 0.5) col += a * WARM * (t.g * awake(t.b) * uLamp * 1.9 * exp(-max(0.0, vL.z) * 2.5) * ao);
+    vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
+    if (vAt.z < 0.5) col += a * WARM * (lamplight(texture(uTouch, uv), uv) * 1.9 * exp(-max(0.0, vL.z) * 2.5) * ao);
     // In a house a lamp hangs in the evening.
     if (vAt.z > 0.5) col += a * ao * vec3(1.5, 0.75, 0.3) * uNow.x * 0.5;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, vAt.z > 0.5 ? uHouses : uOutside);

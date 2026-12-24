@@ -63,6 +63,7 @@ void main() {
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
+  float lamps = lamplight(t, uv);
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
@@ -213,24 +214,24 @@ void main() {
       for (int j = 0; j < 4; j++) { int r = int(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0).r * 255.0 + 0.5); w[j] = r == 2 ? 1.0 : r == 11 ? 0.2 + 0.8 * smoothstep(0.02, 0.14, (c.r - c.g) / (c.r + c.g + 1e-3)) : 0.0; }
       trodden = mix(mix(w.x, w.y, f.x), mix(w.z, w.w, f.x), f.y);
     }
-    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * t.g * uLamp));
+    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * lamps));
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
     // (The windows stand in the puddles.)
-    if (pool > 0.0) col += WARM * (pool * t.g * awake(t.b) * uLamp * 0.5);
+    if (pool > 0.0) col += WARM * (pool * lamps * 0.5);
     // Stones worn smooth: the sky in them, and the low sun; more after rain.
     float wetness = clamp(0.22 + uWeather.x, 0.0, 1.0) * gloss;
     if (NEAR && wetness > 0.0) {
       vec3 sheen = normalize(bare + vec3(bump * 0.45, 0.0));
       float f0 = 0.05 + 0.8 * pow(1.0 - max(0.0, dot(sheen, v)), 3.5);
       col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
-      col += WARM * (t.g * awake(t.b) * wetness * uLamp * 0.24 * pow(max(0.0, sheen.z), 4.0));
+      col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
     // The light of the windows on the street.
-    if (t.g > 0.0 && uLamp > 0.0) col += (a + 0.015) * WARM * (t.g * awake(t.b) * uLamp * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
+    if (lamps > 0.0) col += (a + 0.015) * WARM * (lamps * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
     // Wet earth along the water.
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;
     if (water > 0.01) {
