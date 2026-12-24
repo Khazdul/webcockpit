@@ -28,7 +28,10 @@
   g.crypto.subtle = {
     async digest(name, d) {
       if (name !== 'SHA-256') throw new Error(`digest: ${name}`);
-      return host.sha256(view(d));
+      const sum = host.sha256(view(d));
+      // (The map's own thread asks for one thing, the sum of a map file it has read, and builds it next: what waits comes first.)
+      await new Promise((done) => setTimeout(done, 0));
+      return sum;
     },
   };
   /** `app:<path>`: a file of the app's (public/ in the web client). */

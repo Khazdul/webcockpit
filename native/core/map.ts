@@ -61,7 +61,13 @@ const shared = async (id: string): Promise<Response> => {
   return { ok: b !== null, status: b ? 200 : 404, blob: async () => new Blob([b as BlobPart]) } as Response;
 };
 
-const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(host.inflate(z, max ?? 0));
+/** What waits comes in between: a map file is unpacked, read and built one after the other, 0.3 s in all (`digest` in gl-shim.js lies between the last two). */
+const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuffer>> => {
+  const out = new Uint8Array(host.inflate(z, max ?? 0));
+  await breathe();
+  return out;
+};
 
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';

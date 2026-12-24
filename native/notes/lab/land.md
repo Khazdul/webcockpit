@@ -46,8 +46,11 @@ Not done, or not looked at:
 - Rooms on other layers (248) are hidden below the ground or plain slabs above it.
 - Latency of the text while the ground is painted is not measured.
 - The way, pins, layers, fog and tokens of a group are looked at in the app; a script's marks only in the tool.
-- The hour, the moon, rain, snow and fog of the game are followed (tried in the app: clear, rain, snow, fog, sunset, night, a full moon and none), once the client knows the game's clock
-  (`time`, or saved from before). Until then the map has day, as the sky has.
+- The hour, the moon, rain, snow and fog of the game are followed (tried in the app: clear, rain, snow, fog, sunset, night, a full moon and none). Until the client knows the game's date
+  the light goes by what the game says of the sun and the moon (`core/heard-sky.ts`), as the sky behind the text does; before it has said anything, both have day.
+- The map's thread stands still at the start for the map file itself, in every style: unpacking 50 ms, reading and indexing 185 ms, the flat map's meshes 75 ms. They were one stop of 0.31 s; what
+  waits is let in between them now. There is no map to see before they are done, so nobody notices; when another map file is chosen the old one stands still for 0.2 s at most. Slicing the reading
+  itself would mean a reader in `../src` that stops along the way, for the web client too: not worth it for that.
 - Battery: the halved rate is not tried on a machine on battery.
 - Decided by the owner (24 Dec): colours A (natural) drawn a bit towards B (dark); caves from outside as low stone with a dark mouth.
 - A room with more than three symbols shows three. Trails and notes of the flat map (no ride, sundeath) are not shown.
