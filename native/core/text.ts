@@ -25,10 +25,10 @@ const wireRuns = (runs: readonly StyleRun[]): WireRun[] =>
 
 /** The colours and the styles of src/ui/ui.css; bold 1, italic 2. */
 const CLS_COLOR: Record<string, number> = Object.fromEntries(
-  Object.entries({ 'wc-msg': 'item', 'wc-msg-state': 'body', 'wc-msg-neg': 'note', 'wc-syn-cmd': 'syn-cmd', 'wc-syn-brace': 'syn-brace', 'wc-syn-delim': 'syn-delim', 'wc-syn-var': 'syn-var', 'wc-syn-code': 'syn-code', 'wc-syn-comment': 'body', 'wc-help-group': 'section', 'wc-help-heading': 'title', 'wc-help-syntax': 'active', 'wc-help-text': 'body', 'wc-help-note': 'hint', 'wc-help-code': 'item', 'wc-note-text': 'hint', 'wc-note-label': 'fg' } satisfies Record<string, OwnColor>)
+  Object.entries({ 'wc-msg': 'item', 'wc-msg-state': 'body', 'wc-msg-neg': 'note', 'wc-syn-cmd': 'syn-cmd', 'wc-syn-brace': 'syn-brace', 'wc-syn-delim': 'syn-delim', 'wc-syn-var': 'syn-var', 'wc-syn-code': 'syn-code', 'wc-syn-comment': 'body', 'wc-help-group': 'section', 'wc-help-heading': 'title', 'wc-help-syntax': 'active', 'wc-help-text': 'body', 'wc-help-note': 'hint', 'wc-help-code': 'item', 'wc-note-text': 'hint', 'wc-note-label': 'fg', 'wc-own-label': 'item', 'wc-own-text': 'body' } satisfies Record<string, OwnColor>)
     .map(([k, c]) => [k, ownColor(c)]),
 );
-const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading': 1, 'wc-help-syntax': 1, 'wc-note-label': 1, 'wc-note-text': 2 };
+const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading': 1, 'wc-help-syntax': 1, 'wc-note-label': 1, 'wc-own-label': 1, 'wc-own-text': 2, 'wc-note-text': 2 };
 
 export class GameText {
   private anchorSeq = 0;

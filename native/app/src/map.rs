@@ -320,6 +320,7 @@ fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
             uniform1f |g, a, _, _| g.uniform_1_f32(a.at(0).as_ref(), a.f(1));
             uniform1i |g, a, _, _| g.uniform_1_i32(a.at(0).as_ref(), a.i(1));
             uniform2f |g, a, _, _| g.uniform_2_f32(a.at(0).as_ref(), a.f(1), a.f(2));
+            uniform3f |g, a, _, _| g.uniform_3_f32(a.at(0).as_ref(), a.f(1), a.f(2), a.f(3));
             uniform4f |g, a, _, _| if a.0.get(1).is_array_buffer_view() {
                 let v: Vec<f32> = bytes(a.0, 1).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
                 g.uniform_4_f32_slice(a.at(0).as_ref(), &v);

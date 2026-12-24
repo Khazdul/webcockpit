@@ -8,13 +8,16 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import { roomAt } from '../../src/map/hover';
+import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
+import { OverMap } from './map-over';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
 /** A file to look at before it becomes the map. */
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
-export type ToMap = MainToWorker | TokenArt | Check | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+export type ToMap = MainToWorker | ToGuide | TokenArt | Check | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | FromGuide | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext;
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -48,7 +51,9 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 
 const core = new MapWorkerCore({
   post: (m) => {
-    if (m.t !== 'frame') post(m);
+    if (m.t === 'frame') return;
+    post(m);
+    guide.said(m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => host.glPresent() }) as unknown as OffscreenCanvas,
   requestFrame: (cb) =>
@@ -62,7 +67,11 @@ const core = new MapWorkerCore({
   inflate,
   now: () => host.now(),
   ids,
+  createRenderer: (gl, assets, onChange, style) => new OverMap(gl, assets, onChange, style),
 });
+/** The search, the way to a room and the player's own notes (map-guide.ts). */
+const guide = new MapGuide(core, post, () => host.now());
+guide.under = (x, y, w, h) => (core.map ? (roomAt(core.map, core.view, w, h, x, y)?.room ?? null) : null);
 
 const bitmap = (svg: string): ImageBitmap => {
   const [width, height, data] = host.drawing(svg, 128, 128);
@@ -88,7 +97,11 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t !== 'ids') return core.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
+    if (m.t !== 'ids') {
+      guide.told(m);
+      return core.handle(m);
+    }
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);
   },

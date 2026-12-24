@@ -43,6 +43,8 @@ export interface Pane {
   /** Wheel in rows (positive down), and where; true when it must be drawn again. */
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
+  /** The right button. */
+  onMenu?(x: number, y: number): void;
   onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
@@ -991,6 +993,14 @@ export class Cockpit {
   /** Buttons come and go with the pointer: only the chrome is made again. */
   private chromeSoon(): void {
     if (this.last && !this.layoutDirty) this.chrome();
+  }
+
+  /** The right button, on what a pane shows. */
+  menu(win: string, x: number, y: number): void {
+    const u = this.under(win, x, y);
+    if (!u || this.drag || (u.box && !inside(this.contentOf(u.box), x, y))) return;
+    this.panes.get(u.id)?.onMenu?.(u.x, u.y);
+    this.dirty.add(u.id);
   }
 
   wheel(win: string, x: number, y: number, dx: number, dy: number, shift = false): void {

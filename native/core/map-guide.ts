@@ -1,0 +1,292 @@
+// What the Map pane's search, route and own notes do in the map's thread
+// (core/map.ts): beside the map's worker, over its scene and its view. It
+// shows a room that is pointed at and goes back, keeps the way to a room
+// up to date as the player walks, and finds the noted rooms again.
+//
+// The route, the pins and the pointed room are data in the scene
+// (../../src/map/scene.ts), so every renderer can draw them.
+
+import type { SceneRoute, SceneSpot } from '../../src/map/scene';
+import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
+import type { MapWorkerCore } from '../../src/map/worker/core';
+import { type Hit, type Query, type Way, findRooms, wayFrom, wayTo } from './map-find';
+import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
+import type { Rect } from './ui/svg';
+
+/** What the pane asks (core/views/map-finder.ts). */
+export type ToGuide =
+  | { t: 'seek'; n: number; query: Query }
+  /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is); null: back to where the view was. */
+  | { t: 'spot'; room: number | null; free?: Rect; still?: boolean }
+  /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
+  | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
+  | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
+  /** The room at a place, one by its number, or the player's own. */
+  | { t: 'about'; n: number; at: { x: number; y: number } | { room: number } | 'here' };
+
+export interface About {
+  room: number;
+  name: string;
+  area: string;
+  key: RoomKey;
+  steps: number | null;
+  dirs: string | null;
+  deadly: boolean;
+  /** Its square on the canvas, CSS px. */
+  rect: Rect;
+}
+export type FromGuide =
+  | { t: 'sought'; n: number; hits: Hit[]; total: number; here: number | null }
+  /** The way as it is now; `done`: the player has come there; `none`: there is no way (any more). */
+  | { t: 'way'; way: Way | null; done?: boolean; none?: boolean }
+  | { t: 'owned'; rooms: [number, number][] }
+  | { t: 'about'; n: number; about: About | null };
+
+const GLIDE_MS = 260;
+const FRAME_MS = 15;
+/** The whole way is shown so long. */
+const LOOK_MS = 1700;
+const LIGHT_MS = 1100;
+/** A room pointed at is seen for what it is from this zoom on. */
+const SPOT_ZOOM = 0.55;
+
+const ease = (t: number): number => 1 - (1 - t) ** 3;
+
+export class MapGuide {
+  private size = { w: 0, h: 0 };
+  private notes: readonly OwnNote[] = [];
+  private drawn = true;
+  private readonly own = new Map<number, OwnNote>();
+  private way: Way | null = null;
+  /** Where the view was before a room was pointed at or the way looked at. */
+  private home: View | null = null;
+  private spot: SceneSpot | null = null;
+  private light: number | null = null;
+  private moves: { from: View; to: View; t0: number } | null = null;
+  private lit = 0;
+  private running = false;
+  private back: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly core: MapWorkerCore, private readonly post: (m: FromGuide) => void, private readonly now: () => number) {}
+
+  handle(m: ToGuide): void {
+    const { map } = this.core;
+    switch (m.t) {
+      case 'seek': {
+        const f = map ? findRooms(map, m.query, this.core.tracker.current.room, this.own) : { hits: [], total: 0, here: null };
+        return this.post({ t: 'sought', n: m.n, ...f });
+      }
+      case 'spot':
+        return this.point(m.room, m.free, m.still);
+      case 'way':
+        return this.lead(m.to, !!m.look, m.free);
+      case 'own':
+        this.notes = m.notes;
+        this.drawn = m.drawn;
+        return this.place();
+      case 'about':
+        return this.post({ t: 'about', n: m.n, about: this.about(m.at) });
+      default:
+    }
+  }
+
+  /** What the map's worker is told, before it takes it. */
+  told(m: { t: string; width?: number; height?: number }): void {
+    if (m.t === 'init' || m.t === 'resize') this.size = { w: m.width!, h: m.height! };
+    // The player's own hand on the view: it stays where they put it.
+    if (m.t === 'pan' || m.t === 'zoom' || m.t === 'zoomTo') {
+      this.home = null;
+      this.moves = null;
+      this.stay();
+    }
+  }
+  /** What the map's worker says, as it says it. */
+  said(m: { t: string; room?: number | null }): void {
+    if (m.t === 'loaded') {
+      this.home = this.spot = this.moves = null;
+      if (this.way) this.post({ t: 'way', way: (this.way = null) });
+      this.place();
+    } else if (m.t === 'status') this.walked(m.room ?? null);
+  }
+
+  // --------------------------------------------------------------- the view
+
+  private point(room: number | null, free?: Rect, still = false): void {
+    const { map } = this.core;
+    this.stay();
+    if (room === null || !map || !(room >= 0 && room < map.roomCount)) {
+      if (!this.spot && !this.home) return;
+      this.spot = null;
+      this.goHome();
+      return this.show();
+    }
+    if (this.spot?.room === room) return;
+    if (still) {
+      this.spot = { room, grown: 1 };
+      return this.show();
+    }
+    this.home ??= this.core.view;
+    this.spot = { room, grown: 0 };
+    const v = { ...this.core.view, zoom: Math.max(SPOT_ZOOM, this.home.zoom) };
+    this.glide(this.seenIn(centreOn(v, map.x[room]!, map.y[room]!, map.z[room]!), free));
+    this.show();
+  }
+  /** `v` with what is in its middle in the middle of `free`. */
+  private seenIn(v: View, free?: Rect): View {
+    if (!free || free.w < 20 || free.h < 20) return v;
+    const s = pxPerRoom(v.zoom, v.layer);
+    return { ...v, x: v.x - (free.x + free.w / 2 - this.size.w / 2) / s, y: v.y + (free.y + free.h / 2 - this.size.h / 2) / s };
+  }
+  private goHome(): void {
+    const { home } = this;
+    this.home = null;
+    if (home) this.glide(home);
+  }
+  private stay(): void {
+    if (this.back !== null) clearTimeout(this.back);
+    this.back = null;
+  }
+  private glide(to: View): void {
+    let from = this.core.view;
+    const s = pxPerRoom(to.zoom, to.layer);
+    const most = (0.45 * Math.min(this.size.w, this.size.h)) / s;
+    const [dx, dy] = [from.x - to.x, from.y - to.y];
+    const d = Math.hypot(dx, dy);
+    // A long way: only its end, from the right side. Another layer is there at once.
+    if (d > 2.5 * most || from.layer !== to.layer) from = { ...to, x: to.x + (d ? (dx / d) * Math.min(d, most) : 0), y: to.y + (d ? (dy / d) * Math.min(d, most) : 0) };
+    this.moves = { from, to, t0: this.now() };
+    this.run();
+  }
+
+  private run(): void {
+    if (this.running) return;
+    this.running = true;
+    this.step();
+  }
+  private readonly step = (): void => {
+    const now = this.now();
+    let more = false;
+    const m = this.moves;
+    if (m) {
+      const t = Math.min(1, (now - m.t0) / GLIDE_MS);
+      const k = ease(t);
+      const mid = (a: number, b: number): number => a + (b - a) * k;
+      this.core.view = { x: mid(m.from.x, m.to.x), y: mid(m.from.y, m.to.y), zoom: m.from.zoom * (m.to.zoom / m.from.zoom) ** k, layer: m.to.layer };
+      if (this.spot) this.spot = { ...this.spot, grown: k };
+      if (t >= 1) this.moves = null;
+      else more = true;
+    } else if (this.spot && this.spot.grown < 1) this.spot = { ...this.spot, grown: 1 };
+    if (this.light !== null) {
+      const t = (now - this.lit) / LIGHT_MS;
+      this.light = t >= 1 ? null : t;
+      more ||= t < 1;
+    }
+    this.show();
+    if (more) setTimeout(this.step, FRAME_MS);
+    else this.running = false;
+  };
+
+  /** The scene's own parts. */
+  private show(): void {
+    const { way, spot, light, own } = this;
+    const route: SceneRoute | null = way && way.rooms.length > 1 ? { rooms: way.rooms, ...(light === null ? {} : { light }) } : null;
+    const pins = !this.drawn ? [] : [...own].map(([room, n]) => pinOf(n, room));
+    this.core.setOver(route || spot || pins.length ? { ...(route ? { route } : {}), ...(pins.length ? { pins } : {}), ...(spot ? { spot } : {}) } : null);
+  }
+
+  // ---------------------------------------------------------------- the way
+
+  private lead(to: number | null, look: boolean, free?: Rect): void {
+    const { map, tracker } = this.core;
+    this.stay();
+    this.spot = null;
+    const here = tracker.current.room;
+    this.way = map && to !== null && here !== null ? wayTo(map, here, to) : null;
+    if (to !== null && this.way && this.way.rooms.length === 1) {
+      this.post({ t: 'way', way: this.way, done: true });
+      this.way = null;
+      this.goHome();
+    } else {
+      this.post({ t: 'way', way: this.way, ...(to !== null && !this.way ? { none: true } : {}) });
+      if (!this.way || !look || !map) this.goHome();
+      else {
+        // All of it for a moment, while its light runs along it.
+        this.light = 0;
+        this.lit = this.now();
+        const at = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
+        this.home ??= this.core.view;
+        const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };
+        const v = fitRooms({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h, 30);
+        this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
+        this.back = setTimeout(() => this.goHome(), LOOK_MS);
+      }
+    }
+    this.show();
+  }
+  /** The player is in `room` now. The worker has moved the view there itself. */
+  private walked(room: number | null): void {
+    // (Told again when only how it was found has changed.)
+    if (room === this.at) return;
+    this.at = room;
+    const { map } = this.core;
+    if (this.home) {
+      // They walk: the map is theirs again, as near as it was.
+      if (map && room !== null) this.core.view = centreOn({ ...this.core.view, zoom: this.home.zoom }, map.x[room]!, map.y[room]!, map.z[room]!);
+      this.home = this.moves = this.spot = null;
+      this.stay();
+      this.show();
+    }
+    const { way } = this;
+    if (!way || !map || room === null) return;
+    const now = wayFrom(map, way, room);
+    if (now === way) return;
+    this.way = now;
+    if (now?.rooms.length === 1) {
+      this.way = null;
+      this.post({ t: 'way', way: now, done: true });
+    } else this.post({ t: 'way', way: now, ...(now ? {} : { none: true }) });
+    this.show();
+  }
+  private at: number | null = null;
+
+  // -------------------------------------------------------------- the notes
+
+  private place(): void {
+    const { map, tracker } = this.core;
+    this.own.clear();
+    const rooms: [number, number][] = [];
+    if (map) {
+      for (const n of this.notes) {
+        const r = findRoom(map, n, tracker.learned);
+        if (r === null || this.own.has(r)) continue;
+        this.own.set(r, n);
+        rooms.push([n.id, r]);
+      }
+    }
+    this.post({ t: 'owned', rooms });
+    this.show();
+  }
+
+  private about(at: (ToGuide & { t: 'about' })['at']): About | null {
+    const { map, view, tracker } = this.core;
+    if (!map) return null;
+    const { w, h } = this.size;
+    const s = pxPerRoom(view.zoom, view.layer);
+    let room: number | null;
+    if (at === 'here') room = tracker.current.room;
+    else if ('room' in at) room = at.room;
+    else room = this.under(at.x, at.y, w, h);
+    if (room === null || !(room >= 0 && room < map.roomCount)) return null;
+    const here = tracker.current.room;
+    const way = here === null ? null : wayTo(map, here, room);
+    let server = 0;
+    for (const [id, r] of tracker.learned) if (r === room) server = id;
+    return {
+      room, name: map.names[room]!, area: map.areas[room]!, key: roomKey(map, room, server),
+      steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly,
+      rect: { x: w / 2 + (map.x[room]! - view.x) * s, y: h / 2 - (map.y[room]! + 1 - view.y) * s, w: s, h: s },
+    };
+  }
+  /** Set by core/map.ts: the hit test of the renderer that draws (flat: src/map/hover.ts `roomAt`). */
+  under: (x: number, y: number, w: number, h: number) => number | null = () => null;
+}

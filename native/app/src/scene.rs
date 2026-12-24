@@ -224,7 +224,9 @@ impl Panes {
                 g.blur([x * grid.cw, grid.y0 + y * grid.ch, w * grid.cw, h * grid.ch]);
             }
             let mine = if b.win { "own/" } else { "pane/" };
-            g.lay(|p| p.id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
+            // (`over-…`: pictures over the pane's drawing, as the search on the map.)
+            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).map(|r| r.starts_with("over-"));
+            g.lay(|p| part(&p.id) == Some(false));
             if !b.win {
                 draw_ops(g, &b.ops, 0.0, 0.0, grid);
             }
@@ -234,6 +236,7 @@ impl Panes {
             if let Some(ops) = self.scenes.get(&b.id) {
                 draw_ops(g, ops, c[0], c[1], grid);
             }
+            g.lay(|p| part(&p.id) == Some(true));
             let id = b.id.clone();
             self.draw_fields(g, &id, c, grid);
             g.clip = None;

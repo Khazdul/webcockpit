@@ -1290,6 +1290,14 @@ impl App {
         }
     }
 
+    /// The right button, on a pane: what is there says what can be done with it.
+    fn on_menu_button(&mut self) {
+        if !self.on_menu() && !self.pane_drag && self.on_pane() {
+            self.stir(true, 0.0);
+            self.tell_mouse("menu");
+        }
+    }
+
     fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
         let (x, y) = self.mouse;
         if down {
@@ -1420,6 +1428,7 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
+            Menu => self.on_menu_button(),
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
@@ -1836,6 +1845,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => self.on_menu_button(),
             WindowEvent::Focused(false) => {
                 self.altgr.lost();
                 if self.modal {

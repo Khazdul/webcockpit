@@ -16,6 +16,10 @@ export interface Lab {
     fog: boolean;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
+    /** The magnifying glass over the map (`#map` searches without it too). */
+    search: boolean;
+    /** The player's own pins are drawn on it. */
+    pins: boolean;
   };
   text: {
     /** Hidden doors after the exits line. */
@@ -31,7 +35,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', fog: false, layers: [] },
+  map: { style: 'flat', fog: false, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
