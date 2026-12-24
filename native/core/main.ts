@@ -49,6 +49,7 @@ import { MapView, fromMap } from './views/map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
+import { ExitsLine } from './exits-line';
 import { lab } from './lab-now';
 import { PlaceWatch } from './place';
 import { RunEventDeriver } from '../../src/runs/events';
@@ -268,10 +269,12 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
+const place = new PlaceWatch(bus);
+const exits = new ExitsLine(() => lab.get().text);
 /** The player's notes on rooms: a file of this machine (own-notes.ts). */
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
-const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
+const map = new MapView({ ...paneEnv, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
@@ -289,8 +292,7 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-const place = new PlaceWatch(bus);
-lab.subscribe(() => weather.sync());
+lab.subscribe(() => (weather.sync(), map.sync()));
 lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
 const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
@@ -548,7 +550,7 @@ const menus = new Menus({
   play: (chain, events, info, reel) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info, reel);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events, said: () => lab.get().text }, chain, events, info, reel);
     played = player;
     return {
       player,
@@ -616,7 +618,7 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-text.attach(bus, notes);
+text.attach(bus, notes, exits);
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
 let charName = '';
 bus.on('gmcp', (m) => {
@@ -754,13 +756,13 @@ Object.assign(globalThis, {
   coreMarked: (us: number): void => menus.runLog?.marked(us),
   coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'menu', x: number, y: number, shift: boolean): void => {
-    if (played) return what === 'press' || what === 'menu' ? undefined : played.mouse(what, x, y, shift);
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
+    if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
-    if (what === 'menu') return popup ? undefined : cockpit.menu(win, x, y);
+    if (what === 'turn') return popup ? undefined : cockpit.right(win, x, y);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
     gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },

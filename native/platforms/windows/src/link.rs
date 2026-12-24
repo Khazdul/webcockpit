@@ -29,6 +29,11 @@ pub fn open_link(address: &str) -> Result<(), String> {
     if done.0 as usize > 32 { Ok(()) } else { Err(format!("ShellExecute: {}", done.0 as usize)) }
 }
 
+/// Not asked yet (GetSystemPowerStatus): the weather is drawn as on mains.
+pub fn on_mains() -> bool {
+    true
+}
+
 pub fn slept() -> Duration {
     // SAFETY: two clocks, in 100 ns.
     let (awake, all) = unsafe { (QueryUnbiasedInterruptTimePrecise(), QueryInterruptTimePrecise()) };

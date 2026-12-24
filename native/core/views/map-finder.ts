@@ -24,6 +24,8 @@ const NOTE = 2;
 const FADE = 6;
 const FADE_MS = 24;
 const TOLD_MS = 6000;
+/** The smallest letters of a whole room card, logical px. */
+const CARD_EM = 9.8;
 const PICK_IDS = Object.keys(PICKS) as Pick[];
 
 export interface FinderEnv {
@@ -297,10 +299,16 @@ export class MapFinder {
   }
   /** The right button: a result's room, or the one on the map. */
   onMenu(over: string | null, x: number, y: number): void {
-    const hit = over?.startsWith('over-r') ? this.hits[Number(over.slice(6))] : undefined;
-    if (hit) this.shut();
+    const hit = /^over-r\d/.test(over ?? '') ? this.hits[Number(over!.slice(6))] : undefined;
+    // (The view stays where the search has shown it; it goes home when the card does.)
+    if (hit) this.shut(false);
     else if (inBox(this.card, x, y)) return;
     this.ask(hit ? { room: hit.room } : { x, y });
+  }
+
+  /** The map in 3D is being turned: a card would no longer be at its room. */
+  turned(): void {
+    this.close(true);
   }
 
   // ------------------------------------------------------------ the command
@@ -345,7 +353,8 @@ export class MapFinder {
     const em = Math.min((0.88 * cw) / ADVANCE, W / 20);
     const look = paneLook(st, 'map', s.place === 'dock');
     const fill = paneEffectiveBg(look.color, st.appearance.bg);
-    const k = ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), fill, s.cell, em));
+    const inkOf = (size: number): ui.CardInk => ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), fill, s.cell, size));
+    const k = inkOf(em);
     const stamp = `${cw}|${ch}|${dpr}|${em}|${t.light}|${fill}|${k.self}|${k.dim}|${k.c.ink}`;
     const put = (key: string, state: string, to: { x: number; y: number }, make: (p: { x: number; y: number }) => Svg, cut?: Rect): void => {
       const at = { x: Math.floor(to.x), y: Math.floor(to.y) };
@@ -364,7 +373,13 @@ export class MapFinder {
       this.button(s, k, put, { x: gap, y: topY }, px !== null && env.button());
       if (this.way || this.told) this.wayCard(s, k, put, W, H, gap);
     }
-    if (this.about) this.room(s, k, put, W, H, gap, topY);
+    if (this.about) {
+      // Whole in a small pane too: smaller, and then without its pins.
+      const [aw, ah] = [(W - 2 * gap) / ui.ROOM_CARD.w, H - topY - gap];
+      const tight = Math.min(aw, ah / ui.roomHeight(false)) < CARD_EM;
+      const size = Math.min(em, Math.max(CARD_EM - 0.6, Math.min(aw, ah / ui.roomHeight(tight))));
+      this.room(s, size === em ? k : inkOf(size), put, W, H, gap, topY, tight);
+    }
     if (inBox(this.card, px?.x ?? -1, px?.y ?? -1)) env.hush();
     this.overWas = s.over;
     this.parts.sweep();
@@ -501,17 +516,17 @@ export class MapFinder {
     if (!told) s.spot(at.x + w - 0.3 * em - 2 * b, at.y + 0.3 * em, b, b, 'over-copy', 'Copy the whole way', () => this.env.copy(way!.dirs));
   }
 
-  private room(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number, topY: number): void {
+  private room(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number, topY: number, tight: boolean): void {
     const { em } = k;
     const { env } = this;
     const a = this.about!;
     const own = env.own.in(a.room);
-    const [w, h] = [ui.ROOM_CARD.w * em, ui.ROOM_CARD.h * em];
+    const [w, h] = [ui.ROOM_CARD.w * em, ui.roomHeight(tight) * em];
     const shown = this.way?.to === a.room;
     const c: ui.RoomCard = {
       name: a.name || 'A room without a name',
       sub: [a.area, a.steps === null ? 'no known way' : a.steps === 0 ? 'you are here' : stepsText(a.steps), ...(a.deadly ? ['a death trap on the way'] : [])].filter(Boolean).join(' · '),
-      dirs: a.dirs ?? '', deadly: a.deadly, pin: own?.pin ?? null, color: own?.color ?? PIN_COLORS[0], way: shown ? 'stop' : a.steps ? 'show' : null, copy: !!a.steps, noted: !!own,
+      dirs: a.dirs ?? '', deadly: a.deadly, pin: own?.pin ?? null, color: own?.color ?? PIN_COLORS[0], way: shown ? 'stop' : a.steps ? 'show' : null, copy: !!a.steps, noted: !!own, tight,
     };
     // Beside its room, where there is room.
     const r = a.rect;
@@ -520,8 +535,9 @@ export class MapFinder {
       const across = Math.max(gap, Math.min(W - gap - w, r.x + r.w / 2 - w / 2));
       const down = Math.max(topY, Math.min(H - gap - h, r.y + r.h / 2 - 2.5 * em));
       const places = [[r.x + r.w + off, down], [r.x - off - w, down], [across, r.y + r.h + off], [across, r.y - off - h]] as const;
-      const fits = places.find(([px, py]) => px >= gap && px + w <= W - gap && py >= topY && py + h <= H - gap);
-      const left = r.x + r.w / 2 >= W / 2;
+      const seen = r.x + r.w / 2 > 0 && r.x + r.w / 2 < W && r.y + r.h / 2 > 0 && r.y + r.h / 2 < H;
+      const fits = places.find(([px, py]) => px >= gap && px + w <= W - gap && py >= topY && py + h <= H - gap && seen);
+      const left = !seen || r.x + r.w / 2 >= W / 2;
       const [x, y] = fits ?? [left ? gap : W - gap - w, down];
       this.placed = { x, y, for: a };
       // Without room for both the map gives way: its room is seen beside the card.
@@ -530,18 +546,18 @@ export class MapFinder {
     const { x, y } = this.placed;
     const at = { x, y };
     const lit = /^over-(pin|ink|way|copy|drop|close)/.test(s.over ?? '') ? s.over : null;
-    put('room', `${JSON.stringify(c)}|${lit}`, at, (p) => ui.room(k, p, c, lit));
+    put('room', `${JSON.stringify(c)}|${lit}|${em}`, at, (p) => ui.room(k, p, c, lit));
     s.spot(x, y, w, h, 'over-room', '');
     s.spot(x + w - 2 * em, y, 2 * em, 1.9 * em, 'over-close', 'Close', () => this.close(true));
     s.fields.push({
       id: NOTE, x: (x + 1.1 * em) / k.cw, y: fieldTop(k, y + (ui.ROOM_CARD.field + 0.25) * em) / k.ch, w: Math.floor((w - 2.2 * em) / k.cw), value: this.draft, placeholder: 'A note of your own', max: NOTE_MAX,
       fg: hex(k.hot), bg: 0xff000000, keys: [], ink: [hex(k.dim), hex(k.gold)],
     });
-    PINS.forEach((kind, i) => {
+    if (!tight) PINS.forEach((kind, i) => {
       const b = ui.pinBox(k, at, i);
       s.spot(b.x, b.y, b.w, b.h, `over-pin-${kind}`, PIN_NAMES[kind], () => (this.keep({ pin: kind }), env.changed()));
     });
-    PIN_COLORS.forEach((color, i) => {
+    if (!tight) PIN_COLORS.forEach((color, i) => {
       const b = ui.colourBox(k, at, i);
       s.spot(b.x, b.y, b.w, b.h, `over-ink-${i}`, '', () => (this.keep({ color }), env.changed()));
     });

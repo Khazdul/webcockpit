@@ -17,7 +17,12 @@ import { HOVER_REST_MS, HOVER_SLOP_PX } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
 import type { Cockpit, Pane } from '../cockpit';
+import { lab } from '../lab-now';
+import { compassBox } from '../map3d/compass';
+import { MapLight } from '../map-light';
+import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
+import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
@@ -30,8 +35,11 @@ import type { FieldEvent } from '../../../src/panes/script-pane';
 
 export interface MapEnv extends PaneEnv {
   bus: Bus;
+  place: PlaceWatch;
   marks: MapMarkHub;
   notes: MapNotesPort;
+  /** What the exits line gets from the map, also when the pane is off. */
+  exits: ExitsLine;
   looks: Looks;
   files: MapFiles;
   /** A cell in device pixels, and those to a CSS pixel. */
@@ -41,6 +49,9 @@ export interface MapEnv extends PaneEnv {
   /** The search, the way to a room and the player's own notes; none in a played run. */
   finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void };
 }
+
+/** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
+const CLICK_PX = 4;
 
 const say = (m: ToMap): void => host.post(host.pack(m));
 
@@ -104,7 +115,7 @@ export class MapView implements Pane {
       ownBytes: async (id) => ((await env.looks.bytes({ kind: 'own', id, from: 'choice' })) as Uint8Array<ArrayBuffer> | null)?.buffer ?? null,
       lib: 'app:tokens/t/',
     });
-    this.forwarder.stampRooms = () => env.notes.wanted();
+    this.forwarder.stampRooms = () => env.notes.wanted() || env.exits.wanted();
     env.settings.subscribe((n, p) => {
       if (n.mapper === p.mapper || this.idle) return;
       if (n.mapper.npcMode !== p.mapper.npcMode) say({ t: 'npcs', mode: n.mapper.npcMode });
@@ -117,6 +128,15 @@ export class MapView implements Pane {
       this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
       finder.own.changed = () => this.finder!.noted();
     }
+    this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    const styled = (): void => {
+      const { style } = lab.get().map;
+      if (thread.by !== this) return;
+      say({ t: 'style', name: style });
+      this.light.on(style !== 'flat');
+    };
+    this.style = styled;
+    this.unlab = lab.subscribe((n, w) => n.map.style !== w.map.style && !this.idle && styled());
     if (game) return;
     // Another map file: the old one shows until it is read.
     env.files.store.subscribe(() => thread.state !== 'idle' && this.load());
@@ -130,6 +150,13 @@ export class MapView implements Pane {
       shown: () => thread.state === 'ready' && this.size.cols > 0,
     });
   }
+  /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
+  readonly light: MapLight;
+  private readonly style: () => void;
+  private readonly unlab: () => void;
+  private turned = false;
+  /** The drag turns the map, not moves it. */
+  private turning = false;
   title = (): string => 'Map';
   /** The thread has not begun, or shows another's map. */
   private get idle(): boolean {
@@ -144,11 +171,14 @@ export class MapView implements Pane {
   /** A played run ends: the thread is the game's again. */
   dispose(): void {
     this.lend();
+    this.unlab();
+    this.light.on(false);
     this.tokens.dispose();
     thread.by = this.game;
     if (thread.state === 'idle') return;
     say({ t: 'visible', visible: false });
     this.game?.settle();
+    this.game?.sync();
   }
 
   // ------------------------------------------------------------- the thread
@@ -181,8 +211,7 @@ export class MapView implements Pane {
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
-      this.forward(false);
-      return;
+      return this.unseen();
     }
     const css = this.css();
     const key = JSON.stringify(css);
@@ -197,6 +226,16 @@ export class MapView implements Pane {
     this.forward(thread.state === 'ready');
   }
 
+  /** No pane shows it: the thread still says what the exits line wants, once the character is somewhere. It draws nothing. */
+  private unseen(): void {
+    const on = thread.state !== 'failed' && this.last.has('room.info') && this.env.exits.wanted();
+    if (on && thread.state === 'idle') {
+      this.start({ width: 1, height: 1, dpr: 1 });
+      say({ t: 'visible', visible: false });
+    } else if (on && this.game && !this.told) this.settle();
+    this.forward(on && thread.state === 'ready');
+  }
+
   private told = false;
   private handed = false;
   /** What the thread is to know of this pane's settings, when it had another's. */
@@ -206,6 +245,7 @@ export class MapView implements Pane {
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
     say({ t: 'assets', assets: this.assets() });
     say({ t: 'persistIds', on: !this.game });
+    this.style();
   }
   private start(css: { width: number; height: number; dpr: number }): void {
     thread.state = 'loading';
@@ -214,6 +254,7 @@ export class MapView implements Pane {
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
     say({ t: 'persistIds', on: !this.game });
     this.told = true;
+    this.style();
     this.load();
   }
   private loads = 0;
@@ -256,8 +297,9 @@ export class MapView implements Pane {
   }
 
   private forward(on: boolean): void {
+    // (The tokens are only for the picture.)
+    this.tokens.setActive(on && this.sent !== '');
     if (on === this.forwarding.length > 0) return;
-    this.tokens.setActive(on);
     if (!on) {
       for (const off of this.forwarding.splice(0)) off();
       this.forwarder.stop();
@@ -274,14 +316,21 @@ export class MapView implements Pane {
     if (this.handed) this.forwarder.onConn({ state: 'connecting', prev: 'idle' });
     this.handed = false;
     this.forwarder.resync();
+    // The rooms gone through while the map loaded: their exits lines wait too.
+    for (const m of this.passed.splice(0)) this.forwarder.onGmcp(m);
     for (const m of this.last.values()) this.forwarder.onGmcp(m);
   }
+  /** Rooms left before the map had loaded, as many as the window has lines that may get more (app/src/output.rs `anchor`). */
+  private readonly passed: BusEvents['gmcp'][] = [];
   /** The last messages that say who and where the player is. */
   private readonly last = new Map<string, BusEvents['gmcp']>();
   keep(key: string, m: BusEvents['gmcp']): void {
     if (key !== 'room.info' && key !== 'char.statusvars') return;
+    const left = this.last.get(key);
+    if (left && key === 'room.info' && thread.state === 'loading' && this.passed.push(left) > 7) this.passed.shift();
     this.last.delete(key);
     this.last.set(key, m);
+    if (key === 'room.info' && this.sent === '' && !this.forwarding.length) this.sync();
   }
 
   take(m: FromMap): void {
@@ -292,7 +341,8 @@ export class MapView implements Pane {
         thread.notice = '';
         this.finder?.ready();
         if (this.forwarding.length) this.catchUp();
-        else this.forward(this.sent !== '');
+        else if (this.sent !== '') this.forward(true);
+        else this.sync();
         return this.env.changed(this);
       case 'checked':
         return this.env.files.checked(m.n, m.answer);
@@ -311,7 +361,11 @@ export class MapView implements Pane {
       case 'roomNotes':
         for (const n of m.notes) {
           const info = this.forwarder.takeInfo(n.seq);
-          if (info) notes.note(info, n.note, ownRows(this.env.finder?.own.in(n.room)));
+          if (!info) continue;
+          // (First what is on the line itself.)
+          if (n.exits) this.env.exits.hints(info, n.exits as ExitHint[]);
+          // (Room notes are the map pane's, as before: none while it is off.)
+          if (this.sent !== '') notes.note(info, n.note, ownRows(this.env.finder?.own.in(n.room)));
         }
         return;
       case 'status':
@@ -342,6 +396,9 @@ export class MapView implements Pane {
         );
       case 'idsSave':
         return void this.ids.save(m.hash, m.ids).catch(() => {});
+      case 'turned':
+        this.turned = m.on;
+        return;
       case 'error':
         if (m.stage !== 'render') thread.state = 'failed';
         thread.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
@@ -387,17 +444,54 @@ export class MapView implements Pane {
     return false;
   }
 
-  onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean {
+  /** The right button, or Shift with the left: turns and tilts the map in 3D. */
+  onTurn(x: number, y: number): boolean {
+    if (thread.state !== 'ready' || lab.get().map.style === 'flat') return false;
+    this.unhover();
+    this.at = this.px(x, y);
+    this.pressed = this.at;
+    return (this.turning = true);
+  }
+  /** Where the right button went down, until it has moved: let go there it was a click. */
+  private pressed: { x: number; y: number } | null = null;
+
+  onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift = false): boolean {
     if (thread.state !== 'ready') return false;
     if (what === 'leave') {
       this.leave();
       return false;
     }
     const p = this.px(x, y);
-    const was = this.at;
+    let was = this.at;
     this.at = p;
+    if (what === 'down') {
+      if (this.onCompass(p)) {
+        this.unhover();
+        say({ t: 'north' });
+        return true;
+      }
+      if (shift && this.onTurn(x, y)) {
+        this.pressed = null;
+        return true;
+      }
+    }
+    if (what === 'up') {
+      const click = this.pressed;
+      this.pressed = null;
+      this.turning = false;
+      if (click) {
+        this.onMenu(x, y);
+        return true;
+      }
+    }
     if (what === 'drag') {
-      if (p.x !== was.x || p.y !== was.y) say({ t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
+      // (A hand that clicks trembles: nothing turns until it has gone somewhere.)
+      if (this.pressed) {
+        if (Math.hypot(p.x - this.pressed.x, p.y - this.pressed.y) <= CLICK_PX) return true;
+        [was, this.pressed] = [this.pressed, null];
+        this.finder?.turned();
+      }
+      if (p.x !== was.x || p.y !== was.y) say(this.turning ? { t: 'turn', dx: p.x - was.x, dy: p.y - was.y } : { t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
       return true;
     }
     const r = this.shown;
@@ -428,6 +522,16 @@ export class MapView implements Pane {
   }
   closeList(): void {
     this.finder?.closeList();
+  }
+
+  private onCompass(p: { x: number; y: number }): boolean {
+    if (!this.turned || lab.get().map.style === 'flat') return false;
+    const { width, height } = this.css();
+    const c = compassBox(width, height);
+    return Math.hypot(p.x - c.x, p.y - c.y) <= c.r + 3;
+  }
+  cursorAt(x: number, y: number): 'pointer' | null {
+    return this.onCompass(this.px(x, y)) ? 'pointer' : null;
   }
 
   private arm(): void {

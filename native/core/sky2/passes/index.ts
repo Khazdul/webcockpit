@@ -1,0 +1,10 @@
+// The sky's layers in their order, the farthest first; over the panes in the
+// same order. A pass that others read (`Draw.left`) stands before them.
+
+import type { Pass } from '../pass';
+import { Clouds } from './clouds';
+import { Heaven } from './heaven';
+import { Rays } from './rays';
+import { Rims } from './rims';
+
+export const passes = (): Pass[] => [new Heaven(), new Clouds(), new Rays(), new Rims()];

@@ -29,8 +29,8 @@ import type { StyledRow } from '../ui/output-pane';
 
 /** Where the note rows go (the output pane). */
 export interface NoteSink {
-  /** Marks `line` as a possible anchor (before it is flushed). */
-  watchAnchor(line: Line): void;
+  /** Marks `line` as a possible anchor (before it is flushed): the exits line of the Room.Info `info` (its bus payload). */
+  watchAnchor(line: Line, info: object): void;
   /** Inserts `rows` after the row of `anchor`; false when it is gone. */
   insertAfter(anchor: Line, rows: readonly StyledRow[]): boolean;
 }
@@ -172,7 +172,7 @@ export class RoomNotes implements MapNotesPort {
 
   private bind(p: Pair, anchor: Line): void {
     p.anchor = anchor;
-    this.sink?.watchAnchor(anchor);
+    this.sink?.watchAnchor(anchor, p.info);
     if (p.note !== null) this.show(p);
   }
 

@@ -42,6 +42,16 @@ export type FromGuide =
   | { t: 'owned'; rooms: [number, number][] }
   | { t: 'about'; n: number; about: About | null };
 
+/** How the map in 3D is looked at (map3d/styled.ts); on the flat one it is worked out here. */
+export interface Lens {
+  /** The square of the room at (x, y, z) in the picture, CSS px. */
+  rect(x: number, y: number, z: number): Rect;
+  /** `v` with its place at (px, py) of the picture, not in the middle. */
+  seen(v: View, px: number, py: number): View;
+  /** All these rooms in a picture of w x h. */
+  fit(v: View, you: { x: number; y: number; z: number }, targets: readonly { x: number; y: number; z: number }[], w: number, h: number): View;
+}
+
 const GLIDE_MS = 260;
 const FRAME_MS = 15;
 /** The whole way is shown so long. */
@@ -134,6 +144,8 @@ export class MapGuide {
   /** `v` with what is in its middle in the middle of `free`. */
   private seenIn(v: View, free?: Rect): View {
     if (!free || free.w < 20 || free.h < 20) return v;
+    const lens = this.lens();
+    if (lens) return lens.seen(v, free.x + free.w / 2, free.y + free.h / 2);
     const s = pxPerRoom(v.zoom, v.layer);
     return { ...v, x: v.x - (free.x + free.w / 2 - this.size.w / 2) / s, y: v.y + (free.y + free.h / 2 - this.size.h / 2) / s };
   }
@@ -216,7 +228,8 @@ export class MapGuide {
         const at = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
         this.home ??= this.core.view;
         const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };
-        const v = fitRooms({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h, 30);
+        const fit = this.lens()?.fit ?? ((v, you, all, w, h) => fitRooms(v, you, all, w, h, 30)) as Lens['fit'];
+        const v = fit({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h);
         this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
         this.back = setTimeout(() => this.goHome(), LOOK_MS);
       }
@@ -284,9 +297,11 @@ export class MapGuide {
     return {
       room, name: map.names[room]!, area: map.areas[room]!, key: roomKey(map, room, server),
       steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly,
-      rect: { x: w / 2 + (map.x[room]! - view.x) * s, y: h / 2 - (map.y[room]! + 1 - view.y) * s, w: s, h: s },
+      rect: this.lens()?.rect(map.x[room]!, map.y[room]!, map.z[room]!) ?? { x: w / 2 + (map.x[room]! - view.x) * s, y: h / 2 - (map.y[room]! + 1 - view.y) * s, w: s, h: s },
     };
   }
   /** Set by core/map.ts: the hit test of the renderer that draws (flat: src/map/hover.ts `roomAt`). */
   under: (x: number, y: number, w: number, h: number) => number | null = () => null;
+  /** Set by core/map.ts: the map in 3D's, while it is that that is drawn. */
+  lens: () => Lens | null = () => null;
 }

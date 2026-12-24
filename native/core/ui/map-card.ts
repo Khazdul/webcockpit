@@ -248,8 +248,13 @@ export interface RoomCard {
   way: 'show' | 'stop' | null;
   copy: boolean;
   noted: boolean;
+  /** For a small pane: without the pins and colours. */
+  tight: boolean;
 }
-export const ROOM_CARD = { w: 21, h: 12.8, field: 3.45, pins: 5.6, colours: 8.05, buttons: 10.35 } as const;
+export const ROOM_CARD = { w: 21, h: 12.8, field: 3.45, pins: 5.6, colours: 8.05, buttons: 10.35, tight: 4.6 } as const;
+/** Its height, em. */
+export const roomHeight = (tight: boolean): number => ROOM_CARD.h - (tight ? ROOM_CARD.tight : 0);
+const buttonsAt = (c: RoomCard): number => ROOM_CARD.buttons - (c.tight ? ROOM_CARD.tight : 0);
 export const pinBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.55 + i * 2.49) * k.em, y: p.y + ROOM_CARD.pins * k.em, w: 2.4 * k.em, h: 2.3 * k.em });
 export const colourBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.65 + i * 1.95) * k.em, y: p.y + ROOM_CARD.colours * k.em, w: 1.75 * k.em, h: 1.75 * k.em });
 const BUTTONS = { way: ['Show the way', 'Stop showing it'], copy: ['Copy the way'], drop: ['Remove'] } as const;
@@ -258,7 +263,7 @@ export function buttonBoxes(k: CardInk, p: Corner, c: RoomCard): { id: 'way' | '
   const f = hack(0.9 * em);
   const out: { id: 'way' | 'copy' | 'drop'; label: string; r: Rect }[] = [];
   let x = p.x + 0.65 * em;
-  const y = p.y + ROOM_CARD.buttons * em;
+  const y = p.y + buttonsAt(c) * em;
   const add = (id: 'way' | 'copy' | 'drop', label: string): void => {
     const w = width(f, label) + 1.3 * em;
     out.push({ id, label, r: { x: id === 'drop' ? p.x + ROOM_CARD.w * em - 0.65 * em - w : x, y, w, h: 1.8 * em } });
@@ -271,7 +276,7 @@ export function buttonBoxes(k: CardInk, p: Corner, c: RoomCard): { id: 'way' | '
 }
 export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): Svg {
   const { em } = k;
-  const [w, h] = [ROOM_CARD.w * em, ROOM_CARD.h * em];
+  const [w, h] = [ROOM_CARD.w * em, roomHeight(c.tight) * em];
   const s = sheet(k, { ...p, w, h }, 14);
   s.box({ ...p, w, h }, { r: 0.55 * em, fill: [k.paper], shadow: lift(k) });
   const [x, right] = [p.x + 0.75 * em, p.x + w - 0.75 * em];
@@ -282,14 +287,14 @@ export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): S
   if (c.dirs && right - e > 4 * em) line(s, right, p.y + 1.85 * em, 1.15 * em, cut(small, c.dirs, right - e - 1.2 * em), small, { color: k.c.light ? k.gold : mixSrgb(k.gold, 0.72, k.dim), anchor: 'end' }, k.dpr);
   // The note.
   s.box({ x: p.x + 0.65 * em, y: p.y + ROOM_CARD.field * em, w: w - 1.3 * em, h: 1.8 * em }, { r: 0.35 * em, fill: [k.c.light ? 'rgba(0,0,0,0.04)' : 'rgba(0,0,0,0.42)'], shadow: [{ spread: 1, color: k.line, inset: true }] });
-  PINS.forEach((kind, i) => {
+  if (!c.tight) PINS.forEach((kind, i) => {
     const b = pinBox(k, p, i);
     const [on, hot] = [c.pin === kind, over === `over-pin-${kind}`];
     if (on || hot) s.box(b, { r: 0.4 * em, fill: [on ? k.sel : thin(k.c.lamp, 0.07)], shadow: on ? [{ spread: 1, color: thin(k.c.lamp, 0.45), inset: true }] : [] });
     const d = Math.round(1.9 * em);
     mark(s, kind, c.pin && c.pin !== kind ? c.color : c.pin ? c.color : PIN_COLOR[kind], Math.round(b.x + (b.w - d) / 2), Math.round(b.y + (b.h - d) / 2), d, on || hot || !c.pin ? 1 : 0.55);
   });
-  PIN_COLORS.forEach((color, i) => {
+  if (!c.tight) PIN_COLORS.forEach((color, i) => {
     const b = colourBox(k, p, i);
     const on = c.pin !== null && c.color === color;
     const [cx, cy, r] = [b.x + b.w / 2, b.y + b.h / 2, 0.56 * em];
@@ -298,7 +303,7 @@ export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): S
     s.raw(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${css}"${c.pin === null ? ' opacity=".5"' : ''}/>`);
   });
   const bf = hack(0.9 * em);
-  s.box({ x: p.x + 0.65 * em, y: p.y + (ROOM_CARD.buttons - 0.3) * em, w: w - 1.3 * em, h: 1 }, { fill: [k.line] });
+  s.box({ x: p.x + 0.65 * em, y: p.y + (buttonsAt(c) - 0.3) * em, w: w - 1.3 * em, h: 1 }, { fill: [k.line] });
   for (const { id, label, r } of buttonBoxes(k, p, c)) {
     const hot = over === `over-${id}`;
     const first = id === 'way';
