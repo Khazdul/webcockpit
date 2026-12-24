@@ -4,8 +4,8 @@
 // large ones, torches. A hobbit's hole has boards and walls of clay. Pure.
 
 import { DIR_COUNT } from '../../../../src/map/model';
-import { SMIAL } from '../halls';
-import { HALL, SIDE, T, type World } from '../world';
+import { MOUND, isSmial } from '../earth';
+import { HALL, OUTSIDE, SIDE, T, type World } from '../world';
 import { DX, DY, burns } from './crossing';
 
 /** What a hall is laid with. */
@@ -17,7 +17,6 @@ const NARROW = /\b(passage\w*|corridor|hallway|tunnel|stair\w*|steps|closet|nich
 const GREAT = /\b(great|hall|halls|throne\w*|temple|court|chamber of|ceremonial|audience|avenue|dome|rotunda|assembly|banquet\w*|gallery|cathedral|vaulted|concourse|antechamber|city|market|square)\b/i;
 const DEAD = /\b(ruin\w*|abandoned|deserted|decayed|disused|collapsed|blackened|dreadful|pitch black|tomb|crypt|grave|forsaken|toppled)\b/i;
 
-const isSmial = (o: World, r: number): boolean => SMIAL.test(o.map.names[r]!) || (SMIAL.test(o.map.descs[r]!) && /\b(earthen|round\w*|hobbit\w*)\b/i.test(o.map.descs[r]!));
 function laid(o: World, r: number): number {
   const name = o.map.names[r]!;
   if (PALE.test(name)) return FLOOR.PALE;
@@ -43,7 +42,7 @@ function floors(o: World): Uint8Array {
         if (!seen[to] && o.inside[to] === HALL) (seen[to] = 1), all.push(to);
       }
     }
-    const holes = all.filter((r) => isSmial(o, r)).length;
+    const holes = all.filter((r) => isSmial(o.map, r)).length;
     if (holes * 8 >= all.length) {
       for (const r of all) out[r] = FLOOR.BOARDS;
       continue;
@@ -52,7 +51,7 @@ function floors(o: World): Uint8Array {
     for (const r of all) (by.get(map.names[r]!) ?? by.set(map.names[r]!, [0, 0, 0]).get(map.names[r]!)!)[laid(o, r)]!++;
     for (const r of all) {
       const n = by.get(map.names[r]!)!;
-      out[r] = isSmial(o, r) ? FLOOR.BOARDS : n.indexOf(Math.max(...n));
+      out[r] = isSmial(o.map, r) ? FLOOR.BOARDS : n.indexOf(Math.max(...n));
     }
   }
   return out;
@@ -101,6 +100,16 @@ export function pillarsOf(o: World, r: number, luck: number): [number, number, n
   if (luck < 0.65 || open.length > 2) return [[0.23, 0.23, 0.07], [0.77, 0.23, 0.07], [0.23, 0.77, 0.07], [0.77, 0.77, 0.07]];
   const d = [0, 1, 2, 3].find((k) => wall(o, r, k)) ?? 0;
   return [-0.23, 0.23].map((s) => [0.5 + DX[d]! * 0.26 + (d < 2 ? s : 0), 0.5 + DY[d]! * 0.26 + (d < 2 ? 0 : s), 0.07]);
+}
+
+/** How a thing that looks south is turned to look N S E W. */
+export const TURN = [Math.PI, 0, Math.PI / 2, -Math.PI / 2] as const;
+/** The side of a hobbit's hole where its round door is, or -1: to the open first, else where a way leads that is drawn elsewhere. */
+export function doorOf(o: World, r: number): number {
+  const to = [0, 1, 2, 3].map((d) => (o.map.z[r] === 0 ? (o.room[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0] ?? -1) : -1));
+  const away = (d: number): boolean => to[d]! < 0 || o.earth[to[d]!] !== MOUND;
+  return [1, 2, 3, 0].find((d) => !wall(o, r, d) && to[d]! >= 0 && o.inside[to[d]!] === OUTSIDE)
+    ?? [1, 2, 3, 0].find((d) => !wall(o, r, d) && away(d)) ?? ([0, 1, 2, 3].every(away) ? 1 : -1);
 }
 
 /**
