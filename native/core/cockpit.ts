@@ -121,6 +121,12 @@ export class Cockpit {
   private rows = 0;
   private readonly panes = new Map<PaneId, Pane>();
   private readonly bare = new Set<PaneId>();
+  /**
+   * Panes of the app's own: a script pane to the shared settings (the web
+   * client keeps its place), but off, and not in them, until it is first
+   * turned on; then it gets this place.
+   */
+  readonly ofApp = new Map<PaneId, ScriptPanePlace>();
   private readonly temps = new Map<PaneId, Temp>();
   private readonly groups = new Map<string, TempGroup>();
   private seq = 0;
@@ -186,10 +192,11 @@ export class Cockpit {
 
   // ----------------------------------------------------------------- panes
 
-  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec } = {}): void {
+  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec; app?: ScriptPanePlace } = {}): void {
     if (this.panes.has(pane.id)) throw new Error(`pane ${pane.id} is already shown`);
     this.panes.set(pane.id, pane);
     if (o.bare) this.bare.add(pane.id);
+    if (o.app) this.ofApp.set(pane.id, o.app);
     if (o.temp) {
       const { group: g, at = 'center' } = o.temp;
       if (g && !this.groups.has(g.key)) {
@@ -265,11 +272,15 @@ export class Cockpit {
   }
 
   isOn(id: PaneId): boolean {
-    return this.temps.get(id)?.on ?? paneSettingsOf(this.settings.get().panes, id).on;
+    const { panes } = this.settings.get();
+    if (this.ofApp.has(id) && !(id in panes)) return false;
+    return this.temps.get(id)?.on ?? paneSettingsOf(panes, id).on;
   }
 
   setOn(id: PaneId, on: boolean): void {
     const t = this.temps.get(id);
+    const first = on ? this.ofApp.get(id) : undefined;
+    if (first) this.place(id as ScriptPaneId, first);
     if (t) {
       if (t.on === on) return;
       t.on = on;

@@ -58,6 +58,8 @@ pub enum CoreEvent {
     ServerEcho(bool),
     /// A command was sent: show it.
     Echo(String),
+    /// A word for the input line (the Room pane).
+    Fill(String),
     /// The keys that are bound, by their names (src/script/keys.ts).
     Macros(Vec<String>),
     /// The connection's state (`ConnState`), and why it closed.
