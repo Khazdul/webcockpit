@@ -24,6 +24,19 @@ pub fn held(m: ModifiersState) -> ModifiersState {
     m
 }
 
+/// Mesa's own options are read from the environment by name.
+pub const NO_THROTTLE: &str = "disable_throttling";
+
+/// With each swap Mesa waits until the card is done with the picture before it. Text that came just after a picture
+/// of the weather stood 2 to 4 ms in that wait. What is under way is bounded without it: `MIN_GAP`, the window's
+/// three buffers, and the weather that waits for the screen. (Intel's drivers have the option; others take no notice.)
+pub fn first() {
+    if std::env::var_os(NO_THROTTLE).is_none() {
+        // SAFETY: called before there is another thread.
+        unsafe { std::env::set_var(NO_THROTTLE, "true") };
+    }
+}
+
 #[derive(Clone)]
 pub struct Screen(Config);
 

@@ -181,6 +181,10 @@ pub fn update_back() -> io::Result<()> {
 
 // ------------------------------------------------------------- the graphics
 
+/// What the graphics need set before all else, while the app has one thread.
+pub fn first() {
+    here::first()
+}
 /// A window's names for the desktop's rules: the app's or a pane's, and its part.
 pub fn named(attrs: WindowAttributes, class: &str, name: &str) -> WindowAttributes {
     here::named(attrs, class, name)
