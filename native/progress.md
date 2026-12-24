@@ -307,3 +307,11 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   goes to the real account service by itself.
 - The scenes, the 222 tests, ending, two-starts, hang and login-restart pass. `pace.sh` was not run: it needs the machine alone.
 - Details and what is left: `platforms/linux/progress.md`.
+
+### 2026-12-24 (four mends from the lab, on the owner's word)
+
+- The text no longer waits for the card to finish the picture before it (Mesa on Intel; `system::first`): with heavy rain p90 1.65
+  against 1.83 and 2.11 ms, slowest 1.8 to 2.5 against 4.0 to 4.2 (`pace.sh`, two short runs each).
+- An error line that cannot be written no longer ends the app. The tilesets in Settings are cut to the popup.
+- glibc has two heaps, not one for each thread: here some 30 MB less in the sky's demo (460 to 426); the large gain is the lab's.
+- 223 native tests, the Rust tests and the six scenes pass on Linux. Not pushed, not released.
