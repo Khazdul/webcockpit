@@ -30,6 +30,7 @@ Chosen from the pictures, 2026-12-24:
 
 - Hidden exits in MMapper's short form on the exits line (A).
 - Map layers: slanting bands where they overlap (A); no layer is missing.
+- The Room pane changes by itself between cards and rows; no weapons.
 - The route: a glowing thread with pins (A). A room's card opens by a right-click only.
 
 ## Rules for every track
