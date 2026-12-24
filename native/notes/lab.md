@@ -85,6 +85,9 @@ as visible as in the owner's example in every weather and at every hour (track `
 
 Ways up and down (pictures place/21-28): good as they are; the marks from afar and on roofs are arrows up and down, not the flat map's dot and cross.
 
+A second switch beside the grid: subtle lines between rooms whose connection is not to the room beside, so that one sees what leads where, spoiling the 3D feeling as
+little as possible (track `place`).
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
