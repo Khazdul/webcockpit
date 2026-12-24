@@ -773,6 +773,11 @@ export class Cockpit {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
           if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
         } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
+        if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, cell.w / 2, 0, cell.dpr, 8);
+        else if (box) {
+          const at = this.contentOf(box);
+          this.sheets.put(`above/${id}`, `top/${id}/`, s.above, at.x * s.cell.w, at.y * s.cell.h, s.cell.dpr, -600);
+        }
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
         this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);

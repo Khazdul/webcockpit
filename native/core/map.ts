@@ -8,12 +8,16 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import { litRooms } from './map-layers';
+import { FlatMap } from './map-render/flat';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
 /** A file to look at before it becomes the map. */
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
-export type ToMap = MainToWorker | TokenArt | Check | { t: 'ids'; n: number; rows: [number, number][] };
+/** The layers to light over the map, by id (map-layers.ts). */
+type Layers = { t: 'layers'; ids: string[] };
+export type ToMap = MainToWorker | TokenArt | Check | Layers | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext;
@@ -62,6 +66,7 @@ const core = new MapWorkerCore({
   inflate,
   now: () => host.now(),
   ids,
+  createRenderer: (gl, assets, onChange, style) => new FlatMap(gl, assets, onChange, style),
 });
 
 const bitmap = (svg: string): ImageBitmap => {
@@ -84,6 +89,7 @@ Object.assign(globalThis, {
       return void pictures.delete(m.id);
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
+    if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
