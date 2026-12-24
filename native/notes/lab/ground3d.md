@@ -60,7 +60,7 @@ tree; down: well, hatch, steps, pit, drop, mouth, trail; null on water), `made` 
 land (atlas.ts), names, doors and the climb flag. 4810 ways in 4398 of the map's rooms, 669 hidden.
 - `land/stairs.ts` has them as things: `new StairThings(gl, glsl)`, `make(world, under, skip)`, `draw(seen)`; a landscape of another kind gives its own light and mist in `glsl`
   (`STANDS` in `land/index.ts`). A hole is a lid whose shader works out what one would see through it: the ground is not cut. Three shapes each, at most 400, 90 and 30 triangles.
-- `stair-signs.ts`: the flat map's marks (dot up, cross down, a ladder where one climbs), by themselves over every style from 21 px a room, until the stairs are seen
+- `stair-signs.ts`: the marks (an arrow up on a light round, down on a dark one, a ladder where one climbs, violet when hidden; the flat map has its own dot and cross), by themselves over every style from 21 px a room, until the stairs are seen
   themselves (84 to 104 px); where a roof, rock or trees lie over them also nearer: `Style.covers(way)`. `look.stairs: true`: the style shows them itself (Board, the parchment).
 - Cost: not settled. Near 21.6 and 24.2 ms with them, 21.6 without; in Moria 17.2 and 18.5, 17.1 without (1716 x 1056; on battery, the second run beside tests and a build).
 
