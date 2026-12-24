@@ -35,3 +35,18 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - **0.1.0 is published** (20:34, on the owner's word), all three systems, after a green rehearsal. The files were fetched again from
   their public addresses: sums and the list's signature are right. No app has updated itself from the real list yet: that takes a 0.1.1.
 - GitHub's Macs that day: got one in 0-12 min in 14 tries, none within 15 min in 23.
+
+### 2026-12-24
+
+- "No picture" in the update's checks (runs 51388584451, 51403440730, 51420497929) was neither the check's waiting time nor the update: the
+  app stood still in ANGLE while it read its picture back. Mended in ANGLE's build and proved beside the released app (`CLAUDE.md`,
+  ANGLE). The text's pace is the same (0.17-0.19 ms with a busy map). It comes with the next version; 0.1.0's players do not meet it, as far as the source shows.
+- The scene `play` red now and then (0.65 of 1000 pixels) was a fault in ANGLE, not the check: the map's west walls were missing, and a player of 0.1.0
+  can meet it. Mended in ANGLE's build, `CLAUDE.md` has how. `play` 24 times on each of six Macs with each ANGLE, four apps at a time: the walls
+  missing in 11 of 136 before, 0 of 135 after; 8 and 9 more were taken before the map had come, under that load, and say nothing.
+  Forced in a small program: 20 of 20 before, 0 of 20 after. The text's pace is the same (0.16-0.17 ms with a busy map).
+- Next: into `main`, and a 0.1.1, both on the owner's word. Until then `main`'s checks are red whenever it is not summer in MUME.
+- Ruled out on the way, each tried on the Macs: room edges on pixel centres (a nudge in `src/map/render/webgl.ts`, taken back), and the pictures'
+  memory written over on its way to the card.
+- From about 12 UTC `play` (81 of 1000) and `settings` were red everywhere: MUME's autumn had come, and the map's tiles follow it. `tools/scenes.mjs` now
+  gives the app a clock by which it is summer.

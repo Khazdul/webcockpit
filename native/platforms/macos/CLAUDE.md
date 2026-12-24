@@ -45,6 +45,17 @@ machine: a Mac is at GitHub, and now and then one the owner can borrow.
   So ANGLE keeps the share group's lock while `glFinish` waits, and `src/egl.rs` gives the app a
   `glFinish` of its own that asks a fence. `app/` knows nothing of it. The map loses some 10 % of its pace.
 - Shared pictures were right in 150 of 150 read back.
+- **Our changes in ANGLE** (one patch, in `angle/build.sh`). ANGLE kept one number for how far all contexts together had come, though each
+  context sends its work off by itself; now each piece of work speaks for itself. Two faults came of it:
+  - *No picture*: to read a picture back (`glReadPixels`) it waited for every context's work, also what the map's or the sky's thread had
+    begun and could not send off, for the reader held the lock: all three stood for good. 5 of 169 with 0.1.0, 0 of 612 mended
+    (run 51458683055, 2026-12-23). A `glFinish` before it did not help. Only `--shot` reads back.
+  - *A tile lost*: the map scales its small tiles by drawing, then asks for their smaller pictures (`generateMipmap`). When the text's thread
+    had sent off later work in between, ANGLE took the drawing for sent too, and made the smaller pictures of an empty tile. It meets the last tile
+    scaled, `wall-west.png`: no west walls until the tiles are loaded again. Players of 0.1.0 can meet it. 11 of 136 pictures of `play` with
+    0.1.0, 0 of 135 mended (run 51578247884, 2026-12-24). `tools/angle` forces that order
+    (`angle-trial lost`; `native-macos.yml`): 20 of 20 lost with 0.1.0's ANGLE, 0 of 20 with ours (run 51596999251).
+  A new revision of ANGLE: the patch must still apply, or Google have mended it.
 - **On a real Mac** (M2, macOS 27.2.1, scale 2, 60 Hz; `tools/angle/2026-12-23-m2.txt`), the same figures: the map at
   rest 0.40 / 0.48 / 0.61; `glFinish` 67 / 282 / 1006 and 75 / 299 / 907; the fence 0.03 / 0.03 / 0.09. The map loses 2 %.
 - The window has three pictures' places. Pictures 8 ms apart or more never wait for the screen (0.26 / 0.35 / 0.43); at one each

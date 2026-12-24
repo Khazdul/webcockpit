@@ -152,6 +152,79 @@ fn map(egl: Arc<Egl>, ctx: Ctx, s: Arc<Shared>, ready: mpsc::Sender<()>) {
     }
 }
 
+/// Does a tile that is drawn into an array get its smaller pictures when another context has sent work off
+/// meanwhile? As src/map/render/upload.ts does it. ANGLE as Google has it: no. How many of 20 did not.
+fn lost() -> usize {
+    let egl = Arc::new(Egl::start());
+    let (a, b) = { let a = egl.aside(None); (a, egl.aside(Some(a))) };
+    let ((go, begun), (sent, done)) = (mpsc::channel::<()>(), mpsc::channel::<()>());
+    let other = { let egl = egl.clone(); std::thread::spawn(move || {
+        egl.current(b);
+        let gl = egl.gl();
+        unsafe {
+            let (t, f) = (gl.create_texture().unwrap(), gl.create_framebuffer().unwrap());
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, 64, 64, 0, glow::RGBA, glow::UNSIGNED_BYTE, PixelUnpackData::Slice(None));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(t), 0);
+            while begun.recv().is_ok() {
+                gl.clear(glow::COLOR_BUFFER_BIT);
+                fence(&gl);
+                sent.send(()).unwrap();
+            }
+        }
+    }) };
+    egl.current(a);
+    let gl = egl.gl();
+    let mut wrong = 0;
+    for _ in 0..20 {
+        unsafe {
+            let array = gl.create_texture().unwrap();
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(array));
+            gl.tex_storage_3d(glow::TEXTURE_2D_ARRAY, 9, glow::RGBA8, 256, 256, 2);
+            let small = gl.create_texture().unwrap();
+            gl.bind_texture(glow::TEXTURE_2D, Some(small));
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, 128, 128, 0, glow::RGBA, glow::UNSIGNED_BYTE, PixelUnpackData::Slice(Some(&[200; 128 * 128 * 4])));
+            let (from, to) = (gl.create_framebuffer().unwrap(), gl.create_framebuffer().unwrap());
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+            gl.framebuffer_texture_2d(glow::READ_FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(small), 0);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(to));
+            gl.framebuffer_texture_layer(glow::DRAW_FRAMEBUFFER, glow::COLOR_ATTACHMENT0, Some(array), 0, 0);
+            gl.blit_framebuffer(0, 0, 128, 128, 0, 0, 256, 256, glow::COLOR_BUFFER_BIT, glow::LINEAR);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
+            gl.delete_framebuffer(from);
+            gl.delete_framebuffer(to);
+            gl.delete_texture(small);
+            // Here, before the next tile: that one's upload would else end the drawing, and all be well.
+            go.send(()).unwrap();
+            done.recv().unwrap();
+            gl.tex_sub_image_3d(glow::TEXTURE_2D_ARRAY, 0, 0, 0, 1, 256, 256, 1, glow::RGBA, glow::UNSIGNED_BYTE, PixelUnpackData::Slice(Some(&[100; 256 * 256 * 4])));
+            gl.generate_mipmap(glow::TEXTURE_2D_ARRAY);
+            fence(&gl);
+            let f = gl.create_framebuffer().unwrap();
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
+            let got: Vec<u8> = [(0, 0), (1, 0), (2, 0), (1, 1)].iter().map(|(level, layer)| {
+                gl.framebuffer_texture_layer(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, Some(array), *level, *layer);
+                let mut px = [0u8; 4];
+                gl.read_pixels(9, 9, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, PixelPackData::Slice(Some(&mut px)));
+                px[0]
+            }).collect();
+            if got != [200, 200, 200, 100] {
+                if wrong == 0 { println!("  a tile and its half and quarter, and another's half: {got:?}, not [200, 200, 200, 100]"); }
+                wrong += 1;
+            }
+            gl.delete_framebuffer(f);
+            gl.delete_texture(array);
+            assert_eq!(gl.get_error(), 0);
+        }
+    }
+    drop(go);
+    other.join().unwrap();
+    println!("a tile without its smaller pictures: {wrong} of 20");
+    wrong
+}
+
 struct Phase { map: Map, gap: f64, ahead: bool, interval: i32, sends: usize, check: bool }
 
 struct Win { window: Window, egl: Arc<Egl>, ctx: Ctx, gl: glow::Context, alpha: Option<glow::UniformLocation>, s: Arc<Shared> }
@@ -279,6 +352,10 @@ impl ApplicationHandler for Trial {
 }
 
 fn main() {
+    let wrong = lost();
+    if wrong > 0 || std::env::args().any(|a| a == "lost") {
+        std::process::exit((wrong > 0) as i32);
+    }
     let phase = |map, gap, ahead| Phase { map, gap, ahead, interval: 0, sends: 150, check: false };
     let mut phases = vec![];
     // Does the text wait for the map? Twice, the order turned.
