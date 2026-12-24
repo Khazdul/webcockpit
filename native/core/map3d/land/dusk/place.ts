@@ -15,7 +15,7 @@ import { MOUND } from '../../earth';
 import { HALF, type Stairs, stairsOf } from '../../stairs';
 import { doorOf } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
+import { FOLK, type Home, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';

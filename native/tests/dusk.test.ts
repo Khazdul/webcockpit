@@ -64,7 +64,7 @@ describe('the near view, the film at dusk', () => {
     expect(at(338, -245)).toBe(FOLK.NORTH);
     expect(at(463, -82)).toBe(FOLK.ORC);
 
-    const grown = new Grown(o, false);
+    const grown = new Grown(o);
     whole(grown.grow());
     const placing = new Placing(o, grown);
     whole(placing.all());

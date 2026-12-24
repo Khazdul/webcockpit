@@ -1,5 +1,6 @@
 // The small things that stand in the landscape, as triangles made here: trees
-// of several kinds, bushes, rocks, houses, walls and doors. Pure.
+// of several kinds, bushes, rocks, caves, bridges and boats. Pure. (What is
+// built: dusk/.)
 //
 // A corner is 7 numbers: place, normal, part (what it is made of: P). A thing
 // stands on z = 0 and is about 1 high; walls lie along x from -0.5 to 0.5.
@@ -8,7 +9,7 @@ import { SPAN } from './crossing';
 import type { Kind } from './grow';
 import { type Trio, trio } from './rank';
 
-export const P = { BARK: 0, LEAF: 1, STONE: 2, PLASTER: 3, ROOF: 4, WINDOW: 5, WOOD: 6, CHIMNEY: 7 } as const;
+export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3, RING: 4 } as const;
 export type V = readonly [number, number, number];
 
 const rand = (seed: number): (() => number) => {
@@ -147,49 +148,7 @@ export function shapes(): Shapes {
   const rock = new Shape().lump([0, 0, 0.3], [0.5, 0.42, 0.62], 0, 0.24, 41, P.STONE, true).lump([0.4, -0.2, 0.12], [0.26, 0.24, 0.3], 0, 0.2, 43, P.STONE, true).data;
   const rock2 = new Shape().lump([0, 0, 0.25], [0.55, 0.45, 0.6], 0, 0.22, 41, P.STONE, true).data;
 
-  // A house, its door to the south (-y), its ridge along x; 1 x 1, the walls 0.42 high and the ridge at 0.86.
-  const h = new Shape().box(-0.42, 0.42, -0.34, 0.34, -0.3, 0.42, P.PLASTER);
-  const [e, ov, rz] = [0.49, 0.44, 0.86];
-  for (const s of [-1, 1] as const) {
-    const [a, b, c, d]: V[] = [[-e, s * ov, 0.36], [e, s * ov, 0.36], [e, 0, rz], [-e, 0, rz]];
-    if (s < 0) h.quad(a!, b!, c!, d!, P.ROOF);
-    else h.quad(b!, a!, d!, c!, P.ROOF);
-    // The end wall under the ridge.
-    const x = s * 0.42;
-    if (s < 0) h.flat([x, 0.34, 0.42], [x, -0.34, 0.42], [x, 0, 0.8], P.PLASTER);
-    else h.flat([x, -0.34, 0.42], [x, 0.34, 0.42], [x, 0, 0.8], P.PLASTER);
-    // Beams at the corners.
-    h.box(x - 0.025, x + 0.025, -0.36, -0.31, -0.3, 0.42, P.WOOD);
-    h.box(x - 0.025, x + 0.025, 0.31, 0.36, -0.3, 0.42, P.WOOD);
-  }
-  h.box(0.2, 0.31, 0.06, 0.17, 0.5, 1.0, P.CHIMNEY);
-  h.box(-0.09, 0.09, -0.365, -0.33, -0.2, 0.3, P.WOOD);
-  for (const x of [-0.27, 0.27]) h.quad([x - 0.07, -0.345, 0.12], [x + 0.07, -0.345, 0.12], [x + 0.07, -0.345, 0.29], [x - 0.07, -0.345, 0.29], P.WINDOW);
-  for (const s of [-1, 1]) {
-    const [y0, y1] = s > 0 ? [-0.07, 0.07] : [0.07, -0.07];
-    h.quad([s * 0.425, y0, 0.12], [s * 0.425, y1, 0.12], [s * 0.425, y1, 0.29], [s * 0.425, y0, 0.29], P.WINDOW);
-  }
-
-  // From further off without beams, and from afar its walls, its roof and a light on each side.
-  const plainer = (far: boolean): Float32Array => {
-    const q = new Shape();
-    const [x, y, w] = [0.42, 0.34, 0.42];
-    const at: V[] = [[-x, -y, -0.3], [x, -y, -0.3], [x, y, -0.3], [-x, y, -0.3]];
-    for (let i = 0; i < 4; i++) {
-      const [a, b] = [at[i]!, at[(i + 1) % 4]!];
-      q.quad(a, b, [b[0], b[1], w], [a[0], a[1], w], P.PLASTER);
-    }
-    q.quad([-e, -ov, 0.36], [e, -ov, 0.36], [e, 0, rz], [-e, 0, rz], P.ROOF).quad([e, ov, 0.36], [-e, ov, 0.36], [-e, 0, rz], [e, 0, rz], P.ROOF);
-    q.flat([-x, y, w], [-x, -y, w], [-x, 0, 0.8], P.PLASTER).flat([x, -y, w], [x, y, w], [x, 0, 0.8], P.PLASTER);
-    if (!far) q.box(0.2, 0.31, 0.06, 0.17, 0.5, 1.0, P.CHIMNEY).quad([-0.09, -0.36, -0.2], [0.09, -0.36, -0.2], [0.09, -0.36, 0.3], [-0.09, -0.36, 0.3], P.WOOD);
-    for (const u of [-0.27, 0.27]) q.quad([u - 0.07, -0.345, 0.12], [u + 0.07, -0.345, 0.12], [u + 0.07, -0.345, 0.29], [u - 0.07, -0.345, 0.29], P.WINDOW);
-    for (const s of [-1, 1]) q.quad([s * 0.425, -0.07 * s, 0.12], [s * 0.425, 0.07 * s, 0.12], [s * 0.425, 0.07 * s, 0.29], [s * 0.425, -0.07 * s, 0.29], P.WINDOW);
-    return q.data;
-  };
-
   // Walls in pieces along their length, so that they can follow the ground.
-  const wall = new Shape();
-  for (let i = 0; i < 4; i++) wall.box(-0.5 + i / 4, -0.25 + i / 4, -0.5, 0.5, -0.25, 1, P.STONE);
   // A wall in a hall: a foot, the wall, a ledge on top.
   const hewn = new Shape();
   for (let i = 0; i < 4; i++) {
@@ -198,31 +157,6 @@ export function shapes(): Shapes {
   }
   // Eight-sided, with a foot and a head; as wide as from -1 to 1.
   const pillar = new Shape().box(-1, 1, -1, 1, -0.2, 0.1, P.STONE).stem(0.78, 0.66, 0.86, P.STONE, 0, 0, 8).box(-0.95, 0.95, -0.95, 0.95, 0.86, 1, P.STONE);
-  // A hobbit's hole: the mound, and its front towards -y: a round door in a ring of stone, a round window on each side, a chimney.
-  const mound = new Shape().lump([0, 0, -0.03], [0.6, 0.56, 0.42], 2, 0.035, 51, P.PLASTER);
-  const hole = new Shape();
-  const disc = (x: number, y: number, z: number, r: number, part: number): void => {
-    for (let i = 0; i < 14; i++) {
-      const [a, b] = [(i / 14) * 2 * Math.PI, ((i + 1) / 14) * 2 * Math.PI];
-      hole.flat([x, y, z], [x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x + Math.cos(b) * r, y, z + Math.sin(b) * r], part);
-    }
-  };
-  const round = (x: number, y: number, back: number, z: number, r: number, part: number): void => {
-    for (let i = 0; i < 14; i++) {
-      const [a, b] = [(i / 14) * 2 * Math.PI, ((i + 1) / 14) * 2 * Math.PI];
-      hole.quad([x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x + Math.cos(a) * r, back, z + Math.sin(a) * r], [x + Math.cos(b) * r, back, z + Math.sin(b) * r], [x + Math.cos(b) * r, y, z + Math.sin(b) * r], part);
-    }
-  };
-  round(0, -0.585, -0.2, 0.135, 0.175, P.CHIMNEY);
-  disc(0, -0.585, 0.135, 0.175, P.CHIMNEY);
-  disc(0, -0.59, 0.135, 0.135, P.PLASTER);
-  disc(0, -0.595, 0.135, 0.016, P.BARK);
-  for (const x of [-0.3, 0.3]) {
-    round(x, -0.5, -0.2, 0.15, 0.08, P.CHIMNEY);
-    disc(x, -0.5, 0.15, 0.08, P.CHIMNEY);
-    disc(x, -0.505, 0.15, 0.058, P.WINDOW);
-  }
-  hole.box(0.12, 0.21, 0.06, 0.15, 0.2, 0.54, P.CHIMNEY);
   const crag = new Shape();
   const n = 6;
   const ring = [[-0.5, -0.4], [-0.44, 0.45], [-0.2, 0.95], [0.18, 1], [0.44, 0.5], [0.5, -0.4]] as const;
@@ -281,8 +215,8 @@ export function shapes(): Shapes {
         for (const s of [-1, 1]) {
           const y = s * 0.243;
           const [d, e, g, h]: V[] = [[p[0], y, p[1]], [q[0], y, q[1]], [u[0], y, u[1]], [v[0], y, v[1]]];
-          if (s < 0) to.quad(d!, e!, g!, h!, P.CHIMNEY);
-          else to.quad(h!, g!, e!, d!, P.CHIMNEY);
+          if (s < 0) to.quad(d!, e!, g!, h!, P.RING);
+          else to.quad(h!, g!, e!, d!, P.RING);
         }
       }
     }
@@ -335,14 +269,12 @@ export function shapes(): Shapes {
       rock3.quad([a, p[0], p[1]], [b, p[0], p[1]], [b, q[0], q[1]], [a, q[0], q[1]], P.STONE);
     }
   }
-  const mound2 = new Shape().lump([0, 0, -0.03], [0.6, 0.56, 0.42], 1, 0.035, 51, P.PLASTER).data;
   const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
   return {
     bridge: trio(stone([[0, 0.36]])), arches: trio(stone([[-0.41, 0.15], [0, 0.19], [0.41, 0.15]])), planks: trio(planks.data), boat: trio(boat.data), ferry: trio(ferry.data),
     oak: trio(oak, oak2, crown(0.44, 0.24, 0.98, P.LEAF)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, crown(0.26, 0.2, 1.02, P.LEAF)), gnarl: trio(gnarl, gnarl2, crown(0.52, 0.32, 0.94, P.LEAF)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
-    house: trio(h.data, plainer(false), plainer(true)), wall: trio(wall.data, bar(2, 0.5, -0.25, 1, P.STONE), bar(1, 0.5, -0.25, 1, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
-    door: trio(door, door2), slab: trio(slab), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data), mound: trio(mound.data, mound2), hole: trio(hole.data),
+    door: trio(door, door2), slab: trio(slab), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
   };
 }

@@ -71,7 +71,7 @@ describe('what a thing is drawn with', () => {
     const g = new Grown(o);
     whole(g.grow());
     const [of, start] = [shapes(), KINDS.map((k) => g.of(k).start)];
-    const step = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'small', rock: 'small', house: 'house', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
+    const step = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'small', rock: 'small', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
     const [ways, way] = [stairLists(o, () => 0, () => false), stairShapes()];
     const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
       const seen = blocks.seen(look(n));
