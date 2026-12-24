@@ -63,8 +63,10 @@ const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
 for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
 let errors: string[] = [];
+/** How often another frame has been asked for. */
+let asked = 0;
 const r = new StyledRenderer({
-  gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
@@ -114,6 +116,9 @@ Object.assign(window, {
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
     for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
+    asked = 0;
+    r.render(view);
+    const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
     for (let i = 0; i < (o.bench ?? 0); i++) {
@@ -125,7 +130,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

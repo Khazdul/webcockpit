@@ -287,7 +287,7 @@ void main() {
   vec3 k = mix(sheet, dark, cave);
   k = mix(k, INK, clamp(ink, 0.0, 1.0) * 0.9 * (1.0 - cave));
   k = mix(k, RED, clamp(red, 0.0, 1.0) * 0.88 * (1.0 - cave));
-  k = mix(k, vec3(0.72, 0.58, 0.4), clamp(ink, 0.0, 1.0) * 0.78 * cave);
+  k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
   k = mix(k, vec3(0.78, 0.36, 0.2), clamp(red, 0.0, 1.0) * 0.85 * cave);
   k *= shade * bend;
   k = mix(k, k * 1.16 + 0.018, worn * 0.6);
@@ -452,6 +452,16 @@ void main() {
       wash[c * 4 + 2] = r >= 0 && k === T.ROAD && o.inside[r] === 0 ? 255 : 0;
       wash[c * 4 + 3] = 255 * thin;
       if ((c & 65535) === 65535) yield;
+    }
+    // The ink runs out a little past the walls.
+    for (let j = 1; j < o.h - 1; j++) {
+      for (let i = 1; i < o.w - 1; i++) {
+        const c = j * o.w + i;
+        if (rock[c] || o.room[c]! >= 0) continue;
+        let n = 0;
+        for (const e of [c - 1, c + 1, c - o.w, c + o.w, c - o.w - 1, c - o.w + 1, c + o.w - 1, c + o.w + 1]) n += rock[e]!;
+        if (n) field[c * 4 + 1] = Math.min(255, 110 + n * 40);
+      }
     }
     this.field = texture(gl, { ...bytes, w: o.w, h: o.h, data: field });
     this.wash = texture(gl, { ...bytes, w: o.w, h: o.h, data: wash });
