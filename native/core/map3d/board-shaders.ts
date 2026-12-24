@@ -424,6 +424,7 @@ void main() {
   if (vAlong.w > 3.4 && vD.x < 1.5) a *= mix(1.0, 0.13, smoothstep(1.0, 2.2, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vAlong.w > 3.4 && vD.x > 2.5) a *= mix(1.0, 0.4, smoothstep(1.5, 3.5, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vD.x > 1.5 && vD.x < 2.5) a *= 0.7; else if (vD.x < 1.5) a *= mix(0.3, 0.62, smoothstep(14.0, 60.0, uHere.z));
+  a *= 1.0 - fract(vD.x) * 2.5;
   if (uShade > 0.5) { a *= 0.34 * smoothstep(1.0, 0.2, abs(vAlong.x) / (vAlong.y + 0.5)); o = vec4(vec3(0.0), a * uHere.y * (1.0 - unseen(vP.xy))); return; }
   float x = clamp(vAlong.x / vAlong.y, -1.0, 1.0);
   vec3 k = vD.x < 0.5 || vD.x > 3.5 ? vD.yzw : lin(vD.yzw);
@@ -441,7 +442,7 @@ uniform vec3 uCord;
 out vec3 vP, vN;
 flat out vec3 vC;
 void main() {
-  float c = cos(aA.w), s = sin(aA.w), k = max(1.0, 26.0 / uHere.z);
+  float c = cos(aA.w), s = sin(aA.w), k = max(1.0, 26.0 / uHere.z) * (1.0 - fract(aB.x) * 2.5);
   mat2 m = mat2(c, s, -s, c);
   vP = vec3(aA.xy + m * aAt.xy * k, aA.z + aAt.z * k);
   vN = vec3(m * aN.xy, aN.z);

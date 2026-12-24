@@ -2,6 +2,7 @@
 // opens it and takes pictures. The same code as the app's thread runs, with a
 // canvas for the picture and for the names.
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
+import { LAB } from '../../core/lab';
 import { StyledRenderer } from '../../core/map3d/styled';
 import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
@@ -141,6 +142,8 @@ interface Shot {
   back?: [number, number, number];
   /** The room grid; as in the app, on when nothing is said. */
   grid?: boolean;
+  /** Connections; as in the app when nothing is said. */
+  ties?: 'off' | 'near' | 'all';
   /** How much the grid's lines stand out from the ground (`contrast` below). */
   lines?: boolean;
   /** The map's layers (core/map-layers.ts). */
@@ -286,6 +289,8 @@ Object.assign(window, {
     r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });
     r.setGrid(o.grid ?? true);
+    r.point(-1);
+    r.setTies(o.ties ? { flat: o.ties, board: o.ties, parchment: o.ties, land: o.ties } : LAB.map.connections);
     r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
     const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;

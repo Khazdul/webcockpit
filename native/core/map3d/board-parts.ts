@@ -179,8 +179,9 @@ export const END = 8;
 export interface Cords {
   cords: Float32Array;
   ends: Float32Array;
-  /** The two rooms of each cord (the map's own lines, which come last, have none). */
+  /** The two rooms of each cord (the map's own lines, which come last, have none), and which cord an end is of. */
   rooms: Int32Array;
+  endOf: Int32Array;
 }
 
 /** Where a connection meets the side, up or down of its room (MMapper's places), and which way it goes on. */
@@ -198,6 +199,7 @@ export function cordsOf(o: World, z: number, height: (room: number) => number): 
   const cords = new Floats();
   const ends = new Floats();
   const rooms: number[] = [];
+  const endOf: number[] = [];
   const leads = (r: number, d: number, to: number): boolean => {
     const s = r * DIR_COUNT + d;
     for (let k = map.outStart[s]!; k < map.outStart[s + 1]!; k++) if (map.outTo[k] === to) return true;
@@ -215,7 +217,10 @@ export function cordsOf(o: World, z: number, height: (room: number) => number): 
     const far = Math.hypot(w[0]! - p[0]!, w[1]! - p[1]!);
     const c = fine ? [1, 1, 1] : [1, 0.16, 0.1];
     const reach = Math.min(0.9, 0.12 + far * 0.3);
+    const k = rooms.length / 2;
     rooms.push(r, q);
+    if (d < 4) endOf.push(k);
+    if (oneway || e < 4) endOf.push(k);
     const up = d === 4 || e === 4 ? 0.1 : 0;
     cords.push(p[0]!, p[1]!, p[2]! + (d === 4 ? 0.2 : 0), a[2] * reach, w[0]!, w[1]!, w[2]! + (e === 4 && !oneway ? 0.2 : 0), b[2] * reach, a[3] * reach, b[3] * reach, Math.min(0.75, 0.1 + far * 0.13) + up, far, fine ? 0 : 1, c[0]!, c[1]!, c[2]!);
     if (d < 4) ends.push(p[0]!, p[1]!, p[2]! - 0.03, 0, 0, c[0]!, c[1]!, c[2]!);
@@ -235,7 +240,7 @@ export function cordsOf(o: World, z: number, height: (room: number) => number): 
       }
     }
   }
-  return { cords: cords.data.slice(), ends: ends.data.slice(), rooms: Int32Array.from(rooms) };
+  return { cords: cords.data.slice(), ends: ends.data.slice(), rooms: Int32Array.from(rooms), endOf: Int32Array.from(endOf) };
 }
 
 /** The map's own lines and arrows (its texts are the names', labels.ts). */
@@ -251,7 +256,7 @@ export function linesOf(map: MapData, z: number, height: (x: number, y: number) 
     cords.push(x, y, a, 0, u, v, b, 0, 0, 0, 0, 0, 2, c[0], c[1], c[2]);
     if (im.type[i] === INFOMARK_TYPE.ARROW) ends.push(u, v, b - 0.04, Math.atan2(v - y, u - x), 1, c[0], c[1], c[2]);
   }
-  return { cords: cords.data.slice(), ends: ends.data.slice(), rooms: new Int32Array(0) };
+  return { cords: cords.data.slice(), ends: ends.data.slice(), rooms: new Int32Array(0), endOf: new Int32Array(0) };
 }
 
 /** The table's knowledge of what stands on it, a cell each: height of the piece (0..1 of 2 rooms), whether there is one, whether it is roofed. */

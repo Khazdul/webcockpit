@@ -149,12 +149,13 @@ export class MapView implements Pane {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
       say({ t: 'grid', on: lab.get().map.grid });
+      say({ t: 'ties', modes: lab.get().map.connections });
       say({ t: 'style', name: style });
       this.light.on(style !== 'flat');
     };
     this.style = styled;
     this.unlab = lab.subscribe((n, w) => {
-      if ((n.map.style !== w.map.style || n.map.grid !== w.map.grid) && !this.idle) styled();
+      if ((n.map.style !== w.map.style || n.map.grid !== w.map.grid || n.map.connections !== w.map.connections) && !this.idle) styled();
       if (n.map.layers === w.map.layers) return;
       if (!this.idle) this.layers();
       env.changed(this); // the legend
@@ -626,11 +627,12 @@ export class MapView implements Pane {
   }
 
   private arm(): void {
-    if (this.env.settings.get().mapper.hover === 'off') return;
+    // (Without the box the map is told all the same where the mouse is: its connections show there. No one hears the answer.)
+    const box = this.env.settings.get().mapper.hover !== 'off';
     this.restAt = this.at;
     this.rest = setTimeout(() => {
-      this.asked = ++this.seq;
-      say({ t: 'roomAt', req: this.asked, ...this.at, full: this.env.settings.get().mapper.hover === 'full' });
+      this.asked = box ? ++this.seq : 0;
+      say({ t: 'roomAt', req: box ? this.asked : -1, ...this.at, full: this.env.settings.get().mapper.hover === 'full' });
     }, HOVER_REST_MS);
   }
   private unhover(): void {
@@ -642,5 +644,6 @@ export class MapView implements Pane {
   }
   private leave(): void {
     this.unhover();
+    if (thread.by === this) say({ t: 'away' });
   }
 }

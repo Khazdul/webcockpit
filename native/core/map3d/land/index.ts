@@ -18,6 +18,7 @@ import { type Shapes, shapes } from './shapes';
 import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
+import { Connections } from '../connections';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
@@ -524,6 +525,7 @@ class Land implements Style {
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
   private readonly stairs: StairThings;
+  private readonly connections: Connections;
   private readonly mist: Program;
   private readonly plane: Mesh;
   private readonly sheets: Mesh[];
@@ -558,6 +560,7 @@ class Land implements Style {
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
     this.stairs = new StairThings(gl, STANDS);
+    this.connections = new Connections(gl);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
@@ -607,6 +610,8 @@ class Land implements Style {
       yield;
     }
     this.stairs.make(o, (w) => (grown.small(w.room) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
+    yield;
+    this.connections.make(o);
     yield;
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
@@ -702,32 +707,9 @@ class Land implements Style {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
-    f.ground(px < 22 ? undefined : (r, height) => {
-      // Ways that lead elsewhere than to the room beside.
-      const { links } = o;
-      const { map } = o;
-      for (let i = 0; i < links.count; i++) {
-        const [p, q] = [links.from[i]!, links.to[i]!];
-        if (links.dir[i]! > 3 || map.z[p] !== f.layer || map.z[q] !== f.layer) continue;
-        const [ax, ay, bx, by] = [map.x[p]! + 0.5, map.y[p]! + 0.5, map.x[q]! + 0.5, map.y[q]! + 0.5];
-        if (Math.max(ax, bx) < box.minX || Math.min(ax, bx) > box.maxX || Math.max(ay, by) < box.minY || Math.min(ay, by) > box.maxY) continue;
-        const l = Math.hypot(bx - ax, by - ay);
-        // (Long ones only from where one stands.)
-        if (l > (p === f.scene.room || q === f.scene.room ? 40 : 5)) continue;
-        if (f.fog && (f.fog.at(ax, ay) <= 0.55 || f.fog.at(bx, by) <= 0.55)) continue;
-        const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][links.dir[i]!]!;
-        const pts: number[] = [];
-        const n = Math.min(24, Math.ceil(l * 4));
-        const [sx, sy] = [ax + dx! * 0.42, ay + dy! * 0.42];
-        for (let k = 0; k <= n; k++) {
-          const t = k / n;
-          const out = Math.sin(Math.PI * t) * 0.35 * (1 - t);
-          const [x, y] = [sx + (bx - sx) * t + dx! * out, sy + (by - sy) * t + dy! * out];
-          pts.push(x, y, height(p, x, y));
-        }
-        r.line(pts, [0.93, 0.78, 0.5], 0.34, 0.03, 1);
-      }
-    });
+    f.cloth();
+    this.connections.draw(f);
+    f.ground();
     this.airy = this.weather.airy(f);
     return Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
@@ -768,6 +750,7 @@ class Land implements Style {
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.stairs.dispose();
+    this.connections.dispose();
     this.life.dispose();
     this.weather.dispose();
     if (this.noise) this.gl.deleteTexture(this.noise);

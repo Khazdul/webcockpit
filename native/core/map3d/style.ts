@@ -11,6 +11,7 @@ import type { Drawing, Hand, HandName } from './labels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
 import type { Way } from './stairs';
+import type { TiesNow } from './ties';
 import type { World } from './world';
 
 /** A frame to draw, made by styled.ts. */
@@ -32,6 +33,8 @@ export interface Frame {
   h: number;
   /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
   grid: boolean;
+  /** Which connections to other rooms than those beside are drawn, and how much of each. */
+  ties: TiesNow;
   /** The view is on its way: what is dear and hardly seen then may wait until it rests. */
   moving: boolean;
   /** Binds the picture again, after a style has drawn in one of its own (shadows). */

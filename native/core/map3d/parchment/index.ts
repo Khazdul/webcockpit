@@ -5,12 +5,12 @@
 // stand up from it like those of a book, larger ones the further away.
 // Caves are ink that has run out over the paper, with their lines left light.
 
+import { Connections } from '../connections';
 import { DIR_COUNT } from '../../../../src/map/model';
 import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
-import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
@@ -111,8 +111,8 @@ class Parchment implements Style {
   private readonly page: Mesh;
   private readonly sign: Program;
   private readonly signs: Mesh;
-  /** Exits that lead elsewhere: how crowded it is around each (0..1). */
-  private crowd = new Uint8Array(0);
+  /** Exits that lead elsewhere than to the room beside: thin strokes of the pen; the player's in the colour of the way. */
+  private readonly connections: Connections;
   private noise: WebGLTexture | null = null;
   private atlas: WebGLTexture | null = null;
   private title: { tex: WebGLTexture; w: number; h: number } | null = null;
@@ -132,6 +132,10 @@ class Parchment implements Style {
 
   constructor(private readonly h: StyleHost) {
     const gl = (this.gl = h.gl);
+    this.connections = new Connections(gl, {
+      line: [0.2, 0.1, 0.07, 0.62], rock: [0.6, 0.47, 0.31, 0.6], hidden: [0.4, 0.16, 0.56], own: () => this.look.path!, edge: [0, 0, 0, 0], wide: 0.8,
+      height: (x, y) => this.height(x, y),
+    });
     this.ground = new Program(gl, 'parchment', /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aAt;
@@ -551,7 +555,8 @@ void main() {
     yield;
     for (const z of [...o.map.layers.keys()].sort((p, q) => Math.abs(p) - Math.abs(q))) yield* this.floor(o, z);
     if (!this.floors.has(0)) yield* this.floor(o, 0);
-    yield* this.crowds(o);
+    this.connections.make(o);
+    yield;
     this.marks = yield* strew(o, this.floors.get(0)!.rock);
     this.spots = yield* empties(o, 22);
     yield;
@@ -627,17 +632,6 @@ void main() {
     this.floors.set(z, { cells: a, field: b, wash: put(wash, gl.LINEAR), rock, signs });
     yield;
   }
-  /** How many exits that lead elsewhere begin near each: where they are many (the Old Forest) they are kept quiet. */
-  private *crowds(o: World): Generator<void> {
-    const { map, links: l } = o;
-    const at = (r: number): number => ((map.y[r]! - o.y0) >> 2) * (o.w >> 2) + ((map.x[r]! - o.x0) >> 2);
-    const n = new Uint16Array((o.w >> 2) * ((o.h >> 2) + 2));
-    for (let i = 0; i < l.count; i++) for (const r of [l.from[i]!, l.to[i]!]) n[at(r)] = n[at(r)]! + 1;
-    yield;
-    this.crowd = new Uint8Array(l.count);
-    for (let i = 0; i < l.count; i++) this.crowd[i] = Math.max(n[at(l.from[i]!)]!, n[at(l.to[i]!)]!) > 5 ? 1 : 0;
-  }
-
   // --------------------------------------------------------------------- the frame
 
   private get folds(): [number, number] {
@@ -726,7 +720,9 @@ void main() {
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    f.ground((r, height) => this.links(f, b, r, height));
+    f.cloth();
+    this.connections.draw(f);
+    f.ground();
     return age < 1.9 ? 0 : dusk.gliding ? 33 : candle.wait;
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
@@ -782,64 +778,11 @@ void main() {
     }
     this.quad.give(out);
   }
-  /**
-   * Exits that lead elsewhere than to the room beside: a thin bow to it when it is near, else a stroke that ends in the open.
-   * Where they are many, only those near the player; from the room one stands in and the one under the mouse the whole way.
-   */
-  private links(f: Frame, b: { minX: number; maxX: number; minY: number; maxY: number }, r: Ribbons, height: (room: number, x: number, y: number) => number): void {
-    if (f.cam.scale < 14) return;
-    const o = this.world!;
-    const { map, links: l } = o;
-    const D = [[0, 1], [0, -1], [1, 0], [-1, 0]] as const;
-    let n = 0;
-    for (let i = 0; i < l.count && n < 260; i++) {
-      for (const [from, to, d] of [[l.from[i]!, l.to[i]!, l.dir[i]!], [l.to[i]!, l.from[i]!, l.back[i]!]] as const) {
-        const [x, y] = [map.x[from]! + 0.5, map.y[from]! + 0.5];
-        if (d > 3 || map.z[from] !== f.layer || x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
-        const [dx, dy] = D[d]!;
-        const [tx, ty] = [map.x[to]! + 0.5, map.y[to]! + 0.5];
-        const pale = (inRock(o.inside[from]!) && !o.earth[from]);
-        const c = pale ? ([0.6, 0.47, 0.31] as const) : ([0.2, 0.1, 0.07] as const);
-        let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
-        if (a < 0.05) continue;
-        const far = Math.hypot(tx - x, ty - y);
-        const mine = from === f.over || to === f.over || from === f.scene.room || to === f.scene.room;
-        if (this.crowd[i] && !mine) {
-          const d = f.you ? Math.hypot(x - f.you[0], y - f.you[1]) : 99;
-          if (d > 2.5 || far > 9) continue;
-          a *= Math.min(1, (2.5 - d) / 0.9) * 0.6;
-        }
-        const pts: number[] = [];
-        n++;
-        if (far <= (mine ? 26 : 3.2) && map.z[to] === f.layer) {
-          if (from === l.to[i]! && l.dir[i]! <= 3) continue; // (Drawn from the other side.)
-          const back = l.back[i]! <= 3 && from === l.from[i]! ? D[l.back[i]!]! : [-dx, -dy];
-          const [sx, sy, ex, ey] = [x + dx * 0.42, y + dy * 0.42, tx + back[0]! * 0.42, ty + back[1]! * 0.42];
-          const bow = far > 3.2 ? 30 : 12;
-          const pull = 0.35 + Math.min(2.4, far * 0.3);
-          for (let k = 0; k <= bow; k++) {
-            const t = k / bow;
-            const [w0, w1, w2, w3] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
-            const u = sx * w0 + (sx + dx * pull) * w1 + (ex + back[0]! * pull) * w2 + ex * w3;
-            const v = sy * w0 + (sy + dy * pull) * w1 + (ey + back[1]! * pull) * w2 + ey * w3;
-            pts.push(u, v, height(from, u, v));
-          }
-          r.line(pts, mine ? this.look.path! : c, mine ? 0.8 : a, mine ? 0.045 : 0.03, mine ? 1.7 : 1.1);
-        } else {
-          const at = (e: number, s: number): [number, number, number] => {
-            const [u, v] = [x + dx * e - dy * s, y + dy * e + dx * s];
-            return [u, v, height(from, u, v)];
-          };
-          r.line([...at(0.38, 0), ...at(0.76, 0)], c, a, 0.03, 1.1);
-          r.line([...at(0.62, 0.11), ...at(0.78, 0), ...at(0.62, -0.11)], c, a, 0.03, 1.1);
-        }
-      }
-    }
-  }
   dispose(): void {
     const { gl } = this;
     this.work = null;
     for (const p of [this.ground, this.mark, this.shade, this.flat, this.sign]) p.dispose();
+    this.connections.dispose();
     for (const m of [...this.sheets, this.quad, this.page, this.signs]) m.dispose();
     this.empty();
     for (const t of [this.noise, this.atlas, this.title?.tex]) if (t) gl.deleteTexture(t);
