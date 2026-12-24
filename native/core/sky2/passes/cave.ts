@@ -149,9 +149,11 @@ const MOUTH = `
 uniform vec4 uMouth;    // x, y, how wide (shares of the width), how ragged
 uniform vec4 uDay;      // the light in it
 void main() {
-  vec2 q = (P - uMouth.xy) / uSize.x; float a = atan(q.y, q.x);
-  float edge = uMouth.z * (1.0 + 0.22 * (noise(vec2(a * 0.22, 0.3)).r - 0.5) * 2.0 + 0.10 * (noise(vec2(a * 0.9, 0.7)).g - 0.5) * 2.0);
-  float d = length(q * vec2(1.0, 1.12)), soft_ = 0.05 + 0.22 * uMouth.z;
+  vec2 q = (P - uMouth.xy) / uSize.x;
+  // Rock round it, not a circle: rough as seen from where one is.
+  vec2 r = q / max(uMouth.z, 0.08);
+  float edge = uMouth.z * (1.0 + 0.95 * (noise(r * 0.075 + 0.2).r - 0.5) + 0.40 * (noise(r * 0.26 + 0.6).g - 0.5));
+  float d = length(q * vec2(1.0, 1.12)), soft_ = 0.025 + 0.16 * uMouth.z;
   float dark = smoothstep(edge - soft_, edge + soft_ * 0.35, d);
   o = vec4(0.0, 0.0, 0.0, CUT ? dark : 0.0);
   if (!CUT) o = dithered(vec4(uDay.rgb * uDay.a * band(P.x) * (1.0 - dark) * exp(-d * d / max(edge * edge, 1e-4) * 0.9), 0.0));
@@ -238,8 +240,8 @@ export class Cave implements Pass {
       m.glare = m.k * 0.30 * sst(0, 0.9, m.t) * (1 - sst(1.4, 5.2, m.t));
       if (m.t > 5.2) m.on = false;
     } else {
-      m.open = 1.25 * (1 - sst(0, 3.4, m.t)) ** 1.7;
-      m.glare = m.k * 0.13 * sst(0, 0.8, m.t) * (1 - sst(2.4, 3.6, m.t));
+      m.open = 0.72 * (1 - sst(-0.8, 3.4, m.t)) ** 1.3;
+      m.glare = m.k * 0.16 * sst(0, 0.5, m.t) * (1 - sst(2.2, 3.5, m.t));
       // (By then the sky itself has gone: state.ts.)
       if (m.t > 5) m.on = false;
     }
@@ -248,7 +250,9 @@ export class Cave implements Pass {
     this.door(dt);
     const k = this.k(s);
     if (k < 0.004) return void ([this.seen, this.falls.length] = [0, 0]);
-    this.seen = Math.min(1, this.seen + (this.ready ? dt / 1.6 : 0));
+    // (The eyes come from the light: the rock is seen when the daylight has shrunk.)
+    const blind = this.mouth.on && !this.mouth.out && this.mouth.open > 0.3;
+    this.seen = Math.min(1, this.seen + (this.ready && !blind ? dt / 2.4 : 0));
     // A flame: it stands, leans, and starts at a draught.
     const f = this.flare;
     if (s.random() < dt * 2.2) f.to = 0.72 + 0.42 * s.random();
@@ -332,7 +336,8 @@ export class Cave implements Pass {
     const b = rock && this.stages.get(d, caveStage(this.rock, this.seed, this.wet));
     if (!rock || !b) return;
     const l = s.look;
-    const all = sst(0, 1, this.k(s)) * sst(0, 1, this.seen);
+    const { mouth: m } = this;
+    const all = sst(0, 1, this.k(s)) * sst(0, 1, this.seen) * (m.on && m.out ? 1 - sst(0.15, 0.95, m.open) : 1);
     const pools = this.rock === 'wide' && this.wet;
     const ring = new Float32Array(12);
     this.falls.slice(-3).forEach((f, i) => {

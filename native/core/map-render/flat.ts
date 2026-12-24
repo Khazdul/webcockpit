@@ -8,6 +8,9 @@ import { type RGBA, isTransparentBackground } from '../../../src/map/render/pale
 import type { RoomLayers } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
 import type { View } from '../../../src/map/view';
+import { type Scene } from '../../../src/map/scene';
+import type { PlaceKind } from '../place';
+import { Under } from './under';
 import { type GL, LitField, type Shader, nearness, program, softLevel } from './field';
 
 const VS = /* glsl */ `#version 300 es
@@ -33,6 +36,20 @@ export class FlatMap extends WebGLMapRenderer {
   private made: { field: LitField; veil: Shader; vao: WebGLVertexArrayObject; gl: GL } | null = null;
   private back: RGBA = [0, 0, 0, 1];
   private size = { w: 1, dpr: 1 };
+  /** The shadow over the rooms under the sky while the character is under a roof. */
+  private readonly under = new Under();
+  private you: number | null = null;
+  private more: () => void = () => {};
+
+  setUnder(kind: PlaceKind | null, lamp: number, more: () => void): void {
+    this.more = more;
+    this.under.set(kind, lamp, performance.now());
+    more();
+  }
+  override setScene(scene: Scene): void {
+    super.setScene(scene);
+    this.you = scene.room;
+  }
 
   override setBackground(color: RGBA): void {
     super.setBackground(color);
@@ -45,6 +62,7 @@ export class FlatMap extends WebGLMapRenderer {
   override setMap(map: MapData | null): void {
     super.setMap(map);
     this.data = map;
+    this.under.setMap(map);
     this.setLayers(null);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -65,11 +83,18 @@ export class FlatMap extends WebGLMapRenderer {
     return true;
   }
   protected override overLayers(gl: GL, view: View, kx: number, ky: number): void {
+    this.shade(gl, view, kx, ky);
     const far = 1 - nearness(44 * view.zoom);
     if (!this.lit?.lit.length || far <= 0) return;
     this.begin(gl);
     this.veil(gl, 0.42 * far);
     this.draw(gl, view, kx, ky, softLevel(44 * view.zoom), far);
+  }
+
+  private shade(gl: GL, view: View, kx: number, ky: number): void {
+    const m = this.data;
+    const r = this.you;
+    if (this.under.draw(gl, view, kx, ky, m && r !== null ? [m.x[r]! + 0.5, m.y[r]! + 0.5] : null, performance.now())) this.more();
   }
 
   private begin(gl: GL): LitField {
@@ -116,6 +141,7 @@ export class FlatMap extends WebGLMapRenderer {
   }
   override dispose(): void {
     super.dispose();
+    this.under.dispose();
     this.free();
   }
 }

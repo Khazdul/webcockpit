@@ -27,6 +27,7 @@ import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import type { Look } from '../place-look';
 import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
 import { legend } from '../ui/legend';
@@ -49,6 +50,9 @@ export interface MapEnv extends PaneEnv {
 }
 
 const say = (m: ToMap): void => host.post(host.pack(m));
+
+/** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
+export const sayUnder = (look: Readonly<Look> | null): void => say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
 const arcHp = (hp: number | null): number | null => (hp === null || hp >= 1 ? hp : Math.min(0.99, Math.round(hp * 100) / 100));

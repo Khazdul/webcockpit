@@ -12,6 +12,7 @@ import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { MapStyle } from '../lab';
+import type { PlaceKind } from '../place';
 import { FlatMap } from '../map-render/flat';
 import { Camera } from './camera';
 import { Drape } from './drape';
@@ -38,7 +39,7 @@ export interface StyledHost {
 }
 
 export class StyledRenderer implements Renderer {
-  private readonly flat: Renderer;
+  private readonly flat: FlatMap;
   readonly cam = new Camera();
   readonly light = new LightNow();
   private name: MapStyle = 'flat';
@@ -120,6 +121,10 @@ export class StyledRenderer implements Renderer {
   setSky(s: Readonly<SkyNow>): void {
     this.light.set(s);
     if (this.style) this.h.onChange();
+  }
+  /** The character has come under a roof, or out from under it (settled); null: the weather is off. */
+  setUnder(kind: PlaceKind | null, lamp: number): void {
+    this.flat.setUnder(kind, lamp, () => !this.deep && this.h.onChange());
   }
   turn(dx: number, dy: number): void {
     if (!this.style) return;
