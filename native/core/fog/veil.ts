@@ -40,10 +40,12 @@ float noise(vec2 p, float n, float seed) {
 float sum(vec2 p, float n, float seed, bool ridge) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 5; i++) {
-    float v = noise(p, n, seed + float(i) * 7.0) * 1.5;
+    float v = noise(p, floor(n + 0.5), seed + float(i) * 7.0) * 1.5;
     s += a * (ridge ? 1.0 - 2.0 * abs(v) : v);
     a *= 0.5;
-    n *= 2.0;
+    // Turned an eighth for each finer one, so that no weave is seen; it still meets at the edges.
+    p = vec2(p.x + p.y, p.y - p.x);
+    n *= 1.41421;
   }
   return s;
 }
@@ -92,7 +94,7 @@ vec4 cloud(vec2 p, vec2 off) {
 // Light that runs out from a room just entered, over the fog's edge; and how the fog is pushed.
 vec3 moment(vec2 p, vec4 m) {
   vec2 d = p - m.xy;
-  float l = length(d), r = 0.4 + 3.4 * (1.0 - (1.0 - m.z) * (1.0 - m.z));
+  float l = length(d), r = 0.4 + 2.0 * (1.0 - (1.0 - m.z) * (1.0 - m.z));
   float a = m.w * exp(-(l - r) * (l - r) * 1.6) * (1.0 - m.z) * (1.0 - m.z);
   return vec3(d / max(l, 0.2) * a, a);
 }
@@ -131,7 +133,8 @@ void main() {
   // Deep in it is calm and dark; its edge is where the light falls.
   float deep = smoothstep(0.55, 1.0, f.y);
   vec3 c = mix(dark, pale, lit * lit * (3.0 - 2.0 * lit) * mix(1.0, 0.5, deep));
-  c += vec3(1.0, 0.62, 0.26) * m.z * 0.55 * (0.4 + lit);
+  // (The lantern on the edge of the bank, no further in.)
+  c += vec3(1.0, 0.62, 0.26) * m.z * (1.0 - deep) * (0.12 + 0.5 * lit) * 0.6 * (1.0 - 0.7 * light);
   float dither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   o = vec4((c + dither) * a, a + shade * (1.0 - a));
 }`;
@@ -150,7 +153,7 @@ void main() {
   vec4 slow = cloud(p * 0.8, vec2(uTime * 0.0022, -uTime * 0.0013));
   float k = 1.0 - lifted(seen(p), n.r);
   float loose = min(1.0, 4.0 * k * (1.0 - k));
-  float t = k + ((n.g - 0.5) * 0.42 + (slow.r - 0.5) * 0.3) * loose - m.z * 0.18;
+  float t = k + ((n.g - 0.5) * 0.42 + (slow.r - 0.5) * 0.3) * loose - m.z * 0.08;
   // The hand is not quite steady.
   float shake = (n.r - 0.5) * 2.6 + (fine.g - 0.5) * 0.3;
   float each = uScale.y / 150.0;
@@ -164,16 +167,43 @@ void main() {
   float light = dot(uBack, vec3(0.3, 0.6, 0.1));
   vec3 c = mix(vec3(0.032, 0.034, 0.04), vec3(0.075, 0.078, 0.086), smoothstep(0.3, 0.8, slow.g * 0.7 + fine.r * 0.3) * full);
   c = mix(c, c + vec3(0.02, 0.016, 0.01), smoothstep(0.35, 0.7, light));
-  c += vec3(1.0, 0.6, 0.24) * m.z * (0.5 + 0.5 * n.b) * 0.8;
+  c += vec3(1.0, 0.6, 0.24) * m.z * smoothstep(0.3, 0.55, t) * (1.0 - full) * (0.3 + 0.7 * n.b) * 0.3 * (1.0 - 0.7 * light);
   o = vec4(c * a, a);
 }`;
+
+const LAY = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uPic;
+uniform vec2 uSize;
+out vec4 o;
+void main() { o = texture(uPic, gl_FragCoord.xy / uSize); }`;
 
 export class Veil {
   private readonly quad: Mesh;
   private cloud: WebGLTexture | null = null;
+  /** The mist is soft: on a fine screen it is made at half the size, for a quarter of the work. */
+  private half: { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
+  private lay: Program | null = null;
   private readonly programs = new Map<FogLook, Program>();
   constructor(private readonly gl: GL) {
     this.quad = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 3, -1, -1, 3]));
+  }
+
+  private halfOf(w: number, h: number): NonNullable<Veil['half']> {
+    const { gl } = this;
+    if (this.half?.w === w && this.half.h === h) return this.half;
+    this.drop();
+    const tex = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return (this.half = { fbo, tex, w, h });
+  }
+  private drop(): void {
+    if (!this.half) return;
+    this.gl.deleteFramebuffer(this.half.fbo);
+    this.gl.deleteTexture(this.half.tex);
+    this.half = null;
   }
 
   /** The clouds, drawn once by the graphics card. `w`, `h`: the picture that was bound, and is again. */
@@ -206,16 +236,29 @@ export class Veil {
     const cloud = this.clouds(o.w, o.h);
     let p = this.programs.get(o.look);
     if (!p) this.programs.set(o.look, (p = new Program(gl, `fog, ${o.look}`, FULL, o.look === 'ink' ? INK : MIST)));
-    const dots = pxPerRoom(view.zoom, view.layer) * o.dpr;
+    const half = o.look === 'mist' && o.dpr >= 1.5 ? this.halfOf(Math.ceil(o.w / 2), Math.ceil(o.h / 2)) : null;
+    if (!half) this.drop();
+    const [w, h, dpr] = half ? [o.w / 2, o.h / 2, o.dpr / 2] : [o.w, o.h, o.dpr];
+    const dots = pxPerRoom(view.zoom, view.layer) * dpr;
     // A cloud picture is 620 to 1240 CSS px wide, whatever the zoom.
-    const size = Math.log2((620 * o.dpr) / dots);
+    const size = Math.log2((620 * dpr) / dots);
     const whole = Math.floor(size);
     p.use().tex('uFog', 0, o.tex).tex('uCloud', 1, cloud);
-    p.set('uGrid', f.x0, f.y0, f.w, f.h).set('uAt', view.x, view.y, o.w / 2, o.h / 2).set('uScale', dots, 2 ** whole, size - whole, o.dpr);
-    p.set('uTime', o.time).set('uLift', o.lift).set('uWide', Math.min(4, Math.max(0, Math.log2((24 * o.dpr) / dots)))).set('uBack', o.back[0]!, o.back[1]!, o.back[2]!);
+    p.set('uGrid', f.x0, f.y0, f.w, f.h).set('uAt', view.x, view.y, w / 2, h / 2).set('uScale', dots, 2 ** whole, size - whole, dpr);
+    p.set('uTime', o.time).set('uLift', o.lift).set('uWide', Math.min(4, Math.max(0, Math.log2((24 * dpr) / dots)))).set('uBack', o.back[0]!, o.back[1]!, o.back[2]!);
     for (let i = 0; i < MOMENTS; i++) {
       const m = o.moments[i];
       p.set(`uMoment${i}`, m?.x ?? 0, m?.y ?? 0, m?.age ?? 1, m ? 1 : 0);
+    }
+    if (half) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, half.fbo);
+      gl.viewport(0, 0, half.w, half.h);
+      gl.disable(gl.BLEND);
+      this.quad.draw();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, o.w, o.h);
+      // (`half` may be half a dot larger than the picture.)
+      (this.lay ??= new Program(gl, 'fog', FULL, LAY)).use().tex('uPic', 0, half.tex).set('uSize', half.w * 2, half.h * 2);
     }
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -224,6 +267,8 @@ export class Veil {
   }
   dispose(): void {
     this.quad.dispose();
+    this.drop();
+    this.lay?.dispose();
     for (const p of this.programs.values()) p.dispose();
     if (this.cloud) this.gl.deleteTexture(this.cloud);
   }
