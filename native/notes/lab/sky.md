@@ -42,9 +42,21 @@ The weather behind the whole client, drawn by the graphics card (`core/sky2/`). 
 An earlier build, on a busy machine, took 31 % of the card in the rain and 24 % in the snow. Unseen, both cost nothing.
 A picture takes the card 3 to 4.5 ms; `"costs": true` in a shot of `sky-sheet.mjs` tells which pass.
 
-Latency (`pace.sh`, unofficial, heavy rain, 24 s): median 1.44 ms new, 1.58 and 1.36 today; p90 2.11 against 1.95 and 1.85.
-Five more runs of the new one alone, 14 s each: medians 1.47 to 1.71, p90 1.92 to 3.10, single ones up to 12.6. No difference in the median can
-be told; the slowest tenth may be a little slower and has to be measured in the official way on a quiet machine.
+Latency (`pace.sh`, unofficial, 25 s a run, 1716 x 1056, on mains, in turns, 4 or 5 runs of each = 364 to 455 writes), server
+write to the picture with the text, ms:
+
+| | median | p90 | p95 | over 2.5 ms |
+| --- | --- | --- | --- | --- |
+| Flat map, day: today / lab before / lab now | 1.49 / 1.52 / 1.46 | 1.90 / 2.05 / 1.76 | 2.94 / 3.18 / 1.92 | 6.6 / 7.3 / 1.5 % |
+| Flat map, heavy rain: the same | 1.45 / 1.51 / 1.47 | 1.78 / 1.96 / 1.72 | 2.40 / 2.61 / 1.83 | 4.4 / 5.5 / 1.1 % |
+| Landscape, heavy rain: lab before / now | 1.49 / 1.50 | 1.92 / 1.74 | 2.56 / 1.84 | 5.3 / 0.7 % |
+| Board, day: lab before / now | 1.52 / 1.50 | 2.43 / 1.73 | 3.11 / 1.85 | 9.2 / 0.0 % |
+
+What it was: with each swap Mesa waits until the card is done with the picture before it. Text within some 1.5 ms after a picture of
+the weather stood in `eglSwapBuffers` for 2 to 4 ms instead of 0.55. Today's app has that too; the lab's pictures are more, and seem to
+take the card longer. The wait is off on Linux (`first` in platforms/linux/src/graphics.rs), on Intel's drivers, which have the option.
+Not to blame: with the weather off the two builds are alike (p90 1.81 and 1.82); the two malloc heaps change nothing in today's build.
+These numbers end where the picture is handed to the desktop: the card's own work on it is as long as before.
 
 The text (`sky-sheet.mjs`): in the shots tried a word keeps at least 76 % of its contrast on the bare page, at the brightest moments too.
 
