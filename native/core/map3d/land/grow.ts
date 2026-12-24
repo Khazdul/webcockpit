@@ -6,7 +6,7 @@
 // open, and what hides nothing stands at its corners and closed sides.
 
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
-import { LANDS } from '../atlas';
+import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
@@ -206,7 +206,7 @@ export class Grown {
   }
 
   /** A tree of the wood that is there. */
-  private tree(x: number, y: number, k: number, size: number): void {
+  private tree(x: number, y: number, k: number, size: number, grove = false): void {
     const { o, wood } = this;
     const [ix, iy] = [Math.floor(x), Math.floor(y)];
     const b = Math.floor((iy - o.y0) / 6) * wood.w + Math.floor((ix - o.x0) / 6);
@@ -222,7 +222,8 @@ export class Grown {
     // Needles take over as the land rises.
     const high = o.corner[(iy - o.y0) * (o.w + 1) + ix - o.x0]! > 1.7 + p * 1.2;
     const s = size * (0.78 + 0.5 * v);
-    if (high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.25, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
+    if (grove && !gold) this.add(p < 0.55 ? 'birch' : 'oak', x, y, turn, s, s, s * 1.15, (p < 0.55 ? TONE.birch : v > 0.8 ? TONE.gold : TONE.beech) + v);
+    else if (high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.25, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
     else if (gold) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
     else if (dark) this.add(p < 0.8 ? 'gnarl' : 'oak', x, y, turn, s * 1.12, s * 1.12, s * 1.05, TONE.mirk + v);
     else if (w === 1) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.3, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
@@ -239,6 +240,8 @@ export class Grown {
     const t = o.kind[c]!;
     const far = o.dist[c]!;
     if (r < 0 && far > 17) return;
+    // Elves live among trees: birches and beeches stand round what they have built.
+    const grove = !this.built && r < 0 && far < 3 && t === T.FIELD && /^(elves|galadhrim)$/.test(folkOf(o.atlas, o.atlas.near[c]!));
     let trees = 0;
     let bushes = 0;
     let rocks = 0;
@@ -246,7 +249,7 @@ export class Grown {
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
     else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
-    else if (t === T.FIELD) [trees, bushes] = [chance(x, y, 1) < 0.07 ? 1 : 0, chance(x, y, 2) < 0.16 ? 1 : 0];
+    else if (t === T.FIELD) [trees, bushes] = [grove ? [2, 1, 1, 0][Math.floor(chance(x, y, 1) * 4)]! : chance(x, y, 1) < 0.07 ? 1 : 0, chance(x, y, 2) < (grove ? 0.45 : 0.16) ? 1 : 0];
     else if (t === T.ROAD) bushes = chance(x, y, 2) < 0.25 ? 1 : 0;
     if (t === T.MOUNTAINS && o.corner[c + Math.floor(c / o.w)]! > 4.4) trees = 0;
     if (r >= 0 && (t === T.CITY || isWet(t))) return;
@@ -255,7 +258,7 @@ export class Grown {
       const p = [k, k + 31, k + 62].map((n) => this.spot(r, x, y, n, k < trees ? 0.1 : 0.05)).find((q) => q && this.dry(q[0], q[1], k < trees ? 0.2 : 0.3));
       if (!p) continue;
       const v = chance(x, y, k + 20);
-      if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? (r < 0 ? 0.56 : 0.48) : 0.44);
+      if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? (r < 0 ? 0.56 : 0.48) : grove ? 0.66 : 0.44, grove);
       else if (k < trees + bushes) {
         const s = t === T.ROAD ? 0.09 : 0.11 + 0.08 * v;
         this.add('bush', p[0], p[1], v * 6.28, s * 1.2, s * 1.2, s, (t === T.HILLS || (t === T.BRUSH && v > 0.6) ? TONE.heather : TONE.bush) + v * 0.99);

@@ -79,7 +79,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
     // The ridge: a thick roll of it along every wing, tied down with rods.
     const [z, low] = [s.ridge + 0.03, s.eave + (s.ridge - s.eave) * s.bend(0.105 / far) + 0.004];
     [arms.n, arms.e, so, w].forEach((goes, q) => {
-      const l = goes ? 0.5 : piece === 'end' ? 0.1 : 0;
+      const l = goes ? 0.5 : 0;
       if (l) k.put(0, 0, 0, [0, -Math.PI / 2, Math.PI, Math.PI / 2][q]!, () => {
         for (const m of [-1, 1]) {
           const [a, b] = m > 0 ? [0, l] : [l, 0];

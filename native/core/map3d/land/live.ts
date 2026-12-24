@@ -204,7 +204,7 @@ void main() {
     if (q.y < 0.5) q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz;
   }
   float c = cos(aI.w), s = sin(aI.w);
-  vAt = aAt.xy;
+  vAt = uWhat == ${Thing.SAILS} ? aAt.xz : aAt.xy;
   vec3 p = aI.xyz + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z) * aJ.x;
   if (aJ.z < 0.5) p.z += texture(uGround, (aI.xy - uGrid.xy) / uGrid.zw).r;
   vP = p;
@@ -217,11 +217,19 @@ ${LIGHT_GLSL}
 in vec3 vP;
 in vec2 vAt;
 out vec4 o;
+// Canvas laced to a lattice of laths, patched and weathered.
+vec3 sail() {
+  vec2 q = abs(vAt);
+  float r = max(q.x, q.y), w = min(q.x, q.y);
+  float lath = max(smoothstep(0.42, 0.46, abs(fract(r * 8.0) - 0.5)), max(smoothstep(0.014, 0.008, abs(w - 0.13)), max(step(w, 0.022), smoothstep(0.224, 0.23, w))));
+  float patch_ = fract(sin(dot(vec2(floor(r * 8.0 + 0.5), step(0.13, w)), vec2(12.9, 78.2))) * 437.5);
+  return mix(mix(vec3(0.225, 0.180, 0.120), vec3(0.300, 0.255, 0.180), patch_), vec3(0.075, 0.048, 0.028), lath);
+}
 void main() {
   if (unseen(vP.xy) > 0.6) discard;
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
   if (dot(n, uEye.xyz - vP) < 0.0) n = -n;
-  vec3 a = uWhat == ${Thing.BIRD} ? mix(vec3(0.52, 0.51, 0.48), vec3(0.06), smoothstep(0.55, 0.85, abs(vAt.x))) : uWhat == ${Thing.FLAG} ? (vAt.x < 0.0 ? vec3(0.10, 0.065, 0.035) : mix(vec3(0.42, 0.05, 0.035), vec3(0.6, 0.42, 0.12), step(0.56, abs(vAt.x - 0.4) * 0.5 + 0.42))) : vec3(0.34, 0.29, 0.21) * (0.7 + 0.3 * step(0.2, fract(length(vP) * 9.0)));
+  vec3 a = uWhat == ${Thing.BIRD} ? mix(vec3(0.52, 0.51, 0.48), vec3(0.06), smoothstep(0.55, 0.85, abs(vAt.x))) : uWhat == ${Thing.FLAG} ? (vAt.x < 0.0 ? vec3(0.10, 0.065, 0.035) : mix(vec3(0.42, 0.05, 0.035), vec3(0.6, 0.42, 0.12), step(0.56, abs(vAt.x - 0.4) * 0.5 + 0.42))) : sail();
   o = vec4(shown(misty(lit(a, n, vP, 1.0, 1.0), vP, 0.0)), 1.0);
 }`;
 
