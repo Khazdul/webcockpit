@@ -714,7 +714,10 @@ let charName = '';
 bus.on('gmcp', (m) => {
   map.keep(gmcpKey(m), m);
   const n = gmcpKey(m) === 'char.name' ? (m.data as { name?: unknown } | undefined)?.name : null;
-  if (typeof n === 'string' && n) charName = n;
+  if (typeof n !== 'string' || !n) return;
+  // (The way on the map was another's.)
+  if (charName && n !== charName) map.finder?.stop();
+  charName = n;
 });
 bus.on('conn.state', ({ state, reason }) => {
   out(['state', state, reason ?? '']);
