@@ -18,7 +18,10 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import v8 from 'node:v8';
+import { DAY_S, MONTH_S, YEAR_S } from '../../src/gmcp/clock.ts';
 import { readPng, readPpm, writePng } from './ppm-png.mjs';
 
 /** A channel this far off, of 255, is the same to the eye. */
@@ -65,10 +68,24 @@ function read(name) {
   };
 }
 
+/**
+ * MUME's year is six of our days long, and the map's tiles follow its seasons: the app is given
+ * a clock by which it is the summer the pictures were made in. It says `unset`, as a new player's.
+ */
+function summer(dir) {
+  const now = Math.floor(Date.now() / 1000);
+  const clock = { epoch: now - (3038 * YEAR_S + 7 * MONTH_S + 14 * DAY_S), precision: 'unset', lastSync: now, reason: null };
+  const db = new DatabaseSync(path.join(dir, 'data.sqlite')); // (as app/src/store.rs makes it, and core/idb.ts fills it)
+  db.exec('CREATE TABLE records (db TEXT, store TEXT, key TEXT, v BLOB NOT NULL, PRIMARY KEY (db, store, key))');
+  db.prepare("INSERT INTO records VALUES ('', 'local', 'wc.clock', ?)").run(v8.serialize(['wc.clock', JSON.stringify(clock)]));
+  db.close();
+}
+
 async function picture(name, scene) {
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-'));
   const [dir, shot, steps, log] = ['app', 'p.ppm', 'steps', 'log'].map((f) => path.join(t, f));
   fs.mkdirSync(dir);
+  summer(dir);
   if (scene.sky) fs.writeFileSync(path.join(dir, 'check-sky.txt'), scene.sky);
   fs.writeFileSync(steps, [...scene.steps, `shot ${shot}`, ''].join('\n'));
   const port = await freePort();
