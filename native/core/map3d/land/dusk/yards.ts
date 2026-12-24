@@ -5,14 +5,13 @@
 import { arcade, column } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePost', 'gateWall', 'gateRock', 'gateRound', 'gateArch', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue'] as const;
 export type Yard = (typeof YARD)[number];
 
-// A door out of doors stands in something, from side to side of its place: a door alone in the grass is a thing on a stage.
-const turned = (k: Kit, make: () => void): void => { for (const t of [0, Math.PI]) k.put(0, 0, 0, t, make); };
+// A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
 /** A hedge at each side. */
 function green(k: Kit, fine: boolean): void {
-  for (const s of [-1, 1]) for (const [x, h] of [[0.285, 0.115], [0.415, 0.09]] as const) k.lump([s * x, 0.01 * s, h * 0.6], [0.092, 0.07, h], fine ? 1 : 0, 0.14, 5 + s + Math.round(x * 20), M.LEAF);
+  for (const s of [-1, 1]) for (const [x, h] of [[0.255, 0.13], [0.35, 0.115], [0.44, 0.095]] as const) k.lump([s * x, 0.01 * s, h * 0.6], [0.092, 0.07, h], fine ? 1 : 0, 0.14, 5 + s + Math.round(x * 20), M.LEAF);
 }
 /** A wall of loose stones. */
 function stones(k: Kit, fine: boolean): void {
@@ -27,23 +26,41 @@ function rocks(k: Kit, fine: boolean): void {
   for (const s of [-1, 1]) k.lump([s * 0.29, 0, 0.07], [0.115, 0.13, 0.225], fine ? 1 : 0, 0.22, 7 + s, M.STONE, 0.9).lump([s * 0.42, 0.02 * s, 0.02], [0.1, 0.1, 0.12], 0, 0.25, 9 + s, M.STONE, 0.9);
   k.lump([0.03, 0, 0.345], [0.24, 0.115, 0.075], fine ? 1 : 0, 0.18, 4, M.STONE, 0.9);
 }
-/** A small bank of turf, highest over the door, that goes down to the grass at both ends. */
-function turf(k: Kit, fine: boolean): void {
-  const side = fine ? [0.17, 0.24, 0.32, 0.41, 0.52] : [0.17, 0.32, 0.52];
-  const over = fine ? [0, 0.06, 0.12, 0.165] : [0, 0.11, 0.165];
-  const xs = [...side.map((x) => -x).reverse(), ...[...over].reverse().slice(0, -1).map((x) => -x), ...over, ...side];
-  const n = fine ? 4 : 2;
-  const at = (x: number, t: number): V => {
-    const u = Math.abs(x);
-    const high = 0.375 * (1 - (u / 0.525) ** 2.2);
-    const from = u < 0.168 ? 0.13 + Math.sqrt(0.165 ** 2 - Math.min(0.165, u) ** 2) * 0.97 : -0.06;
-    const deep = u < 0.168 ? 0.066 : 0.066 + 0.1 * Math.min(1, (u - 0.168) / 0.08) * (1 - 0.4 * (u / 0.52) ** 4);
-    return [x, -deep * Math.cos((t * Math.PI) / 2) ** 0.8, from + (high - from) * Math.sin((t * Math.PI) / 2)];
-  };
-  turned(k, () => {
-    for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j < n; j++) k.quad(at(xs[i]!, j / n), at(xs[i + 1]!, j / n), at(xs[i + 1]!, (j + 1) / n), at(xs[i]!, (j + 1) / n), M.TURF, { soft: 0.2 });
-    if (fine) for (const [x, t] of [[-0.36, 0.5], [-0.33, 0.62], [-0.24, 0.7], [0.27, 0.55], [0.3, 0.72], [0.4, 0.45]] as const) { const p = at(x, t); k.lathe(p[0], p[1], [[0.012, p[2] - 0.006], [0.01, p[2] + 0.008], [0, p[2] + 0.014]], 5, M.BLOOM, -1); }
-  });
+/** An ordinary gate of boards between two posts, as high as a fence; both sides alike. `slim`: the Elves', of light laths that rise to the middle. */
+function wicket(k: Kit, fine: boolean, slim: boolean): void {
+  const wood = slim ? M.PALE : M.BEAM;
+  const w = slim ? 0.011 : 0.018;
+  for (const x of [-0.172, 0.172]) {
+    k.box(x - w, x + w, -w, w, -0.2, 0.22, wood, 'b');
+    if (slim && fine) k.lathe(x, 0, [[0.017, 0.22], [0.012, 0.24], [0, 0.262]], 6, M.GOLD, 0.4);
+  }
+  const n = fine ? (slim ? 7 : 6) : 3;
+  const step = 0.3 / n;
+  for (let i = 0; i < n; i++) {
+    const x = -0.15 + (i + 0.5) * step;
+    const high = slim ? 0.14 + 0.05 * Math.cos((x / 0.15) * (Math.PI / 2)) : 0.145 + 0.032 * Math.cos((x / 0.15) * (Math.PI / 2));
+    const half = step * (slim ? 0.34 : 0.46);
+    k.box(x - half, x + half, -0.008, 0.008, 0.012, high, M.DOOR, 'b');
+  }
+  for (const z of [0.042, 0.112]) k.box(-0.155, 0.155, -0.014, 0.014, z, z + 0.017, M.DOOR, '');
+  if (!fine) return;
+  if (!slim) for (const t of [-1, 1]) k.beam([-0.13, t * 0.012, 0.055], [0.13, t * 0.012, 0.115], 0.013, M.DOOR);
+  // (Hinges, a latch.)
+  if (!slim) for (const z of [0.045, 0.115]) k.box(-0.15, -0.03, -0.017, 0.017, z + 0.004, z + 0.012, M.IRON, '');
+  k.box(0.115, 0.135, -0.022, 0.022, 0.085, 0.1, M.IRON, '');
+}
+/** A few boards or laths at each side of a gate, lower towards the end. */
+function pales(k: Kit, fine: boolean, slim: boolean): void {
+  const wood = slim ? M.PALE : M.PLANK;
+  const n = fine ? (slim ? 4 : 6) : 3;
+  for (const s of [-1, 1]) {
+    const x = (i: number): number => s * (0.215 + (i * 0.27) / (n - 1));
+    const high = (i: number): number => (slim ? 0.155 : 0.128) - (0.035 * i) / (n - 1) + (slim ? 0 : 0.007 * Math.sin(i * 4 + s));
+    const half = slim ? 0.007 : fine ? 0.019 : 0.034;
+    for (let i = 0; i < n; i++) k.box(x(i) - half, x(i) + half, -0.007, 0.007, -0.12, high(i), wood, 'b');
+    for (const z of slim ? [0.042, 0.1] : [0.036, 0.086]) for (let i = 0; i < 2; i++) { const [a, b] = [0.185 + i * 0.15, 0.335 + i * 0.15]; k.beam([s * a, slim ? 0 : 0.013, z - 0.02 * (a - 0.185)], [s * b, slim ? 0 : 0.013, z - 0.02 * (b - 0.185)], slim ? 0.009 : 0.013, wood); }
+    if (!slim) k.box(s * 0.492 - 0.015, s * 0.492 + 0.015, -0.015, 0.015, -0.2, 0.112, M.BEAM, 'b');
+  }
 }
 
 export function yardModel(what: Yard, fine: boolean): Model {
@@ -91,29 +108,22 @@ export function yardModel(what: Yard, fine: boolean): Model {
       for (let i = 0; i < 12; i++) { const x = -0.46 + i * 0.084; const z = 0.2 + 0.05 * next(); k.lathe(x, 0.01 * Math.sin(i * 4), [[0.04, -0.15], [0.038, z], [0, z + 0.06]], fine ? 6 : 4, M.BARK, 0.5); }
       k.beam([-0.5, 0.045, 0.12], [0.5, 0.045, 0.125], 0.02);
       break;
-    case 'gatePost': case 'gateWall': case 'gateRock':
-      (what === 'gatePost' ? green : what === 'gateWall' ? stones : rocks)(k, fine);
+    case 'gatePale': case 'gateBloom': case 'gateHedge': case 'gateSlim': {
+      const slim = what === 'gateSlim';
+      wicket(k, fine, slim);
+      if (what === 'gateHedge') green(k, fine);
+      else pales(k, fine, slim);
+      if (what === 'gateBloom') for (const s of [-1, 1]) for (let i = 0; i < (fine ? 5 : 3); i++) { const [x, q] = [s * (0.23 + (i * 0.23) / (fine ? 4 : 2)), 0.024 + 0.008 * next()]; for (const t of fine ? [-1, 1] : [-1]) k.lathe(x + 0.015 * t, t * 0.034, [[q * 1.15, -0.012], [q, q * 0.75], [0, q * 1.35]], 5, (i + (t > 0 ? 1 : 0)) % 2 ? M.BLOOM : M.LEAF, -1); }
+      break;
+    }
+    case 'gateWall': case 'gateRock':
+      (what === 'gateWall' ? stones : rocks)(k, fine);
       for (const x of [-0.19, 0.19]) k.box(x - 0.026, x + 0.026, -0.026, 0.026, -0.2, 0.29, M.BEAM, 'b').box(x - 0.034, x + 0.034, -0.034, 0.034, -0.2, 0.05, M.STONE, 'b');
       k.box(-0.24, 0.24, -0.02, 0.02, 0.262, 0.29, M.BEAM, '');
       for (const s of [-1, 1]) { const q: V[] = [[-0.27, s * 0.085, 0.285], [0.27, s * 0.085, 0.285], [0.27, 0, 0.345], [-0.27, 0, 0.345]]; if (s > 0) q.reverse(); k.quad(q[0]!, q[1]!, q[2]!, q[3]!, M.ROOF); }
       k.box(-0.164, 0.164, -0.011, 0.011, -0.03, 0.225, M.DOOR, 'b');
       for (const z of [0.045, 0.17]) k.box(-0.164, 0.164, -0.016, 0.016, z, z + 0.018, M.IRON, '');
       k.box(0.1, 0.118, -0.028, 0.028, 0.105, 0.123, M.GOLD, '');
-      break;
-    case 'gateRound':
-      turned(k, () => {
-        k.disc(0, -0.012, 0.13, 0, 0.13, fine ? 16 : 9, M.DOOR);
-        if (fine) k.hoop(0, 0, -0.062, 0.13, 0.128, 0.165, 18, M.BEAM).lump([0, -0.02, 0.13], [0.012, 0.012, 0.012], 0, 0, 1, M.GOLD);
-        else k.disc(0, -0.06, 0.13, 0.128, 0.165, 9, M.BEAM);
-      });
-      turf(k, fine);
-      break;
-    case 'gateArch':
-      green(k, fine);
-      for (const x of [-0.18, 0.18]) column(k, x, 0, -0.05, 0.3, 0.02);
-      arcade(k, 0, 0.165, 0.2, 0.36, 0.4, M.PALE, 0.016, 6);
-      k.quad([-0.16, 0, -0.03], [0.16, 0, -0.03], [0.16, 0, 0.2], [-0.16, 0, 0.2], M.DOOR).tri([-0.16, 0, 0.2], [0.16, 0, 0.2], [0, 0, 0.35], M.DOOR).disc(0, -0.006, 0.15, 0.03, 0.045, 12, M.GOLD);
-      k.lathe(0, 0, [[0.02, 0.4], [0.012, 0.43], [0, 0.5]], 6, M.GOLD, 0.4);
       break;
     case 'gateHewn':
       for (const x of [-1, 1]) for (const [a, b, h] of [[0.245, 0.38, 0.215], [0.38, 0.5, 0.13]] as const) k.box(Math.min(x * a, x * b), Math.max(x * a, x * b), -0.042, 0.042, -0.2, h, M.STONE, 'b', 2);
