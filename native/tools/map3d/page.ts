@@ -143,6 +143,8 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
+  rest?: number;
 }
 
 const canvas = document.querySelector('canvas')!;
@@ -313,6 +315,27 @@ Object.assign(window, {
     }
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    let rest = {};
+    if (o.rest) {
+      r.still = false;
+      const took: number[] = [];
+      let due = 1;
+      for (const from = performance.now(); performance.now() - from < o.rest * 1000 + 1000; ) {
+        due = asks;
+        asks = 0;
+        if (due) {
+          const a = performance.now();
+          r.render(view);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          // (The first second is for coming to rest.)
+          if (a - from > 1000) took.push(performance.now() - a);
+        }
+        await new Promise((f) => setTimeout(f, 4));
+      }
+      r.still = true;
+      took.sort((a, b) => a - b);
+      rest = { pictures: (took.length / o.rest).toFixed(0), busy: `${(took.reduce((a, b) => a + b, 0) / o.rest / 10).toFixed(0)} %`, small: took[took.length >> 2]?.toFixed(1), large: took[Math.floor(took.length * 0.95)]?.toFixed(1) };
+    }
     // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
     asks = 0;
     r.render(view);
@@ -326,7 +349,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

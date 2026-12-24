@@ -8,8 +8,10 @@
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
-import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 import { waterNear } from './shore';
+import { MOUND } from '../earth';
+import { TURN, doorOf, pillarsOf, smial } from './hall';
 import { type Bridge, DX, DY, boatAt, bridgeAt, ferryAt } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
@@ -18,10 +20,10 @@ export const CHUNK = 16;
 
 export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
-  plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19,
+  plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab', 'bridge', 'arches', 'planks', 'boat', 'ferry'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar', 'mound', 'hole'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const mix32 = (a: number): number => {
@@ -104,6 +106,10 @@ const beside = (o: World, r: number, d: number): number => {
 
 /** `group` of what rides on the water. */
 export const AFLOAT = 1e6;
+/** `group` of a door in the rock: it shows only when one is in there. */
+const UNDER_ROCK = 0.25;
+/** And of what shows only when one is not. */
+const ON_TOP = 0.35;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
@@ -178,6 +184,7 @@ export class Grown {
     if (this.ferries.has(r)) return this.add('ferry', x + 0.5, y + 0.5, 0, 0.7, 0.62, 0.3, TONE.wood + 0.5, AFLOAT);
     if (r >= 0 && o.inside[r] === BUILDING) return this.building(r, x, y);
     if (r >= 0 && o.inside[r] === CAVE) return this.cave(r, x, y);
+    if (r >= 0 && o.inside[r] === HALL) return this.hall(r, x, y);
     this.wild(c, r, x, y);
     if (r >= 0) this.fences(r, x, y);
   }
@@ -291,7 +298,7 @@ export class Grown {
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = d === 0 ? [x + 0.5, y + 1] : [x + 1, y + 0.5];
       const turn = d === 0 ? 0 : Math.PI / 2;
-      if (this.bridges.has(r) || this.bridges.has(to)) continue;
+      if (this.bridges.has(r) || this.bridges.has(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
       if ((s & 7) === SIDE.DOOR || (s & 7) === SIDE.HIDDEN || (to >= 0 && ((back & 7) === SIDE.DOOR || (back & 7) === SIDE.HIDDEN))) {
         this.gate(r, d, mx, my, turn);
         continue;
@@ -351,18 +358,43 @@ export class Grown {
     const t = this.o.map.terrain[r]!;
     this.walls(r, x, y, 'crag', 0, t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
   }
+  /** A hall hewn in the rock. */
+  private hall(r: number, x: number, y: number): void {
+    this.walls(r, x, y, 'hewn', 0, smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
+    const v = chance(x, y, 78);
+    if (this.o.earth[r] === MOUND) this.mound(r, x, y);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99);
+  }
+  /** A hobbit's hole from outside: a green mound, that the next room's runs into, and a round door where one comes in. */
+  private mound(r: number, x: number, y: number): void {
+    const { o } = this;
+    const face = doorOf(o, r);
+    const v = chance(x, y, 6) * 0.99;
+    // Rooms side by side make one hill: wider, and higher and drawn in towards its middle.
+    let [n, dx, dy] = [0, 0, 0];
+    for (let d = 0; d < 4; d++) if (beside(o, r, d) >= 0 && o.earth[beside(o, r, d)] === MOUND) (n++, (dx += DX[d]! * 0.2), (dy += DY[d]! * 0.2));
+    // (Behind its door, not over it.)
+    if (n && face >= 0) [dx, dy] = [DX[face] ? -0.26 * DX[face]! : dx, DY[face] ? -0.26 * DY[face]! : dy];
+    const wide = n ? 1.42 : 1;
+    this.add('mound', x + 0.5 + dx, y + 0.5 + dy, face < 0 ? v * 6.28 : TURN[face]!, wide, wide, (n ? 0.98 : 0.94) + 0.06 * v + 0.1 * n, TONE.turf + v, ON_TOP);
+    if (face >= 0) this.add('hole', x + 0.5, y + 0.5, TURN[face]!, 1, 1, 1, (v < 0.5 ? TONE.door : TONE.blue) + v, ON_TOP);
+  }
   /** Round a room with a roof: every closed side, once for two rooms, and pieces beside the openings. */
-  private walls(r: number, x: number, y: number, kind: Kind, group: number, tone: number, wide: number, high: number): void {
+  private walls(r: number, x: number, y: number, kindHere: Kind, group: number, toneHere: number, wideHere: number, high: number): void {
     const { o } = this;
     for (let d = 0; d < 4; d++) {
       const to = beside(o, r, d);
       const s = o.side[r * 4 + d]!;
-      const same = to >= 0 && o.inside[to] === o.inside[r];
+      const same = to >= 0 && (o.inside[to] === o.inside[r] || (inRock(o.inside[to]!) && inRock(o.inside[r]!)));
       if (same && (d === 1 || d === 3)) continue;
+      // (Between a hall and a cave the wall is the hall's, whichever of them puts it up.)
+      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', TONE.hewn, 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5];
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
+      // (Earth lies over it: no wall is seen from outside.)
+      if (inRock(o.inside[r]!)) group = o.earth[r] && (to < 0 || !same || o.earth[to]) ? UNDER_ROCK : 0;
       const h = high * (0.92 + 0.16 * v);
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
@@ -372,7 +404,7 @@ export class Grown {
       }
       // An opening, 0.36 wide, with or without a door.
       for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
-      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, group);
+      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
     }
   }
   /** A room of another layer: a floor in the air. */

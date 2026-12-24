@@ -79,10 +79,16 @@ void main() {
 /** For the land's own shaders, which lay it themselves: over all of the picture once more would cost ten times as much. */
 export const VEIL_GLSL = /* glsl */ `
 uniform sampler2D uVeil;
-uniform vec2 uVeilAt; // 1 / the picture's size; 0: there is none
+uniform vec2 uVeilAt; // a dot of the picture in it; 0: there is none
 vec4 veil() { return uVeilAt.x > 0.0 ? texture(uVeil, gl_FragCoord.xy * uVeilAt) : vec4(0.0); }
 vec3 veiled(vec3 c) { vec4 v = veil(); return c * (1.0 - v.a) + v.rgb; }
 `;
+
+/** The veil, and what a dot of the picture is in it. */
+export interface Laid {
+  tex: WebGLTexture;
+  at: readonly [number, number];
+}
 
 export class Veil {
   private readonly make: Program;
@@ -100,11 +106,12 @@ export class Veil {
   static seen(scale: number): number {
     return Math.min(1, Math.max(0, (VEIL_FROM - scale) / (VEIL_FROM - VEIL_ALL)));
   }
-  draw(f: Frame, light: Readonly<Light>, clouds: number, rain: Fall, noise: WebGLTexture, lift: number, seconds: number, flash: readonly number[]): WebGLTexture {
+  draw(f: Frame, light: Readonly<Light>, clouds: number, rain: Fall, noise: WebGLTexture, lift: number, seconds: number, flash: readonly number[]): Laid {
     const { gl } = this;
     const { cam } = f;
     const [w, h] = [Math.ceil(f.w / COARSE), Math.ceil(f.h / COARSE)];
-    if (this.kept?.w !== w || this.kept.h !== h) {
+    // (While the view moves the picture has now more dots, now fewer: a part of it is used then.)
+    if (!this.kept || this.kept.w < w || this.kept.h < h || (!f.moving && (this.kept.w !== w || this.kept.h !== h))) {
       this.free();
       const tex = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
       const fbo = gl.createFramebuffer()!;
@@ -126,7 +133,7 @@ export class Veil {
     this.all.draw();
     f.back();
     gl.enable(gl.DEPTH_TEST);
-    return this.kept.tex;
+    return { tex: this.kept.tex, at: [w / this.kept.w / f.w, h / this.kept.h / f.h] };
   }
   private free(): void {
     if (!this.kept) return;

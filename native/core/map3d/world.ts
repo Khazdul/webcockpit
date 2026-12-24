@@ -11,6 +11,8 @@
 // Coordinates are the map's: a room covers [x, x+1] x [y, y+1], +y north;
 // heights are in rooms, +z up.
 
+import { earthOver } from './earth';
+import { HALL_HERE, hallsOf } from './halls';
 import { type Slow, whole } from './slow';
 import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
@@ -20,10 +22,14 @@ export const T = {
   WATER: 8, RAPIDS: 9, UNDERWATER: 10, ROAD: 11, BRUSH: 12, TUNNEL: 13, CAVERN: 14,
 } as const;
 
-/** What a room is: under the sky, in a house, in the rock. */
+/** What a room is (`World.inside`): under the sky, in a house, in the rock. */
 export const OUTSIDE = 0;
 export const BUILDING = 1;
 export const CAVE = 2;
+/** A room with a building's terrain that lies in the rock: a hall of the dwarves, a guardroom in Goblin-town, a smial (halls.ts). */
+export const HALL = 3;
+/** No sky and no house: what shows only when one is in there. */
+export const inRock = (inside: number): boolean => inside === CAVE || inside === HALL;
 
 /** A room's side towards north, south, east, west (`World.side[room * 4 + dir]`). */
 export const SIDE = { WALL: 0, OPEN: 1, DOOR: 2, HIDDEN: 3, CLIMB: 4 } as const;
@@ -75,6 +81,8 @@ export interface World {
   bottom: number;
   // ---- per room
   inside: Uint8Array;
+  /** What a cave or a hall looks like from outside: 0 rock, COVERED or MOUND (earth.ts). */
+  earth: Uint8Array;
   island: Int32Array;
   islands: Island[];
   /** The ground's height in the middle of the room; rooms of another layer LAYER_STEP a layer above or below it. */
@@ -127,12 +135,15 @@ function* slowWorld(map: MapData): Slow<World> {
   }
 
   yield;
-  const inside = yield* insides(map);
+  const inside = yield* insides(map, (r, d) => (map.z[r] === 0 ? (room[(map.y[r]! + DY[d]! - y0) * w + map.x[r]! + DX[d]! - x0] ?? -1) : -1));
+  yield;
+  const cellOf = (x: number, y: number): number => (y - y0) * w + x - x0;
+  const earth = yield* earthOver(map, (r) => inside[r] === HALL, (r) => inside[r] === CAVE, (x, y) => (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h ? -1 : room[cellOf(x, y)]!));
   yield;
   const [island, islands] = yield* islandsOf(map, inside, room, x0, y0, w);
-  const { kind, dist, wild } = yield* spread({ map, room, inside, island, islands, w, h });
+  const { kind, dist, wild } = yield* spread({ map, room, inside, earth, island, islands, w, h });
   yield;
-  const cell = yield* heights(map, room, kind, wild, inside, x0, y0, w, h);
+  const cell = yield* heights(map, room, kind, wild, inside, earth, x0, y0, w, h);
 
   // Corners: the mean of the four cells around.
   const cw = w + 1;
@@ -152,7 +163,7 @@ function* slowWorld(map: MapData): Slow<World> {
       if (v < bottom) bottom = v;
     }
   }
-  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, island, islands, floor: new Float32Array(n), ...(yield* sides(map, room, x0, y0, w, h)) };
+  const world: World = { map, x0, y0, w, h, room, kind, dist, corner, top, bottom, inside, earth, island, islands, floor: new Float32Array(n), ...(yield* sides(map, room, x0, y0, w, h)) };
   for (let r = 0; r < n; r++) {
     if (r % 4096 === 0) yield;
     world.floor[r] = heightAt(world, map.x[r]! + 0.5, map.y[r]! + 0.5) + map.z[r]! * LAYER_STEP;
@@ -221,7 +232,7 @@ const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
 
 /** Which rooms have a roof: by their terrain; and water, roads and the like that lie among such. */
-function* insides(map: MapData): Slow<Uint8Array> {
+function* insides(map: MapData, beside: (r: number, d: number) => number): Slow<Uint8Array> {
   const n = map.roomCount;
   const out = new Uint8Array(n);
   for (let r = 0; r < n; r++) {
@@ -253,6 +264,9 @@ function* insides(map: MapData): Slow<Uint8Array> {
     }
     if (caves > 0 && own.length <= 40 && (dry === 0 || caves >= own.length)) for (const r of own) out[r] = CAVE;
   }
+  yield;
+  const halls = yield* hallsOf(map, out, beside);
+  for (let r = 0; r < n; r++) if (halls[r]) out[r] = halls[r] === HALL_HERE ? HALL : CAVE;
   return out;
 }
 
@@ -270,7 +284,7 @@ function* islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: numb
     if (seen > 1500) (seen = 0), yield;
     const id = list.length;
     const o: Island = { room: s, count: 0, inside: 0, minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-    const kinds = [0, 0, 0];
+    const kinds = [0, 0, 0, 0];
     q.length = 0;
     q.push(s);
     island[s] = id;
@@ -291,7 +305,9 @@ function* islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: numb
         }
       }
     }
-    o.inside = kinds.indexOf(Math.max(...kinds));
+    // (Halls and caves are one rock.)
+    if (kinds[HALL]! + kinds[CAVE]! > Math.max(kinds[OUTSIDE]!, kinds[BUILDING]!)) o.inside = CAVE;
+    else o.inside = kinds.indexOf(Math.max(kinds[OUTSIDE]!, kinds[BUILDING]!));
     seen += o.count;
     list.push(o);
   }
@@ -311,8 +327,8 @@ const DEEP = 90;
  * over the empty cells through ever coarser grids and back, so that they
  * blend, far out too, and a wave in the borders keeps them from being straight.
  */
-function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island: Int32Array; islands: Island[]; w: number; h: number }): Slow<{ kind: Uint8Array; dist: Float32Array; wild: Float32Array }> {
-  const { map, room, inside, w, h } = o;
+function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; earth: Uint8Array; island: Int32Array; islands: Island[]; w: number; h: number }): Slow<{ kind: Uint8Array; dist: Float32Array; wild: Float32Array }> {
+  const { map, room, inside, earth, w, h } = o;
   const size = w * h;
   const dist = new Float32Array(size);
   const kind = new Uint8Array(size);
@@ -327,11 +343,11 @@ function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; island
     kind[c] = t;
     let k = -1;
     let much = 1;
-    if (inside[r] === CAVE) {
+    if (inRock(inside[r]!) && !earth[r]) {
       const deep = o.islands[o.island[r]!]!.count >= DEEP;
       k = deep ? 4 : 3;
       much = deep ? 1 : 0.25;
-    } else if (t === T.INDOORS || t === T.CITY || wet(t) || t === T.ROAD) {
+    } else if (earth[r] || t === T.INDOORS || t === T.CITY || wet(t) || t === T.ROAD) {
       k = 0;
       much = 0.15;
     } else k = (LAND as readonly number[]).indexOf(t);
@@ -451,7 +467,7 @@ function wave(x: number, y: number): number {
 }
 
 /** Heights of the cells: the wishes made smooth. */
-function* heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32Array, inside: Uint8Array, x0: number, y0: number, w: number, h: number): Slow<Float32Array> {
+function* heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float32Array, inside: Uint8Array, earth: Uint8Array, x0: number, y0: number, w: number, h: number): Slow<Float32Array> {
   const size = w * h;
   const wish = new Float32Array(size);
   const much = new Float32Array(size);
@@ -463,7 +479,7 @@ function* heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float3
     if (c % 32768 === 0) yield;
     const r = room[c]!;
     if (r >= 0) {
-      const t = inside[r] === CAVE ? T.CAVERN : kind[c]!;
+      const t = earth[r] ? T.INDOORS : inRock(inside[r]!) ? T.CAVERN : kind[c]!;
       [wish[c], much[c]] = WISH[t]!;
       const f = run(c);
       if (f && run(c - 1) === f) kx[c] = PULL * 4;

@@ -42,6 +42,14 @@ export class Parts {
   }
 }
 
+const snap = (v: number, dpr: number): number => Math.round(v * dpr) / dpr;
+/** Where a sheet comes in the window, whole device px: `x`, `y`: the corner of what it belongs to. */
+export function sheetRect(s: SceneSheet, x: number, y: number, dpr: number): readonly [number, number, number, number] {
+  const a = s.svg.area;
+  const o = s.at ?? { x: 0, y: 0 };
+  return [snap(x + o.x + a.x, dpr), snap(y + o.y + a.y, dpr), Math.max(1 / dpr, snap(a.w, dpr)), Math.max(1 / dpr, snap(a.h, dpr))];
+}
+
 export class Sheets {
   /** A finished picture's text: a part that stays is not written again. */
   private readonly texts = new WeakMap<Svg, string>();
@@ -53,14 +61,11 @@ export class Sheets {
     const now = new Map<string, { place: string; svg: string }>();
     list.forEach((s, i) => {
       const id = `${prefix}${s.key}`;
-      const snap = (v: number): number => Math.round(v * dpr) / dpr;
-      const a = s.svg.area;
-      const o = s.at ?? { x: 0, y: 0 };
-      const r = [snap(x + o.x + a.x), snap(y + o.y + a.y), Math.max(1 / dpr, snap(a.w)), Math.max(1 / dpr, snap(a.h))] as const;
+      const r = sheetRect(s, x, y, dpr);
       let svg = this.texts.get(s.svg);
       if (svg === undefined) this.texts.set(s.svg, (svg = s.svg.toString()));
       const c = s.cut;
-      const cut = c && [snap(x + c.x), snap(y + c.y), snap(x + c.x + c.w), snap(y + c.y + c.h)];
+      const cut = c && [snap(x + c.x, dpr), snap(y + c.y, dpr), snap(x + c.x + c.w, dpr), snap(y + c.y + c.h, dpr)];
       const place = `${r.join()}|${cut?.join()}|${i}|${s.scale ?? dpr}`;
       now.set(id, { place, svg });
       const old = was?.get(id);

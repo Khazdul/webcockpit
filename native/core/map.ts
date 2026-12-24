@@ -84,7 +84,7 @@ const core = new MapWorkerCore({
     post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
     guide.said(m);
   },
-  createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => host.glPresent() }) as unknown as OffscreenCanvas,
+  createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => (host.glPresent(), styled?.took(host.now() - last)) }) as unknown as OffscreenCanvas,
   requestFrame: (cb) =>
     void setTimeout(() => {
       last = host.now();
@@ -148,7 +148,7 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'keep' || m.t === 'kept' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
     if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {

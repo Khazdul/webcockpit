@@ -65,6 +65,9 @@ export function placeOf(text: string): { scope: Scope; text: string } | null {
 export type Why = 'own' | 'note' | 'door' | 'contents' | 'flag' | 'desc';
 /** One letter is the beginning of a word: what has it says nothing yet. */
 export const oneLetter = (text: string): boolean => text.trim().length === 1;
+/** So far in the words of MUME's locate life; the last is the app's own. Up to so many steps: the same town, a short walk, a journey; beyond that another land (native/notes/lab/search.md has the spread). */
+export const FAR: readonly (readonly [number, string])[] = [[15, 'Very near'], [60, 'Near'], [200, 'Far away'], [Infinity, 'Very far away']];
+export const farWord = (steps: number): string => FAR.find(([most]) => steps <= most)![1];
 export interface Hit {
   room: number;
   name: string;

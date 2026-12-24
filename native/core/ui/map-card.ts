@@ -7,7 +7,7 @@ import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../map-find';
 import { PIN_COLORS, PIN_COLOR, PINS, type PinKind } from '../own-notes';
 import { type CommInk, type Corner, cut } from './comm';
 import { cinzel, hack, line, mixSrgb, sign, thin } from './pane';
-import { pinMark, signMark } from './pins';
+import { TICK, pinMark, signMark } from './pins';
 import { type Rect, type Shadow, Svg, width } from './svg';
 
 /** The colours besides Comm's. */
@@ -144,7 +144,7 @@ export function marked(k: CardInk, p: Corner, w: number, text: string, count: st
   const s = sheet(k, { ...p, w, h }, 8);
   s.box({ ...p, w, h }, { r: h / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over === 'over-find' ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
   // (As the marks on the map look.)
-  s.raw(`<g transform="translate(${p.x + 0.45 * em} ${p.y + (h - 1.25 * em) / 2}) scale(${(1.25 * em) / 64})">${signMark('found')}</g>`);
+  s.raw(`<g transform="translate(${p.x + 0.45 * em} ${p.y + (h - 1.25 * em) / 2}) scale(${(1.25 * em) / 64})">${signMark('kept')}</g>`);
   const f = hack(0.9 * em, true);
   const small = hack(0.85 * em);
   const right = p.x + w - 1.9 * em;
@@ -186,26 +186,48 @@ export interface Row {
   /** The word that was looked for, in `sub`. */
   at?: [number, number];
   own?: boolean;
-  steps: string;
+  /** How far, in a word. */
+  far: string;
   deadly?: boolean;
-  /** It is chosen: so much is under it, for its buttons. */
-  more: number;
+  /** There is a way that can be shown; it is the one that is shown. */
+  leads: boolean;
+  led: boolean;
+  marked: boolean;
 }
-export const rowHeight = (k: CardInk): number => 2.75 * k.em;
-export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg {
+const FOUND_CSS = '#46ecd2';
+/** The squares of its two signs, from its right edge inwards: Mark, then Set destination. */
+export const SIGN_W = 2.1;
+export const farWidth = (k: CardInk, far: string): number => width(hack(0.85 * k.em), far);
+/** Where the row's words end, from its left edge. */
+export const wordsEnd = (k: CardInk, w: number): number => w - (2 * SIGN_W + 0.4) * k.em;
+/** `chosen`: Enter shows the way to it. `over`: the sign under the pointer. */
+export const rowHeight = (k: CardInk): number => 2.65 * k.em;
+export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean, chosen: boolean, over: 'go' | 'mark' | null): Svg {
   const { em } = k;
-  const h = rowHeight(k) + r.more;
+  const h = rowHeight(k);
   const s = sheet(k, { ...p, w, h });
-  if (lit) {
-    s.box({ ...p, w, h }, { r: 0.4 * em, fill: [k.sel] });
-    s.box({ x: p.x, y: p.y + 0.5 * em, w: 2, h: h - em }, { r: 1, fill: [k.gold] });
+  if (lit || chosen) {
+    s.box({ ...p, w, h }, { r: 0.4 * em, fill: [k.sel], shadow: chosen ? [{ spread: 1, color: thin(k.gold, 0.6), inset: true }] : [] });
+    if (!chosen) s.box({ x: p.x, y: p.y + 0.5 * em, w: 2, h: h - em }, { r: 1, fill: [k.gold] });
   }
-  const [x, right] = [p.x + 0.6 * em, p.x + w - 0.6 * em];
+  const [x, right] = [p.x + 0.6 * em, p.x + wordsEnd(k, w)];
   const [a, b] = [p.y + 0.22 * em, p.y + 1.4 * em];
-  const [f, small] = [hack(em, lit), hack(0.85 * em)];
-  const sw = width(small, r.steps);
-  line(s, right, a, 1.2 * em, r.steps, small, { color: r.deadly ? k.warn : k.c.ink, anchor: 'end' }, k.dpr);
-  line(s, x, a, 1.2 * em, cut(f, r.name, right - x - sw - 0.8 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
+  const [f, small] = [hack(em, lit || chosen), hack(0.85 * em)];
+  const d = 1.15 * em;
+  const sign = (n: number, id: 'go' | 'mark', on: boolean, svg: (color: string) => string, color: string): void => {
+    const left = p.x + w - (n * SIGN_W + 0.15) * em;
+    const hot = over === id;
+    if (hot) s.box({ x: left + 0.1 * em, y: p.y + 0.4 * em, w: (SIGN_W - 0.2) * em, h: h - 0.8 * em }, { r: 0.35 * em, fill: [thin(color, 0.14)], shadow: [{ spread: 1, color: thin(color, 0.45), inset: true }] });
+    const show = on || hot ? 1 : lit || chosen ? 0.95 : 0.34;
+    s.raw(`<g transform="translate(${left + (SIGN_W * em - d) / 2} ${p.y + (h - d) / 2}) scale(${d / 64})" opacity="${show}" fill="none" stroke-linecap="round" stroke-linejoin="round">${svg(on || hot || (id === 'go' && chosen) ? color : k.c.ink)}</g>`);
+  };
+  if (r.leads) sign(2, 'go', r.led, (c) => `<path d="M32 60C24.500 47.500 12 39.500 12 24.500a20 20 0 0 1 40 0C52 39.500 39.500 47.500 32 60z" stroke="${c}" stroke-width="5.500"${r.led ? ` fill="${c}" fill-opacity=".3"` : ''}/><circle cx="32" cy="24.500" r="6.500" fill="${c}"/>`, k.gold);
+  // (On: as its mark on the map.)
+  const mint = k.c.light ? '#0b8f7c' : FOUND_CSS;
+  sign(1, 'mark', r.marked, (c) => (r.marked ? `<circle cx="32" cy="32" r="25" fill="${c}"/><path d="${TICK}" stroke="${k.c.light ? '#fff' : '#04201c'}" stroke-width="7"/>` : `<circle cx="32" cy="32" r="22" stroke="${c}" stroke-width="5.500"/>`), mint);
+  const sw = width(small, r.far);
+  line(s, right, a, 1.2 * em, r.far, small, { color: r.deadly ? k.warn : r.leads ? k.c.ink : k.dim, anchor: 'end' }, k.dpr);
+  line(s, x, a, 1.2 * em, cut(f, r.name, right - x - sw - 0.8 * em), f, { color: lit || chosen ? k.hot : k.c.ink }, k.dpr);
   let sx = x;
   if (r.own) {
     mark(s, 'note', PIN_COLOR.note, Math.round(x), Math.round(b + 0.08 * em), Math.round(0.95 * em));
@@ -221,47 +243,14 @@ export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg
   }
   return s;
 }
-/** A button of the list with its key; from the left and top edge of what it stands on. */
-export interface Act extends Rect {
-  id: 'go' | 'mark' | 'all';
-  label: string;
-  press: string;
-  /** The key is written where there is room for it; else it is in the tooltip. */
-  told: boolean;
-}
-export const actsHeight = (k: CardInk): number => 2.25 * k.em;
-export const allHeight = (k: CardInk): number => 2.5 * k.em;
-const actBox = (k: CardInk, id: Act['id'], label: string, press: string, told: boolean, x: number, y: number): Act => {
-  const f = hack(0.9 * k.em);
-  return { id, label, press, told, x, y, w: width(f, label) + (told ? 0.7 * k.em + width(hack(0.8 * k.em), press) : 0) + 1.3 * k.em, h: 1.75 * k.em };
-};
-/** What can be done with the chosen one; `leads`: there is a way to it. Enter is the first one's. */
-export function actBoxes(k: CardInk, w: number, leads: boolean): Act[] {
-  const lay = (told: boolean): Act[] => {
-    const out: Act[] = leads ? [actBox(k, 'go', 'Set destination', 'Enter', told, 0.6 * k.em, 0.05 * k.em)] : [];
-    const x = leads ? out[0]!.x + out[0]!.w + 0.45 * k.em : 0.6 * k.em;
-    return [...out, actBox(k, 'mark', 'Mark', leads ? 'Shift+Enter' : 'Enter', told, x, 0.05 * k.em)];
-  };
-  const all = lay(true);
-  return all.at(-1)!.x + all.at(-1)!.w <= w - 0.4 * k.em ? all : lay(false);
-}
-export function allBox(k: CardInk, w: number, count: string): Act {
-  const b = actBox(k, 'all', `Mark all ${count}`, 'Ctrl+Enter', true, 0.6 * k.em, 0.4 * k.em);
-  return b.x + b.w <= w ? b : actBox(k, 'all', b.label, b.press, false, b.x, b.y);
-}
-export function acts(k: CardInk, p: Corner, w: number, all: readonly Act[], over: string | null): Svg {
+/** "Mark all" in the head, at the left of the cross. */
+export const allWidth = (k: CardInk, label: string): number => width(hack(0.82 * k.em), label) + 1.1 * k.em;
+export function all(k: CardInk, p: Corner, label: string, on: boolean, over: boolean): Svg {
   const { em } = k;
-  const s = sheet(k, { ...p, w, h: actsHeight(k) });
-  const [f, small] = [hack(0.9 * em), hack(0.8 * em)];
-  all.forEach((a, i) => {
-    const r = { x: p.x + a.x, y: p.y + a.y, w: a.w, h: a.h };
-    const hot = over === `over-${a.id}`;
-    // (Enter's own is the golden one.)
-    const first = i === 0 && a.id !== 'all';
-    s.box(r, { r: 0.35 * em, fill: [thin(first ? k.gold : k.c.lamp, (first ? 0.17 : 0.06) + (hot ? 0.12 : 0))], shadow: [{ spread: 1, color: thin(first ? k.gold : k.c.lamp, first ? 0.55 : 0.25), inset: true }] });
-    line(s, r.x + 0.65 * em, r.y, r.h, a.label, f, { color: hot || first ? k.hot : k.c.ink }, k.dpr);
-    if (a.told) line(s, r.x + r.w - 0.65 * em, r.y, r.h, a.press, small, { color: k.dim, anchor: 'end' }, k.dpr);
-  });
+  const [w, h] = [allWidth(k, label), 1.5 * em];
+  const s = sheet(k, { ...p, w, h });
+  s.box({ ...p, w, h }, { r: 0.35 * em, fill: [thin(on ? FOUND_CSS : k.c.lamp, (on ? 0.12 : 0.06) + (over ? 0.1 : 0))], shadow: [{ spread: 1, color: thin(on ? FOUND_CSS : k.c.lamp, over ? 0.5 : 0.28), inset: true }] });
+  line(s, p.x + w / 2, p.y, h, label, hack(0.82 * em), { color: over ? k.hot : k.c.ink, anchor: 'middle' }, k.dpr);
   return s;
 }
 export const rule = (k: CardInk, p: Corner, w: number): Svg => sheet(k, { ...p, w, h: 1 }).box({ x: p.x + 0.5 * k.em, y: p.y, w: w - k.em, h: 1 }, { fill: [k.line] });

@@ -19,12 +19,13 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
-import { LightNow, type SkyNow, mistShown } from './light';
+import { Pace, REST } from './pace';
+import { LightNow, NOON, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
 import { type Slow, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
-import { type World, LAYER_STEP, heightAt, roomOn, worldSlowly } from './world';
+import { type World, LAYER_STEP, heightAt, inRock, roomOn, worldSlowly } from './world';
 
 /** So many dots at most are drawn in 3D. */
 const FULL = 4.4e6;
@@ -95,6 +96,17 @@ export class StyledRenderer implements Renderer {
   /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
   private get sharp(): number {
     return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+  }
+  private readonly pace = new Pace();
+  /** When the hand last moved the view, and whether the last picture was made for a view on its way. */
+  private hand = -Infinity;
+  private moving = false;
+  private touch(): void {
+    this.hand = this.h.now();
+  }
+  /** The picture that was drawn last took so long, till the card was done with it, ms. */
+  took(ms: number): void {
+    if (this.on && this.moving) this.pace.took(ms);
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
@@ -237,8 +249,12 @@ export class StyledRenderer implements Renderer {
     this.h.onChange();
   }
 
+  private sky: Readonly<SkyNow> = NOON;
+  /** The character is in the rock: the map knows it of a hall that MUME calls a building. */
+  private rock = false;
   setSky(s: Readonly<SkyNow>): void {
-    this.light.set(s);
+    this.sky = s;
+    this.light.set(this.rock ? { ...s, place: 'cave' } : s);
     if (this.on) this.h.onChange();
   }
   /** The character has come under a roof, or out from under it (settled). */
@@ -247,6 +263,7 @@ export class StyledRenderer implements Renderer {
   }
   turn(dx: number, dy: number): void {
     if (!this.on) return;
+    this.touch();
     this.cam.turn(dx, dy);
     this.tell();
     this.h.onChange();
@@ -268,8 +285,8 @@ export class StyledRenderer implements Renderer {
     return this.on ? this.slanted : undefined;
   }
   private readonly slanted: Projection = {
-    pan: (v, dx, dy) => this.cam.pan(v, dx, dy),
-    zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
+    pan: (v, dx, dy) => (this.touch(), this.cam.pan(v, dx, dy)),
+    zoomAt: (v, steps, x, y) => (this.touch(), this.cam.zoomAt(v, steps, x, y)),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
       const under = (room: number): void => {
@@ -420,7 +437,16 @@ export class StyledRenderer implements Renderer {
     cam.lift = style.lift?.(cam.scale) ?? 1;
     let on = cam.step(view, dt, this.still || this.fresh);
     this.fresh = false;
+    const held = now - this.hand;
+    this.moving = !this.still && (on || held < REST);
+    const { moving } = this;
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
+    const at = this.scene.room;
+    const rock = at !== null && at >= 0 && inRock(world.inside[at]!);
+    if (rock !== this.rock) {
+      this.rock = rock;
+      light.set(rock ? { ...this.sky, place: 'cave' } : this.sky);
+    }
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
@@ -430,15 +456,16 @@ export class StyledRenderer implements Renderer {
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
     // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)
-    const rests = !on && drawnWith === this.drawnWith;
+    const rests = !on && !moving && drawnWith === this.drawnWith;
     const airOnly = stage.kept && rests && !this.stale && now < this.landAt - 3 && this.fading === -Infinity;
     this.stale = false;
     this.drawnWith = drawnWith;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
+    const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
-      back: () => stage.begin(sw, sh),
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);
         laid = true;
@@ -450,7 +477,7 @@ export class StyledRenderer implements Renderer {
     };
     let air = Infinity;
     if (!airOnly) {
-      stage.begin(sw, sh);
+      stage.begin(sw, sh, pw, ph);
       gl.disable(gl.BLEND);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
@@ -468,7 +495,11 @@ export class StyledRenderer implements Renderer {
     const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();
-    else if (Number.isFinite(Math.min(want, air))) this.timer = setTimeout(this.ask, Math.min(want, air));
+    else {
+      // (When the hand has rested a moment: the picture with all its dots.)
+      const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.ask, wait);
+    }
   }
 
   dispose(): void {

@@ -3,7 +3,7 @@
 // torches in caves. Pure.
 
 import { DIR_COUNT, LOAD_FLAGS, type MapData } from '../../../../src/map/model';
-import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../world';
+import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 
 export const DX = [0, 0, 1, -1] as const;
 export const DY = [1, -1, 0, 0] as const;
@@ -73,7 +73,7 @@ const HARBOUR = /\b(docks?|quays?|pier|jetty|wharf|hythe|boat ?house)\b/i;
 /** On which side of the room a boat rides on the water, or -1. */
 export function boatAt(o: World, r: number): number {
   const { map } = o;
-  if (map.z[r] !== 0 || o.inside[r] === CAVE || (!(map.loadFlags[r]! & BOATS) && !HARBOUR.test(map.names[r]!))) return -1;
+  if (map.z[r] !== 0 || inRock(o.inside[r]!) || (!(map.loadFlags[r]! & BOATS) && !HARBOUR.test(map.names[r]!))) return -1;
   for (const d of [1, 3, 2, 0]) {
     const to = next(o, r, d);
     if (wetRoom(o, to) && (map.terrain[to] === T.WATER || map.terrain[to] === T.SHALLOW)) return d;

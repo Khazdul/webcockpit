@@ -11,7 +11,7 @@ import type { World } from '../../world';
 import { Air, DROPS_FROM, type Ground } from './air';
 import { hollowTexture, hollows } from './hollows';
 import { WIND, Weather } from './state';
-import { Veil } from './veil';
+import { type Laid, Veil } from './veil';
 
 export { NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
 export { VEIL_GLSL } from './veil';
@@ -63,8 +63,7 @@ export class LandWeather {
     this.veil.blow(dt, f.light.wind);
     this.now.step(f.light, dt, f.still);
   }
-  private laid: WebGLTexture | null = null;
-  private size: [number, number] = [0, 0];
+  private laid: Laid | null = null;
   /** Before the land is drawn; the light to draw it with. */
   step(f: Frame, light: Light, noise: WebGLTexture, up: number): Light {
     this.go(f);
@@ -86,12 +85,11 @@ export class LandWeather {
     };
     const seen = Veil.seen(cam.scale) > 0 && light.outside > 0.5 && (this.now.airy || this.clouds(light) > 0.02);
     this.laid = seen ? this.veil.draw(f, this.light, this.clouds(light), this.now.rain, noise, up, this.seconds, this.flash) : null;
-    this.size = [1 / f.w, 1 / f.h];
     return this.light;
   }
   /** What VEIL_GLSL wants. */
   lay(p: Program): Program {
-    return p.set('uVeilAt', ...(this.laid ? this.size : ([0, 0] as const))).tex('uVeil', UNIT + 1, this.laid);
+    return p.set('uVeilAt', ...(this.laid?.at ?? ([0, 0] as const))).tex('uVeil', UNIT + 1, this.laid?.tex ?? null);
   }
   /** What WEATHER_GLSL wants, for a program of the land's. */
   dress(p: Program): Program {

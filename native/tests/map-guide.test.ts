@@ -32,32 +32,22 @@ it.each([0, 900, 1800, 1900, 4000])('the map follows who walks %i ms after a way
   expect(core.view.zoom).toBeCloseTo(0.4);
 });
 
-it('what was found is marked while the search is open, and after it only what was kept', () => {
+it('what was found is lit while the search is open; what is marked stays, and is not lit twice', () => {
   vi.useFakeTimers();
-  let found: { rooms: readonly number[] } | undefined;
-  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: (o: { found?: typeof found } | null) => void (found = o?.found) };
+  let now: { found?: { rooms: readonly number[]; weak: number }; kept?: readonly number[] } | null = null;
+  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: (o: typeof now) => void (now = o) };
   const guide = new MapGuide(core as unknown as MapWorkerCore, () => {}, () => Date.now());
   guide.told({ t: 'init', width: 600, height: 400 });
   const seek = (text: string): void => guide.handle({ t: 'seek', n: 1, query: { text } });
   seek('smith');
-  const all = found!.rooms.length;
-  expect(all).toBeGreaterThan(2);
-  guide.handle({ t: 'kept' });
-  expect(found).toBeUndefined();
-  seek('smith');
-  guide.handle({ t: 'keep', room: shop });
-  guide.handle({ t: 'kept' });
-  expect(found!.rooms).toEqual([shop]);
-  // Another search over it, closed again.
-  seek('sage');
-  expect(found!.rooms.length).not.toBe(all);
-  guide.handle({ t: 'kept' });
-  expect(found!.rooms).toEqual([shop]);
-  seek('smith');
-  guide.handle({ t: 'keep', room: null });
-  guide.handle({ t: 'kept' });
-  expect(found!.rooms).toHaveLength(all);
-  guide.handle({ t: 'unmark', all: true });
-  guide.handle({ t: 'kept' });
-  expect(found).toBeUndefined();
+  const { rooms, weak } = now!.found!;
+  expect(rooms.length).toBeGreaterThan(2);
+  guide.handle({ t: 'marks', rooms: [rooms[1]!, shop] });
+  expect(now!.kept).toEqual([rooms[1], shop]);
+  expect(now!.found!.rooms).toEqual(rooms.filter((r) => r !== rooms[1] && r !== shop));
+  expect(now!.found!.weak).toBeLessThan(weak);
+  guide.handle({ t: 'unmark' });
+  expect(now).toEqual({ kept: [rooms[1], shop] });
+  guide.handle({ t: 'marks', rooms: [] });
+  expect(now).toBe(null);
 });

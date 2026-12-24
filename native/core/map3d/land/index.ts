@@ -11,6 +11,7 @@ import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
+import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
@@ -78,6 +79,7 @@ ${SEA}
 ${BEHIND}
 ${WEATHER_GLSL}
 ${NIGHT_WATER_GLSL}
+${HALL_GLSL}
 in vec3 vP;
 out vec4 o;
 
@@ -138,16 +140,34 @@ void main() {
     float hole = (0.35 + 0.4 * odd.x) * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
+    low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (k.b == 3) {
+  if (k.b == 5) {
+    // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
+    if (uCave < 0.99) {
+      vec3 m = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near);
+      vec3 top = mix(a * mix(1.0, 0.62, uNow.y), vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * smoothstep(0.5, 0.9, m.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
+      low = lit(top, m, vP, sunAt(vP, m) * cloudy(vP.xy) * mix(1.0, g.a, 0.45), g.a);
+      low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside);
+    }
+    a = vec3(0.24, 0.205, 0.165) * (0.55 + 0.9 * d2.b) * (0.8 + 0.4 * d3.b);
+  }
+  if (k.b == 3 || k.b == 5) {
     // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
     vec2 f = fract(at) - 0.5;
     float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
     float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
     n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
     float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
+    if (k.a >= 64) {
+      // A hall: dressed stone, and light only under its torch.
+      n = normalize(vec3(g.yz, 1.0));
+      a = hewnFloor(at, fract(at), k.a, vec2(d2.b, d3.b), near, n);
+      n = normalize(n);
+      glow = 0.0;
+    }
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
-    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + lantern(vP, n)), uCave);
+    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), uCave);
   } else {
     n = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
@@ -166,7 +186,7 @@ void main() {
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.45), ao) + flashed(a, n, vP);
-    if (water < 0.99) col = shining(col, n, vP, pool, sh * under * (1.0 - water));
+    if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
     if (k.b == 2) col += a * vec3(1.5, 0.75, 0.3) * uNow.x * (k.a == 1 ? 0.35 : 1.0) * (0.3 + 0.65 * max(0.0, 1.0 - 1.6 * length(fract(at) - 0.5)));
     if (water > 0.01) {
       // It runs where the map says, in two turns that take over from each other.
@@ -240,9 +260,13 @@ void main() {
   // Rock: broken by where it is, so that the pieces meet.
   vec3 w = vec3(p.xy, q.z) * vec3(5.3, 5.3, 9.0);
   vec2 j = vec2(sin(w.x * 1.7 + w.y * 2.3 + w.z), sin(w.y * 1.9 - w.x * 2.7 + w.z * 1.3)) * 0.5 + vec2(sin(w.x * 4.1 - w.y * 3.3), sin(w.x * 3.7 + w.y * 4.3)) * 0.3;
-  p.xy += j * 0.045;
-  p.z *= mix(0.4, 1.0, uDug);
-  p.z *= 0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0);` : ''}
+  // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
+  float dressed = step(19.5, aJ.z) * uDug;
+  p.xy += j * 0.045 * (1.0 - dressed);
+  p.z *= vPart.y == 21.0 ? uDug : mix(aJ.w > 0.2 ? 0.0 : 0.4, 1.0, uDug);
+  p.z -= aJ.w > 0.2 ? 0.3 * (1.0 - uDug) : 0.0; // (earth lies over it)
+  p.z *= dressed + (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
+  ${how === 'drape' && !rough ? 'p.z = aJ.w > 0.2 && aJ.w < 0.3 ? p.z * uDug - 0.3 * (1.0 - uDug) : aJ.w > 0.3 && aJ.w < 0.4 ? p.z * (1.0 - uDug) - 0.3 * uDug : p.z; // a door in the rock, and what is over it' : ''}
   // (Aloft, a bridge: its height goes with the land, and it slopes.)
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * step(0.5, aPart) * step(aPart, 1.5) * aJ.y;
@@ -274,20 +298,23 @@ in float vHigh;
 flat in vec2 vPart;
 flat in vec4 vSeed;
 out vec4 o;
-const vec3 TONE[20] = vec3[20](
+const vec3 TONE[26] = vec3[26](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
   vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
-  vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5));
+  vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
+  vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
+  vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
-  vec3 t = TONE[min(tone, 19)];
+  vec3 t = TONE[min(tone, 25)];
   float near = smoothstep(14.0, 50.0, uPx);
   vec4 g = tiled(vP.xy * 2.3 + vP.z * 1.7), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0);
   vec3 a = t;
   float ao = 1.0, thin = 0.0;
-  bool roofed = tone == 15 || tone == 16;
+  bool hewn = tone >= 20 && tone <= 22;
+  bool roofed = tone == 15 || tone == 16 || hewn;
   if (part == 1) {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
     a *= 0.72 + 0.6 * vSeed.x;
@@ -302,12 +329,17 @@ void main() {
       vec3 f = normalize(cross(dFdx(vP), dFdy(vP)));
       n = dot(f, uEye.xyz - vP) < 0.0 ? -f : f;
     }
-    if (tone >= 17) a = vec3(0.22, 0.2, 0.18);
+    if (tone >= 17 && !hewn) a = vec3(0.22, 0.2, 0.18);
     a *= 0.62 + 0.76 * mix(g.b, g2.b, 0.5 * near) ;
     a = mix(a, vec3(0.1, 0.13, 0.05), 0.5 * smoothstep(0.55, 0.75, g.a) * step(0.4, n.z) * float(!roofed));
     ao = mix(0.6, 1.0, clamp(vHigh, 0.0, 1.0));
+    if (tone == 20) {
+      // Dressed blocks in courses.
+      float run = abs(n.x) > abs(n.y) ? vP.y : vP.x, row = floor(vHigh * 4.5);
+      a *= 1.0 - 0.45 * near * (1.0 - step(0.5, n.z)) * max(smoothstep(0.44, 0.5, abs(fract(vHigh * 4.5) - 0.5)), smoothstep(0.46, 0.5, abs(fract(run * 5.0 + 0.5 * mod(row, 2.0)) - 0.5)));
+    }
     if (tone == 13 || tone == 14) a *= 0.8 + 0.4 * step(0.12, fract(vP.z * 14.0 + g.b));
-  } else if (part == 3) { a *= 0.85 + 0.3 * g.b; ao = mix(0.55, 1.0, smoothstep(0.0, 0.35, vHigh)); }
+  } else if (part == 3) { a *= tone == 23 ? 0.6 + 0.55 * g.b + 0.3 * near * g2.b : 0.85 + 0.3 * g.b; ao = mix(0.55, 1.0, smoothstep(0.0, 0.35, vHigh)); }
   else if (part == 4) {
     // Thatch, shingles or slate.
     a = vSeed.x < 0.4 ? vec3(0.150, 0.108, 0.060) : vSeed.x < 0.72 ? vec3(0.150, 0.060, 0.038) : vec3(0.075, 0.084, 0.102);
@@ -321,10 +353,11 @@ void main() {
   vec3 col;
   if (roofed) {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
-    float in_ = 1.0 - smoothstep(0.35, 0.75, n.z);
+    float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
     vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 shut = lit(mix(vec3(0.085, 0.082, 0.075), vec3(0.18, 0.165, 0.14), g.b), n, vP, sunAt(vP, n), 0.9);
+    shut = mix(uMist.rgb * 0.16 + shut * 0.06, shut, uOutside);
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
     float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
@@ -428,7 +461,7 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
 type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft' | 'span';
 /** Not seen from high up. */
 const TINY: ReadonlySet<Kind> = new Set<Kind>(['bush', 'rock', 'door', 'boat', 'ferry']);
-const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house' };
+const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house', hewn: 'crag', pillar: 'crag', mound: 'wall', hole: 'wall' };
 
 class Things {
   readonly far: Mesh | null;
@@ -589,7 +622,9 @@ class Land implements Style {
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     // The shadows, when the picture has left them.
-    if (this.sun.begin(cam, box, light.dir, (o.top + 4) * this.up, `${this.up.toFixed(2)}|${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`)) {
+    // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
+    const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
       const all = this.chunks(this.sun.box);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
@@ -604,8 +639,9 @@ class Land implements Style {
     }
 
     const sky = this.life.clouds(f, box);
+    const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
