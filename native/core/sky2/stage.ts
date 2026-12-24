@@ -17,8 +17,9 @@ vec3 dirAt(vec2 p) { vec2 q = (p / uSize - uLens.xy) * uSize / (uLens.z * uSize.
 vec2 placeOf(vec3 q) { return uLens.xy * uSize + vec2(q.x, -q.y) / max(q.z, 0.05) * uLens.z * uSize.x; }
 float code(float t) { return t / (t + 6.0); }
 float uncode(float c) { return 6.0 * c / max(1.0 - c, 0.02); }
-vec2 oct(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return e * 0.5 + 0.5; }
-vec3 unoct(vec2 e) { e = e * 2.0 - 1.0; vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }
+// (Turned to us is the middle of the square: there it may be read between its px.)
+vec2 oct(vec3 n) { n.z = -n.z; n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return e * 0.5 + 0.5; }
+vec3 unoct(vec2 e) { e = e * 2.0 - 1.0; vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); n.z = -n.z; return normalize(n); }
 `;
 
 /** What `map` of a stage's GLSL stands on: a noise in space, cheap enough for a hundred steps a pixel. */
@@ -59,6 +60,8 @@ export interface Stage {
   /** `float map(vec3 p)`: how far from `p` to the nearest wall; `vec3 what(vec3 p, vec3 n)`: of what it is there (two bytes, the pass's own); FAR; FLAME, where the light hangs. */
   glsl: string;
   values?: Readonly<Record<string, Value>>;
+  /** Px of its pictures a logical px (0.5): 1 where there are thin things. */
+  fine?: number;
 }
 interface Baked {
   id: string;
@@ -80,7 +83,7 @@ export class Stages {
   /** The stage when it is ready, else null: some more of it is made. Call it from `before`. */
   get(d: Draw, want: Stage): Baked | null {
     const { W, H } = d.s.geom;
-    const k = 0.5;
+    const k = want.fine ?? 0.5;
     const [w, h] = [Math.ceil(W * k), Math.ceil(H * k)];
     let b = this.kept.find((x) => x.id === want.id);
     if (b && (b.how.w !== w || b.how.h !== h)) {

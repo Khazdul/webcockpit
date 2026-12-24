@@ -91,17 +91,18 @@ void main() {
   c += uInCol * uBeam * exp(-off * off * 260.0) * smoothstep(-0.05, 0.10, down) * exp(-max(down, 0.0) * 5.5) * (0.7 + 0.6 * noise(vec2(off * 1.6, down * 0.2 + uTime * 0.002)).r);
   vec2 at = placeOf(uFire); float d = length((P - at) * vec2(1.0, 1.1)) / uSize.x;
   c += uFireCol * (0.020 * exp(-d * 4.5) + 0.014 * exp(-d * d * 10.0)) * (0.8 + 0.4 * noise(P * 0.0007 + uTime * 0.003).g);
+  float lu = luma(c); c *= 1.22 * lu / (lu + 0.036) + 0.07;
+  float quiet = mix(0.06, 1.0, pow(smoothstep(0.16, 0.74, uv.x), 1.4));
+  vec2 e = (uv - 0.5) * 2.0;
+  c *= quiet * (1.0 - 0.18 * dot(e, e));
+  float y = luma(c), most = mix(0.045, 0.12, smoothstep(0.62, 0.80, uv.x)); c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
+  // The candle's own flame: small, and the brightest there is.
   if (luma(uCandleCol) > 0.0) {
     vec2 f = P - placeOf(uCandle); float px = uLens.z * uSize.x / uCandle.z;
     vec2 q = f / px; q.x += 0.006 * sin(uTime * 3.1) * sat(-q.y * 20.0);
     float body = smoothstep(1.0, 0.55, length(vec2(q.x / (0.0115 * sat(0.35 + (q.y + 0.045) * 14.0)), (q.y + 0.012) / 0.040)));
-    c += vec3(1.0, 0.62, 0.24) * body * 0.55 + uCandleCol * (0.22 * exp(-dot(q, q) * 160.0) + 0.05 * exp(-length(q) * 5.0));
+    c += vec3(1.0, 0.62, 0.24) * body * 0.5 + uCandleCol * (0.10 * exp(-dot(q, q) * 130.0) + 0.030 * exp(-length(q) * 4.5));
   }
-  float lu = luma(c); c *= 1.28 * lu / (lu + 0.026) + 0.10;
-  float quiet = mix(0.08, 1.0, pow(smoothstep(0.12, 0.72, uv.x), 1.3));
-  vec2 e = (uv - 0.5) * 2.0;
-  c *= quiet * (1.0 - 0.18 * dot(e, e));
-  float y = luma(c), most = mix(0.045, 0.12, smoothstep(0.62, 0.80, uv.x)); c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
   o = dithered(vec4(pow(c * uAll, vec3(1.0 / 2.2)), 0.0));
 }`;
 

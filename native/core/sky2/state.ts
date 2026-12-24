@@ -213,7 +213,7 @@ export class SkyState {
     this.windStep(dt);
     this.spells();
     // (A cave with weather in it is one near its mouth.)
-    this.out *= 1 - 0.7 * Math.max(this.place.cave, this.place.building);
+    this.out *= 1 - 0.7 * Math.max(this.place.cave, this.place.building, this.place.water * this.look.under);
     const k = 1 - Math.exp(-dt / PLACE_TAU);
     for (const t of TRAITS) this.look[t] += (this.lookTo[t] - this.look[t]) * k;
     for (const p of PLACES) this.place[p] += ((p === this.placeTo ? 1 : 0) - this.place[p]) * k;

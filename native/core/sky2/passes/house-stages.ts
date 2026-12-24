@@ -130,7 +130,7 @@ float map(vec3 p) {
   float rib = 0.12 * smoothstep(0.115, 0.085, z);
   float tube = R - rib - length(q * vec2(0.97, 1.05)) + plank;
   float hole = length(p.xy - WIN) - 0.70;
-  float d = p.z > WALL ? -hole : min(tube, max(WALL - p.z, -hole));
+  float d = p.z > WALL ? -hole : min(tube * 0.6, max(WALL - p.z, -hole));
   if (p.z > WALL + 0.32) d = 2.0;
   d = min(d + worn, p.z > WALL + 0.1 ? 9.0 : p.y + 1.45 + 0.010 * smoothstep(0.46, 0.5, abs(fract(p.x / 0.24) - 0.5)));
   // The round window: its ring, its cross, and a sill with a pot on it.
@@ -193,12 +193,12 @@ vec3 what(vec3 p, vec3 n) { return p.z > WALL + 0.3 ? vec3(1.0, 1.0, 0.0) : vec3
 
 export type Room = 'timber' | 'masonry' | 'hole' | 'arcade';
 const GLSL: Readonly<Record<Room, string>> = { timber: TIMBER, masonry: MASONRY, hole: HOLE, arcade: ARCADE };
-export const houseStage = (room: Room, seed: number): Stage => ({ id: `${room} ${seed % 3}`, glsl: GLSL[room], values: { uSeed: 2.3 + (seed % 3) * 9.1 } });
+export const houseStage = (room: Room, seed: number): Stage => ({ id: `${room} ${seed % 3}`, glsl: GLSL[room], values: { uSeed: 2.3 + (seed % 3) * 9.1 }, fine: 1 });
 /** Where the fire is, where a candle burns (its flame), and the middle of the window. */
 type P3 = readonly [number, number, number];
 export const ROOMS: Readonly<Record<Room, { fire: P3; candle: P3 | null; window: P3; reach: number; bright: number }>> = {
-  timber: { fire: [3.3, -1.05, 3.9], candle: [0.24, -0.545, 4.35], window: [-0.22, 0.2, 6.4], reach: 0.2, bright: 3.6 },
-  masonry: { fire: [3.0, 0.15, 5.0], candle: null, window: [-0.35, 0.3, 7.6], reach: 0.22, bright: 3.4 },
-  hole: { fire: [1.75, -0.95, 3.7], candle: [0.06, -0.52, 4.25], window: [-0.25, 0.08, 6], reach: 0.42, bright: 2.5 },
-  arcade: { fire: [2.7, 0.5, 4.6], candle: null, window: [-0.35, 0.3, 7], reach: 0.12, bright: 1.5 },
+  timber: { fire: [3.3, -1.05, 3.9], candle: [0.24, -0.545, 4.35], window: [-0.22, 0.2, 6.4], reach: 0.34, bright: 3.9 },
+  masonry: { fire: [3.0, 0.15, 5.0], candle: null, window: [-0.35, 0.3, 7.6], reach: 0.34, bright: 3.8 },
+  hole: { fire: [1.75, -0.95, 3.7], candle: [0.06, -0.52, 4.25], window: [-0.25, 0.08, 6], reach: 0.6, bright: 2.6 },
+  arcade: { fire: [2.7, 0.5, 4.6], candle: null, window: [-0.35, 0.3, 7], reach: 0.22, bright: 1.3 },
 };

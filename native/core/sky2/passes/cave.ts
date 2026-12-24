@@ -133,7 +133,7 @@ void main() {
   vec2 at = placeOf(uFlame); float d = length((P - at) * vec2(1.0, 1.15)) / uSize.x;
   c += uFlameCol * (0.030 * exp(-d * 5.5) + 0.018 * exp(-d * d * 14.0)) * (0.8 + 0.4 * noise(P * 0.0007 + uTime * 0.003).g);
   // Quiet behind the text's beginning, and the corners go under.
-  float quiet = mix(0.10, 1.0, pow(smoothstep(0.12, 0.72, uv.x), 1.3));
+  float quiet = mix(0.07, 1.0, pow(smoothstep(0.16, 0.74, uv.x), 1.4));
   // What is dim goes under, what the flame falls on stays: a dark room, not a grey one.
   float lu = luma(c); c *= 1.30 * lu / (lu + 0.034) + 0.08;
   vec2 e = (uv - 0.5) * 2.0;
