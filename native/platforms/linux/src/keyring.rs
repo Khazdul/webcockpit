@@ -15,7 +15,7 @@ fn has_tool() -> bool {
 }
 
 fn said<T: Default>(e: zbus::Error) -> T {
-    eprintln!("the keyring: {e}");
+    { use std::io::Write; let _ = writeln!(std::io::stderr(), "the keyring: {e}"); }
     T::default()
 }
 fn run(what: &[&str], (service, folder): (&str, &str), secret: Option<&str>) -> Option<String> {
