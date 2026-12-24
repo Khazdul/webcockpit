@@ -392,7 +392,7 @@ function elven(fine: boolean, seed: number): Kit {
     for (const s of [-1, 1]) column(k, s * w, 0, floor, head, 0.0155);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.put(0, s * d, 0, 0, () => arcade(k, (xs[i]! + xs[i + 1]!) / 2, w / 3 - 0.012, 0.25, 0.375, eave, M.PALE, 0.011, 4));
     for (const s of ['e', 'w'] as const) side(k, s, w, () => { for (const x of [-d / 2, d / 2]) arcade(k, x, d / 2 - 0.012, 0.25, 0.375, eave, M.PALE, 0.011, 4); });
-    side(k, 's', d - 0.085, () => { lancet(k, -0.17, 0.1, 0.045, 0.24); lancet(k, 0.17, 0.1, 0.045, 0.24); lancet(k, 0, floor, 0.06, 0.29, M.GOLD); });
+    side(k, 's', d - 0.085, () => { lancet(k, -0.17, 0.1, 0.045, 0.24); lancet(k, 0.17, 0.1, 0.045, 0.24); lancet(k, 0, floor, 0.06, 0.29, M.GOLD); k.quad([-0.052, -0.022, floor], [0.052, -0.022, floor], [0.052, -0.022, 0.2], [-0.052, -0.022, 0.2], M.DOOR); });
     side(k, 'n', d - 0.085, () => { for (const x of [-0.17, 0, 0.17]) lancet(k, x, 0.1, 0.045, 0.24); });
     for (const s of ['e', 'w'] as const) side(k, s, w - 0.075, () => { for (const x of [-0.085, 0.085]) lancet(k, x, 0.1, 0.04, 0.24); });
   } else {
@@ -419,6 +419,60 @@ function elven(fine: boolean, seed: number): Kit {
   return k;
 }
 /** A round place with columns and a dome, open on all sides. */
+/** A round house of the Elves: a walk under arches about it, and a high roof like a flower turned down. */
+function elvenRound(fine: boolean): Kit {
+  const k = new Kit();
+  const [n, r, high] = [fine ? 18 : 9, 0.235, 0.66];
+  k.lathe(0, 0, [[0.44, DEEP], [0.44, 0.022], [0.4, 0.022], [0.4, 0.05], [0, 0.05]], fine ? 20 : 10, M.PALE, 0.9);
+  k.lathe(0, 0, [[r, 0.05], [r, high]], n, M.WALL, 0.5);
+  for (let i = 0; i < 9; i++) {
+    const a = ((i + 0.5) / 9) * 2 * Math.PI - Math.PI / 2;
+    if (fine) column(k, Math.cos(a) * 0.35, Math.sin(a) * 0.35, 0.05, 0.32, 0.0145);
+    else if (i % 2) k.beam([Math.cos(a) * 0.35, Math.sin(a) * 0.35, 0.03], [Math.cos(a) * 0.35, Math.sin(a) * 0.35, 0.36], 0.03, M.PALE);
+    if (fine) { const b = (i / 9) * 2 * Math.PI - Math.PI / 2; k.put(Math.cos(b) * 0.329, Math.sin(b) * 0.329, 0, b + Math.PI / 2, () => arcade(k, 0, 0.107, 0.2, 0.3, 0.345, M.PALE, 0.011, 4)); }
+  }
+  k.lathe(0, 0, [[0.415, 0.33], [0.41, 0.35], [0.31, 0.405], [r, 0.47]], fine ? 20 : 10, M.ROOF, 0.5).lathe(0, 0, [[r + 0.012, high - 0.05], [r + 0.03, high - 0.03], [r + 0.012, high - 0.01]], n, M.GOLD, 0.6);
+  k.lathe(0, 0, [[0.33, high - 0.03], [0.3, high + 0.01], [0.21, high + 0.12], [0.12, high + 0.29], [0.05, high + 0.5], [0.014, high + 0.68], [0, high + 0.8]], fine ? 20 : 9, M.ROOF, 0.45);
+  for (let i = 0; i < (fine ? 6 : 4); i++) {
+    const a = (i / (fine ? 6 : 4)) * 2 * Math.PI;
+    k.put(0, 0, 0, a, () => k.put(0, -r + 0.006, 0, 0, () => {
+      if (!fine) { k.quad([-0.035, -0.012, 0.47], [0.035, -0.012, 0.47], [0.035, -0.012, 0.61], [-0.035, -0.012, 0.61], M.WINDOW, { unit: true }).gleam(0, 0, 0.54, 0.09); return; }
+      lancet(k, 0, 0.475, 0.036, 0.14);
+      if (i) lancet(k, 0, 0.11, 0.042, 0.19);
+    }));
+  }
+  k.put(0, -r + 0.004, 0, 0, () => k.quad([-0.055, -0.014, 0.05], [0.055, -0.014, 0.05], [0.055, -0.014, 0.22], [-0.055, -0.014, 0.22], M.DOOR).tri([-0.055, -0.014, 0.22], [0.055, -0.014, 0.22], [0, -0.014, 0.29], M.DOOR).gleam(0, -0.03, 0.2, 0.14));
+  k.box(-0.08, 0.08, -0.485, -0.42, DEEP, 0.024, M.PALE, 'b');
+  k.foot = [0.4, 0.4];
+  return k;
+}
+/** And one with a hall across it, whose tall gable is a window from floor to roof. */
+function elvenHall(fine: boolean): Kit {
+  const k = new Kit();
+  k.box(-0.46, 0.46, -0.16, 0.4, DEEP, 0.03, M.PALE, 'b').box(-0.21, 0.21, -0.44, -0.16, DEEP, 0.03, M.PALE, 'b');
+  k.box(-0.41, 0.41, -0.075, 0.335, 0.03, 0.37, M.WALL, 'bt', fine ? 3 : 1).box(-0.155, 0.155, -0.37, -0.07, 0.03, 0.43, M.WALL, 'bt');
+  k.put(0, 0.13, 0, 0, () => {
+    gable(k, { x0: -0.49, x1: 0.49, w: 0.27, ez: 0.34, rz: 0.74, thick: 0.02, sag: 0.05, bend: -0.06, nx: fine ? 8 : 3, nv: fine ? 5 : 2, soft: 0.6, edge: M.GOLD });
+    for (const s of ['e', 'w'] as const) side(k, s, 0.41, () => { peak(k, 0.18, 0.36, 0.68, M.WALL); if (fine) lancet(k, 0, 0.12, 0.045, 0.24); });
+  });
+  k.put(0, -0.13, 0, Math.PI / 2, () => gable(k, { x0: -0.31, x1: 0.26, w: 0.215, ez: 0.41, rz: 0.94, thick: 0.02, sag: 0.04, bend: -0.075, nx: fine ? 5 : 2, nv: fine ? 5 : 2, soft: 0.6, edge: M.GOLD }));
+  k.put(0, -0.37, 0, 0, () => {
+    peak(k, 0.135, 0.42, 0.86, M.WALL);
+    k.quad([-0.05, -0.014, 0.03], [0.05, -0.014, 0.03], [0.05, -0.014, 0.2], [-0.05, -0.014, 0.2], M.DOOR).tri([-0.05, -0.014, 0.2], [0.05, -0.014, 0.2], [0, -0.014, 0.27], M.DOOR);
+    if (fine) { lancet(k, 0, 0.33, 0.05, 0.31); lancet(k, -0.105, 0.33, 0.028, 0.17); lancet(k, 0.105, 0.33, 0.028, 0.17); for (const s of [-1, 1]) column(k, s * 0.17, -0.02, 0.03, 0.42, 0.014); }
+    else k.quad([-0.05, -0.013, 0.33], [0.05, -0.013, 0.33], [0.05, -0.013, 0.6], [-0.05, -0.013, 0.6], M.WINDOW, { unit: true }).gleam(0, 0, 0.45, 0.16);
+  });
+  for (const s of [-1, 1]) {
+    k.beam([0, -0.44, 0.92], [0, -0.5, 1.05], 0.016, M.GOLD, 5);
+    k.put(s * 0.3, -0.075, 0, 0, () => { if (fine) { lancet(k, -0.05, 0.1, 0.034, 0.2); lancet(k, 0.05, 0.1, 0.034, 0.2); } });
+    // A bed of flowers in each corner.
+    if (fine) k.box(s * 0.31 - 0.1, s * 0.31 + 0.1, -0.2, -0.165, DEEP, 0.05, M.PALE, 'b').lump([s * 0.26, -0.135, 0.045], [0.05, 0.035, 0.045], 0, 0.3, 3 + s, M.BLOOM).lump([s * 0.35, -0.13, 0.04], [0.055, 0.035, 0.04], 0, 0.3, 7 + s, M.LEAF);
+  }
+  if (!fine) side(k, 'n', 0.335, () => { for (const x of [-0.2, 0.2]) k.quad([x - 0.035, -0.012, 0.1], [x + 0.035, -0.012, 0.1], [x + 0.035, -0.012, 0.29], [x - 0.035, -0.012, 0.29], M.WINDOW, { unit: true }).gleam(x, 0, 0.2, 0.1); });
+  else side(k, 'n', 0.335, () => { for (const x of [-0.24, -0.08, 0.08, 0.24]) lancet(k, x, 0.1, 0.034, 0.2); });
+  k.foot = [0.43, 0.39];
+  return k;
+}
 function pavilion(fine: boolean): Kit {
   const k = new Kit();
   const n = 8;
@@ -805,15 +859,18 @@ const MAKE: Readonly<Record<Home, Make>> = {
   wagon: (f) => wagon(f),
 };
 /** The second shape of some, so that a street is not one house many times. */
-const OTHER: Partial<Record<Home, Make>> = {
-  timber: (f) => timberHouse(f, 10, false),
-  hut: (f) => hut(f, 4),
-  tower: (f) => tower(f, 2),
-  ruin: (f) => ruin(f, 29),
-  smial: (f) => smial(f, 24),
+const OTHER: Partial<Record<Home, readonly Make[]>> = {
+  timber: [(f) => timberHouse(f, 10, false)],
+  hut: [(f) => hut(f, 4)],
+  tower: [(f) => tower(f, 2)],
+  ruin: [(f) => ruin(f, 29)],
+  smial: [(f) => smial(f, 24)],
+  elven: [(f) => elvenRound(f), (f) => elvenHall(f)],
 };
-/** Near and far, and the other one. */
-export const homeModel = (h: Home, fine: boolean, other = false): Model | null => {
-  const make = other ? OTHER[h] : MAKE[h];
+/** So many shapes there are of a house. */
+export const shapesOf = (h: Home): number => 1 + (OTHER[h]?.length ?? 0);
+/** Near and far; which of its shapes. */
+export const homeModel = (h: Home, fine: boolean, other = 0): Model | null => {
+  const make = other ? OTHER[h]?.[other - 1] : MAKE[h];
   return make ? make(fine).done(!fine) : null;
 };

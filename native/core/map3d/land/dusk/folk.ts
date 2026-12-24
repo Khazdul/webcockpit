@@ -84,19 +84,20 @@ export function homeOf(name: string, folk: number, v: number): Home {
   return v < 0.36 ? 'timber' : v < 0.62 ? 'gabled' : v < 0.85 ? 'cottage' : 'shop';
 }
 
-/** The roof over several rooms, or null: caves, corridors and great halls that the map shows as they are inside. */
+/** The roof over several rooms, or null: only what has none, ruins. */
 export function roofOf(names: readonly string[], folk: number): Roof | null {
   const n = names.length;
   const share = (re: RegExp): number => names.filter((s) => re.test(s)).length / n;
-  if (n > 14 || share(SAYS.under) > 0.3 || share(SAYS.tomb) > 0.3 || share(/\b(corridor|passage(way)?|stairs?|staircase|cell|prison|rubble|road|avenue|crossing|chamber)\b/i) > 0.45) return null;
-  if (share(SAYS.below) > 0.45 || share(SAYS.ruin) > 0.3) return null;
+  if (share(SAYS.ruin) > 0.3) return null;
+  // (What lies under something: low, of stone.)
+  if (share(SAYS.under) > 0.3 || share(SAYS.tomb) > 0.3 || share(SAYS.below) > 0.45) return 'hewn';
   if (share(SAYS.hole) > 0.2 || names.some((s) => SAYS.hole.test(s)) || (folk === FOLK.HOBBIT && share(SAYS.farm) + share(SAYS.shop) + share(SAYS.barn) < 0.15)) return 'turf';
   if (folk === FOLK.ELF || share(SAYS.elf) > 0.4) return 'leafed';
   if (folk === FOLK.DWARF || share(SAYS.dwarf) > 0.4) return 'hewn';
-  if (share(SAYS.tent) > 0.4 || folk === FOLK.ORC) return n > 4 ? null : 'boards';
+  if (share(SAYS.tent) > 0.4 || folk === FOLK.ORC) return 'boards';
   if (share(SAYS.barn) > 0.5) return 'boards';
   if (folk === FOLK.HOBBIT || folk === FOLK.NORTH || share(SAYS.farm) > 0.2 || share(SAYS.hut) > 0.3) return 'straw';
-  if (folk === FOLK.RUIN && share(SAYS.worn) > 0.2) return null;
+  if (folk === FOLK.RUIN) return share(SAYS.worn) > 0.2 ? null : 'hewn';
   return 'tiled';
 }
 

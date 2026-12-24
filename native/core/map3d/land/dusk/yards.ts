@@ -5,7 +5,7 @@
 import { arcade, column } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePost', 'gateRound', 'gateArch', 'gateHewn', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePost', 'gateRound', 'gateArch', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue'] as const;
 export type Yard = (typeof YARD)[number];
 
 export function yardModel(what: Yard, fine: boolean): Model {
@@ -76,6 +76,12 @@ export function yardModel(what: Yard, fine: boolean): Model {
     case 'gateHewn':
       for (const x of [-0.2, 0.2]) k.box(x - 0.045, x + 0.045, -0.05, 0.05, -0.2, 0.3, M.STONE, 'b', 2);
       k.box(-0.26, 0.26, -0.06, 0.06, 0.3, 0.37, M.STONE, '').box(-0.155, 0.155, -0.016, 0.016, -0.03, 0.3, M.DOOR, 'b').box(-0.155, 0.155, -0.021, 0.021, 0.12, 0.14, M.GOLD, '');
+      break;
+    case 'doorSecret':
+      // Against a house's wall: a low leaf in a frame of old wood, without a step or a lamp.
+      k.box(-0.066, 0.066, -0.012, 0.03, -0.1, 0.185, M.DOOR, 'bn');
+      for (const x of [-0.074, 0.074]) k.box(x - 0.012, x + 0.012, -0.022, 0.03, -0.1, 0.2, M.BEAM, 'bn');
+      k.box(-0.094, 0.094, -0.026, 0.03, 0.185, 0.212, M.BEAM, 'n').box(0.034, 0.044, -0.022, -0.01, 0.085, 0.1, M.IRON, '');
       break;
     case 'lamp':
       k.box(-0.02, 0.02, -0.02, 0.02, -0.1, 0.035, M.STONE, 'b').beam([0, 0, 0], [0, 0, 0.4], 0.018).beam([-0.01, 0, 0.385], [0.085, 0, 0.4], 0.012).beam([0, 0, 0.32], [0.05, 0, 0.39], 0.009);

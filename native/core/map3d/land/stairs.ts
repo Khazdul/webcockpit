@@ -6,11 +6,12 @@
 // For any style of the landscape: `new StairThings(gl, glsl)`, `make`, then
 // `draw` with a program that has been given what `glsl` asks for.
 
-import { landOf } from '../atlas';
+import { folkOf, landOf } from '../atlas';
 import { type GL, Floats, Mesh, Program } from '../gl';
 import { HALF, MADE, type Stair, type Way, stairsOf } from '../stairs';
 import { BUILDING, type World, inRock } from '../world';
 import { CHUNK } from './grow';
+import { STUFF } from './dusk/matter';
 import { type Rank, STEPS, type Seen, type Trio, joined, trio } from './rank';
 import { Shape, type V } from './shapes';
 
@@ -18,7 +19,7 @@ import { Shape, type V } from './shapes';
 const Q = { MADE: 0, WOOD: 1, TURF: 2, BARK: 3, LEAF: 4, ROPE: 5, ROCK: 6, FLIGHT: 7, SHAFT: 8, DARK: 9 } as const;
 /** Half the size of what one goes down through. */
 const [HX, HY] = HALF;
-/** Numbers a way: x, y, seed + 2 x its size in hundredths, made + 4 when hidden, where (0 open, 1 house, 2 rock), the house it shows in or 0, daylight (a tree: its leaves), goes down. */
+/** Numbers a way: x, y, seed + 2 x its size in hundredths, made + 4 when hidden + 8 of the Elves' pale stone, where (0 open, 1 house, 2 rock), the house it shows in or 0, daylight (a tree: its leaves), goes down. */
 const EACH = 8;
 
 /** Steps that rise towards +x; `solid`: down to the ground. */
@@ -184,6 +185,11 @@ function leaf(o: World, r: number): number {
   return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' ? 2 : 0;
 }
 
+function fair(o: World, r: number): boolean {
+  const folk = folkOf(o.atlas, r);
+  return folk === 'elves' || folk === 'galadhrim' || landOf(o.atlas, r).walls === 'white stone';
+}
+
 /** All ways of a kind, block by block (rank.ts). Not those on other layers or on the water: `skip`. */
 export function stairLists(o: World, under: Under, skip: (w: Way) => boolean): Map<Stair, { data: Float32Array; start: Int32Array }> {
   const cols = Math.ceil(o.w / CHUNK);
@@ -198,7 +204,7 @@ export function stairLists(o: World, under: Under, skip: (w: Way) => boolean): M
     let l = of.get(c);
     if (!l) of.set(c, (l = new Floats()));
     const inside = o.inside[w.room]!;
-    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0), inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, w.up ? 0 : 1);
+    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0) + (fair(o, w.room) ? 8 : 0), inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, w.up ? 0 : 1);
   }
   const out = new Map<Stair, { data: Float32Array; start: Int32Array }>();
   for (const [what, of] of lists) {
@@ -216,7 +222,7 @@ precision highp float;
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
 layout(location = 2) in float aPart;
-layout(location = 3) in vec4 aI; // x, y, seed, made (+ 4: hidden)
+layout(location = 3) in vec4 aI; // x, y, seed, made (+ 4: hidden, + 8: pale)
 layout(location = 4) in vec4 aJ; // where, the house it shows in, daylight, goes down
 uniform mat4 uView;
 uniform float uOpen; // the house one is in, or -1
@@ -252,16 +258,25 @@ in vec3 vP;
 in vec3 vL;
 in vec3 vN;
 flat in float vPart;
-flat in vec4 vHow; // made (+ 4: hidden), seed, daylight, goes down
+flat in vec4 vHow; // made (+ 4: hidden, + 8: pale), seed, daylight, goes down
 flat in vec4 vAt;
 out vec4 o;
 const vec2 HALF = vec2(${HX}, ${HY});
 
-vec3 made(int m, vec3 q, vec3 g) {
-  if (m == 0) return vec3(0.27, 0.160, 0.080) * (0.7 + 0.6 * g.x) * (0.86 + 0.28 * g.z);
-  if (m == 1) return vec3(0.330, 0.320, 0.300) * (0.72 + 0.5 * g.x);
-  if (m == 2) return vec3(0.225, 0.210, 0.190) * (0.5 + 0.95 * g.x);
-  return vec3(0.255, 0.200, 0.135) * (0.6 + 0.8 * g.x);
+// Of the same stuffs as the houses (dusk/matter.ts): laid stone, sawn wood, rubble, trodden earth.
+vec3 of(int layer, vec3 c, vec3 p, inout vec3 n) {
+  vec3 w = abs(n);
+  vec2 u = w.z > 0.6 ? p.xy : w.x > w.y ? p.yz : p.xz;
+  vec4 t = texture(uStuff, vec3(u * TILE[layer].x + vHow.y, float(layer)));
+  vec3 T = w.z > 0.97 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-n.y, n.x, 0.0));
+  n = normalize(n + (T * (t.r - 0.5) + cross(n, T) * (t.g - 0.5)) * 1.7 * TILE[layer].y * smoothstep(16.0, 52.0, uPx));
+  return c * (0.36 + 0.95 * t.b) * (0.80 + 0.40 * t.a);
+}
+vec3 made(int m, vec3 q, vec3 g, inout vec3 n) {
+  if (m == 0) return of(${STUFF.PLANK}, vec3(0.215, 0.140, 0.080), q, n);
+  if (m == 1) return of(${STUFF.ASHLAR}, vHow.x > 7.5 ? vec3(0.50, 0.480, 0.420) : vec3(0.285, 0.268, 0.235), q, n);
+  if (m == 2) return of(${STUFF.RUBBLE}, vec3(0.215, 0.200, 0.175), q, n);
+  return of(${STUFF.EARTH}, vec3(0.235, 0.185, 0.125), q, n);
 }
 // What is seen through a lid at q, along d: a flight that goes down towards -x, or a shaft with a ladder or a rope on its north side.
 vec4 within(vec3 q, vec3 d, bool flight, int m) {
@@ -299,18 +314,19 @@ vec4 within(vec3 q, vec3 d, bool flight, int m) {
 
 void main() {
   int part = int(vPart + 0.5), m = int(vHow.x + 0.5) & 3;
-  bool hidden = vHow.x > 3.5, down = vHow.w > 0.5;
+  bool hidden = (int(vHow.x + 0.5) & 4) != 0, down = vHow.w > 0.5;
   vec3 n = normalize(vN), v = normalize(uEye.xyz - vP);
   vec4 g1 = tiled(vP.xy * 2.3 + vP.z * 1.7 + vHow.y), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0 + vHow.y);
   vec3 g = vec3(mix(g1.b, g2.b, 0.6), g1.b, g2.a);
-  vec3 a = made(m, vP, g);
+  vec3 flat_ = n, a = vec3(0.2);
+  if (part == 0) a = made(m, vP, g, n);
   float ao = 1.0, glow = 0.0, deep = 0.0;
-  if (part == ${Q.WOOD}) a = made(0, vP, g) * 0.8;
-  else if (part == ${Q.TURF}) a = vec3(0.075, 0.105, 0.035) * (0.55 + 0.9 * g2.b);
-  else if (part == ${Q.BARK}) a = vec3(0.17, 0.135, 0.10) * (0.5 + 0.9 * g2.b);
+  if (part == ${Q.WOOD}) a = made(0, vP, g, n) * 0.85;
+  else if (part == ${Q.TURF}) a = of(${STUFF.GRASS}, vec3(0.092, 0.125, 0.038), vP, n);
+  else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
   else if (part == ${Q.LEAF}) { a = (vHow.z > 1.5 ? vec3(0.036, 0.054, 0.028) : vHow.z > 0.5 ? vec3(0.40, 0.25, 0.045) : vec3(0.070, 0.105, 0.028)) * (0.55 + 0.9 * g2.b); n = normalize(n + vec3((g2.rg - 0.5) * 1.1, 0.0)); ao = mix(0.5, 1.0, smoothstep(0.7, 1.0, vL.z)); }
   else if (part == ${Q.ROPE}) a = vec3(0.42, 0.34, 0.20) * (0.7 + 0.5 * step(0.5, fract(vL.z * 40.0 + vL.x * 30.0)));
-  else if (part == ${Q.ROCK}) { a = made(2, vP, g) * 1.35; ao = 0.6 + 0.4 * smoothstep(0.0, 0.2, vL.z); }
+  else if (part == ${Q.ROCK}) { a = made(2, vP, g, n); ao = 0.6 + 0.4 * smoothstep(0.0, 0.2, vL.z); }
   if (part == ${Q.FLIGHT} || part == ${Q.SHAFT}) {
     bool rough = m >= 2;
     if (rough) {
@@ -321,8 +337,8 @@ void main() {
     vec4 w = within(vec3(vL.xy, 0.0), -v, part == ${Q.FLIGHT}, m);
     float side = floor((w.w + 5.0) / 10.0);
     float extra = w.w - side * 10.0;
-    vec4 h1 = tiled(vec2(w.x + vHow.y, w.y) * 2.9 + w.z * 1.3), h2 = tiled(vec2(w.x, w.y + vHow.y) * 8.0 + w.z * 5.0);
-    a = made(m, w.xyz, vec3(mix(h1.b, h2.b, 0.6), h1.b, h2.a));
+    vec3 in_ = side > 1.5 ? vec3(-1.0, 0.0, 0.0) : side > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    a = made(m, w.xyz + vec3(vAt.xy, 0.0), vec3(0.5), in_) * 1.3;
     if (extra < -0.5) a = m == 2 ? vec3(0.44, 0.35, 0.2) : vec3(0.34, 0.21, 0.1);
     // The treads catch the light, one less than the other; all else is dark, and it ends in the dark.
     float fall = m == 3 ? 7.0 : m == 2 ? 13.0 : 9.5;
@@ -332,14 +348,19 @@ void main() {
     ao = deep;
   } else if (part == ${Q.DARK}) {
     // The dark within, a little of its floor and sides at the edge.
-    a = made(2, vP, g);
+    a = made(2, vP, g, n);
     ao = 0.30 * smoothstep(0.045, 0.105, length(vec2(vL.x, max(0.0, vL.z)))) + 0.22 * smoothstep(0.035, -0.01, vL.z) * step(0.5, abs(n.y));
   } else {
-    if (part == ${Q.MADE} && m == 1) a *= 1.0 - 0.3 * smoothstep(0.46, 0.5, abs(fract(vL.x * 11.5) - 0.5));
-    if (!down) a *= 1.22;
+    // Each tread is worn pale at its edge; what stands on the ground is darker at its foot.
+    if (part == ${Q.MADE} && flat_.z > 0.7) a *= 1.12;
+    else a *= mix(0.62, 1.0, smoothstep(-0.02, 0.1, vL.z));
   }
-  // A hidden one: violet, as everywhere on the map.
-  if (hidden && part != ${Q.DARK} && part != ${Q.LEAF} && part != ${Q.TURF}) a = mix(a, vec3(0.30, 0.13, 0.44) * (0.35 + 2.0 * dot(a, vec3(0.33))), 0.72);
+  // A hidden one, violet as everywhere on the map: a runner of cloth on the steps, a tinge in the wood; the rest is what it is.
+  if (hidden && part != ${Q.DARK} && part != ${Q.LEAF} && part != ${Q.TURF}) {
+    float cloth = part == ${Q.MADE} && !down ? step(abs(vL.y), 0.046) * step(-0.01, vL.z) : part == ${Q.FLIGHT} ? step(abs(vL.y), 0.046) : 0.0;
+    vec3 violet = vec3(0.200, 0.096, 0.275) * (0.5 + 1.0 * g2.b) * (part == ${Q.FLIGHT} ? 1.5 : 1.0);
+    a = mix(mix(a, vec3(0.30, 0.13, 0.44) * (0.35 + 2.0 * dot(a, vec3(0.33))), part == ${Q.WOOD} || part == ${Q.ROPE} || down ? 0.32 : 0.08), violet, cloth);
+  }
 
   vec3 col;
   bool sunk = part == ${Q.FLIGHT} || part == ${Q.SHAFT} || part == ${Q.DARK};
@@ -349,9 +370,12 @@ void main() {
     if (vHow.z > 0.5 && !down) l += (uSkyCol * 2.6 + uSunCol * 0.55) * (0.3 + 0.7 * smoothstep(0.0, 0.35, vL.z)) * (0.35 + 0.65 * max(0.0, n.z));
     col = a * (l + lantern(vP, n)) * ao;
   } else {
-    float sh = sunk ? 0.75 : sunAt(vP, n) * cloudy(vP.xy);
+    float sh = sunk ? 0.75 : sunAt(vP, flat_) * cloudy(vP.xy);
     if (!sunk) a = whitened(soaked(a, 0.85), n, g1.b * 0.5 + g2.b * 0.3 + 0.2, vAt.z > 0.5 ? 0.0 : 0.95);
     col = lit(a, n, vP, sh, 1.0) * ao + flashed(a, n, vP) * ao;
+    // The light of the windows beside it.
+    vec4 t = texture(uTouch, (vP.xy - uGrid.xy) / uGrid.zw);
+    if (vAt.z < 0.5) col += a * WARM * (t.g * awake(t.b) * uLamp * 1.9 * exp(-max(0.0, vL.z) * 2.5) * ao);
     // In a house a lamp hangs in the evening.
     if (vAt.z > 0.5) col += a * ao * vec3(1.5, 0.75, 0.3) * uNow.x * 0.5;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, vAt.z > 0.5 ? uHouses : uOutside);
@@ -359,7 +383,7 @@ void main() {
   o = vec4(ended(col, vP), 1.0);
 }`;
 
-/** What `glsl.fs` must have: LIGHT_GLSL, sunAt, cloudy, tiled, soaked, whitened, flashed and `ended` (the colour as the screen has it, with the mist). `glsl.vs`: groundOf. */
+/** What `glsl.fs` must have: LIGHT_GLSL, sunAt, cloudy, tiled, soaked, whitened, flashed and `ended` (the colour as the screen has it, with the mist), DUSK_GLSL (the near view's stuffs, its lamps). `glsl.vs`: groundOf. */
 export interface StairGlsl { vs: string; fs: string }
 
 export class StairThings {

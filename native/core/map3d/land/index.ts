@@ -22,7 +22,7 @@ import { Connections } from '../connections';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { Dusk, type View } from './dusk';
-import { FILM_GLSL } from './dusk/glsl';
+import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
 import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
@@ -291,7 +291,7 @@ ${CLOUD_GLSL}
 ${SEA}
 ${BEHIND}
 ${WEATHER_GLSL}
-${FILM_GLSL}
+${DUSK_GLSL}
 ${ENDED}`,
 };
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
@@ -510,7 +510,7 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
-    this.stairs.make(o, (w) => (grown.small(w.room) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
+    this.stairs.make(o, (w) => (o.inside[w.room] === BUILDING && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
     yield;
     this.connections.make(o);
     yield;

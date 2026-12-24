@@ -4,7 +4,7 @@ import { inflateZlib, readMm2 } from '../../src/map/mm2';
 import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
 import { farHome, farYard } from '../core/map3d/land/dusk/far';
 import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/halls';
-import { homeModel } from '../core/map3d/land/dusk/houses';
+import { homeModel, shapesOf } from '../core/map3d/land/dusk/houses';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
 import { CORNER, type Model } from '../core/map3d/land/dusk/kit';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
@@ -26,7 +26,7 @@ const sound = (m: Model): void => {
 
 describe('the near view, the film at dusk', () => {
   it('makes every shape, near and far', () => {
-    for (const h of HOMES) for (const fine of [true, false]) sound(homeModel(h, fine)!);
+    for (const h of HOMES) for (const fine of [true, false]) for (let i = 0; i < shapesOf(h); i++) sound(homeModel(h, fine, i)!);
     for (const r of ROOFS) for (const p of PIECES) for (const fine of [true, false]) sound(hallPiece(r, p, fine));
     for (const r of ROOFS) for (const inn of [true, false]) sound(porch(r, inn));
     // From high up: some twenty triangles a house, a handful a wall.

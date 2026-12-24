@@ -27,7 +27,11 @@ export const SKINS: readonly Skin[] = [
   { wall: [0.165, 0.112, 0.068], wallOf: S.PLANK, roof: [0.140, 0.120, 0.090], roofOf: S.SHINGLE, cloth: [0.30, 0.24, 0.14], moss: 0.6 }, // 14 barns
   { wall: [0.40, 0.31, 0.20], wallOf: S.PLASTER, roof: [0.235, 0.110, 0.055], roofOf: S.SHINGLE, cloth: [0.16, 0.08, 0.20], moss: 0.2 }, // 15 Bree, tiles
   { wall: [0.20, 0.19, 0.18], wallOf: S.RUBBLE, roof: [0.13, 0.12, 0.10], roofOf: S.SHINGLE, cloth: [0.17, 0.08, 0.23], moss: 0.6 }, // 16 a hidden door
+  { wall: [0.50, 0.455, 0.360], wallOf: S.PLASTER, roof: [0.190, 0.116, 0.062], roofOf: S.SCALE, cloth: [0.30, 0.20, 0.07], moss: 0.15 }, // 17 Elves, bronze
+  { wall: [0.46, 0.455, 0.400], wallOf: S.PLASTER, roof: [0.120, 0.165, 0.095], roofOf: S.SCALE, cloth: [0.14, 0.22, 0.12], moss: 0.35 }, // 18 Elves, leaf
 ];
+/** Added to a skin: its door is a hidden one. */
+export const HIDES = 32;
 export const SECRET = 16;
 /** What the rest is of: colour, layer, gloss. WALL, ROOF and CLOTH are the skin's. */
 const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
@@ -139,6 +143,8 @@ void main() {
   vUv = aM.yz * aI.w;
   p.z += mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
+  bool hides = skin >= ${HIDES} || skin == ${SECRET};
+  if (skin >= ${HIDES}) skin -= ${HIDES};
   float seed = aJ.w, s2 = fract(seed * 17.31), s3 = fract(seed * 41.7);
   vec4 st = STUFFS[k];
   vec3 col = st.rgb;
@@ -147,7 +153,7 @@ void main() {
   if (k == ${M.WALL}) { col = WALLS[skin] * (0.84 + 0.32 * s2) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), s3); layer = OF[skin].x; moss = MOSS[skin] * 0.6; }
   else if (k == ${M.ROOF}) { col = ROOFS[skin] * (0.78 + 0.44 * s3) * mix(vec3(1.1, 0.98, 0.86), vec3(0.94, 1.0, 1.05), s2); layer = OF[skin].y; moss = MOSS[skin]; if (layer == ${S.THATCH}) st.a = 0.04; }
   else if (k == ${M.CLOTH}) col = CLOTHS[skin] * (0.7 + 0.6 * s2);
-  else if (k == ${M.DOOR}) col = skin == ${SECRET} ? vec3(0.170, 0.075, 0.230) : DOORS[int(s2 * 5.99)];
+  else if (k == ${M.DOOR}) col = hides ? vec3(0.185, 0.080, 0.260) : OF[skin].y == ${S.SCALE} ? vec3(0.40, 0.255, 0.080) : OF[skin].x == ${S.ASHLAR} ? vec3(0.075, 0.075, 0.082) : DOORS[int(s2 * 5.99)];
   else if (k == ${M.FLOOR}) { col = FLOORS[skin] * (0.9 + 0.2 * s2); layer = OF[skin].y == ${S.SCALE} || OF[skin].x == ${S.ASHLAR} ? ${S.FLAG} : OF[skin].x == ${S.RUBBLE} || OF[skin].x == ${S.CLOTH} ? ${S.EARTH} : ${S.PLANK}; }
   else if (k == ${M.STONE} || k == ${M.TURF}) moss = 0.5;
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;

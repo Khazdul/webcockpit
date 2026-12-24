@@ -48,8 +48,9 @@ export function shapeOf(key: Key): Shape {
   const was = shapes.get(key);
   if (was) return was;
   const [what, name, more] = key.split(':') as [string, string, string | undefined];
+  const other = more && what === 'home' ? Number(more) - 1 : 0;
   const s = ((): Shape => {
-    if (what === 'home') return { shapes: trio(homeModel(name as Home, true, more === '2')!, homeModel(name as Home, false, more === '2')!, farHome(name as Home)), steps: HOUSE };
+    if (what === 'home') return { shapes: trio(homeModel(name as Home, true, other)!, homeModel(name as Home, false, other)!, farHome(name as Home, other)), steps: HOUSE };
     if (what === 'hall') return { shapes: trio(hallPiece(name as Roof, more as Piece, true), hallPiece(name as Roof, more as Piece, false), hallPiece(name as Roof, more as Piece, false, true)), steps: HOUSE };
     if (what === 'yard') {
       const far = farYard(name as Yard);
@@ -87,6 +88,8 @@ export class Dusk {
   private made: Thing[] = [];
   /** For live.ts: where smoke rises. */
   smoke: Float32Array = new Float32Array(0);
+  /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
+  bare: ReadonlySet<number> = new Set();
   private placing: Placing | null = null;
 
   constructor(private readonly gl: GL, glsl: Glsl, landVs: string) {
@@ -105,6 +108,7 @@ export class Dusk {
     yield* this.matter.make();
     const placing = (this.placing = new Placing(o, grown));
     yield* placing.all();
+    this.bare = placing.bare;
     const chunks = grown.cols * grown.rows;
     const { spots, smoke, lists } = placing.out;
     for (const [key, of] of lists) {

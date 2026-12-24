@@ -21,9 +21,9 @@ function wall(k: Kit, a: number, b: number, n: number): void {
   k.quad([a, t, -0.2], [a, -t, -0.2], [a, -t, HIGH], [a, t, HIGH], M.WALL).quad([b, -t, -0.2], [b, t, -0.2], [b, t, HIGH], [b, -t, HIGH], M.WALL);
 }
 const post = (k: Kit, x: number): Kit => k.box(x - 0.024, x + 0.024, -0.046, 0.046, -0.2, HIGH + 0.018, M.BEAM, 'b');
-const stool = (k: Kit, x: number, y: number): Kit => k.lathe(x, y, [[0.024, 0.05], [0.026, 0.06], [0, 0.06]], 7, M.PLANK, 1).beam([x - 0.012, y, 0], [x - 0.004, y, 0.05], 0.009).beam([x + 0.012, y, 0], [x + 0.004, y, 0.05], 0.009);
-const mug = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.009, z], [0.009, z + 0.02], [0, z + 0.017]], 5, M.IRON, 1);
-const candle = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.006, z], [0.006, z + 0.022]], 5, M.PALE, 1).lathe(x, y, [[0.006, z + 0.022], [0.008, z + 0.032], [0, z + 0.05]], 5, M.LAMP, 1).gleam(x, y, z + 0.035, 0.05);
+const stool = (k: Kit, x: number, y: number): Kit => k.lathe(x, y, [[0.026, 0], [0.019, 0.022], [0.024, 0.044], [0.033, 0.046], [0.033, 0.06], [0, 0.062]], 8, M.PLANK, 0.8);
+const mug = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.0135, z], [0.0135, z + 0.026], [0, z + 0.022]], 6, M.IRON, 1);
+const candle = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.02, z], [0.017, z + 0.007], [0.0095, z + 0.008], [0.0095, z + 0.03]], 6, M.PALE, 1).lathe(x, y, [[0.007, z + 0.03], [0.011, z + 0.042], [0, z + 0.066]], 5, M.LAMP, 1).gleam(x, y, z + 0.035, 0.05);
 const barrel = (k: Kit, x: number, y: number, r: number, h: number): Kit => k.lathe(x, y, [[r * 0.82, 0], [r, h * 0.5], [r * 0.82, h], [r * 0.7, h - 0.006], [0, h - 0.006]], 9, M.PLANK, 0.75).lathe(x, y, [[r * 0.93, h * 0.2], [r * 0.97, h * 0.27]], 9, M.IRON, 0.5).lathe(x, y, [[r * 0.98, h * 0.72], [r * 0.94, h * 0.79]], 9, M.IRON, 0.5);
 
 /** Those against a wall have it behind them, at +y; those of a corner have the corner at (+x, +y) of their middle. */
@@ -39,14 +39,14 @@ export function innerModel(what: Inner): Model {
       k.put(-0.15, 0, 0, 0.5, () => { k.box(0, 0.28, -0.011, 0.011, -0.02, HIGH - 0.015, M.DOOR, 'b').box(0.24, 0.255, -0.02, 0.02, 0.1, 0.118, M.GOLD, ''); });
       break;
     case 'table':
-      k.box(-0.2, 0.2, -0.062, 0.062, 0.08, 0.094, M.PLANK, '');
-      for (const x of [-0.17, 0.17]) k.box(x - 0.012, x + 0.012, -0.045, 0.045, 0, 0.08, M.BEAM, 'tb');
-      for (const y of [-0.115, 0.115]) { k.box(-0.19, 0.19, y - 0.022, y + 0.022, 0.044, 0.054, M.PLANK, ''); for (const x of [-0.16, 0.16]) k.box(x - 0.01, x + 0.01, y - 0.016, y + 0.016, 0, 0.044, M.BEAM, 'tb'); }
+      k.box(-0.205, 0.205, -0.075, 0.075, 0.078, 0.097, M.PLANK, '').box(-0.16, 0.16, -0.012, 0.012, 0.022, 0.04, M.BEAM, '');
+      for (const x of [-0.17, 0.17]) k.box(x - 0.019, x + 0.019, -0.052, 0.052, 0, 0.078, M.BEAM, 'tb');
+      for (const y of [-0.125, 0.125]) { k.box(-0.19, 0.19, y - 0.027, y + 0.027, 0.04, 0.056, M.PLANK, ''); for (const x of [-0.15, 0.15]) k.box(x - 0.016, x + 0.016, y - 0.022, y + 0.022, 0, 0.04, M.BEAM, 'tb'); }
       candle(k, 0.0, 0, 0.094); mug(k, -0.12, -0.025, 0.094); mug(k, 0.1, 0.025, 0.094); mug(k, 0.14, -0.02, 0.094);
       k.lathe(-0.06, 0.02, [[0.03, 0.095], [0.034, 0.102], [0, 0.099]], 8, M.PALE, 1).lump([-0.06, 0.02, 0.106], [0.018, 0.015, 0.01], 0, 0.1, 3, M.HAY);
       break;
     case 'round':
-      k.lathe(0, 0, [[0.085, 0.078], [0.088, 0.09], [0, 0.09]], 12, M.PLANK, 0.9).lathe(0, 0, [[0.04, 0], [0.014, 0.02], [0.014, 0.078]], 6, M.BEAM, 0.5);
+      k.lathe(0, 0, [[0.088, 0.074], [0.092, 0.092], [0, 0.092]], 14, M.PLANK, 0.9).lathe(0, 0, [[0.055, 0], [0.026, 0.022], [0.022, 0.05], [0.034, 0.074]], 8, M.BEAM, 0.5);
       for (const [x, y] of [[-0.12, 0.04], [0.11, 0.06], [0.03, -0.125]] as const) stool(k, x, y);
       candle(k, 0.01, 0.01, 0.09); mug(k, -0.045, 0.02, 0.09); mug(k, 0.045, -0.03, 0.09);
       break;
@@ -87,7 +87,7 @@ export function innerModel(what: Inner): Model {
       return k.done(true);
     case 'hay':
       k.lump([0.02, 0.02, 0.01], [0.11, 0.1, 0.09], 1, 0.2, 4, M.HAY).lump([-0.08, -0.05, 0.005], [0.06, 0.05, 0.035], 1, 0.3, 9, M.HAY);
-      for (const y of [-0.13]) { k.box(-0.13, 0.13, y - 0.008, y + 0.008, 0.045, 0.06, M.PLANK, '').box(-0.13, 0.13, y - 0.008, y + 0.008, 0.095, 0.11, M.PLANK, ''); for (const x of [-0.125, 0.125]) k.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, 0, 0.135, M.BEAM, 'b'); }
+      for (const y of [-0.13]) { k.box(-0.13, 0.13, y - 0.008, y + 0.008, 0.045, 0.06, M.PLANK, '').box(-0.13, 0.13, y - 0.008, y + 0.008, 0.095, 0.11, M.PLANK, ''); for (const x of [-0.125, 0.125]) k.box(x - 0.016, x + 0.016, y - 0.016, y + 0.016, 0, 0.14, M.BEAM, 'b'); }
       break;
     case 'anvil':
       k.lathe(0, 0, [[0.045, 0], [0.04, 0.05], [0, 0.05]], 8, M.BARK, 0.8).box(-0.016, 0.016, -0.02, 0.02, 0.05, 0.075, M.IRON, 'b').box(-0.04, 0.03, -0.02, 0.02, 0.075, 0.095, M.IRON, '').tri([0.03, -0.018, 0.094], [0.075, 0, 0.09], [0.03, 0.018, 0.094], M.IRON).tri([0.03, 0.018, 0.077], [0.075, 0, 0.09], [0.03, -0.018, 0.077], M.IRON);

@@ -14,9 +14,9 @@ const FORM: Partial<Record<Home, readonly [Form, number, number]>> = {
   tent: ['tent', 0, 0.7], pavilion: ['tent', 0.42, 0.95], flet: ['tent', 0.62, 1.15], mill: ['tent', 0.6, 1.0], hovel: ['tent', 0.12, 0.45],
   tower: ['block', 0, 1.15], dwarven: ['block', 0, 0.62], ruin: ['block', 0, 0.36], barn: ['gable', 0.36, 0.86], hut: ['gable', 0.26, 0.6], cottage: ['gable', 0.26, 0.72], thatched: ['gable', 0.24, 0.74],
 };
-export function farHome(home: Home): Model {
+export function farHome(home: Home, other = 0): Model {
   const k = new Kit();
-  const [form, eave, top] = FORM[home] ?? ['gable', 0.42, 0.92];
+  const [form, eave, top] = (home === 'elven' && other === 1 ? (['tent', 0.6, 1.35] as const) : FORM[home]) ?? ['gable', 0.42, 0.92];
   const [x, y] = [0.4, 0.33];
   const at: V[] = [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]];
   const walls = (h: number, part: number): void => at.forEach((a, i) => {

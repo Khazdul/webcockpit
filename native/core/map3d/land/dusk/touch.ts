@@ -63,7 +63,9 @@ void main() {
     o.g = vI.y * pow(max(0.0, 1.0 - r), 1.8);
     o.b = o.g > 0.004 ? vI.z : 0.0;
   } else {
-    float e = max(abs(vAt.x) / vHalf.x, abs(vAt.y) / vHalf.y);
+    // (Elves' courts have round corners.)
+    vec2 q = abs(vAt) / vHalf;
+    float e = vI.z > 0.5 ? pow(dot(q * q * q, q * q * q), 1.0 / 6.0) : max(q.x, q.y);
     float w = smoothstep(1.0, 0.72, e + 0.42 * (noise(vP * 3.1) - 0.5) + 0.2 * (noise(vP * 9.0) - 0.5));
     o.a = vI.z > 0.5 ? (w > 0.02 ? 0.5 + 0.5 * w * vI.y : 0.0) : 0.5 * w * vI.y;
   }
