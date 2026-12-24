@@ -90,6 +90,9 @@ little as possible (track `place`).
 Refined: three modes, Off / Near (at least 5 steps, to start with) / All, and for every kind of map, not Landscape alone. My addition, told to the owner: remembered for each kind
 of map, and pointing at a room shows its connections whole.
 
+**The landscape is chosen** (2026-12-24): C, "the film at dusk", best in general. From A the hobbit holes: inside one sees the hill's edges as outer walls, not walls, and
+flower beds outside. From B the cobbles with grass edges. Room grid and connections: just right as they are.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
