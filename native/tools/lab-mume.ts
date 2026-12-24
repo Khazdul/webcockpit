@@ -1,6 +1,6 @@
 // A stand-in for MUME that walks the real map (public/map/arda.mm2), for
 // trying what changes with the place: node tools/lab-mume.ts [port] [seconds]
-// (seconds 0: until stopped). Any name and password. Then:
+// (seconds 0: until stopped). Any name and password: the character is called so. Then:
 //   n s e w u d      a step, as the map has it (closed and hidden doors too)
 //   goto <text>      the first room of that name (goto #<index>: that room; goto terrain cavern [n])
 //   walk <moves>     several, one each PACE ms (default 250): walk 20 wanders so far, walk nnee goes so
@@ -9,6 +9,7 @@
 //   vitals <json>    Char.Vitals as given;  gmcp <Package> <json>: anything;  say <text>: a line of text
 //   known            Room.Known as mume.org/help/gmcp_room.known has it: the list when the client asks, `known <n>` adds rooms it sees
 //   crowd [few|many]   who is in the room (Room.Chars); arrive, leave: one more, one less
+//   flood [n]       n blows of a fight, 200 a second
 //   tell, group, hurt, fight, stun, stand        a few things ready made
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -42,6 +43,7 @@ net.createServer((s) => {
   s.on('error', () => {});
   let at = Math.max(0, START);
   let step = 0;
+  let name = 'Gittan';
   let buf = Buffer.alloc(0);
   let walking: ReturnType<typeof setInterval> | undefined;
   const say = (text: string): void => void s.write(Buffer.concat([Buffer.from(`${text}\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`), GA]));
@@ -78,7 +80,7 @@ net.createServer((s) => {
     return true;
   };
   const world = (): void => {
-    gmcp('Char.Name', { name: 'Gittan', fullname: 'A Mock' });
+    gmcp('Char.Name', { name, fullname: 'A Mock' });
     gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
     gmcp('Char.Vitals', { hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, xp: 9500000, tp: 40000, position: 'standing', weather: ' ', fog: null, light: '*' });
     gmcp('Comm.Channel.List', [{ name: 'tales', caption: 'Tales' }, { name: 'tells', caption: 'Tells' }, { name: 'says', caption: 'Says' }]);
@@ -87,7 +89,10 @@ net.createServer((s) => {
   s.write(Buffer.concat([Buffer.from('A stand-in for MUME, on the real map.\r\n\r\nBy what name do you wish to be known? '), GA]));
   const line = (l: string): void => {
     process.stdout.write(`< ${JSON.stringify(l)}\n`);
-    if (step === 0) return step++, void s.write(Buffer.concat([Buffer.from([255, 251, 1]), Buffer.from('Account pass phrase: '), GA]));
+    if (step === 0) {
+      if (l.trim()) name = l.trim()[0]!.toUpperCase() + l.trim().slice(1).toLowerCase();
+      return step++, void s.write(Buffer.concat([Buffer.from([255, 251, 1]), Buffer.from('Account pass phrase: '), GA]));
+    }
     if (step === 1) {
       step++;
       s.write(Buffer.from([255, 252, 1]));
@@ -147,6 +152,14 @@ net.createServer((s) => {
         }
       case 'say':
         return say(rest);
+      case 'flood': {
+        let left = Number(more[0] ?? 400);
+        const pour = setInterval(() => {
+          for (let i = 0; i < 4 && left > 0; i++, left--) say(`${left} A cave troll swings a huge club at Borin, who parries it with a dwarven axe and steps aside.\r\n\x1b[33mAn orc soldier\x1b[0m hits you \x1b[31mhard\x1b[0m.`);
+          if (left <= 0) clearInterval(pour);
+        }, 20);
+        return;
+      }
       case 'known':
         for (let r = at; r < map.roomCount && r < at + Number(more[0] ?? 5) * 6; r++) if (map.serverId[r]) gmcp('Room.Known.Add', map.serverId[r]);
         return say('You know more of the world.');
@@ -155,7 +168,7 @@ net.createServer((s) => {
         return say("Borin tells you 'on my way'");
       case 'group':
         gmcp('Group.Set', [
-          { id: 1, name: 'Gittan', type: 'you', hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
+          { id: 1, name, type: 'you', hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
           { id: 2, name: 'Borin', type: 'ally', 'hp-string': 'hurt', position: 'standing', room: map.names[at], mapid: map.serverId[at] },
           { id: 3, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
         ]);
