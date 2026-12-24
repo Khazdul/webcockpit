@@ -9,6 +9,7 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+import { waterNear } from './shore';
 import { type Bridge, DX, DY, boatAt, bridgeAt, ferryAt } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
@@ -20,7 +21,7 @@ export const TONE = {
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab', 'bridge', 'planks', 'boat', 'ferry'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'house', 'wall', 'crag', 'door', 'slab', 'bridge', 'arches', 'planks', 'boat', 'ferry'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const mix32 = (a: number): number => {
@@ -173,7 +174,7 @@ export class Grown {
     if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
     const b = this.bridges.get(r);
-    if (b) return this.add(b.stone ? 'bridge' : 'planks', x + 0.5, y + 0.5, b.north ? Math.PI / 2 : 0, 1, 1, b.arch, (b.stone ? TONE.dry : TONE.wood) + 0.5 + Math.max(-0.49, Math.min(0.49, b.slope / 2)), b.at);
+    if (b) return this.add(!b.stone ? 'planks' : b.great ? 'arches' : 'bridge', x + 0.5, y + 0.5, b.north ? Math.PI / 2 : 0, 1, 1, b.arch, (b.stone ? TONE.dry : TONE.wood) + 0.5 + Math.max(-0.49, Math.min(0.49, b.slope / 2)), b.at);
     if (this.ferries.has(r)) return this.add('ferry', x + 0.5, y + 0.5, 0, 0.7, 0.62, 0.3, TONE.wood + 0.5, AFLOAT);
     if (r >= 0 && o.inside[r] === BUILDING) return this.building(r, x, y);
     if (r >= 0 && o.inside[r] === CAVE) return this.cave(r, x, y);
@@ -237,7 +238,8 @@ export class Grown {
     if (t === T.MOUNTAINS && o.corner[c + Math.floor(c / o.w)]! > 4.4) trees = 0;
     if (r >= 0 && (t === T.CITY || isWet(t))) return;
     for (let k = 0; k < trees + bushes + rocks; k++) {
-      const p = this.spot(r, x, y, k, k < trees ? 0.1 : 0.05);
+      // (Another place when the first is in the river.)
+      const p = [k, k + 31, k + 62].map((n) => this.spot(r, x, y, n, k < trees ? 0.1 : 0.05)).find((q) => q && this.dry(q[0], q[1], k < trees ? 0.2 : 0.3));
       if (!p) continue;
       const v = chance(x, y, k + 20);
       if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? (r < 0 ? 0.56 : 0.48) : 0.44);
@@ -251,6 +253,10 @@ export class Grown {
     }
   }
 
+  /** No water there, or less than so much. */
+  private dry(x: number, y: number, much = 0.3): boolean {
+    return waterNear(this.o, x, y, (r) => this.bridges.has(r) || this.ferries.has(r)) < much;
+  }
   /** A place for a thing in the cell that is in nobody's way, or null. */
   private spot(r: number, x: number, y: number, k: number, wide: number): [number, number] | null {
     const { o } = this;
@@ -316,6 +322,7 @@ export class Grown {
     const t = (k + 0.5 + (chance(x, y, k * 3 + d) - 0.5) * 0.5) / n;
     const off = (chance(x, y, k * 5 + d + 9) - 0.5) * 0.08;
     const v = chance(x, y, k * 11 + d) * 0.99;
+    if (kind === 'bush' && !this.dry(d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t)) return;
     this.add(kind, d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t, v * 6.28, s * 1.15, s, s, tone + v);
   }
   /** `side`'s way out has a door. */

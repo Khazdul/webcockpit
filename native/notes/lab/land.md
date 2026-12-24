@@ -14,7 +14,7 @@ fish rings, camp fires, glow-worms at night, windows that are lit at dusk and go
 has no seasons (the owner). With Weather off nothing of this is there and the water is still.
 
 By the water and under the rock (`land/crossing.ts`, read out of the map; pure): a bridge where a way goes from land to land with water beside (a room named
-so, or a road with water on both sides), of stone or of wood by its name; the river goes on under it and one walks on it (`Style.rise`). Boats ride where the map
+so, or a road with water on both sides), of stone (one vault; the great old ones three) or of wood by its name; the river goes on under it and one walks on it (`Style.rise`). Trees and bushes keep off the water, whose edge the shader bends (`land/shore.ts` has the same sums). Boats ride where the map
 has a boat or a ferry, or the room is a dock or a pier, and the water is right beside; Bucklebury Ferry is a ferry, not a house. In caves fires burn where the
 name or the text says so and torches hang where it says so or the map has the room as lit; not those the text calls burnt out, empty or old.
 

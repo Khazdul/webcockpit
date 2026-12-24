@@ -418,7 +418,7 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
 type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft' | 'span';
 /** Not seen from high up. */
 const TINY: ReadonlySet<Kind> = new Set<Kind>(['bush', 'rock', 'door', 'boat', 'ferry']);
-const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', planks: 'span', boat: 'house', ferry: 'house' };
+const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house' };
 
 class Things {
   readonly far: Mesh | null;

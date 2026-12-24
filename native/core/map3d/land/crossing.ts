@@ -14,6 +14,8 @@ export interface Bridge {
   /** It goes north and south (else east and west). */
   north: boolean;
   stone: boolean;
+  /** One of the great old ones: of three arches. */
+  great: boolean;
   /** Its height in the middle without the arch, how much it rises along its way, and the arch. */
   at: number;
   slope: number;
@@ -24,6 +26,7 @@ const BRIDGE = /bridge/i;
 /** The room is beside the bridge, or below it; or it is no work of hands. */
 const NOT = /\b(under|beneath|below|near|nearing|before|behind|after|by|approaching|(north|south|east|west|end|path|trail|road|foot|top) (of|by|to|near)|overlook|natural|drawbridge)\b|bridgefields|crossing at|trail between|\binn\b/i;
 const WOOD = /wood|plank|rope|rickety|log\b|tree|trunk|flimsy|creaking|decrepit|rotten|hastily|web\b/i;
+const GREAT = /brandywine|\blast bridge|mitheithel|bruinen|great|mighty/i;
 const STONE = /stone|graceful|arched|\blast\b|brandywine|iron|gilded|mountain/i;
 
 /** The room of layer 0 on that side, or -1. */
@@ -54,7 +57,7 @@ export function bridgeAt(o: World, r: number): Bridge | null {
     const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
     const at = (s: number): number => heightAt(o, x + (north ? 0 : s * SPAN), y + (north ? s * SPAN : 0));
     const [from, to] = [at(-1), at(1)];
-    return { north, stone, at: (from + to) / 2 + 0.02, slope: (to - from) / (2 * SPAN), arch: stone ? 0.13 : 0.06 };
+    return { north, stone, great: stone && GREAT.test(name), at: (from + to) / 2 + 0.02, slope: (to - from) / (2 * SPAN), arch: stone ? 0.13 : 0.06 };
   }
   return null;
 }

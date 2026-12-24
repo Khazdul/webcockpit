@@ -8,6 +8,7 @@ import { whole } from '../core/map3d/slow';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
+import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
@@ -279,7 +280,7 @@ describe('the parchment', () => {
 describe('what people have made by the water and under the rock', () => {
   const is = (name: string): number => map.names.findIndex((n, r) => n === name && map.z[r] === 0);
   it('finds the bridges, not what lies beside or under them, nor a ford', () => {
-    expect(bridgeAt(o, is('Brandywine Bridge'))).toMatchObject({ north: false, stone: true });
+    expect(bridgeAt(o, is('Brandywine Bridge'))).toMatchObject({ north: false, stone: true, great: true });
     expect(bridgeAt(o, is('Bridge across Stockbrook'))).toMatchObject({ north: true, stone: true });
     expect(bridgeAt(o, is('A Wooden Bridge'))).toMatchObject({ stone: false });
     expect(bridgeAt(o, roomOn(o, 45, -47, 0))).toMatchObject({ stone: false }); // (its door is a plank)
@@ -293,6 +294,20 @@ describe('what people have made by the water and under the rock', () => {
       for (const s of [-SPAN, SPAN]) expect(Math.abs(deckAt(b, s) - heightAt(o, x + (b.north ? 0 : s), y + (b.north ? s : 0)))).toBeLessThan(0.05);
       expect(Math.abs(b.slope)).toBeLessThan(0.98);
     }
+  });
+  it('keeps the trees off the water, and the river under its bridges', () => {
+    const g = new Grown(o);
+    whole(g.grow());
+    const over = (r: number): boolean => g.bridges.has(r);
+    let n = 0;
+    for (const kind of ['oak', 'pine', 'birch', 'gnarl'] as const) {
+      const { data } = g.of(kind);
+      for (let i = 0; i < data.length; i += EACH * 5, n++) expect(waterNear(o, data[i]!, data[i + 1]!, over)).toBeLessThan(0.21);
+    }
+    expect(n).toBeGreaterThan(1000);
+    const r = is('Brandywine Bridge');
+    expect(waterNear(o, map.x[r]! + 0.5, map.y[r]! + 0.5, over)).toBeGreaterThan(0.46);
+    expect(waterNear(o, map.x[r]! + 0.5, map.y[r]! + 0.5, () => false)).toBeLessThan(0.46);
   });
   it('has boats where the map has them and there is water, and the ferry in the river', () => {
     expect(boatAt(o, roomOn(o, 167, -77, 0))).toBe(0);

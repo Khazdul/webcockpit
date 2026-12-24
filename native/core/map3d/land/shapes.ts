@@ -108,7 +108,7 @@ export type Pair = readonly [Float32Array, Float32Array];
 export interface Shapes {
   oak: Pair; pine: Pair; birch: Pair; gnarl: Pair; bush: Pair; rock: Pair;
   house: Float32Array; wall: Float32Array; crag: Float32Array; door: Float32Array; slab: Float32Array;
-  bridge: Float32Array; planks: Float32Array; boat: Float32Array; ferry: Float32Array;
+  bridge: Float32Array; arches: Float32Array; planks: Float32Array; boat: Float32Array; ferry: Float32Array;
 }
 
 export function shapes(): Shapes {
@@ -178,10 +178,10 @@ export function shapes(): Shapes {
 
   // Bridges lie along x, their deck's ends at z = 0 and its middle an arch (1) higher.
   const arc = (x: number): number => 1 - (x / SPAN) ** 2;
-  const span = (x0: number, x1: number, y0: number, y1: number, over: number, under: number, part: number, to: Shape): void => {
+  const span = (x0: number, x1: number, y0: number, y1: number, over: number, under: number, part: number, to: Shape, under1 = under): void => {
     const [a, b] = [arc(x0), arc(x1)];
     const up = (x: number, y: number, z: number): V => [x, y, z];
-    const [ta, tb, ba, bb] = [a + over, b + over, a + under, b + under];
+    const [ta, tb, ba, bb] = [a + over, b + over, a + under, b + under1];
     to.quad(up(x0, y0, ta), up(x1, y0, tb), up(x1, y1, tb), up(x0, y1, ta), part);
     to.quad(up(x0, y0, ba), up(x1, y0, bb), up(x1, y0, tb), up(x0, y0, ta), part);
     to.quad(up(x1, y1, bb), up(x0, y1, ba), up(x0, y1, ta), up(x1, y1, tb), part);
@@ -189,15 +189,40 @@ export function shapes(): Shapes {
     to.quad(up(x0, y1, ba), up(x0, y0, ba), up(x0, y0, ta), up(x0, y1, ta), part);
   };
   // (Its height is times the arch, 0.13 of a room or 0.06.)
-  const bridge = new Shape();
-  for (let i = 0; i < 10; i++) {
-    const [a, b] = [-SPAN + (i * SPAN) / 5, -SPAN + ((i + 1) * SPAN) / 5];
-    // Its sides reach down into the water but for the opening.
-    const foot = Math.abs((a + b) / 2) > 0.27 ? -3.4 : -0.75;
-    span(a, b, -0.17, 0.17, 0, foot, P.STONE, bridge);
-    for (const s of [-1, 1]) span(a, b, s * 0.2 - 0.035, s * 0.2 + 0.035, 0.62, foot, P.STONE, bridge);
-  }
-  for (const x of [-SPAN, SPAN]) for (const s of [-1, 1]) bridge.box(x - 0.055, x + 0.055, s * 0.2 - 0.055, s * 0.2 + 0.055, -1.5, 1.05, P.STONE);
+  const stone = (arches: readonly (readonly [number, number])[]): Float32Array => {
+    const to = new Shape();
+    const up = 0.13;
+    const [foot, crown] = [-3.6, -0.62];
+    const xs = [-SPAN, SPAN];
+    const n = arches.length > 1 ? 8 : 14;
+    for (const [c, r] of arches) for (let i = 0; i <= n; i++) xs.push(c - r * Math.cos((i / n) * Math.PI));
+    xs.sort((a, b) => a - b);
+    // How far down the wall goes there: to the vault, or into the water.
+    const vault = (x: number, c: number, r: number): number => arc(c) + crown - (r - Math.sqrt(Math.max(0, r * r - (x - c) ** 2))) / up;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const [a, b] = [xs[i]!, xs[i + 1]!];
+      if (b - a < 1e-6) continue;
+      const over = arches.find(([c, r]) => Math.abs((a + b) / 2 - c) < r);
+      const [ua, ub] = over ? [vault(a, ...over) - arc(a), vault(b, ...over) - arc(b)] : [foot, foot];
+      span(a, b, -0.17, 0.17, 0, ua, P.STONE, to, ub);
+      for (const s of [-1, 1]) span(a, b, s * 0.2 - 0.035, s * 0.2 + 0.035, 0.62, ua, P.STONE, to, ub);
+    }
+    // The ring of stones round each vault.
+    for (const [c, r] of arches) {
+      for (let i = 0; i < n; i++) {
+        const at = (k: number, q: number): readonly [number, number] => [c - q * Math.cos((k / n) * Math.PI), arc(c) + crown - (r - q * Math.sin((k / n) * Math.PI)) / up];
+        const [p, q, u, v] = [at(i + 0.06, r), at(i + 0.94, r), at(i + 0.94, r + 0.042), at(i + 0.06, r + 0.042)];
+        for (const s of [-1, 1]) {
+          const y = s * 0.243;
+          const [d, e, g, h]: V[] = [[p[0], y, p[1]], [q[0], y, q[1]], [u[0], y, u[1]], [v[0], y, v[1]]];
+          if (s < 0) to.quad(d!, e!, g!, h!, P.CHIMNEY);
+          else to.quad(h!, g!, e!, d!, P.CHIMNEY);
+        }
+      }
+    }
+    for (const x of [-SPAN, SPAN]) for (const s of [-1, 1]) to.box(x - 0.055, x + 0.055, s * 0.2 - 0.055, s * 0.2 + 0.055, -1.5, 1.05, P.STONE);
+    return to.data;
+  };
   const planks = new Shape();
   for (let i = 0; i < 17; i++) {
     const [a, b] = [-SPAN + (i * 2 * SPAN) / 17, -SPAN + ((i + 0.8) * 2 * SPAN) / 17];
@@ -235,7 +260,7 @@ export function shapes(): Shapes {
     for (const x of [-0.46, 0, 0.46]) ferry.box(x - 0.02, x + 0.02, s * 0.47 - 0.02, s * 0.47 + 0.02, 0.1, 0.78, P.WOOD);
   }
   return {
-    bridge: bridge.data, planks: planks.data, boat: boat.data, ferry: ferry.data,
+    bridge: stone([[0, 0.36]]), arches: stone([[-0.41, 0.15], [0, 0.19], [0.41, 0.15]]), planks: planks.data, boat: boat.data, ferry: ferry.data,
     oak: [oak, oak2], pine: [pine, pine2], birch: [birch, birch2], gnarl: [gnarl, gnarl2], bush: [bush, bush2], rock: [rock, rock2],
     house: h.data, wall: wall.data, crag: turned, door, slab,
   };
