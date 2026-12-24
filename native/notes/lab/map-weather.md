@@ -28,3 +28,17 @@ Fair weather with no mist or cloud asks for nothing of its own. On the battery: 
 
 **Look at it**: `node native/tools/map3d/look.mjs <folder> <shots.json>` with `"sky": {"weather": …}`; `"rest": 3` measures 3 s at rest.
 In the app: `tools/lab-mume.ts`, `sky "` rain, `sky *` snow, `sky ' =` fog.
+
+**Cost** (2026-12-24, the app at 3456 x 2160, Iris Xe, mains, the card free, `tools/map3d/drag.sh land 3`, `SKY='"'` for heavy rain):
+
+| turning (three seconds) / the wheel | pictures a second | behind the hand, median |
+|---|---|---|
+| near, fair | 61, 65, 65 / 63 | 12 to 14 / 18 ms |
+| near, heavy rain | 65, 65, 65 / 63 | 13 to 15 / 19 to 21 ms |
+| near, snow lying and falling | 65, 65, 65 / 64 | 13 to 14 / 19 ms |
+| near, rain in dense fog | 65, 63, 63 / 63 | 13 to 16 / 22 ms |
+| far (`ZOOM=-16`), fair | 58, 58, 53 / 48 | 18 to 20 / 31 ms |
+| far, heavy rain | 57, 55, 52 / 42 | 18 to 21 / 37 ms |
+
+At rest (look.mjs `rest`, the card's share of the time): near 18 % fair, 28 % rain, 27 % snow; middle 27, 44, 36 %; far 34, 49, 36 %.
+A picture of only the drops takes 2 to 3 ms, one of the land 17 to 33.
