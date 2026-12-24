@@ -17,11 +17,13 @@ export interface Draw extends Shared {
   s: SkyState;
   /** What a pass before this one left for the others (`clouds`, `rays` …); null: nothing now. */
   left: Record<string, Target | null>;
-  /** A picture of one's own at `k` px a logical px (at most the window's), kept from frame to frame until the window's size changes. */
+  /** A picture of one's own at `k` px a logical px (at most the window's), kept from frame to frame until the window's size changes or nobody has asked for it for a while. */
   picture(name: string, k: number, h?: number): Target;
   /** Draws in `t` from here on; `clear`: emptied first. */
   into(t: Target, clear?: boolean): void;
   blend(b: Blend): void;
+  /** Lays a picture of one's own over all of the target, times `k`. */
+  show(t: Target, k: number): void;
 }
 
 export interface Pass {
