@@ -787,8 +787,8 @@ void main() {
         const mine = from === f.over || to === f.over || from === f.scene.room || to === f.scene.room;
         if (this.crowd[i] && !mine) {
           const d = f.you ? Math.hypot(x - f.you[0], y - f.you[1]) : 99;
-          if (d > 3.6 || far > 9) continue;
-          a *= Math.min(1, (3.6 - d) / 1.2) * 0.8;
+          if (d > 2.5 || far > 9) continue;
+          a *= Math.min(1, (2.5 - d) / 0.9) * 0.6;
         }
         const pts: number[] = [];
         n++;
