@@ -2,6 +2,11 @@
 
 ## Start here
 
+**The lab (2026-12-24)** is on branch `native/lab`, worktree `../webcockpit-lab`: not on `main`, not pushed. `notes/lab.md` has what the
+owner chose, `notes/lab/<track>.md` what each part does and what it lacks. The owner tries it with `tools/lab-try.sh` (a copy of
+their data, no account). Next: their word on what goes to `main`; then the official latency series, Windows and macOS (notices are
+stubs there, the 3D maps and the new sky have only run on Linux with an Intel card), and an evening on the real MUME.
+
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 
@@ -307,3 +312,19 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   goes to the real account service by itself.
 - The scenes, the 222 tests, ending, two-starts, hang and login-restart pass. `pace.sh` was not run: it needs the machine alone.
 - Details and what is left: `platforms/linux/progress.md`.
+
+### 2026-12-24 (the lab: beyond the web client)
+
+- Built by twelve tracks at once, chosen by the owner from pictures and by trying: the map as landscape, board or parchment beside
+  the flat one; fog of war as ink that lifts; a search with every hit on the map, the way, pins and notes of one's own; map layers;
+  the map in a window of its own fills a screen; a new sky and weather, caves, houses and towns behind the client, small living
+  things; a Room pane; notices from the desktop; hidden exits in the text; the Settings popup set in order.
+- Not wanted: sound, seasons on the 3D map, search in saved evenings, the map over the game. Waits: area pictures, the journey film.
+- A tester played all of it together; its faults are mended (memory in 3D 1.1 GB to 0.5, the last character's place and route left).
+- Latency, unofficial (`pace.sh`): p90 of the text 1.72 to 1.76 ms, today's app 1.78 to 1.90. Mesa made a text wait for the picture before
+  it (`disable_throttling`, `platforms/linux`); the cure is a commit of its own (b0c805b9) and would help the released app.
+- Faults that `main` has too, mended here: Settings' tileset pictures past the popup's edge; the app ended when stderr could not be
+  written (bdc3959d); freed memory kept by every thread (ae8f6e96).
+- A test started an old build on the owner's own folder for two minutes (no `--dir`): nothing was lost, the owner was told. No build is
+  ever started without `--dir`.
+- Checks: 356 native tests, the Rust tests, six scenes (the picture of Settings renewed). Not run: the web's e2e, Windows, macOS.
