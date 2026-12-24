@@ -1,7 +1,8 @@
 // The weather's own V8 thread (app/src/sky.rs): the web client's weather
 // engine (src/weather/worker/engine.ts), unchanged, drawing through
 // gl-canvas.ts into two textures that the window lays under and over the
-// text. Messages are the engine's own (src/weather/protocol.ts) and `off`. On the
+// text. With `fresh` the app's own sky is drawn instead (sky2/engine.ts), by the
+// card right into them. Messages are the engine's own (src/weather/protocol.ts) and `off`. On the
 // start page it draws that page's own sky instead (sky-start.ts): `start`.
 
 import { type EngineHost, WeatherEngine } from '../../src/weather/worker/engine';
@@ -10,9 +11,12 @@ import { Balloons, type SendUp } from './balloons';
 import { drawn as artDrawn } from './page-paint';
 import { type StartPage, StartSky } from './sky-start';
 import { GlCanvas, drawn, drop, install, play, wrote } from './gl-canvas';
+import { Sky2 } from './sky2/engine';
+import type { PlaceKind } from './place';
 
-type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'>;
-export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | { t: 'off' };
+/** `fresh`: the app's own sky, at `scale` device px a logical px; `place`: where the character stands. */
+type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceKind };
+export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | { t: 'place'; kind: PlaceKind } | { t: 'off' };
 
 install();
 
@@ -28,6 +32,10 @@ const STILL_MS = 200;
 let engine: WeatherEngine | null = null;
 let layers: { back: GlCanvas; front: GlCanvas } | null = null;
 let page: StartSky | null = null;
+/** The app's own sky, when it was asked for, and whether a step of it drew. */
+let fresh: Sky2 | null = null;
+let freshDrew = false;
+let freshTurn = 0;
 let last = -FRAME_MS;
 let stepped = -FRAME_MS;
 let was = new Float32Array(0);
@@ -43,6 +51,7 @@ let focused = true;
 
 /** Hands what a step of the engine drew to the window. */
 function after(): void {
+  if (fresh) return afterFresh(fresh);
   const back = page?.out ?? layers?.back;
   if (!back) return;
   const list = drawn();
@@ -60,6 +69,19 @@ function after(): void {
   const front = page ? null : layers!.front;
   const sheet = balloons?.sheet;
   host.skyPresent(back.empty ? 0 : back.id, front && !front.empty ? front.id : 0, page !== null, sheet?.id ?? 0, sheet ? balloons!.used : 0, places);
+}
+/** The same with the app's own sky, which has drawn in the window's next picture already: only the balloons are played. */
+function afterFresh(sky: Sky2): void {
+  const places = balloons?.places ?? NO_PLACES;
+  const moved = places.length !== at0.length || places.some((v, i) => v !== at0[i]);
+  const list = drawn();
+  if (!freshDrew && !moved && !list.length) return;
+  if (list.length) play();
+  const sheet = balloons?.sheet;
+  const drew = freshDrew;
+  [shown, at0, freshDrew] = [false, places, false];
+  host.skyPresent(sky.empty ? 0 : -1, sky.empty || sky.frontEmpty ? 0 : -1, false, sheet?.id ?? 0, sheet ? balloons!.used : 0, places);
+  if (drew) took = host.now() - began;
 }
 const NO_PLACES = new Float32Array(0);
 let at0 = NO_PLACES;
@@ -81,7 +103,8 @@ function go(): void {
 }
 /** Nothing is drawn, and what was asked for never comes. */
 function end(): void {
-  engine = layers = page = null;
+  engine = layers = page = fresh = null;
+  freshDrew = false;
   drop();
   shown = true;
   wanted = [];
@@ -109,6 +132,7 @@ const hostOf = (alive: () => boolean): EngineHost => {
 function begin(m: Init): void {
   end();
   geom = m.geom;
+  if (m.fresh) return beginFresh(m);
   const { W, H, dpr } = m.geom;
   layers = { back: new GlCanvas(Math.round(W * dpr), Math.round(H * dpr)), front: new GlCanvas(Math.round(W * dpr), Math.round(H * dpr)) };
   const mine: WeatherEngine = new WeatherEngine(hostOf(() => engine === mine));
@@ -116,6 +140,42 @@ function begin(m: Init): void {
   mine.handle({ ...m, back: layers.back as unknown as OffscreenCanvas, front: layers.front as unknown as OffscreenCanvas });
   if (!focused) mine.handle({ t: 'focus', on: false });
 }
+
+function beginFresh(m: Init): void {
+  const own = {
+    begin: (w: number, h: number, fw: number, fh: number) => host.skyBegin(w, h, fw, fh) as unknown as [WebGLFramebuffer, WebGLFramebuffer],
+    mains: () => host.onMains(),
+    error: (where: string, e: unknown) => console.error('sky:', where, e instanceof Error ? e.message : e),
+  };
+  try {
+    fresh = new Sky2(own, { geom: m.geom, cats: m.cats, state: m.state, place: m.place, scale: m.scale ?? 1 });
+  } catch (e) {
+    // (A card that cannot: the web's engine can everywhere.)
+    own.error('start', e);
+    return begin({ ...m, fresh: false });
+  }
+  if (!focused) fresh.handle({ t: 'focus', on: false });
+  freshLoop();
+}
+/** Steps the app's own sky from now on, as often as it asks. */
+function freshLoop(): void {
+  const mine = fresh;
+  const turn = ++freshTurn;
+  const loop = (): void => {
+    if (fresh !== mine || !mine || turn !== freshTurn) return;
+    const t0 = host.now();
+    const { wait, drew } = mine.frame(t0);
+    freshDrew ||= drew;
+    // (What it asks of the card shows when the card is waited for: `skyPresent`.)
+    if (drew) setTimeout(() => mine.spent(took), 0);
+    began = t0;
+    setTimeout(() => fresh === mine && turn === freshTurn && onFrame(loop), Math.max(0, wait - FRAME_MS));
+  };
+  onFrame(loop);
+}
+/** When the last step of the app's own sky began, and what its picture took, ms. */
+let began = 0;
+let took = 0;
 
 function start(m: StartPage): void {
   if (page) return page.size(m);
@@ -132,7 +192,7 @@ function start(m: StartPage): void {
 }
 
 function send(m: SendUp): void {
-  if (!engine) return;
+  if (!engine && !fresh) return;
   balloons ??= new Balloons(() => geom!);
   const mine = balloons;
   const flying = mine.flying;
@@ -158,6 +218,11 @@ Object.assign(globalThis, {
     if (m.t === 'balloon') return send(m);
     if (m.t === 'geom') geom = m.g;
     if (m.t === 'pointer') return page?.pointer(m.x, m.y);
+    if (m.t !== 'off' && fresh) {
+      fresh.handle(m);
+      return freshLoop();
+    }
+    if (m.t === 'place') return;
     if (m.t !== 'off') return engine?.handle(m);
     end();
     host.skyPresent(0, 0, false);
@@ -166,6 +231,7 @@ Object.assign(globalThis, {
   skyFocus(on: number): void {
     focused = on !== 0;
     engine?.handle({ t: 'focus', on: focused });
+    fresh?.handle({ t: 'focus', on: focused });
   },
   /** The window has shown the last picture. */
   skyShown(): void {

@@ -290,6 +290,8 @@ struct App {
     /// `--after` seconds (1) and leave.
     shot: Option<(String, Instant)>,
     shot_after: Duration,
+    /// It stays after the picture.
+    snap: bool,
 }
 
 /// `--size 1200x760@1`, for the scenes of `reference/`: the client's window in device px, and the scale
@@ -789,7 +791,7 @@ impl App {
                 w.surface.swap().expect("swap");
             }
         }
-        if shot.is_some() {
+        if shot.is_some() && !std::mem::take(&mut self.snap) {
             // As a player's exit: everything is saved.
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
@@ -1452,6 +1454,12 @@ impl App {
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
+                self.shot_after = Duration::ZERO;
+                self.shot = Some((path, Instant::now()));
+                self.draw();
+            }
+            Snap(path) => {
+                self.snap = true;
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
                 self.draw();
@@ -2122,6 +2130,7 @@ fn main() {
         still: Instant::now(),
         lit: true,
         focused: false,
+        snap: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };

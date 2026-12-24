@@ -102,6 +102,10 @@ impl Clipboard {
 pub fn slept() -> Duration {
     here::slept()
 }
+/// The computer is on mains, or has no battery: the weather is drawn at its best then. Asked every few seconds.
+pub fn on_mains() -> bool {
+    here::on_mains()
+}
 /// The system watches over a link: one where nothing sent is acknowledged for
 /// `dead` ends with `TimedOut`. It asks by itself after a silence of the first of `ask`, and then every second.
 pub fn watch(s: &TcpStream, dead: Duration, ask: (Duration, Duration)) -> io::Result<()> {

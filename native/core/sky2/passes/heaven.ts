@@ -1,0 +1,298 @@
+// The sky itself: its colours through the day, the warm bands of a sunrise and
+// a sunset, the stars and the Milky Way, the moon in its phase, the red of a
+// darkness spell.
+
+import { type Draw, type Pass, SLOW, STILL } from '../pass';
+import { Program, Quads, type Target, full } from '../gl';
+import { SOFT } from '../glsl';
+import { type Rgb, type SkyState, mix3, times } from '../state';
+import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
+
+const SKY = `
+uniform vec3 uTop, uMid, uLow;      // the plain sky: overhead, halfway, where it fades out
+uniform vec3 uBands[4];             // a sunrise or sunset: at the horizon, over it, the violet, the blue above
+uniform vec4 uTurn;                 // its strength, where its horizon is (px), the red dusk, how far it is
+uniform vec2 uSun;
+uniform vec4 uGlow;                 // the light's haze: colour, strength
+uniform vec3 uShape;                // how far down it reaches (px), how much of a day it is, all of it (0 to 1)
+uniform vec4 uBandK;                // how much of the band on the left it keeps out of
+uniform float uGrey;
+void main() {
+  vec2 p = P;
+  float v = p.y / uShape.x;
+  // (Never quite even: a slow unevenness as of air.)
+  float air = noise(p * vec2(0.00022, 0.0005) + vec2(uTime * 0.0006, 0.0)).r - 0.5;
+  v += air * 0.10;
+  float night = pow(1.0 - smoothstep(0.0, 1.0, v), 1.25), day = 1.0 - smoothstep(0.10, 1.0, v);
+  float a = mix(night, day, uShape.y);
+  vec3 c = mix(uTop, uMid, smoothstep(0.0, 0.55, v));
+  c = mix(c, uLow, smoothstep(0.45, 1.0, v));
+  vec2 to = p - uSun;
+  float far = length(to * vec2(1.0, 1.25)) / uSize.x;
+  if (uTurn.x > 0.001) {
+    // The bands lie along the horizon and rise towards the sun; far from it they are lower, paler, more violet.
+    float up = (uTurn.y - p.y) / uTurn.y;
+    float lift = mix(0.85, 1.55, exp(-far * far * 3.5)) * (1.0 + air * 0.5);
+    float e = up / lift;
+    vec3 w = mix(uBands[0], uBands[1], smoothstep(-0.05, 0.22, e));
+    w = mix(w, uBands[2], smoothstep(0.16, 0.48, e));
+    w = mix(w, uBands[3], smoothstep(0.42, 0.95, e));
+    float warm = exp(-far * 1.9);
+    w = mix(mix(w, uBands[2], 0.45 * smoothstep(0.35, 1.1, far)), w * 1.15, warm);
+    // It fades out below the horizon, as the day's sky does.
+    float down = 1.0 - smoothstep(0.62, 1.12, p.y / uTurn.y);
+    float wa = down * mix(0.55, 1.0, warm);
+    c = mix(c, w, uTurn.x); a = mix(a, wa, uTurn.x);
+    float red = uTurn.z * exp(-pow(length(to * vec2(0.8, 1.6)) / (0.42 * uSize.x), 2.0));
+    c = mix(c, vec3(0.98, 0.33, 0.15), red * 0.55); a = max(a, red * 0.5);
+  }
+  float d = length(to) / uSize.x;
+  float haze = uGlow.w * (0.55 * exp(-d * 7.0) + 0.45 * exp(-d * 2.6)) * (1.0 - smoothstep(0.7, 1.0, p.y / (uSize.y * 0.86)));
+  vec3 rgb = c * a + uGlow.rgb * haze;
+  float k = mix(1.0, band(p.x), uBandK.x) * uShape.z;
+  o = dithered(vec4(rgb * k, sat(max(a, haze) * k)));
+}`;
+
+const RED = `
+uniform float uK, uLift;
+void main() {
+  vec2 q = P / uSize;
+  float n = noise(q * vec2(0.55, 0.4) + vec2(uTime * 0.006, -uTime * 0.011)).r, m = noise(q * vec2(1.3, 0.9) - vec2(uTime * 0.009, uTime * 0.004)).b;
+  float top = 1.0 - smoothstep(0.0, 0.62, q.y + (n - 0.5) * 0.5);
+  float side = max(1.0 - smoothstep(0.0, 0.9, length((q - vec2(1.0, 0.0)) * vec2(1.0, 0.75))), 0.75 * (1.0 - smoothstep(0.0, 0.5, length(q * vec2(1.0, 0.8)))));
+  float a = sat(max(top, side) * (0.45 + 0.9 * m * n)) * 0.85;
+  vec3 c = mix(vec3(0.16, 0.01, 0.025), vec3(0.52, 0.035, 0.05), a * (0.5 + m));
+  float l = uLift * (1.0 - smoothstep(0.0, 0.34, q.y + (n - 0.5) * 0.2)) * 0.42;
+  o = dithered(vec4(c * a * uK + vec3(0.62, 0.68, 0.82) * l, a * uK * 0.9 + l * 0.8));
+}`;
+
+// The Milky Way, made once for a size: a band of dust and light from the middle of the top down to the right.
+const MILK = `
+void main() {
+  vec2 q = P / uSize.y;
+  float W = uSize.x / uSize.y;
+  vec2 a = vec2(W * 0.50, -0.12), b = vec2(W * 1.02, 0.86), dir = normalize(b - a);
+  vec2 r = q - a; float along = dot(r, dir), across = dot(r, vec2(-dir.y, dir.x));
+  float warp = (noise(vec2(along * 0.35, across * 0.3)).r - 0.5) * 0.20;
+  float x = across + warp;
+  float wide = 0.115 + 0.05 * noise(vec2(along * 0.22, 0.3)).g;
+  float body = exp(-x * x / (wide * wide));
+  float fine = noise(vec2(along, across) * 0.85).r, more = noise(vec2(along, across) * 2.3 + 0.37).g;
+  float dust = smoothstep(0.42, 0.75, noise(vec2(along * 0.55, across * 1.25) + 0.21).b * 0.75 + fine * 0.35) * exp(-x * x / (wide * wide * 0.22));
+  float l = body * (0.32 + 0.9 * fine * fine + 0.35 * more) * (1.0 - 0.82 * dust);
+  float core = exp(-pow((along - 0.55) / 0.42, 2.0));
+  vec3 c = mix(vec3(0.42, 0.50, 0.78), vec3(0.86, 0.74, 0.66), sat(core * body * 1.1 - 0.15));
+  o = vec4(c * l * (0.55 + 0.75 * core), l);
+}`;
+const MILK_SHOW = `${SOFT}
+uniform sampler2D uMilk;
+uniform float uK;
+void main() { vec3 c = soft(uMilk, P / uSize).rgb * uK * smoothstep(0.35, 0.62, P.x / uSize.x); o = dithered(vec4(c, luma(c) * 0.5)); }`;
+
+const STAR_V = `
+layout(location=0) in vec4 aStar;   // x, y, size, brightness
+layout(location=1) in vec3 aLife;   // phase, pace, warmth
+out vec2 q; flat out vec4 c; flat out float big;
+uniform float uK;
+void main() {
+  vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  float r = max(aStar.z * 3.0, 1.6 / uScale);
+  float t = uTime * aLife.y + aLife.x;
+  // Low in the sky they twinkle more.
+  float deep = mix(0.16, 0.5, sat(aStar.y / uSize.y * 1.4));
+  float w = 1.0 - deep * (0.5 + 0.5 * sin(t)) * (0.5 + 0.5 * sin(t * 2.71 + aLife.x * 3.0));
+  float a = aStar.w * w * uK;
+  vec3 h = mix(vec3(0.74, 0.84, 1.0), vec3(1.0, 0.83, 0.64), aLife.z);
+  h = mix(h, h * vec3(1.0 + 0.25 * sin(t * 3.1), 1.0, 1.0 + 0.25 * cos(t * 3.7)), deep * step(1.0, aStar.z));
+  c = vec4(h * a, a);
+  big = step(1.0, aStar.z);
+  q = k * r / aStar.z;
+  vec2 p = aStar.xy + k * r;
+  gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const STAR = `
+in vec2 q; flat in vec4 c; flat in float big;
+void main() {
+  float d2 = dot(q, q);
+  float s = exp(-d2 * 2.6) + big * (0.16 * exp(-d2 * 0.5) + 0.35 * (exp(-abs(q.x) * 5.0) * exp(-q.y * q.y * 14.0) + exp(-abs(q.y) * 5.0) * exp(-q.x * q.x * 14.0)) * exp(-d2 * 0.22));
+  o = vec4(c.rgb * s, c.a * s * 0.6);
+}`;
+
+const MOON = `
+uniform vec4 uMoon;   // x, y, r, phase
+uniform vec4 uShow;   // by night, by day, the clouds' share
+void main() {
+  vec2 p = (P - uMoon.xy) / uMoon.z;
+  float r = length(p);
+  // Its light in the air: near and wide, more the fuller it is.
+  float full_ = 0.22 + 0.78 * uMoon.w;
+  float halo = 0.34 * exp(-max(r - 1.0, 0.0) * 1.7) + 0.13 * exp(-max(r - 1.0, 0.0) * 0.42) + 0.035 * exp(-max(r - 1.0, 0.0) * 0.12);
+  float ring = 0.012 * exp(-pow((r - 6.2) / 0.55, 2.0));
+  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x * step(1.0, r + 0.02);
+  float a = luma(rgb) * 0.5;
+  float cover = sat((1.0 - r) * uMoon.z * uScale + 0.5);
+  if (cover > 0.0) {
+    vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+    float ca = 1.0 - 2.0 * uMoon.w, sa = sqrt(max(0.0, 1.0 - ca * ca));
+    vec3 sun = vec3(sa, 0.0, -ca);
+    // The seas, the high lands, the craters with their rims.
+    vec2 m = mat2(0.8, 0.6, -0.6, 0.8) * p / (0.55 + 0.45 * n.z);
+    float warp = noise(m * 0.20 + 0.4).r - 0.5;
+    float sea = smoothstep(0.50, 0.64, noise(m * 0.115 + warp * 0.10 + vec2(0.18, 0.52)).r * 0.75 + noise(m * 0.3 + 0.7).g * 0.25);
+    float bump = 0.0, bright = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float f = 3.2 * pow(1.9, float(i)); vec2 g = m * f + float(i) * 7.3, id = floor(g);
+      for (int k = 0; k < 9; k++) {
+        vec2 cc = id + vec2(k % 3 - 1, k / 3 - 1), h = hash2(cc + 11.0); float rad = 0.12 + 0.30 * h.x * h.y;
+        vec2 e = g - cc - 0.2 - 0.6 * h; float q = length(e) / rad;
+        if (q < 1.35 && h.x > 0.45) { float w = smoothstep(1.35, 1.0, q) * smoothstep(0.0, 0.9, q); bump += w * dot(e / rad, -sun.xy) * 0.55 / (1.0 + float(i) * 0.4); bright += (0.10 * smoothstep(0.8, 1.0, q) * smoothstep(1.35, 1.0, q) - 0.05 * (1.0 - smoothstep(0.6, 0.9, q))) / (1.0 + float(i)); }
+      }
+    }
+    float ray = 0.12 * exp(-length(m - vec2(0.18, 0.62)) * 3.0) * (0.6 + 0.8 * noise(m * 0.9).b);
+    float albedo = 0.94 - 0.34 * sea + bright + ray + (noise(m * 1.7).r - 0.5) * 0.12;
+    float d = dot(n, sun) + bump * smoothstep(0.75, 0.1, abs(dot(n, sun)));
+    float lit = smoothstep(-0.03, 0.16, d) * (0.55 + 0.45 * sqrt(sat(d))) * mix(0.72, 1.0, sqrt(n.z));
+    vec3 day_ = vec3(0.98, 0.965, 0.92) * albedo * lit;
+    // The dark side has the earth's light.
+    vec3 disc = max(day_, vec3(0.055, 0.066, 0.092) * albedo * (1.3 - uMoon.w));
+    vec4 night = vec4(disc, 1.0) * cover * uShow.x;
+    float pale = lit * albedo * cover * uShow.y;
+    rgb = mix(rgb, night.rgb, cover) + vec3(0.92, 0.95, 1.0) * pale;
+    a = mix(a, night.a, cover) + pale;
+  }
+  o = dithered(vec4(rgb, a) * uShow.z);
+}`;
+
+const c3 = (r: number, g: number, b: number): Rgb => [r / 255, g / 255, b / 255];
+/** Overhead, halfway down, where it fades: how it lies on the page is in the shader. */
+const PLAIN = {
+  day: { top: c3(46, 104, 178), mid: c3(84, 140, 196), low: c3(70, 104, 146) },
+  grey: { top: c3(92, 102, 116), mid: c3(108, 117, 130), low: c3(84, 92, 104) },
+  moon: { top: c3(10, 17, 36), mid: c3(26, 38, 66), low: c3(18, 26, 46) },
+  dark: { top: c3(4, 7, 19), mid: c3(9, 14, 32), low: c3(6, 9, 20) },
+};
+/** The bands through a sunrise and a sunset, by how far it is: at the horizon, over it, the violet, the blue above. */
+type Bands = readonly (readonly [number, readonly [Rgb, Rgb, Rgb, Rgb]])[];
+const DAWN: Bands = [
+  [0, [c3(64, 40, 74), c3(44, 32, 72), c3(24, 24, 62), c3(10, 14, 40)]],
+  [0.25, [c3(206, 92, 76), c3(150, 66, 92), c3(74, 50, 104), c3(26, 34, 82)]],
+  [0.5, [c3(240, 152, 84), c3(214, 112, 98), c3(120, 86, 134), c3(48, 70, 130)]],
+  [0.78, [c3(238, 192, 132), c3(206, 160, 140), c3(126, 130, 172), c3(62, 104, 168)]],
+  [1, [c3(170, 178, 176), c3(140, 164, 186), c3(98, 144, 194), c3(50, 106, 178)]],
+];
+const DUSK: Bands = [
+  [0, [c3(196, 188, 158), c3(160, 172, 176), c3(100, 142, 188), c3(48, 102, 172)]],
+  [0.3, [c3(246, 186, 96), c3(228, 144, 92), c3(142, 104, 132), c3(50, 80, 142)]],
+  [0.6, [c3(240, 112, 48), c3(206, 70, 66), c3(118, 54, 104), c3(36, 42, 96)]],
+  [0.85, [c3(168, 48, 54), c3(120, 38, 78), c3(66, 34, 86), c3(18, 24, 62)]],
+  [1, [c3(52, 26, 58), c3(34, 24, 58), c3(20, 20, 50), c3(8, 12, 32)]],
+];
+const bandsAt = (B: Bands, p: number): Rgb[] => {
+  for (let i = 1; i < B.length; i++) if (p <= B[i]![0]) return [0, 1, 2, 3].map((k) => mix3(B[i - 1]![1][k]!, B[i]![1][k]!, sst(0, 1, (p - B[i - 1]![0]) / (B[i]![0] - B[i - 1]![0]))));
+  return [...B[B.length - 1]![1]];
+};
+/** The horizon a sun comes up from and goes down behind, a share of the height (beams.ts SUN_TURN_HORIZON). */
+const HORIZON = 0.65;
+/** How far down the sky reaches, by night and by day. */
+const DOWN = [0.52, 0.8] as const;
+
+const seeded = (seed: number) => (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+
+export class Heaven implements Pass {
+  readonly id = 'heaven';
+  private readonly sky = new Program('sky', SKY);
+  private readonly red = new Program('darkness', RED);
+  private readonly milk = new Program('milky way', MILK);
+  private readonly milkShow = new Program('milky way shown', MILK_SHOW, undefined, ['uMilk']);
+  private readonly star = new Program('stars', STAR, STAR_V);
+  private readonly moonP = new Program('moon', MOON);
+  private readonly stars = new Quads([4, 3], 1200);
+  private size = '';
+  private milky: { of: Target } | null = null;
+
+  lay(s: SkyState): void {
+    const { W, H } = s.geom;
+    if (this.size === `${W} ${H}`) return;
+    this.size = `${W} ${H}`;
+    this.milky = null;
+    this.stars.clear();
+    const R = seeded(777);
+    const n = Math.min(1100, (W * H) / 1500);
+    for (let i = 0; i < n; i++) {
+      const x = R(), deep = lerp(0.55, 0.92, sst(0.45, 0.95, x));
+      const y = R() ** 1.3 * deep;
+      // (Most are faint: a few carry the sky.)
+      const m = R() ** 5;
+      const size = 0.5 + 0.55 * m + (m > 0.72 ? 0.45 : 0);
+      this.stars.push(x * W, 4 + y * H, size, (0.22 + 0.78 * m) * (1 - 0.5 * sst(0.5, 1, y / deep)), R() * 6.28, 0.7 + R() * 2.4, R() ** 2);
+    }
+  }
+
+  private night(s: SkyState): number {
+    return s.out * (s.dark + s.moonlit * (1 - 0.45 * s.moon.phase)) * s.stars * (1 - sst(0.45, 0.9, s.cover)) * (1 - 0.75 * s.mix.fog) * (1 - 0.85 * s.spell);
+  }
+  wants(s: SkyState): number {
+    if (s.spell > 0.003 || s.lift > 0.003) return SLOW;
+    if (s.out < 0.003) return 0;
+    if (s.turn) return SLOW;
+    return this.night(s) > 0.01 || s.moon.show > 0.01 ? 12 : STILL;
+  }
+
+  back(d: Draw): void {
+    const { s } = d;
+    const { W, H } = s.geom;
+    if (s.out > 0.002) {
+      const g = s.grey;
+      const parts: [number, (typeof PLAIN)['day']][] = [[s.day * (1 - 0.85 * g), PLAIN.day], [s.day * 0.85 * g, PLAIN.grey], [s.moonlit * (0.35 + 0.65 * s.moon.phase), PLAIN.moon], [s.dark + s.moonlit * 0.65 * (1 - s.moon.phase), PLAIN.dark]];
+      const of = (k: 'top' | 'mid' | 'low'): Rgb => parts.reduce<Rgb>((a, [w, c]) => [a[0] + c[k][0] * w, a[1] + c[k][1] * w, a[2] + c[k][2] * w], [0, 0, 0]);
+      const t = s.turn;
+      // (Under a grey sky a sunrise is only a warmth in the grey.)
+      const strong = t ? Math.max(t.tint, t.kind === 'set' ? sst(-60, -40, t.s) * 0.75 : sst(-60, -44, t.s) * 0.9) * (t.kind === 'set' ? 1 - sst(-9, 0, t.s) : 1 - sst(-16, 0, t.s)) * (1 - 0.72 * g) : 0;
+      const bands = t ? bandsAt(t.kind === 'rise' ? DAWN : DUSK, t.p) : [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const veil = (1 - 0.5 * s.mix.fog) * (1 - 0.12 * s.cover);
+      const hazeK = (t ? t.glow * 0.5 : s.day * 0.2 * (1 - s.cover * 0.6)) * (1 - 0.8 * g) * (1 - 0.5 * s.mix.fog);
+      const keep = Math.max(s.day, t ? (t.kind === 'rise' ? sst(-60, -48, t.s) : 1 - sst(-8, 0, t.s)) : 0);
+      this.sky.use(d, {
+        uTop: times(of('top'), veil), uMid: times(of('mid'), veil), uLow: times(of('low'), veil),
+        'uBands[0]': bands[0]!, 'uBands[1]': bands[1]!, 'uBands[2]': bands[2]!, 'uBands[3]': bands[3]!,
+        uTurn: [strong, H * HORIZON, t?.dusk ?? 0, t?.p ?? 0], uSun: [s.sun.x, s.sun.y], uGlow: [...times(s.sun.color, 0.9), hazeK],
+        uShape: [H * lerp(DOWN[0], DOWN[1], s.day), s.day, s.out], uBandK: [keep, 0, 0, 0], uGrey: g,
+      });
+      full(d.to);
+      this.lights(d, W, H);
+    }
+    if (s.spell > 0.003 || s.lift > 0.003) {
+      d.blend('over');
+      this.red.use(d, { uK: s.spell, uLift: s.lift });
+      full(d.to);
+    }
+  }
+  private lights(d: Draw, W: number, H: number): void {
+    const { s } = d;
+    const k = this.night(s);
+    if (k > 0.01) {
+      const to = d.to;
+      const pic = d.picture('milk', 0.5);
+      if (this.milky?.of !== pic) {
+        this.milky = { of: pic };
+        d.into(pic, true);
+        d.blend('none');
+        this.milk.use(d);
+        full(pic);
+        d.into(to);
+      }
+      d.blend('add');
+      this.milkShow.use(d, { uK: k * k * (0.34 * s.dark + 0.05 * s.moonlit) }, [pic.tex]);
+      full(to, [W * 0.35, 0, W * 0.65, H * 0.95]);
+      this.star.use(d, { uK: k });
+      this.stars.draw();
+    }
+    const m = s.moon;
+    if (m.show + m.day > 0.004) {
+      d.blend('over');
+      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, 1, 0] });
+      const r = m.r * 26;
+      full(d.to, [m.x - r, m.y - r, 2 * r, 2 * r]);
+    }
+  }
+}

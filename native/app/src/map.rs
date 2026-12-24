@@ -8,6 +8,7 @@ use glow::HasContext;
 use std::cell::RefCell;
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -63,7 +64,7 @@ struct Slot {
 }
 
 struct Host {
-    gl: glow::Context,
+    gl: Rc<glow::Context>,
     slots: Vec<Slot>,
     /// The slot being drawn in, and the last one that was.
     at: usize,
@@ -83,8 +84,8 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first)) = rx.recv() else { return };
-    let gl = gl();
-    HOST.set(Some(Host { gl, slots: vec![], at: 0, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
+    let gl = Rc::new(gl());
+    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
@@ -100,7 +101,7 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
     })* } }
     give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present);
     let funcs = v8::Object::new(scope);
-    gl_functions(scope, funcs);
+    gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
     obj.set(scope, k.into(), funcs.into());
     let k = v8::String::new(scope, "host").unwrap();
@@ -236,8 +237,11 @@ fn present(_: &mut Scope, _: Args, _: Ret) {
     });
 }
 
-/// The WebGL2 calls src/map/render and core/map3d make; core/gl-shim.js fits the rest.
-fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
+thread_local!(static GL: RefCell<Option<Rc<glow::Context>>> = const { RefCell::new(None) });
+
+/// The WebGL2 calls src/map/render, core/map3d and core/sky2 make, into this thread's context; core/gl-shim.js fits the rest.
+pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::Context>) {
+    GL.set(Some(gl));
     /// One call's arguments.
     struct A<'a, 's>(&'a Args<'s>);
     impl A<'_, '_> {
@@ -261,8 +265,8 @@ fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
     use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeRenderbuffer as Rbo, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
     macro_rules! gl { ($($name:ident |$g:pat_param, $a:pat_param, $s:pat_param, $r:pat_param| $body:expr;)*) => { $({
         fn $name(scope: &mut Scope, args: Args, mut ret: Ret) {
-            host(|h| {
-                let ($g, $a, $s, $r) = (&h.gl, A(&args), &mut *scope, &mut ret);
+            GL.with_borrow(|gl| {
+                let ($g, $a, $s, $r) = (gl.as_deref().expect("a thread that draws"), A(&args), &mut *scope, &mut ret);
                 // SAFETY: the context is this thread's; the renderer keeps to WebGL's rules.
                 #[allow(unused_unsafe)]
                 unsafe { $body }
