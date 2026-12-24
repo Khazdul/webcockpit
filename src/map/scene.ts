@@ -97,6 +97,8 @@ export interface Scene {
   route?: SceneRoute;
   pins?: readonly ScenePin[];
   found?: SceneFound;
+  /** Rooms the player has marked (not in `found`); a new array only when they have changed. */
+  kept?: readonly number[];
   spot?: SceneSpot;
 }
 
