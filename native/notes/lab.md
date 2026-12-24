@@ -47,6 +47,29 @@ Chosen from the pictures, 2026-12-24:
   notes (sage: every room whose note says sage), as MMapper does, perhaps with a choice of where to look, useful and not cluttered.
 - The parchment at night: a little darker, as in candlelight. The bundled script `mapsearch` is hidden in the app (the web keeps it).
 
+## After an evening in MUME (the owner, 2026-12-24, 19:40): the second round
+
+What they said, in their order:
+
+- Settings from the menu bar is far too high: the Mapper tab takes too much room. Arrange it smarter (tabs under the tab, or something else). The window
+  shall **not be higher than it was before the lab** (as `main` has it).
+- The half moon that goes by at night has lots of small dots in its middle that go on and off.
+- The map's search need not show directions in its results. After a press on a hit one chooses: set destination, mark it alone, or mark all.
+- **Landscape is clearly the finest map, "absolutely the best we have made". It becomes the default, and it is what we put real effort in.** The other styles stay as they
+  are. Near, buildings, chimneys and some details look primitive: more of a Tolkien feeling, several directions to choose between, at a cost that is not unreasonable.
+- In Moria there are rooms that look like houses. A room beside cave rooms is a more civilized room in the cave, not a house.
+- The picture of a cave behind the text when one goes into a cave does not look good at all. Under a roof the weather's effects just go away.
+  The town's scene at the bottom, out of doors in a town, is fine.
+- The text feels fast. (Measurements must catch small delays.)
+- Many will play without weather effects but want them on the map: **the map always has its weather**, whatever the switch says, and more
+  effort goes there than into the weather of the rest.
+- Turning the 3D map with the right button in full screen lags, and the movement slips far behind, mostly after the first second or so of holding and moving. Zooming lags too.
+- A floating map pane that is resized: the map moves faster than the frame.
+- The Room pane and the notices are not important now.
+
+Tracks of this round, each in its worktree: `settings` (in lab-notices), `search`, `smooth` (in lab-land), `place`, `sky` (the moon; then the map's weather),
+`art-a`, `art-b`, `art-c` (directions for the landscape near).
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
