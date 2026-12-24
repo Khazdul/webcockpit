@@ -78,8 +78,6 @@ export interface StyleHost {
   drawing: Drawing;
   /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
   tiles(): LoadedTiles | null;
-  /** What it is made of, where a style has several (core/lab.ts). */
-  material: string;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 

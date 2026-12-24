@@ -26,7 +26,7 @@ type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 /** The layers to light over the map, by id (map-layers.ts). */
 type Layers = { t: 'layers'; ids: string[] };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
-type Styled = { t: 'style'; name: MapStyle; look: string } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
+type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
@@ -61,7 +61,7 @@ const shared = async (id: string): Promise<Response> => {
 const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(host.inflate(z, max ?? 0));
 
 let styled: StyledRenderer | null = null;
-let look: [MapStyle, string] = ['flat', ''];
+let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
 const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.requestRender(), hash: () => core.tracker.mapHash });
 
@@ -94,7 +94,7 @@ const core = new MapWorkerCore({
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
     });
     styled.setSky(sky);
-    styled.choose(...look);
+    styled.choose(look);
     return styled;
   },
 });
@@ -135,7 +135,7 @@ Object.assign(globalThis, {
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
     if (m.t === 'seek' || m.t === 'spot' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
-    if (m.t === 'style') return (look = [m.name, m.look]), styled?.choose(...look);
+    if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return styled?.north();

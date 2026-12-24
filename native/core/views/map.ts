@@ -137,14 +137,14 @@ export class MapView implements Pane {
     }
     this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
-      const { style, board } = lab.get().map;
+      const { style } = lab.get().map;
       if (thread.by !== this) return;
-      say({ t: 'style', name: style, look: style === 'board' ? board : '' });
+      say({ t: 'style', name: style });
       this.light.on(style !== 'flat');
     };
     this.style = styled;
     this.unlab = lab.subscribe((n, w) => {
-      if ((n.map.style !== w.map.style || n.map.board !== w.map.board) && !this.idle) styled();
+      if (n.map.style !== w.map.style && !this.idle) styled();
       if (n.map.layers === w.map.layers) return;
       if (!this.idle) this.layers();
       env.changed(this); // the legend

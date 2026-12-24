@@ -9,7 +9,6 @@
 // neighbours are, the table reads the pieces near a place), so that nothing
 // is drawn twice and nothing crawls when the map moves.
 
-import type { BoardLook } from '../lab';
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import { type Cords, type Level, type PartName, CORD, END, PARTS, WALL, buildLevel, cellsOf, cordsOf, linesOf, topsOf } from './board-parts';
 import { boardPrograms, clothProgram } from './board-shaders';
@@ -27,33 +26,16 @@ const lin3 = (c: readonly number[]): [number, number, number] => [c[0]! ** 2.2, 
 type Rgb = readonly [number, number, number];
 const srgb = (hex: number): [number, number, number] => [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2) as [number, number, number];
 
-/** What the board is made of. */
-export interface Look {
-  /** The table: 0 slate, 1 wood, 2 plain. */
-  table: number;
-  tableA: number;
-  tableB: number;
-  /** Lines set into the table. */
-  inlay: number;
+/** What the board is made of: slate, iron and brass (the owner's choice of three, 2026-12-24). */
+const MADE_OF = {
+  /** The table, and the lines set into it. */
+  tableA: 0x23272b, tableB: 0x16181b, inlay: 0x6e5c40,
   /** The pieces' sides, and their worn edges. */
-  core: number;
-  edge: number;
-  /** Walls, borders outdoors, doors, hidden doors, posts. */
-  wall: number;
-  border: number;
-  door: number;
-  hidden: number;
-  post: number;
-  cord: number;
+  core: 0x6b5d4a, edge: 0xb79a68,
+  wall: 0x4b4a4c, border: 0x3c3a38, door: 0xa8622a, hidden: 0x5d5a5a, post: 0xb08a4a, cord: 0xe8dcc0,
   /** How round the bevel is, 0..1, and how much it shines. */
-  bevel: number;
-  shine: number;
-}
-export const LOOKS: Readonly<Record<BoardLook, Look>> = {
-  slate: { table: 0, tableA: 0x23272b, tableB: 0x16181b, inlay: 0x6e5c40, core: 0x6b5d4a, edge: 0xb79a68, wall: 0x4b4a4c, border: 0x3c3a38, door: 0xa8622a, hidden: 0x5d5a5a, post: 0xb08a4a, cord: 0xe8dcc0, bevel: 1, shine: 0.5 },
-  oak: { table: 1, tableA: 0x4a3322, tableB: 0x2a1d14, inlay: 0xc79a4e, core: 0xc89d62, edge: 0xf0d6a2, wall: 0xb8935f, border: 0x8a6538, door: 0x7c2f1c, hidden: 0xd0b480, post: 0xd9a441, cord: 0xf2e2bd, bevel: 1, shine: 0.35 },
-  plain: { table: 2, tableA: 0x2e3436, tableB: 0x272c2e, inlay: 0x3b4245, core: 0x565e62, edge: 0x5a6266, wall: 0x141516, border: 0x1b1d1e, door: 0xc07a34, hidden: 0x2a2624, post: 0x25282a, cord: 0xf0f0ea, bevel: 0.45, shine: 0.1 },
-};
+  bevel: 1, shine: 0.5,
+} as const;
 
 /** The board is lit so that it can always be read: night is a dim blue, not black, and shadows are short. */
 export function boardLight(l: Readonly<Light>): Light {
@@ -144,7 +126,6 @@ interface Stock {
 
 class Board implements Style {
   private readonly gl: GL;
-  private readonly stuff: Look;
   private readonly tiles: () => LoadedTiles | null;
   private readonly progs: Map<string, Program>;
   private readonly ghosts: Mesh;
@@ -166,9 +147,8 @@ class Board implements Style {
   readonly stepped = true;
   top = 1.2;
 
-  constructor(h: StyleHost, look: Look) {
+  constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
-    this.stuff = look;
     this.tiles = h.tiles;
     this.ghosts = new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4]]);
     const strip: number[] = [];
@@ -222,10 +202,11 @@ class Board implements Style {
 
   /** The table's material, made once by the graphics card, a strip at a time: a square that repeats, colour and how it leans. */
   private *weave(): Generator<void, void> {
-    const { gl, stuff: look } = this;
+    const { gl } = this;
+    const look = MADE_OF;
     const S = 1024;
     const STRIP = 128;
-    const p = clothProgram(gl, look.table);
+    const p = clothProgram(gl);
     const m = new Mesh(gl, [[0, 2]], QUAD);
     const tex = texture(gl, { w: S, h: S, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null, repeat: true });
     const fbo = gl.createFramebuffer()!;
@@ -319,7 +300,8 @@ class Board implements Style {
   // ----------------------------------------------------------------- a frame
 
   draw(f: Frame): number {
-    const { gl, stuff: look } = this;
+    const { gl } = this;
+    const look = MADE_OF;
     const o = this.world!;
     const { cam } = f;
     this.layer = f.layer;
@@ -454,12 +436,12 @@ class Board implements Style {
     this.cordMesh.give(c);
     gl.depthMask(false);
     for (const shade of [1, 0]) {
-      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(this.stuff.cord)).set('uShade', shade);
+      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(MADE_OF.cord)).set('uShade', shade);
       p.set('uSunDir_', ...boardLight(f.light).dir);
       this.cordMesh.draw();
     }
     gl.depthMask(true);
-    use('end').set('uCord', ...srgb(this.stuff.cord));
+    use('end').set('uCord', ...srgb(MADE_OF.cord));
     this.endMesh.give(e).draw();
   }
 
@@ -504,4 +486,4 @@ class Board implements Style {
     if (this.cloth) this.gl.deleteTexture(this.cloth);
   }
 }
-export const board: MakeStyle = (h) => new Board(h, LOOKS[h.material as BoardLook] ?? LOOKS.slate);
+export const board: MakeStyle = (h) => new Board(h);

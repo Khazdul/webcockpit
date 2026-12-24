@@ -81,9 +81,8 @@ interface Shot {
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
-  /** A tileset's id (src/map/tilesets.ts), and what a board is made of (core/lab.ts `BoardLook`). */
+  /** A tileset's id (src/map/tilesets.ts). */
   tiles?: string;
-  look?: string;
   /** Others in rooms so many steps along the way, and who they are (tokens of public/tokens); the player's own health. */
   group?: number[];
   tokens?: boolean;
@@ -184,7 +183,7 @@ Object.assign(window, {
     canvas.style.height = `${h}px`;
     for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
-    r.choose(o.style ?? 'land', o.look ?? '');
+    r.choose(o.style ?? 'land');
     r.setSky({ ...NOON, ...o.sky });
     r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();

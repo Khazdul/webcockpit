@@ -8,8 +8,6 @@
 /** What lies over the map in full screen, and where (full-map.ts `plan`). */
 export type MapFull = 'corners' | 'band';
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
-/** What the board is made of. */
-export type BoardLook = 'slate' | 'oak' | 'plain';
 /** How the fog of war looks: banks of mist, or what is not drawn yet. */
 export type FogLook = 'mist' | 'ink';
 /** What may tell the player something while they do something else. */
@@ -18,7 +16,6 @@ export type NoticeKind = 'comm' | 'character' | 'group' | 'timers' | 'client';
 export interface Lab {
   map: {
     style: MapStyle;
-    board: BoardLook;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
     fogLook: FogLook;
@@ -44,7 +41,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', board: 'slate', fog: false, fogLook: 'mist', layers: [], search: true, pins: true, full: 'corners' },
+  map: { style: 'flat', fog: false, fogLook: 'mist', layers: [], search: true, pins: true, full: 'corners' },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },

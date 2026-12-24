@@ -9,7 +9,7 @@ import type { SettingsStore } from '../../../src/settings/store';
 import type { MapHoverMode, MapHoverSize } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import type { Cockpit } from '../cockpit';
-import type { BoardLook, MapStyle } from '../lab';
+import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
 import { fogRows } from './fog-rows';
@@ -22,11 +22,6 @@ const STYLES: readonly Option<MapStyle>[] = [
   { value: 'land', label: 'Landscape' },
   { value: 'board', label: 'Board' },
   { value: 'parchment', label: 'Parchment' },
-];
-const BOARDS: readonly Option<BoardLook>[] = [
-  { value: 'slate', label: 'Slate and iron' },
-  { value: 'oak', label: 'Wood and brass' },
-  { value: 'plain', label: 'Plain' },
 ];
 const HOVER: readonly Option<MapHoverMode>[] = [
   { value: 'off', label: 'Off' },
@@ -51,7 +46,6 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files
   const m = store.get().mapper;
   const l = lab.get().map;
   p.setting('Map', (x, y) => p.segmented('map-style', x, y, STYLES, l.style, (style) => (lab.update({ map: { style } }), p.p.ui.changed())), { help: 'Flat, or one of three in 3D' });
-  if (l.style === 'board') p.setting('Board', (x, y) => p.segmented('map-board', x, y, BOARDS, l.board, (board) => (lab.update({ map: { board } }), p.p.ui.changed())), { help: 'What it is made of' });
   fogRows(p);
   layersButton(p);
   let row = p.y;

@@ -46,7 +46,6 @@ export class StyledRenderer implements Renderer {
   readonly cam = new Camera();
   readonly light = new LightNow();
   private name: MapStyle = 'flat';
-  private material = '';
   private style: Style | null = null;
   private ready = false;
   private overlay: Overlay | null = null;
@@ -83,18 +82,15 @@ export class StyledRenderer implements Renderer {
 
   // ----------------------------------------------------------------- the choice
 
-  /** `material`: what it is made of, for a style that has several. */
-  choose(name: MapStyle, material = this.material): void {
-    if (name === this.name && material === this.material) return;
-    this.material = material;
-    if (name === this.name && name === 'flat') return;
+  choose(name: MapStyle): void {
+    if (name === this.name) return;
     this.name = name;
     this.leave();
     if (name !== 'flat') {
       this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
-      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null, material: this.material });
+      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null });
       this.born = this.h.now();
       this.enter();
     } else {
