@@ -2,7 +2,8 @@
 // no window: node tools/sky-sheet.mjs <shots.json> <folder> [--over text.png]
 // [--sheet columns]. The shots: { name: { state: { weather: "~", clock: "day",
 // sunU: 0.5 }, after: 12, set: -20, events: [[0.2, "strike"]], panes: "floats",
-// size: [900, 600], from: {…}, change: 4 } } (core/sky2/check.ts `Shot`). Beside each name: what the
+// size: [900, 600], from: {…}, change: 4,
+// film: { seconds: 12 } } } (core/sky2/check.ts `Shot`). Beside each name: what the
 // card took, the light behind the window's three parts (left, middle, panes: WCAG luminance, the brightest hundredth), and
 // what it does to the game's words: their contrast on the brightest place behind them, for the plain text, the dim, the dark
 // green and the dark blue, and what they have on the bare page. It fails when a word keeps less than three quarters of that,
@@ -32,13 +33,25 @@ page.on('console', (m) => console.log('  page:', m.text()));
 page.on('pageerror', (e) => console.log('  page:', e.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 console.log(await page.evaluate((o) => sky.start(o), over ? '/over.png' : null));
+let film = null;
+let frames = 0;
+await page.exposeFunction('frame', (b) => fs.writeFileSync(path.join(film, `${String(frames++).padStart(5, '0')}.jpg`), Buffer.from(b, 'base64')));
 const names = [];
 // (The page's colours in the app: native/app/src/look.rs.)
 const TEXT = { plain: 0.527, dim: 0.098, green: 0.154, blue: 0.016 };
 const against = (l, back) => (l + 0.05) / (back + 0.05);
 let bad = 0;
 for (const [name, o] of Object.entries(shots)) {
+  if (o.film) {
+    film = fs.mkdtempSync(path.join(out, 'film-'));
+    frames = 0;
+  }
   const r = await page.evaluate((x) => sky.shot(x), o);
+  if (o.film) {
+    // (For a phone: H.264, no wider than 1280.)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', path.join(film, '%05d.jpg'), '-vf', 'scale=1280:-2', '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)]);
+    fs.rmSync(film, { recursive: true });
+  }
   const at = path.join(out, `${name}.png`);
   fs.writeFileSync(at, Buffer.from(r.png, 'base64'));
   names.push(at);
