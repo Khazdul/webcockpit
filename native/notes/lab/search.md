@@ -127,3 +127,5 @@ reached 22, both with other builds running. No cost of this track stands out fro
 
 - A list of all notes, with export; "avoid" on a room or an area for the ways.
 - Several ways kept by name.
+
+A line in the search field that begins with `#` is a command: Enter shuts the search and runs it.

@@ -62,3 +62,8 @@ Types; 308 unit tests (`tests/place.test.ts` has the settling and the names). Of
 ## Next
 
 Webs in Mirkwood; the daylight's end by `#weather` too; latency on a quiet machine.
+
+## Without a connection
+
+When the connection is gone all of the sky and the place fades to the plain page in 1.5 s (`gone`, `Sky2.veil`), and comes back with
+the character. `#weather` with words, and the demo, show also then. The web's engine (light page) gets its kinds turned off instead.

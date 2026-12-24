@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { DIR_COUNT, type MapData } from '../../src/map/model';
 import { readMm2 } from '../../src/map/mm2';
 import { findRooms, placeOf, stepOf, wayFrom, wayTo } from '../core/map-find';
 import { ribbon, threadOf } from '../core/map-over';
 import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../core/own-notes';
+import { type FinderEnv, MapFinder } from '../core/views/map-finder';
 import { stepWords } from '../core/ui/map-card';
 
 const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
@@ -128,4 +129,14 @@ it('keeps notes in a file, and finds their rooms in another map', () => {
 });
 it('does not lose a file it cannot read', () => {
   expect(new OwnNotes('{ broken', () => {}).spoilt).toBe('{ broken');
+});
+
+it('a command in the search field is run, not looked for', () => {
+  const run = vi.fn();
+  const finder = new MapFinder({ own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
+  finder.start('inn');
+  finder.onField(0, { type: 'change', text: '#panes' });
+  finder.onField(0, { type: 'submit', text: '#panes' });
+  expect(run).toHaveBeenCalledExactlyOnceWith('#panes');
+  expect(finder.keepsFocus).toBe(false);
 });

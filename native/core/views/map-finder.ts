@@ -50,6 +50,8 @@ export interface FinderEnv {
   tip(text: string): void;
   /** The fog of war's button; null: it has none here. */
   eye?(): { all: boolean; turn(): void } | null;
+  /** A command that was typed in the search field. */
+  run(text: string): void;
   /** To the game's text, as the app's own word. */
   sys(text: string): void;
   /** The box about a room goes. */
@@ -320,6 +322,11 @@ export class MapFinder {
       return this.seek(true);
     }
     if (e.type === 'submit') {
+      if (this.text.startsWith('#')) {
+        const line = this.text;
+        this.shut();
+        return this.env.run(line);
+      }
       // (Typed and sent at once: the answer is on its way.)
       if (!this.picking && !this.known) return void (this.hasty = true);
       if (!this.picking) return this.choose(this.sel);
@@ -608,7 +615,7 @@ export class MapFinder {
   private lines(k: ui.CardInk, w: number): string[] {
     const { scope } = this;
     const none = `No ${scope === 'herb' ? 'herb' : scope === 'note' ? 'note' : scope === 'name' ? 'name' : 'room'} has that.`;
-    const text = this.text.trim() || this.pick ? (scope === 'all' ? 'No room on the map has that.' : none) : scope === 'note' ? `${ASK.note[1]} Right-click a room to write one, or look for a word in the map's.` : ASK[scope][1];
+    const text = this.text.startsWith('#') ? 'A command: Enter runs it.' : this.text.trim() || this.pick ? (scope === 'all' ? 'No room on the map has that.' : none) : scope === 'note' ? `${ASK.note[1]} Right-click a room to write one, or look for a word in the map's.` : ASK[scope][1];
     return ui.broken(k, text, w);
   }
 

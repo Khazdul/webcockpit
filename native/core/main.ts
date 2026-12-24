@@ -300,7 +300,7 @@ const map: MapView = new MapView({ ...paneEnv, fog,
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
-    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text),
+    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text),
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
   },
 });
@@ -311,7 +311,7 @@ const statistics = new StatisticsView({
 });
 for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
 const room = new RoomPane({ ...paneEnv, bus, fill: (text) => out(['fill', text]) }, looks);
-cockpit.add(room, { app: { dock: 'float', rows: 20, cols: 46 } });
+cockpit.add(room, { app: { dock: 'float', rows: 20, cols: 46, under: 'group' } });
 game.subscribe((part) => {
   if (part === 'char') (character.settle(), statistics.settle());
   if (part !== 'clock') for (const id of ['character', 'group', 'timers', room.id] as const) cockpit.changed(id);
@@ -404,11 +404,28 @@ async function profileCommand(args: string): Promise<void> {
   if (!isConnected()) sys(`Profile ${args} is chosen.`);
 }
 
+/** A line from the input line, or a command from the map's search field. */
+function typed(text: string): void {
+  // (Not commands of the shared engine's.)
+  const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
+  const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
+  const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
+  if (find) {
+    if (!cockpit.isOn('map')) cockpit.setOn('map', true);
+    return map.finder!.command(find[1]!);
+  }
+  if (sky) return sys(weather.command(sky[1]!));
+  const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
+  if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
+  if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
+  user(() => script.input(text));
+}
+
 /** `#panes`: the list; `#panes <name> [on|off|window|client]`. */
 function paneCommand(args: string): void {
   const [name = '', what = ''] = args.toLowerCase().split(/\s+/);
   const list = cockpit.list();
-  if (!name) return list.forEach((p) => sys(`${p.id.padEnd(16)} ${p.on ? 'on' : 'off'}${p.own ? ', in a window of its own' : ''}  (${p.title})`));
+  if (!name) return list.forEach((p) => sys(`${(cockpit.ofApp.has(p.id) ? p.id.split('/').pop()! : p.id).padEnd(16)} ${p.on ? 'on' : 'off'}${p.own ? ', in a window of its own' : ''}  (${p.title})`));
   const p = list.find((q) => q.id === name) ?? list.find((q) => q.id.split('/').pop() === name || q.title.toLowerCase().startsWith(name));
   if (!p) return sys(`There is no pane ${name}. #panes lists them.`);
   if (!['', 'on', 'off', 'window', 'client'].includes(what)) return sys(`#panes ${name} on, off, window (one of its own) or client (back in this one).`);
@@ -751,19 +768,7 @@ Object.assign(globalThis, {
   coreSubmit(text: string, secret: boolean): void {
     if (cloud.line(text)) return;
     if (secret && isConnected()) return void session.sendCommand(text);
-    // (Not commands of the shared engine's.)
-    const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
-    const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
-    const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
-    if (find) {
-      if (!cockpit.isOn('map')) cockpit.setOn('map', true);
-      return map.finder!.command(find[1]!);
-    }
-    if (sky) return sys(weather.command(sky[1]!));
-    const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
-    if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
-    if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
-    user(() => script.input(text));
+    typed(text);
   },
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {

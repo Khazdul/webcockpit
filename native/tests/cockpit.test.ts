@@ -215,3 +215,26 @@ it('the map in a window of its own goes to its edges, and its button fills the s
   cockpit.mouse('map', 'move', 186, 0.5);
   expect(tip()).toBe('Leave the full screen (Esc or F11)');
 });
+
+it("a pane of the app's own opens docked under its neighbour where there is room, and else small", () => {
+  const id = scriptPaneId('desktop', 'room');
+  const at = { dock: 'float', rows: 20, cols: 46, under: 'group' } as const;
+  cockpit.add({ id, title: () => 'Room', render: () => {} }, { app: at });
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  // (Group is one of two beside each other: under both.)
+  expect(shape()).toEqual(['character (group | timers) desktop/room map comm ui']);
+
+  store = new SettingsStore({ win: null });
+  cockpit = new Cockpit(store, {}, () => {}, () => {}, () => {}, () => {}, new Set());
+  for (const q of IDS) cockpit.add({ id: q, title: () => q, render: () => {} });
+  cockpit.add({ id, title: () => 'Room', render: () => {} }, { app: at });
+  cockpit.resize(90, 31, { w: 10, h: 19, dpr: 1, W: 900, H: 589 });
+  cockpit.flush();
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  const b = box(id);
+  expect(store.get().layout.floating.map((f) => f.id)).toContain(id);
+  expect(b.w).toBeLessThanOrEqual(26);
+  expect(b.h).toBeLessThanOrEqual(12);
+});
