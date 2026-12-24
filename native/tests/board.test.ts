@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
+import { whole } from '../core/map3d/slow';
 import { type Level, CORD, END, MADE, PARTS, PART_NAMES, buildLevel, cordsOf, linesOf, topsOf } from '../core/map3d/board-parts';
 import { namesOf } from '../core/map3d/labels';
 import { type World, SIDE, T, worldOf } from '../core/map3d/world';
@@ -78,7 +79,7 @@ describe('the board', () => {
 
 describe('the names', () => {
   it('are of the layer they are on, and say how a door is locked', () => {
-    const names = namesOf(o);
+    const names = whole(namesOf(o));
     expect(names.some((n) => n.floor === 0 && n.hand === 'town')).toBe(true);
     expect(names.filter((n) => n.hand === 'door' || n.hand === 'hidden').length).toBe([...map.doorNames.keys()].filter((s) => s % 7 < 6).length);
     expect(names.some((n) => n.floor !== 0)).toBe(true);

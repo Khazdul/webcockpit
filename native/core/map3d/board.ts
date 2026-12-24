@@ -209,6 +209,7 @@ class Board implements Style {
     const S = 1024;
     const STRIP = 128;
     const p = clothProgram(gl);
+    while (!p.done) yield;
     const m = new Mesh(gl, [[0, 2]], QUAD);
     const tex = texture(gl, { w: S, h: S, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null, repeat: true });
     const fbo = gl.createFramebuffer()!;
