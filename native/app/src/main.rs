@@ -1743,6 +1743,10 @@ impl App {
             self.dead_ran = matches!(key, Key::Dead(_));
             return (self.to_core)(UiEvent::Key(name.clone()));
         }
+        // Escape is the text's while it is scrolled or searched, then the map's (core/main.ts `FREE_ESC`).
+        if name.as_deref() == Some("Escape") && self.macros.contains("Escape?") && self.panes.focus.is_none() && self.find.is_none() && !self.text.scrolled() {
+            return (self.to_core)(UiEvent::Key("Escape?".into()));
+        }
         if self.panes.focus.is_some() {
             self.on_field_key(name, key, text);
             return self.draw_soon(el);

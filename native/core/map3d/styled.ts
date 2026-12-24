@@ -290,7 +290,7 @@ export class StyledRenderer implements Renderer {
   private readonly slantedLens: Lens = {
     rect: (x, y, z) => this.cam.roomRect(x, y, z * (this.on?.step ?? 0)) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
     seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * ((this.on?.ground(v.x, v.y) ?? 0) + v.layer * (this.on?.step ?? 0)), px, py),
-    fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, 40),
+    fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, Math.min(40, 0.16 * Math.min(w, h))),
   };
 
   setMap(map: MapData | null): void {

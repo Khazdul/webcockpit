@@ -6,18 +6,22 @@
 // The route, the pins and the pointed room are data in the scene
 // (../../src/map/scene.ts), so every renderer can draw them.
 
-import type { SceneRoute, SceneSpot } from '../../src/map/scene';
+import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
-import { type Hit, type Query, type Way, findRooms, wayFrom, wayTo } from './map-find';
+import { type Found, type Hit, type Query, type Way, findRooms, wayFrom, wayTo } from './map-find';
 import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
 import type { Rect } from './ui/svg';
 
 /** What the pane asks (core/views/map-finder.ts). */
 export type ToGuide =
   | { t: 'seek'; n: number; query: Query }
-  /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is); null: back to where the view was. */
-  | { t: 'spot'; room: number | null; free?: Rect; still?: boolean }
+  /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is); null: back to all that was found, or (`home`) to where the view was. */
+  | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; home?: boolean }
+  /** Draws the view out in `free`, till it holds the nearest of what was found. */
+  | { t: 'wide'; free?: Rect }
+  /** What was found is no longer marked. */
+  | { t: 'unmark' }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
@@ -37,7 +41,9 @@ export interface About {
   moving: boolean;
 }
 export type FromGuide =
-  | { t: 'sought'; n: number; hits: Hit[]; total: number; here: number | null }
+  | { t: 'sought'; n: number; hits: Hit[]; total: number; here: number | null; by: Found['by'] }
+  /** Another map has come: the marks are gone. */
+  | { t: 'unmarked' }
   /** The way as it is now; `done`: the player has come there; `none`: there is no way (any more). */
   | { t: 'way'; way: Way | null; done?: boolean; none?: boolean }
   | { t: 'owned'; rooms: [number, number][] }
@@ -60,6 +66,11 @@ const LOOK_MS = 1700;
 const LIGHT_MS = 1100;
 /** A room pointed at is seen for what it is from this zoom on. */
 const SPOT_ZOOM = 0.55;
+/** So many marks at the most: a word that half the map has says nothing. */
+const MARKS = 3000;
+/** The view is drawn out to hold so many, while a room is still so many px. */
+const HOLD = 12;
+const HOLD_PX = 5;
 
 const ease = (t: number): number => 1 - (1 - t) ** 3;
 
@@ -72,6 +83,9 @@ export class MapGuide {
   /** Where the view was before a room was pointed at or the way looked at. */
   private home: View | null = null;
   private spot: SceneSpot | null = null;
+  /** Every room of the last search, till it is taken away; how it is looked at. */
+  private found: SceneFound | null = null;
+  private wide: View | null = null;
   private light: number | null = null;
   private moves: { from: View; to: View; t0: number } | null = null;
   private lit = 0;
@@ -85,10 +99,18 @@ export class MapGuide {
     const { map } = this.core;
     switch (m.t) {
       case 'seek': {
-        const f = map ? findRooms(map, m.query, this.core.tracker.current.room, this.own) : { hits: [], total: 0, here: null };
-        return this.post({ t: 'sought', n: m.n, ...f });
+        if (!map) return this.post({ t: 'sought', n: m.n, hits: [], total: 0, here: null, by: null });
+        const { rooms, weak, ...f } = findRooms(map, m.query, this.core.tracker.current.room, this.own);
+        this.post({ t: 'sought', n: m.n, ...f });
+        // (One letter is the beginning of a word.)
+        return this.mark(/^\s*\S?\s*$/.test(m.query.text) && m.query.text.trim() ? null : { rooms: rooms.slice(0, MARKS), weak: weak || rooms.length });
       }
+      case 'wide':
+        return this.widen(m.free);
+      case 'unmark':
+        return this.mark(null);
       case 'spot':
+        if (m.home) this.wide = null;
         return this.point(m.room, m.free, m.still);
       case 'way':
         return this.lead(m.to, !!m.look, m.free);
@@ -107,7 +129,7 @@ export class MapGuide {
     if (m.t === 'init' || m.t === 'resize') this.size = { w: m.width!, h: m.height! };
     // The player's own hand on the view: it stays where they put it.
     if (m.t === 'pan' || m.t === 'zoom' || m.t === 'zoomTo') {
-      this.home = null;
+      this.home = this.wide = null;
       this.moves = null;
       this.stay();
     }
@@ -115,7 +137,9 @@ export class MapGuide {
   /** What the map's worker says, as it says it. */
   said(m: { t: string; room?: number | null }): void {
     if (m.t === 'loaded') {
-      this.home = this.spot = this.moves = null;
+      this.home = this.wide = this.spot = this.moves = null;
+      if (this.found) this.post({ t: 'unmarked' });
+      this.found = null;
       if (this.way) this.post({ t: 'way', way: (this.way = null) });
       this.place();
     } else if (m.t === 'status') this.walked(m.room ?? null);
@@ -129,7 +153,8 @@ export class MapGuide {
     if (room === null || !map || !(room >= 0 && room < map.roomCount)) {
       if (!this.spot && !this.home) return;
       this.spot = null;
-      this.goHome();
+      if (this.wide) this.glide(this.wide);
+      else this.goHome();
       return this.show();
     }
     const same = this.spot?.room === room;
@@ -152,9 +177,42 @@ export class MapGuide {
     const s = pxPerRoom(v.zoom, v.layer);
     return { ...v, x: v.x - (free.x + free.w / 2 - this.size.w / 2) / s, y: v.y + (free.y + free.h / 2 - this.size.h / 2) / s };
   }
+  private mark(f: SceneFound | null): void {
+    const { found } = this;
+    const now = f?.rooms.length ? f : null;
+    // (Asked again from another room: the same ones in another order.)
+    if (!now && !found) return;
+    this.found = now;
+    if (!now) this.wide = null;
+    this.show();
+  }
+  /** All of the nearest and the player's own room, as far out as one still sees what the land is. */
+  private widen(free?: Rect): void {
+    const { map, tracker } = this.core;
+    const { found } = this;
+    const here = tracker.current.room;
+    if (!map || !found || here === null || this.spot) return;
+    const at = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
+    const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };
+    const you = at(here);
+    const from = { ...(this.home ?? this.core.view), layer: you.z };
+    const near = found.rooms.slice(0, Math.min(HOLD, found.weak)).map(at);
+    for (let n = near.length; n > 0; n--) {
+      const v = this.fit(from, you, near.slice(0, n), box.w, box.h);
+      const held = [you, ...near.slice(0, n)].every((p) => Math.abs(p.x - v.x) * pxPerRoom(v.zoom, 0) < box.w / 2 && Math.abs(p.y - v.y) * pxPerRoom(v.zoom, 0) < box.h / 2);
+      // (The nearest far away: that one alone, and an arrow at the edge says where the player is.)
+      if (n > 1 && (!held || pxPerRoom(v.zoom, 0) < HOLD_PX)) continue;
+      this.home ??= this.core.view;
+      this.wide = this.seenIn({ ...v, layer: you.z }, box);
+      return this.glide(this.wide);
+    }
+  }
+  private fit(...[v, you, all, w, h]: Parameters<Lens['fit']>): View {
+    return this.lens()?.fit(v, you, all, w, h) ?? fitRooms(v, you, all, w, h, Math.min(30, 0.14 * Math.min(w, h)));
+  }
   private goHome(): void {
     const { home } = this;
-    this.home = null;
+    this.home = this.wide = null;
     if (home) this.glide(home);
   }
   private stay(): void {
@@ -204,10 +262,10 @@ export class MapGuide {
 
   /** The scene's own parts. */
   private show(): void {
-    const { way, spot, light, own } = this;
+    const { way, spot, light, own, found } = this;
     const route: SceneRoute | null = way && way.rooms.length > 1 ? { rooms: way.rooms, ...(light === null ? {} : { light }) } : null;
     const pins = !this.drawn ? [] : [...own].map(([room, n]) => pinOf(n, room));
-    this.core.setOver(route || spot || pins.length ? { ...(route ? { route } : {}), ...(pins.length ? { pins } : {}), ...(spot ? { spot } : {}) } : null);
+    this.core.setOver(route || spot || found || pins.length ? { ...(route ? { route } : {}), ...(found ? { found } : {}), ...(pins.length ? { pins } : {}), ...(spot ? { spot } : {}) } : null);
   }
 
   // ---------------------------------------------------------------- the way
@@ -232,8 +290,8 @@ export class MapGuide {
         const at = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
         this.home ??= this.core.view;
         const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };
-        const fit = this.lens()?.fit ?? ((v, you, all, w, h) => fitRooms(v, you, all, w, h, 30)) as Lens['fit'];
-        const v = fit({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h);
+        this.wide = null;
+        const v = this.fit({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h);
         this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
         this.back = setTimeout(() => this.goHome(), LOOK_MS);
       }
@@ -249,7 +307,7 @@ export class MapGuide {
     if (this.home) {
       // They walk: the map is theirs again, as near as it was.
       if (map && room !== null) this.core.view = centreOn({ ...this.core.view, zoom: this.home.zoom }, map.x[room]!, map.y[room]!, map.z[room]!);
-      this.home = this.moves = this.spot = null;
+      this.home = this.wide = this.moves = this.spot = null;
       this.stay();
       this.show();
     }

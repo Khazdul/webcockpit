@@ -12,7 +12,7 @@ import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
 import type { Drawing } from '../../core/map3d/labels';
-import { wayTo } from '../../core/map-find';
+import { findRooms, placeOf, wayTo } from '../../core/map-find';
 import { PINS, PIN_COLORS } from '../../core/own-notes';
 import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
@@ -121,6 +121,8 @@ interface Shot {
   over?: [number, number];
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
+  /** What a search from there finds (core/map-find.ts), marked; `herb:sage`. */
+  found?: string;
   time?: number;
   /** The second the land's moving things stand at. */
   second?: number;
@@ -253,7 +255,11 @@ Object.assign(window, {
     }
     if (o.pins) scene = { ...scene, pins: Array.from({ length: o.pins }, (_, i) => ({ room: (scene.route?.rooms ?? [room])[i * 5 + 3] ?? (room + i * 7) % map.roomCount, pin: PINS[i % PINS.length]!, color: PIN_COLORS[i % PIN_COLORS.length]! })) };
     if (o.spot) scene = { ...scene, spot: { room: find(o.spot), grown: 1 } };
-    await readySigns(['goal', 'up', 'down', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
+    if (o.found) {
+      const { rooms, weak } = findRooms(map, placeOf(o.found) ?? { text: o.found }, room < 0 ? null : room, new Map());
+      scene = { ...scene, found: { rooms, weak } };
+    }
+    await readySigns(['goal', 'up', 'down', 'found', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
     const along = (n: number): number => (n < 0 ? room : path[Math.min(n, path.length - 1)] ?? room);
     const faces = [...FACES];
     const face = (id: string, hp: number) => ({ look: { k: 'lib' as const, id }, hp });

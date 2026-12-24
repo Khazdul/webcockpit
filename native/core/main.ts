@@ -685,6 +685,9 @@ let macrosAt = -1;
 let macros = '';
 let listKey = false;
 let fullKey = false;
+/** Escape, when the window has no use of its own for it (app/src/main.rs): the marks of a search go from the map. */
+const FREE_ESC = 'Escape?';
+let marksKey = false;
 /** The map in all of the window, when no macro has it. */
 const FULL_KEY = 'Alt+M';
 let fullFree = false;
@@ -694,11 +697,12 @@ function tellMacros(): void {
   const at = stores.reduce((n, s) => n + s.version, 0);
   // (Escape is the list's while one is open; everything else is still typed to the game.)
   const list = cockpit.listOpen;
-  if (at === macrosAt && list === listKey && full.on === fullKey) return;
+  if (at === macrosAt && list === listKey && full.on === fullKey && map.finder!.marked === marksKey) return;
   macrosAt = at;
   listKey = list;
   fullKey = full.on;
-  const names = [...(list || fullKey ? ['Escape'] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
+  marksKey = map.finder!.marked;
+  const names = [...(list || fullKey ? ['Escape'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   // (A macro of the player's own on it goes first.)
   fullFree = !names.includes(FULL_KEY);
   if (fullFree) names.push(FULL_KEY);
@@ -823,6 +827,7 @@ Object.assign(globalThis, {
   coreKey: (name: string): void => {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
     if (name === 'Escape' && full.on) return full.toggle(false);
+    if (name === FREE_ESC) return map.finder!.unmark();
     if (name === FULL_KEY && fullFree) return full.toggle();
     user(() => void (gate.open() && script.runMacro(name)));
   },
