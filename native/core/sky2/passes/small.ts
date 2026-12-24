@@ -343,8 +343,8 @@ class Winged implements Thing {
   private hunt = 0;
   front(d: Draw, pen: Pen): void {
     const { s } = d;
-    // (On its way over a pane it is fainter: it is only passing.)
-    const over = this.is === 'sits' || clear(s, this.x - 10, this.y - 10, this.x + 10, this.y + 10) ? 1 : 0.55;
+    // (What is written or painted in a pane it passes behind.)
+    const over = this.is === 'sits' || Math.abs(this.y - this.at.y) < 34 || clear(s, this.x - 10, this.y - 10, this.x + 10, this.y + 10) ? 1 : 0;
     this.ink = ease(this.ink, over, 1 / 30, 0.15);
     const breath = this.is === 'sits' ? 0.03 * Math.sin(this.t * 2.2) : 0;
     const spread = this.beat * (this.fly ? 1.1 : 0.55 * Math.abs(Math.cos(this.ph)));

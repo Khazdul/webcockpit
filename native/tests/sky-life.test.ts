@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRY_PLACES } from '../core/place-look';
+import { seats } from '../core/sky2/life/clear';
+import type { SkyState } from '../core/sky2/state';
 import { LIFE_STEPS } from '../core/sky2/life/demo';
 import { Flock, eyeOf, unit } from '../core/sky2/life/flocks';
 import { growFrost } from '../core/sky2/life/frost';
@@ -105,6 +107,17 @@ describe('the living things of the sky', () => {
       expect(t).toBeGreaterThan(3);
       for (const b of f.birds) expect([...b.p, ...b.v, ...b.up].every(Number.isFinite)).toBe(true);
     }
+  });
+  it('finds an edge with nothing written over it, and none before the map', () => {
+    const pane = (id: string, y: number, h: number) => ({ id, floating: true, border: 6, x: 1000, y, w: 600, h });
+    const at = (words: number[]) => ({ words, reach: { at: () => 400 }, geom: { W: 1728, H: 1080, protect: { solidTop: 1000, fadeTop: 900 }, panes: [pane('character', 100, 200), pane('comm', 600, 200)] } }) as unknown as SkyState;
+    const free = seats(at([]), 20, 30);
+    expect(free.map((a) => a.y)).toContain(600);
+    // (A bar right above the lower one's left half; then a map over all of it.)
+    const half = seats(at([1000, 560, 1300, 590]), 20, 30).filter((a) => a.y === 600);
+    expect(half.length).toBeGreaterThan(0);
+    expect(half.every((a) => a.x0 - 20 >= 1300)).toBe(true);
+    expect(seats(at([990, 300, 1610, 599]), 20, 30).filter((a) => a.y === 600)).toEqual([]);
   });
   it('grows frost from its corner outwards', () => {
     const { n, data } = growFrost(96, 31);

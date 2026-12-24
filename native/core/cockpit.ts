@@ -603,6 +603,11 @@ export class Cockpit {
       out.push(Math.round(b.rect.x * w), Math.round(b.rect.y * h), Math.round((b.rect.x + (this.panes.get(b.id)?.title() ?? '').length + 4) * w), Math.round((b.rect.y + 1.2) * h));
       if (b.id === 'map') put(0, 0, c.w, c.h);
       for (const f of this.scenes.get(b.id)?.fields ?? []) put(f.x, f.y, f.x + f.w, f.y + 1);
+      // The bars, the shields, the portrait: all that is painted, but not soft light or what lies under the whole pane.
+      for (const { svg, at, scale } of this.scenes.get(b.id)?.sheets ?? []) {
+        const [a, x, y] = [svg.area, c.x * w + (at?.x ?? 0), c.y * h + (at?.y ?? 0)];
+        if (scale === undefined && !(a.w > c.w * w * 0.9 && a.h > c.h * h * 0.6)) out.push(Math.round(x + a.x), Math.round(y + a.y), Math.round(x + a.x + a.w), Math.round(y + a.y + a.h));
+      }
       for (const o of this.scenes.get(b.id)?.ops ?? []) {
         if (o[0] === 't') o[3].trim() && put(o[1], o[2], o[1] + o[3].length, o[2] + 1);
         else if (o[0] === 'i') put(o[1], o[2], o[1] + (o[3] * h) / w, o[2] + o[3]);

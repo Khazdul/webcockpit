@@ -10,8 +10,8 @@ import { type Later, type Quads, full, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, ease, lerp, sst } from '../../../../src/weather/worker/env';
 import { birdQuads, edgeOf, putBird } from '../life/birdgl';
-import { type Bird, type Kind, SPECIES, type Species, at, eyeOf } from '../life/flocks';
-import { type Seat, seated, seats } from '../life/clear';
+import { type Bird, type Kind, SPECIES, type Species, at, eyeOf, seenAt } from '../life/flocks';
+import { type Seat, clear, seated, seats } from '../life/clear';
 import type { Life } from '../life/life';
 
 const SITTING = `
@@ -322,6 +322,14 @@ export class Perch implements Pass {
     const g = this.guest;
     return !g ? 0 : g.is !== 'sits' || this.moving > 0 || g.crouch > 0.05 ? FAST : 5;
   }
+  /** Over what is written in a pane it is a shadow that flits by. */
+  private dim = 1;
+  private veil(s: SkyState, eye: ReturnType<typeof eyeOf>, g: Guest): number {
+    const [x, y] = seenAt(eye, g.bird.p);
+    const near = g.is === 'comes' && Math.hypot(x - g.x, y - g.y) < 40;
+    this.dim += ((near || clear(s, x - 14, y - 14, x + 14, y + 14) ? 1 : 0.25) - this.dim) * 0.35;
+    return this.dim;
+  }
   front(d: Draw): boolean {
     const { s } = d;
     const g = this.guest;
@@ -336,7 +344,7 @@ export class Perch implements Pass {
       q.clear();
       const sp: Species = { ...SPECIES[g.sort.kind], color: [lerp(g.sort.back[0], g.sort.breast[0], 0.15) * 0.8, lerp(g.sort.back[1], g.sort.breast[1], 0.15) * 0.8, lerp(g.sort.back[2], g.sort.breast[2], 0.15) * 0.8] };
       const u = g.is === 'comes' ? 1.5 * (1 - g.t / 1.25) : g.t - 0.16;
-      putBird(q, g.bird, sp, s.out * (1 - sst(1.6, 2.8, u)));
+      putBird(q, g.bird, sp, s.out * (1 - sst(1.6, 2.8, u)) * this.veil(s, eye, g));
       air.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.05], uEdge: edgeOf(s) }, [d.noise]);
       q.draw();
       return true;
