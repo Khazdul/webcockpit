@@ -79,7 +79,7 @@ const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.reque
 
 const core = new MapWorkerCore({
   post: (m) => {
-    if (m.t === 'frame') return;
+    if (m.t === 'frame') return guide.looked();
     // (A room nobody has seen does not say its name.)
     post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
     guide.said(m);
@@ -148,7 +148,7 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
     if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {

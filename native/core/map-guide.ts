@@ -26,6 +26,8 @@ export type ToGuide =
   | { t: 'marks'; rooms: readonly number[] }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
+  /** Back to the player's room, as near and turned as it is. */
+  | { t: 'home' }
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
   /** The room at a place, one by its number, or the player's own. */
   | { t: 'about'; n: number; at: { x: number; y: number } | { room: number } | 'here' };
@@ -48,6 +50,8 @@ export type FromGuide =
   | { t: 'unmarked' }
   /** The way as it is now; `done`: the player has come there; `none`: there is no way (any more). */
   | { t: 'way'; way: Way | null; done?: boolean; none?: boolean }
+  /** The view stands elsewhere than at the player, or no longer. */
+  | { t: 'away'; on: boolean }
   | { t: 'owned'; rooms: [number, number][] }
   | { t: 'about'; n: number; about: About | null };
 
@@ -73,6 +77,8 @@ const MARKS = 3000;
 /** The view is drawn out to hold so many, while a room is still so many px. */
 const HOLD = 12;
 const HOLD_PX = 5;
+/** The player is not followed any more when so much of the picture from its middle. */
+const AWAY = 0.25;
 
 const ease = (t: number): number => 1 - (1 - t) ** 3;
 
@@ -123,6 +129,8 @@ export class MapGuide {
       case 'spot':
         if (m.home) this.wide = null;
         return this.point(m.room, m.free, m.still);
+      case 'home':
+        return this.goBack();
       case 'way':
         return this.lead(m.to, !!m.look, m.free);
       case 'own':
@@ -137,6 +145,7 @@ export class MapGuide {
 
   /** What the map's worker is told, before it takes it. */
   told(m: { t: string; width?: number; height?: number }): void {
+    if (m.t === 'init') this.awayWas = false;
     if (m.t === 'init' || m.t === 'resize') this.size = { w: m.width!, h: m.height! };
     // The player's own hand on the view: it stays where they put it.
     if (m.t === 'pan' || m.t === 'zoom' || m.t === 'zoomTo') {
@@ -230,6 +239,32 @@ export class MapGuide {
   }
   private fit(...[v, you, all, w, h]: Parameters<Lens['fit']>): View {
     return this.lens()?.fit(v, you, all, w, h) ?? fitRooms(v, you, all, w, h, Math.min(30, 0.14 * Math.min(w, h)));
+  }
+  private goBack(): void {
+    const { map, tracker, view } = this.core;
+    const { room } = tracker.current;
+    if (!map || room === null || !(room >= 0 && room < map.roomCount)) return;
+    this.stay();
+    this.home = this.wide = this.spot = null;
+    this.glide(centreOn(view, map.x[room]!, map.y[room]!, map.z[room]!));
+    this.show();
+  }
+  private awayWas = false;
+  /** A picture has been drawn: is the player still about its middle? Not asked while the view is on a visit of its own. */
+  looked(): void {
+    if (this.moves || this.back !== null) return;
+    const on = this.away();
+    if (on !== this.awayWas) this.post({ t: 'away', on: (this.awayWas = on) });
+  }
+  private away(): boolean {
+    const { map, tracker, view } = this.core;
+    const { room } = tracker.current;
+    const { w, h } = this.size;
+    if (!map || room === null || !(room >= 0 && room < map.roomCount) || !w || !h) return false;
+    const [x, y, z] = [map.x[room]!, map.y[room]!, map.z[room]!];
+    const s = pxPerRoom(view.zoom, view.layer);
+    const r = this.lens()?.rect(x, y, z) ?? { x: w / 2 + (x - view.x) * s, y: h / 2 - (y + 1 - view.y) * s, w: s, h: s };
+    return Math.abs(r.x + r.w / 2 - w / 2) > AWAY * w || Math.abs(r.y + r.h / 2 - h / 2) > AWAY * h || view.layer !== z;
   }
   private goHome(): void {
     const { home } = this;

@@ -51,3 +51,29 @@ it('what was found is lit while the search is open; what is marked stays, and is
   guide.handle({ t: 'marks', rooms: [] });
   expect(now).toBe(null);
 });
+
+it('says when the view stands elsewhere than at the player, and goes back as near as it was', async () => {
+  vi.useFakeTimers();
+  const said: { t: string; on?: boolean }[] = [];
+  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: () => {} };
+  const guide = new MapGuide(core as unknown as MapWorkerCore, (m) => said.push(m), () => Date.now());
+  const away = () => said.filter((m) => m.t === 'away').map((m) => m.on);
+  guide.told({ t: 'init', width: 600, height: 400 });
+  guide.looked();
+  // A little: they are still about the middle (17.6 px a room).
+  core.view = { ...core.view, x: core.view.x + 7 };
+  guide.looked();
+  expect(away()).toEqual([]);
+  core.view = { ...core.view, x: core.view.x + 3 };
+  guide.looked();
+  guide.looked();
+  expect(away()).toEqual([true]);
+  core.view = { ...over(here), x: core.view.x + 60, y: core.view.y + 70, zoom: 0.6 };
+  guide.looked();
+  expect(away()).toEqual([true]);
+  guide.handle({ t: 'home' });
+  await vi.advanceTimersByTimeAsync(1000);
+  guide.looked();
+  expect(away()).toEqual([true, false]);
+  expect(core.view).toMatchObject({ x: map.x[here]! + 0.5, y: map.y[here]! + 0.5, zoom: 0.6, layer: map.z[here] });
+});

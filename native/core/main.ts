@@ -47,6 +47,7 @@ import { Looks } from './looks';
 import { CommView } from './views/comm';
 import { OwnNotes } from './own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
+import { HOME_KEY } from './views/map-home';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
@@ -301,7 +302,7 @@ const map: MapView = new MapView({ ...paneEnv, fog,
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
-    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text),
+    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
   },
 });
@@ -671,6 +672,8 @@ let marksKey = false;
 /** Opens and closes the search on the map, while the player has no macro of their own on it. */
 const FIND_KEY = 'Ctrl+F';
 let findFree = false;
+/** And this one brings the map back to the character (HOME_KEY). */
+let homeFree = false;
 /** The window decides itself whether a key is a macro, so it must know them. */
 function tellMacros(): void {
   const stores = [script.user, script.scripts, script.system];
@@ -684,6 +687,8 @@ function tellMacros(): void {
   const names = [...(list ? ['Escape'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   findFree = !names.includes(FIND_KEY);
   if (findFree) names.push(FIND_KEY);
+  homeFree = !names.includes(HOME_KEY);
+  if (homeFree) names.push(HOME_KEY);
   const key = names.join('\n');
   if (key === macros) return;
   macros = key;
@@ -795,6 +800,7 @@ Object.assign(globalThis, {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
     if (name === FREE_ESC) return map.finder!.unmark();
     if (name === FIND_KEY && findFree) return findOnMap();
+    if (name === HOME_KEY && homeFree) return cockpit.isOn('map') && map.ready ? map.goHome() : sys('No map is shown. #panes map on shows it.');
     user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */
