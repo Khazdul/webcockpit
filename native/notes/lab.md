@@ -41,6 +41,10 @@ Chosen from the pictures, 2026-12-24:
   a mist that lifts and is swiftly gone. The full map: you and the group at the top left (A).
 - Sunset in gold and orange. Northern lights as they are. Birds on the panes' edges, but not in front of the map. No white ship;
   the other rare things stay, and "please think up even more. Many small things that happen make the client alive."
+- After trying the build (24 December, afternoon): all four map styles stay ("very impressive"). Map layers stay for now, perhaps
+  not for good. Notices, weather, fog of war and the Room pane: fine. The full map over the game goes: "one does not want the mapper
+  full screen over one's game screen"; who wants a large map takes the pane out to a window of its own. Search must also find by
+  notes (sage: every room whose note says sage), as MMapper does, perhaps with a choice of where to look, useful and not cluttered.
 
 ## Rules for every track
 
