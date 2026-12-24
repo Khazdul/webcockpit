@@ -1,6 +1,6 @@
 # Stage 107 — The desktop app's response time
 
-Status: **In progress** (begun 2026-12-23). ADR 0215.
+Status: **Released in 0.35.1** (2026-12-24). ADR 0215.
 
 ## Goal
 
@@ -70,8 +70,8 @@ mended. The one figure that stands out is as in play, the reply's slowest tenth 
 - [x] The report rebuilt: the app's rows, instant paint and the second setting gone (`facts-107.json`)
 - [x] About's text and its tests
 - [x] Tests, ADR 0215, progress
-- [ ] The owner reads
-- [ ] Release on the owner's word
+- [x] The owner reads
+- [x] Release on the owner's word
 - [ ] The text to the community
 
 ## Test guide (the owner)

@@ -1,6 +1,6 @@
 # 0215 — The desktop app in the latency report; no browser setting is named
 
-- Status: Accepted (2026-12-24), stage 107. The release waits for the owner's reading.
+- Status: Accepted (2026-12-24), stage 107. Released in 0.35.1.
 - Context: the desktop app is out (0.1.0). `/latency` and About's Response time told of the browser and of two Firefox settings.
 - Amends: ADR 0192 (the report's figures come from one series; its addenda of 2026-12-10).
 
