@@ -3,7 +3,7 @@
 // [--sheet columns]. The shots: { name: { state: { weather: "~", clock: "day",
 // sunU: 0.5 }, after: 12, set: -20, events: [[0.2, "strike"]], panes: "floats",
 // size: [900, 600], from: {…}, change: 4,
-// film: { seconds: 12 } } } (core/sky2/check.ts `Shot`). Beside each name: what the
+// film: { seconds: 12, crop: [x, y, w, h] } } } (core/sky2/check.ts `Shot`). Beside each name: what the
 // card took, the light behind the window's three parts (left, middle, panes: WCAG luminance, the brightest hundredth), and
 // what it does to the game's words: their contrast on the brightest place behind them, for the plain text, the dim, the dark
 // green and the dark blue, and what they have on the bare page. It fails when a word keeps less than three quarters of that,
@@ -50,7 +50,7 @@ for (const [name, o] of Object.entries(shots)) {
   const r = await page.evaluate((x) => sky.shot(x), o);
   if (o.film) {
     // (For a phone: H.264, no wider than 1280.)
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', path.join(film, '%05d.jpg'), '-vf', 'scale=1280:-2', '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', path.join(film, '%05d.jpg'), '-vf', "scale='min(1280,iw)':-2", '-c:v', 'libx264', '-crf', '21', '-g', '900', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)]);
     fs.rmSync(film, { recursive: true });
   }
   const at = path.join(out, `${name}.png`);

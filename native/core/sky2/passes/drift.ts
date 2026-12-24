@@ -4,7 +4,7 @@
 // sun's rays. All of it behind the text and the glass.
 
 import { type Draw, FAST, type Pass, SLOW } from '../pass';
-import { Program, Quads } from '../gl';
+import { Quads, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
 import { type Ledge, type Life, ledges } from '../life/life';
@@ -134,8 +134,8 @@ const MOTES = 260;
 
 export class Drift implements Pass {
   readonly id = 'drift';
-  private leaf: Program | null = null;
-  private dust: Program | null = null;
+  private readonly leaf = later('leaves', LEAF, LEAF_V);
+  private readonly dust = later('dust', DUST, DUST_V, ['uRays']);
   private quads: Quads | null = null;
   private motes: Quads | null = null;
   private readonly at = new Float32Array(MOTES * 4);
@@ -294,23 +294,23 @@ export class Drift implements Pass {
       const blur = p.lies ? 0 : p.z > 0.85 ? 1.6 : p.z < 0.2 ? 0.7 : 0;
       q.push(p.x, p.y, p.size, p.kind, p.a, p.tip, p.roll, p.own, ...p.color, seen * (p.lies ? 1 : lerp(0.65, 0.96, p.z)), blur, 0);
     }
-    if (!q.n) return false;
-    this.leaf ??= new Program('leaves', LEAF, LEAF_V);
+    const leaf = this.leaf.get();
+    if (!q.n || !leaf) return false;
     d.blend('over');
-    this.leaf.use(d, { uLow: 0.035 * (1 - s.day) });
+    leaf.use(d, { uLow: 0.035 * (1 - s.day) });
     q.draw();
     return true;
   }
   back(d: Draw): void {
     const { s } = d;
     const rays = d.left.rays;
-    if (rays && this.dustK > 0.01) {
-      this.dust ??= new Program('dust', DUST, DUST_V, ['uRays']);
+    const dust = this.dust.get();
+    if (rays && dust && this.dustK > 0.01) {
       const q = (this.motes ??= new Quads([4], MOTES));
       q.clear();
       for (let i = 0; i < MOTES * 4; i += 4) q.push(this.at[i]!, this.at[i + 1]!, this.at[i + 2]!, this.at[i + 3]!);
       d.blend('over');
-      this.dust.use(d, { uK: this.dustK * 0.85, uCol: s.sun.color.map((c) => 0.35 + 0.65 * c) }, [rays.tex]);
+      dust.use(d, { uK: this.dustK * 0.85, uCol: s.sun.color.map((c) => 0.35 + 0.65 * c) }, [rays.tex]);
       q.draw();
     }
     this.put(d, (p) => !p.lies || p.lies === 'corner');

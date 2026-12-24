@@ -64,6 +64,84 @@ export function blend(b: Blend): void {
 
 export type Value = number | readonly number[] | Float32Array;
 
+/** A program made in three steps, so that a picture can come between them. */
+function* build(name: string, frag: string, vert?: string): Generator<void, WebGLProgram> {
+  const g = gl();
+  const p = g.createProgram()!;
+  const FULL = 'void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }';
+  for (const [kind, src] of [[g.VERTEX_SHADER, vert ?? FULL], [g.FRAGMENT_SHADER, `${FRAG}${frag}`]] as const) {
+    const s = g.createShader(kind)!;
+    g.shaderSource(s, `${HEAD}${src}`);
+    g.compileShader(s);
+    if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(`sky2 ${name}: ${g.getShaderInfoLog(s)}`);
+    g.attachShader(p, s);
+    yield;
+  }
+  g.linkProgram(p);
+  if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`sky2 ${name}: ${g.getProgramInfoLog(p)}`);
+  return p;
+}
+function atOnce<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const r = work.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * What takes long to make and is seldom wanted: made a little at a time while the sky is quiet
+ * (engine.ts calls `prepare`), so that no picture waits for it. Until then `get` gives null and it is not drawn.
+ */
+export class Later<T = Program> {
+  private made: T | null = null;
+  private wrong: unknown = null;
+  constructor(private readonly work: Generator<void, T>) {
+    waiting.push(this as Later<unknown>);
+  }
+  /** One step of it; true: there is no more to do. */
+  step(): boolean {
+    try {
+      const r = this.work.next();
+      if (r.done) this.made = r.value;
+      return !!r.done;
+    } catch (e) {
+      this.wrong = e;
+      return true;
+    }
+  }
+  get(): T | null {
+    if (this.wrong) throw this.wrong;
+    return this.made;
+  }
+}
+const waiting: Later<unknown>[] = [];
+let dark: Target | null = null;
+/** A program for later. */
+export const later = (name: string, frag: string, vert?: string, textures: readonly string[] = []): Later =>
+  new Later((function* (): Generator<void, Program> {
+    const p = new Program(name, frag, vert, textures, yield* build(name, frag, vert));
+    yield;
+    // (Used once where nobody sees it: the driver makes its last part when it is first drawn with.)
+    const g = gl();
+    dark ??= target(2, 2, 1);
+    g.bindTexture(g.TEXTURE_2D, null);
+    g.bindFramebuffer(g.FRAMEBUFFER, dark.fbo);
+    g.viewport(0, 0, 2, 2);
+    p.draft();
+    blend('over');
+    full(dark);
+    return p;
+  })());
+/** Works for about `ms` (one step at the least) on what is to be ready later. */
+export function prepare(now: () => number, ms: number): void {
+  const until = now() + ms;
+  while (waiting.length && (waiting[0]!.step() && waiting.shift(), now() < until));
+}
+/** All of it is there. */
+export const prepared = (): boolean => !waiting.length;
+/** A new engine begins: nothing of the last one's is made any more. */
+export const forget = (): void => void (waiting.length = 0);
+
 /** A program: its fragment shader has glsl.ts's head, and `vert` too when it is given; without one it covers the whole target. */
 export class Program {
   private readonly p: WebGLProgram;
@@ -71,19 +149,9 @@ export class Program {
   /** `Frame.no` the shared values were given for, and the target's scale. */
   private given = '';
 
-  constructor(readonly name: string, frag: string, vert?: string, private readonly textures: readonly string[] = []) {
+  constructor(readonly name: string, frag: string, vert?: string, private readonly textures: readonly string[] = [], made?: WebGLProgram) {
     const g = gl();
-    const p = (this.p = g.createProgram()!);
-    const FULL = 'void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }';
-    for (const [kind, src] of [[g.VERTEX_SHADER, vert ?? FULL], [g.FRAGMENT_SHADER, `${FRAG}${frag}`]] as const) {
-      const s = g.createShader(kind)!;
-      g.shaderSource(s, `${HEAD}${src}`);
-      g.compileShader(s);
-      if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(`sky2 ${name}: ${g.getShaderInfoLog(s)}`);
-      g.attachShader(p, s);
-    }
-    g.linkProgram(p);
-    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`sky2 ${name}: ${g.getProgramInfoLog(p)}`);
+    const p = (this.p = made ?? atOnce(build(name, frag, vert)));
     g.useProgram(p);
     // (0 and 1 are the noises', for every program.)
     this.set('uNoise', 0, true);
@@ -103,6 +171,10 @@ export class Program {
     else if (v.length === 2) g.uniform2f(l, v[0]!, v[1]!);
     else if (v.length === 3) g.uniform3f(l, v[0]!, v[1]!, v[2]!);
     else g.uniform4fv(l, v instanceof Float32Array ? v : new Float32Array(v));
+  }
+  /** In use, with nothing given. */
+  draft(): void {
+    gl().useProgram(this.p);
   }
   /** In use, with the frame's values and the textures of this call. */
   use(f: Shared, values: Readonly<Record<string, Value>> = {}, textures: readonly WebGLTexture[] = []): void {

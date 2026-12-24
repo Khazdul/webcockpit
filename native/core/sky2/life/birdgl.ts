@@ -4,7 +4,7 @@
 // bird; the air's birds (passes/birds.ts) and the one that leaves a pane
 // (passes/perch.ts) are drawn with it.
 
-import { Program, Quads } from '../gl';
+import { type Later, Quads, later } from '../gl';
 import { type Bird, SHAPES, type Shape, type Species, unit } from './flocks';
 import type { SkyState } from '../state';
 
@@ -169,7 +169,8 @@ export interface Look {
   air: readonly [number, number];
   edge: readonly [number, number, number, number];
 }
-export const birdProgram = (): Program => new Program('birds', FRAG, VERT, ['uClouds']);
+/** One for all that fly. */
+export const birdProgram = (): Later => later('birds', FRAG, VERT, ['uClouds']);
 export const birdQuads = (room = 32): Quads => new Quads([4, 4, 4, 4, 4], room);
 
 export function putBird(q: Quads, b: Bird, sp: Species, alpha: number): void {

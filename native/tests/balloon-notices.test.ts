@@ -17,7 +17,7 @@ function setup(chain: RunEvent[]) {
   const settings = new SettingsStore({ win: null, factory: null, storage: null });
   const sent: SendUp[] = [];
   const live: RunEvent[] = [];
-  let tell: ((e: RunEvent) => void) | null = null;
+  const tell = new Set<(e: RunEvent) => void>();
   const at = { W: 1200, H: 900, out: { x: 0, y: 0, w: 900, h: 880 }, panes: [], cell: { w: 9, h: 18, dpr: 2 } };
   const [all, said]: [ToSky[], string[]] = [[], []];
   const bus = new Bus();
@@ -26,23 +26,24 @@ function setup(chain: RunEvent[]) {
     place: new PlaceWatch(bus),
     game: new GameState(),
     settings,
-    cockpit: { setSky: () => {}, inWeather: () => at } as unknown as Cockpit,
+    cockpit: { setSky: () => {}, inWeather: () => at, drawn: 0, words: () => [] } as unknown as Cockpit,
     sys: (l) => said.push(l),
     playing: () => true,
     post: (m) => {
       all.push(m);
       if (m.t === 'balloon') sent.push(m);
     },
-    runs: { subscribe: (fn) => ((tell = fn), () => void (tell = null)), live: () => live, chain: () => Promise.resolve([...chain, ...live]) },
+    runs: { subscribe: (fn) => (tell.add(fn), () => void tell.delete(fn)), live: () => live, chain: () => Promise.resolve([...chain, ...live]) },
   });
   settings.subscribe(() => weather.sync());
   weather.sync();
   const happen = (e: RunEvent): void => {
     live.push(e);
-    tell?.(e);
+    for (const fn of tell) fn(e);
   };
   const turn = (on: boolean): void => settings.update((d) => void (d.weather.balloons = on));
-  return { all, said, weather, settings, sent, happen, turn, follows: () => tell !== null };
+  return { all, said, weather, settings, sent, happen, turn, /** (One listens all the while: a new level lights the irons.) */
+    follows: () => tell.size > 1 };
 }
 
 it('is off until it is turned on, and stops when it or the weather is turned off', () => {

@@ -18,8 +18,11 @@ export const LIFE = {
   leaves: 'autumn leaves', petals: 'blossom', seeds: 'seeds on the wind', dust: 'dust in the sun',
   // on the panes
   drops: 'drops on the glass', dew: 'dew', frost: 'frost', web: "a spider's web", icicles: 'icicles', thaw: 'all of it dries and melts',
+  // small things
+  snail: 'a snail on the iron', beetle: 'a ladybird', butterfly: 'a butterfly that rests', dragonfly: 'a dragonfly by water', mouse: 'a mouse indoors', roost: 'a bat that hangs in a cave',
+  eyes: 'eyes in the dark', rings: 'smoke rings', feather: 'a feather', fires: 'fires on a far hill', twin: 'two shooting stars', drip: 'drops that run down the iron', gleam: 'a light round the irons',
   // wonders
-  dragon: 'a dragon before the moon', ship: 'a white ship', fireworks: "the Old Took's fireworks", star: 'the evening star', shadow: 'a shadow over the stars',
+  dragon: 'a dragon before the moon', fireworks: "the Old Took's fireworks", star: 'the evening star', shadow: 'a shadow over the stars',
 } as const;
 export type LifeWord = keyof typeof LIFE;
 export const isLife = (w: string): w is LifeWord => Object.hasOwn(LIFE, w);
@@ -41,7 +44,6 @@ export interface Seen {
   place: PlaceKind;
   year: Year;
   north: boolean;
-  coast: boolean;
   dragon: boolean;
   shire: boolean;
   shadow: boolean;
@@ -49,8 +51,17 @@ export interface Seen {
   swans: boolean;
   /** Tonight is a night of falling stars. */
   shower: number;
-  /** A pane has an edge to sit on. */
+  /** A pane has an edge to sit on, with nothing written over it: for a bird; for something small. */
   ledge: boolean;
+  seat: boolean;
+  /** An upright iron with room beside it. */
+  wall: boolean;
+  /** It has rained on the character lately. */
+  wet: number;
+  /** How long no text has come: 1 after two minutes. */
+  still: number;
+  /** A hearth, a hobbit's hole. */
+  cosy: number;
 }
 
 interface Thing {
@@ -60,9 +71,13 @@ interface Thing {
   /** Seconds before it may come again, and the quiet after it, s. */
   rest: number;
   quiet: number;
+  /** Under a roof, and only there. */
+  inside?: true;
   fits(s: Seen): number;
 }
 const dry = (s: Seen): number => (1 - s.rain) * (1 - s.snow);
+/** The shy ones: more often when it is quiet. */
+const shy = (s: Seen): number => 0.6 + 0.8 * s.still;
 const open = (s: Seen): number => (s.place === 'open' || s.place === 'road' || s.place === 'water' || s.place === 'heights' ? 1 : 0.35);
 export const THINGS: readonly Thing[] = [
   { word: 'birds', every: 2, rest: 90, quiet: 50, fits: (s) => s.day * dry(s) * (1 - 0.8 * s.fog) },
@@ -73,7 +88,18 @@ export const THINGS: readonly Thing[] = [
   { word: 'starlings', every: 5, rest: 1300, quiet: 90, fits: (s) => s.dusk * Math.max(s.year.leaves, 0.6 * s.year.cold) * dry(s) * open(s) * (1 - s.fog) },
   { word: 'bats', every: 2, rest: 200, quiet: 50, fits: (s) => Math.max(s.dusk, 0.25 * s.night) * (1 - s.year.cold) * dry(s) * (s.place === 'city' || s.place === 'forest' || s.place === 'heights' ? 1 : 0.6) },
   { word: 'owl', every: 14, rest: 900, quiet: 60, fits: (s) => s.night * dry(s) * (s.place === 'forest' ? 1 : s.place === 'water' ? 0.2 : 0.4) },
-  { word: 'perch', every: 7, rest: 400, quiet: 40, fits: (s) => (s.ledge ? 1 : 0) * Math.max(s.day, 0.35 * s.night) * dry(s) * (1 - 0.5 * s.fog) },
+  { word: 'perch', every: 5, rest: 300, quiet: 40, fits: (s) => (s.ledge ? 1 : 0) * shy(s) * Math.max(s.day, 0.35 * s.night) * dry(s) * (1 - 0.5 * s.fog) },
+  { word: 'snail', every: 4, rest: 700, quiet: 40, fits: (s) => (s.wall ? 1 : 0) * Math.max(s.wet, 0.7 * s.dawn, 0.5 * s.fog) * (1 - s.year.cold) * (1 - s.snow) * shy(s) },
+  { word: 'beetle', every: 5, rest: 500, quiet: 40, fits: (s) => (s.seat ? 1 : 0) * s.day * Math.max(s.year.warm, s.year.bloom) * dry(s) * (s.place === 'city' ? 0.5 : 1) * shy(s) },
+  { word: 'butterfly', every: 3.5, rest: 400, quiet: 40, fits: (s) => (s.seat ? 1 : 0) * s.day * Math.max(s.year.warm, 0.7 * s.year.bloom) * dry(s) * (1 - 0.7 * s.clouds) * (s.place === 'city' || s.place === 'heights' ? 0.4 : 1) },
+  { word: 'dragonfly', every: 2.5, rest: 400, quiet: 40, fits: (s) => (s.seat && s.place === 'water' ? 1 : 0) * s.day * s.year.warm * dry(s) * (1 - 0.5 * s.clouds) },
+  { word: 'eyes', every: 6, rest: 700, quiet: 50, fits: (s) => s.night * dry(s) * (1 - s.fog) * (s.place === 'forest' ? 1 : s.place === 'water' ? 0 : 0.5) * shy(s) },
+  { word: 'feather', every: 12, rest: 500, quiet: 30, fits: (s) => s.day * dry(s) },
+  { word: 'fires', every: 9, rest: 1300, quiet: 60, fits: (s) => s.night * (1 - s.fog) * dry(s) * (s.place === 'heights' ? 1 : s.place === 'open' || s.place === 'road' ? 0.6 : 0) },
+  { word: 'twin', every: 12, rest: 900, quiet: 30, fits: (s) => s.night * s.clear },
+  { word: 'mouse', every: 4, rest: 400, quiet: 40, inside: true, fits: (s) => (s.seat && s.place === 'building' ? 1 : 0) * shy(s) },
+  { word: 'rings', every: 4, rest: 400, quiet: 40, inside: true, fits: (s) => (s.place === 'building' ? s.cosy : 0) },
+  { word: 'roost', every: 3, rest: 600, quiet: 60, inside: true, fits: (s) => (s.place === 'cave' ? 1 : 0) * shy(s) },
   { word: 'fireball', every: 40, rest: 1200, quiet: 60, fits: (s) => s.night * s.clear },
   { word: 'shower', every: 1.5, rest: 700, quiet: 0, fits: (s) => s.night * s.clear * s.shower },
   { word: 'fireflies', every: 3, rest: 420, quiet: 30, fits: (s) => s.night * s.year.warm * dry(s) * (s.place === 'open' || s.place === 'water' || s.place === 'forest' ? 1 : s.place === 'road' ? 0.5 : 0.1) },
@@ -86,7 +112,6 @@ export const THINGS: readonly Thing[] = [
   { word: 'web', every: 6, rest: 1400, quiet: 20, fits: (s) => (s.ledge ? 1 : 0) * s.dawn * Math.max(s.year.leaves, 0.5 * s.year.warm) * dry(s) },
   { word: 'star', every: 5, rest: 1300, quiet: 60, fits: (s) => Math.max(s.dusk, 0.8 * s.dawn) * s.clear },
   { word: 'dragon', every: 60, rest: 5000, quiet: 120, fits: (s) => (s.dragon ? s.night * s.clear * s.moon : 0) },
-  { word: 'ship', every: 25, rest: 5000, quiet: 120, fits: (s) => (s.coast ? Math.max(s.dusk, 0.5 * s.night) * s.clear : 0) },
   { word: 'fireworks', every: 25, rest: 5000, quiet: 120, fits: (s) => (s.shire ? s.night * s.year.warm * dry(s) * (1 - s.fog) : 0) },
   { word: 'shadow', every: 40, rest: 5000, quiet: 120, fits: (s) => (s.shadow ? s.night * s.clear : 0) },
 ];
@@ -106,6 +131,7 @@ export class Plan {
   private quiet = SETTLE;
   private shootIn = 5;
   private looked = 0;
+  private inside = false;
 
   constructor(private readonly rand: () => number = () => Math.random()) {}
 
@@ -121,15 +147,13 @@ export class Plan {
     this.quiet -= dt;
     this.shootIn -= dt;
     this.looked += dt;
-    if (this.looked < LOOK_S && this.shootIn > 0) return;
+    if (this.looked < LOOK_S && (this.shootIn > 0 || this.inside)) return;
     const took = this.looked;
     this.looked = 0;
     const s = see();
-    if (s.out < 0.5) {
-      this.quiet = Math.max(this.quiet, SETTLE);
-      return;
-    }
-    if (this.shootIn <= 0) {
+    const inside = s.out < 0.5;
+    if (inside !== this.inside) [this.inside, this.quiet] = [inside, Math.max(this.quiet, SETTLE)];
+    if (!inside && this.shootIn <= 0) {
       this.shootIn = SHOOT[0] + (SHOOT[1] - SHOOT[0]) * this.rand();
       if (s.night * s.clear > 0.3) this.due.add('shoot');
     }
@@ -139,12 +163,21 @@ export class Plan {
     for (let i = 0; i < THINGS.length; i++) {
       const x = THINGS[(from + i) % THINGS.length]!;
       if (this.t - (this.last.get(x.word) ?? -Infinity) < x.rest) continue;
+      if (!!x.inside !== inside) continue;
       const k = x.fits(s);
       if (k < 0.02 || this.rand() >= (k * took) / (60 * x.every)) continue;
       this.come(x.word);
       this.quiet = x.quiet * (0.7 + 0.8 * this.rand());
       return;
     }
+  }
+  /** Something is there: nothing else comes for so long, s. */
+  wait(s: number): void {
+    this.quiet = Math.max(this.quiet, s);
+  }
+  /** Follows from what has just been: comes with this chance, if it has not been here for a while. */
+  after(w: LifeWord, chance: number, rest = 300): void {
+    if (this.t - (this.last.get(w) ?? -Infinity) > rest && this.rand() < chance) this.ask(w);
   }
   private come(w: LifeWord): void {
     this.due.add(w);

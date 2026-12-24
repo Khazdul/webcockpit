@@ -90,6 +90,8 @@ const EVENTS: readonly WeatherEvent[] = ['strike', 'gust', 'birds', 'glimpse', '
 /** The living things of the app's own sky (sky2/life/plan.ts), and a season to have them in. */
 const SEASONS: Readonly<Record<string, number>> = { spring: 4.2, summer: 7, autumn: 9.8, winter: 0 };
 const LIVES = Object.keys(LIFE).filter((w) => !(EVENTS as readonly string[]).includes(w));
+/** What is written in the panes is told so often, when it has changed, ms: nothing sits before it. */
+const WORDS_MS = 900;
 /** Lines from the game are told to the sky together, so often at the most, ms: a bird on a pane minds them. */
 const TEXT_MS = 250;
 
@@ -313,6 +315,11 @@ export class Weather {
     const pin = (p: Partial<WeatherState>, smooth = true): void => this.signals?.pin((d.pins = { ...d.pins, ...p }), smooth);
     if ('life' in a) post({ t: 'life', word: a.life });
     else if ('month' in a) this.season(a.month);
+    else if ('place' in a) {
+      const look = TRY_PLACES[a.place]!();
+      this.tryPlace(look);
+      pin(isInside(look.kind) ? { weather: null, fog: '' } : { weather: ' ' });
+    }
     else if ('pin' in a) pin(a.pin, !a.instant);
     else if ('emit' in a) post({ t: 'event', name: a.emit, ...(a.data === undefined ? {} : { data: a.data }) });
     else if ('turn' in a) pin(a.turn === 'rise' ? { dayAt: at(a.in) } : { nightAt: at(a.in) });
@@ -411,11 +418,22 @@ export class Weather {
     const timer = setInterval(() => signals.almanac(game.clock.state, Date.now()), ALMANAC_MS);
     let lines = 0;
     let telling: ReturnType<typeof setTimeout> | undefined;
+    let read = '';
+    let readFor: unknown = null;
+    const reading = setInterval(() => {
+      const no = `${this.h.cockpit.drawn} ${this.fresh}`;
+      if (!this.fresh || (no === read && readFor === this.geom)) return;
+      [read, readFor] = [no, this.geom];
+      post({ t: 'words', at: this.h.cockpit.words() });
+    }, WORDS_MS);
     this.stop = [
       () => clearInterval(timer),
       this.h.place.subscribe((now) => this.heed(now === NOWHERE || this.settle.get().look.kind === 'unknown')),
       () => clearTimeout(this.placeTimer),
       () => clearTimeout(telling),
+      () => clearInterval(reading),
+      // A level gained: a light runs down the irons.
+      this.h.runs.subscribe((e) => void (e.type === 'level_up' && post({ t: 'life', word: 'gleam' }))),
       this.h.place.subscribe(() => this.tellWorld()),
       bus.on('text.line', () => {
         lines++;

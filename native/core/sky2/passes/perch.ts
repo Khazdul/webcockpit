@@ -6,12 +6,13 @@
 // birds (life/birdgl.ts).
 
 import { type Draw, FAST, type Name, type Pass } from '../pass';
-import { Program, type Quads, full } from '../gl';
+import { type Later, type Quads, full, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, ease, lerp, sst } from '../../../../src/weather/worker/env';
-import { birdProgram, birdQuads, edgeOf, putBird } from '../life/birdgl';
-import { type Bird, type Kind, SPECIES, type Species, at, eyeOf } from '../life/flocks';
-import { type Ledge, type Life, ledges } from '../life/life';
+import { birdQuads, edgeOf, putBird } from '../life/birdgl';
+import { type Bird, type Kind, SPECIES, type Species, at, eyeOf, seenAt } from '../life/flocks';
+import { type Seat, clear, seated, seats } from '../life/clear';
+import type { Life } from '../life/life';
 
 const SITTING = `
 uniform vec4 uAt;      // its feet (px), its height, which way it faces (1 right)
@@ -149,7 +150,7 @@ interface Guest {
   stay: number;
   x: number;
   y: number;
-  ledge: Ledge;
+  seat: Seat;
   face: 1 | -1;
   yaw: number; yawTo: number;
   pitch: number; pitchTo: number;
@@ -168,14 +169,15 @@ interface Guest {
 
 export class Perch implements Pass {
   readonly id = 'perch';
-  private sitP: Program | null = null;
-  private airP: Program | null = null;
+  private readonly sitP = later('sitting', SITTING);
   private airQ: Quads | null = null;
   private guest: Guest | null = null;
   /** Lines of text of the last seconds. */
   private stir = 0;
   private moving = 0;
-  constructor(private readonly life: Life) {}
+  /** When it is looked again whether its place is still free, s. */
+  private look = 0;
+  constructor(private readonly life: Life, private readonly airP: Later) {}
 
   event(s: SkyState, name: Name, data?: unknown): void {
     const g = this.guest;
@@ -194,29 +196,22 @@ export class Perch implements Pass {
   }
   lay(s: SkyState): void {
     const g = this.guest;
-    if (g && g.is !== 'goes' && !ledges(s).some((l) => Math.abs(l.y - g.ledge.y) < 1 && g.x > l.x && g.x < l.x + l.w)) this.fly(s, g);
+    if (g && g.is !== 'goes' && !seated(s, g.seat, g.x, 14, g.sort.tall)) this.fly(s, g);
   }
 
   private come(s: SkyState): void {
     const r = Math.random;
-    const all = ledges(s).filter((l) => l.x + l.w > s.geom.W * 0.5);
-    if (!all.length) return;
-    const near = (l: Ledge): string => s.geom.panes.find((p) => !p.rims && Math.abs(p.y + p.h - l.y) < 12 && p.x < l.x + l.w && p.x + p.w > l.x)?.id ?? '';
-    // Nothing sits before a text (the owner's rule): on a float's top under the open sky, or on a line in a dock with the map over it.
-    const free = all.filter((l) => /^map$|^$/.test(near(l)));
+    // Never before the map or a word (the owner's rule): only where nothing is.
+    const free = seats(s, 26, 50, 20);
     if (!free.length) return;
-    const ledge = free[Math.floor(r() * free.length)]!;
+    const seat = free[Math.floor(r() * free.length)]!;
     const night = s.day < 0.4;
     const names: Name2[] = night ? ['owl'] : s.placeTo === 'heights' ? ['raven', 'raven', 'robin'] : s.placeTo === 'city' ? ['sparrow', 'sparrow', 'tit', 'raven'] : this.life.year.cold > 0.4 ? ['robin', 'tit', 'robin', 'raven'] : ['robin', 'tit', 'sparrow', 'raven'];
     const sort = SORTS[names[Math.floor(r() * names.length)]!];
-    let x = 0;
-    for (let i = 0; i < 8; i++) {
-      x = ledge.x + ledge.w * (0.12 + 0.8 * r());
-      if (x > s.geom.W * 0.46 && !(ledge.hood && x > ledge.hood[0] - 20 && x < ledge.hood[1] + 20)) break;
-    }
+    const x = lerp(seat.x0, seat.x1, 0.1 + 0.8 * r());
     const way = r() < 0.5 ? -1 : 1;
     this.guest = {
-      sort, own: r() * 9, is: 'comes', t: 0, stay: lerp(25, 75, r()), x, y: ledge.y, ledge, face: way > 0 ? -1 : 1, yaw: 1.4, yawTo: 1.2, pitch: 0, pitchTo: 0, blink: 0, crouch: 0.6, puff: 0, tail: 0, preen: 0, preenTo: 0,
+      sort, own: r() * 9, is: 'comes', t: 0, stay: lerp(25, 75, r()), x, y: seat.y, seat, face: way > 0 ? -1 : 1, yaw: 1.4, yawTo: 1.2, pitch: 0, pitchTo: 0, blink: 0, crouch: 0.6, puff: 0, tail: 0, preen: 0, preenTo: 0,
       hop: null, next: 0.6, way, bird: { p: [0, 0, 0], v: [0, 0, 0], up: [0, 1, 0], ph: 0, amp: 1, shut: 0, hz: 1, size: 1, beating: true, turn: 0, seed: r() * 99, slot: [0, 0, 0] },
     };
   }
@@ -265,7 +260,13 @@ export class Perch implements Pass {
     if (!g) return;
     const r = Math.random;
     g.t += dt;
+    this.life.plan.wait(12);
     this.moving -= dt;
+    this.look -= dt;
+    if (this.look < 0) {
+      this.look = 0.5;
+      this.lay(s);
+    }
     if (s.out < 0.05) return void (this.guest = null);
     if (g.is === 'comes') {
       const u = 1.5 * (1 - g.t / 1.25);
@@ -292,8 +293,8 @@ export class Perch implements Pass {
       } else if (k < 0.74 && !owl) [g.preenTo, g.yawTo, g.next, this.moving] = [1, -1.2, lerp(1.4, 3, r()), 3];
       else if (k < 0.84) [g.tail, g.next] = [1, lerp(0.4, 1.4, r())];
       else if (k < 0.93 && !owl) {
-        const to = clamp(g.x + (r() < 0.7 ? g.face : -g.face) * lerp(7, 17, r()), g.ledge.x + 14, g.ledge.x + g.ledge.w - 14);
-        if (to > s.geom.W * 0.44) {
+        const to = clamp(g.x + (r() < 0.7 ? g.face : -g.face) * lerp(7, 17, r()), g.seat.x0, g.seat.x1);
+        if (Math.abs(to - g.x) > 4) {
           g.face = to > g.x ? 1 : -1;
           g.hop = { t: 0, from: g.x, to };
         }
@@ -321,29 +322,36 @@ export class Perch implements Pass {
     const g = this.guest;
     return !g ? 0 : g.is !== 'sits' || this.moving > 0 || g.crouch > 0.05 ? FAST : 5;
   }
+  /** Over what is written in a pane it is a shadow that flits by. */
+  private dim = 1;
+  private veil(s: SkyState, eye: ReturnType<typeof eyeOf>, g: Guest): number {
+    const [x, y] = seenAt(eye, g.bird.p);
+    const near = g.is === 'comes' && Math.hypot(x - g.x, y - g.y) < 40;
+    this.dim += ((near || clear(s, x - 14, y - 14, x + 14, y + 14) ? 1 : 0.25) - this.dim) * 0.35;
+    return this.dim;
+  }
   front(d: Draw): boolean {
     const { s } = d;
     const g = this.guest;
-    if (!g) return false;
+    const [sit, air] = [this.sitP.get(), this.airP.get()];
+    if (!g || !sit || !air) return false;
     d.blend('over');
     const flies = g.is === 'comes' || (g.is === 'goes' && g.t > 0.16);
     if (flies) {
       if (!g.bird.p[2]) return false;
       const eye = eyeOf(s.geom.W, s.geom.H);
-      this.airP ??= birdProgram();
       const q = (this.airQ ??= birdQuads(1));
       q.clear();
       const sp: Species = { ...SPECIES[g.sort.kind], color: [lerp(g.sort.back[0], g.sort.breast[0], 0.15) * 0.8, lerp(g.sort.back[1], g.sort.breast[1], 0.15) * 0.8, lerp(g.sort.back[2], g.sort.breast[2], 0.15) * 0.8] };
       const u = g.is === 'comes' ? 1.5 * (1 - g.t / 1.25) : g.t - 0.16;
-      putBird(q, g.bird, sp, s.out * (1 - sst(1.6, 2.8, u)));
-      this.airP.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.05], uEdge: edgeOf(s) }, [d.noise]);
+      putBird(q, g.bird, sp, s.out * (1 - sst(1.6, 2.8, u)) * this.veil(s, eye, g));
+      air.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.05], uEdge: edgeOf(s) }, [d.noise]);
       q.draw();
       return true;
     }
-    this.sitP ??= new Program('sitting', SITTING);
     const up = g.hop ? Math.sin(Math.PI * Math.min(1, g.hop.t)) * g.sort.tall * 0.16 : 0;
     const breath = 0.12 * Math.sin(s.T * 2.4 + g.own);
-    this.sitP.use(d, {
+    sit.use(d, {
       uAt: [g.x, g.y + 0.5 - up, g.sort.tall, g.face],
       uHead: [g.yaw, g.pitch, 0, clamp(g.blink * 1.4, 0, 1)],
       uBody: [clamp(g.crouch, 0, 1), g.puff + breath, g.tail - 0.4 * g.crouch, g.preen * (0.88 + 0.12 * Math.sin(s.T * 17))],

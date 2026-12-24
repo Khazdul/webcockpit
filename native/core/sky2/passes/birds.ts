@@ -2,9 +2,9 @@
 // text, the panes and, when they are far, the clouds.
 
 import { type Draw, FAST, type Pass } from '../pass';
-import type { Program, Quads } from '../gl';
+import type { Later, Quads } from '../gl';
 import type { SkyState } from '../state';
-import { birdProgram, birdQuads, edgeOf, putBird } from '../life/birdgl';
+import { birdQuads, edgeOf, putBird } from '../life/birdgl';
 import { Flock, type Kind, eyeOf } from '../life/flocks';
 import { type Life, openSky } from '../life/life';
 import { within } from '../life/world';
@@ -13,10 +13,9 @@ const MOST = 4;
 
 export class Birds implements Pass {
   readonly id = 'birds';
-  private prog: Program | null = null;
   private quads: Quads | null = null;
   private flocks: Flock[] = [];
-  constructor(private readonly life: Life) {}
+  constructor(private readonly life: Life, private readonly prog: Later) {}
 
   step(s: SkyState, dt: number): void {
     const { life } = this;
@@ -43,7 +42,11 @@ export class Birds implements Pass {
     if (!this.flocks.length) return;
     if (s.mix.heavy > 0.5 || s.flash.k > 0.4 || s.out < 0.4) for (const f of this.flocks) f.leave();
     for (const f of this.flocks) f.step(dt);
+    life.plan.wait(12);
+    const had = this.flocks.length;
     this.flocks = this.flocks.filter((f) => !f.done && s.out > 0.02);
+    // Sometimes one of them has left something.
+    if (this.flocks.length < had && s.day > 0.4) life.plan.after('feather', 0.3);
   }
   /** What flies here on a day like any other. */
   private usual(s: SkyState, add: (kind: Kind, mode: Flock['mode'], n: number, o?: ConstructorParameters<typeof Flock>[5]) => void, R: (a: number, b: number) => number): void {
@@ -69,7 +72,8 @@ export class Birds implements Pass {
   }
   back(d: Draw): void {
     const { s } = d;
-    this.prog ??= birdProgram();
+    const prog = this.prog.get();
+    if (!prog) return;
     const q = (this.quads ??= birdQuads(64));
     const clouds = d.left.clouds;
     const eye = eyeOf(s.geom.W, s.geom.H);
@@ -81,7 +85,7 @@ export class Birds implements Pass {
       const z = f.birds[0]!.p[2];
       const far = f.kind === 'greatEagle' ? 0.62 : 1 - 0.55 * Math.min(1, z / 240);
       for (const b of f.birds) putBird(q, b, f.sp, a * far * 0.95);
-      this.prog.use(d, {
+      prog.use(d, {
         uEye: [eye.cx, eye.hy, eye.f, clouds ? clouds.h / clouds.k / s.geom.H : 0], uHide: f.kind === 'greatEagle' ? [200, 420] : [70, 170],
         uAir: [0, (f.kind === 'bat' ? 0.05 : 0.01) + (f.kind === 'bat' ? 0.16 : 0.035) * night], uEdge: edgeOf(s),
       }, [clouds?.tex ?? d.noise]);

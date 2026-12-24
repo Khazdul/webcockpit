@@ -1,15 +1,14 @@
 // What one tells of afterwards: very seldom, and only where it belongs
-// (life/plan.ts, life/world.ts). A dragon goes before the moon; a white ship
-// leaves the Havens and rises to a star; the fireworks of the Old Took's
+// (life/plan.ts, life/world.ts). A dragon goes before the moon; the fireworks of the Old Took's
 // kind on a summer night in the Shire; the evening star, whom the Elves call
 // Eärendil; and near Dol Guldur something without a shape that puts out the
 // stars as it goes by. Quiet, far away, and gone in a minute.
 
 import { type Draw, FAST, type Pass, SLOW } from '../pass';
-import { Program, Quads, full } from '../gl';
+import { type Later, Quads, full, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
-import { birdProgram, birdQuads, putBird } from '../life/birdgl';
+import { birdQuads, putBird } from '../life/birdgl';
 import { type Bird, SPECIES, at, eyeOf } from '../life/flocks';
 import { type Life, openSky } from '../life/life';
 
@@ -40,47 +39,6 @@ void main() {
   a *= uAt.w * smoothstep(0.0, 0.3, band(P.x));
   o = vec4(vec3(0.004, 0.003, 0.006) * a, a);
 }`;
-const SHIP = `
-uniform vec4 uAt;    // where its keel is, its size, how much is seen
-uniform vec2 uHeel;  // it rolls, and lifts its prow
-float seg(vec2 p, vec2 a, vec2 b) { vec2 e = b - a, w = p - a; return length(w - e * sat(dot(w, e) / dot(e, e))); }
-float arc(vec2 p, vec2 a, vec2 b, vec2 c) { float d = 9.0; vec2 l = a; for (float i = 1.0; i <= 10.0; i++) { float t = i / 10.0; vec2 n = mix(mix(a, b, t), mix(b, c, t), t); d = min(d, seg(p, l, n)); l = n; } return d; }
-void main() {
-  float S = uAt.z, px = 0.8 / (S * uScale);
-  vec2 p = (P - uAt.xy) * vec2(1.0, -1.0) / S;    // it goes to the left, into the west
-  float r0 = length(p - vec2(0.0, 0.3));
-  if (r0 > 2.6) { o = vec4(0.0); return; }
-  float s = sin(uHeel.x), k = cos(uHeel.x); p = vec2(k * p.x + s * p.y, -s * p.x + k * p.y);
-  // The hull: a long shell, deepest amidships; the swan's neck and head before, the tail's plumes behind.
-  float top = 0.10 + 0.20 * p.x * p.x, keel = -0.10 + 0.34 * p.x * p.x + 0.10 * pow(abs(p.x), 5.0);
-  float hull = max(max(p.y - top, keel - p.y) , abs(p.x) - 0.78);
-  float neck = arc(p, vec2(-0.66, 0.12), vec2(-1.02, 0.30), vec2(-0.86, 0.56)) - 0.046 + 0.018 * smoothstep(0.2, 0.55, p.y);
-  neck = min(neck, arc(p, vec2(-0.86, 0.56), vec2(-0.80, 0.70), vec2(-0.94, 0.67)) - 0.034);
-  float bill = seg(p, vec2(-0.95, 0.665), vec2(-1.05, 0.625)) - 0.014;
-  float plume = min(arc(p, vec2(0.60, 0.10), vec2(0.92, 0.20), vec2(0.94, 0.42)), arc(p, vec2(0.62, 0.10), vec2(0.86, 0.16), vec2(1.04, 0.28))) - 0.026 * smoothstep(1.06, 0.7, p.x);
-  float mast = seg(p, vec2(0.02, 0.05), vec2(0.0, 1.20)) - 0.012;
-  // One sail, full of a wind from the east.
-  vec2 q = p - vec2(0.02, 0.66); float bow = 0.17 * (1.0 - pow(q.y / 0.46, 2.0));
-  float w = 0.36 - 0.10 * q.y;
-  float sail = max(abs(q.y) - 0.44, abs(q.x + bow) - w);
-  float seams = 0.5 + 0.5 * cos((q.x + bow) / w * 9.5);
-  float H = sat(0.5 - min(min(hull, neck), plume) / px), B = sat(0.5 - bill / px), M = sat(0.5 - mast / px), L = sat(0.5 - sail / px);
-  vec3 white = vec3(0.86, 0.92, 1.0);
-  vec3 c = vec3(0.50, 0.40, 0.30) * 0.5 * M; float a = M * 0.7;
-  vec3 cl = white * (0.62 + 0.24 * smoothstep(0.3, -0.4, q.x + bow) + 0.09 * seams);
-  float star = length(vec2(abs(q.x + bow * 0.9), q.y - 0.06)), sa = atan(q.y - 0.06, q.x + bow * 0.9);
-  cl += vec3(0.9, 0.9, 0.75) * 0.22 * smoothstep(0.02, -0.02, star - 0.13 * (0.42 + 0.58 * pow(abs(cos(sa * 4.0)), 6.0)));
-  c = mix(c, cl, L); a = mix(a, 0.92, L);
-  float plank = 0.5 + 0.5 * sin((p.y - top) * 95.0);
-  c = mix(c, white * (0.50 + 0.36 * smoothstep(-0.10, 0.18, p.y) + 0.06 * plank), H); a = mix(a, 1.0, H);
-  c = mix(c, vec3(0.80, 0.62, 0.28), B); a = max(a, B);
-  float lamp = exp(-dot(p - vec2(0.70, 0.42), p - vec2(0.70, 0.42)) / 0.0011);
-  // Its own light, in the air and on the water that is not there.
-  float halo = exp(-r0 * 1.9) * 0.34 + exp(-abs(p.y + 0.16) * 11.0) * exp(-p.x * p.x * 1.1) * 0.22 * (0.45 + 1.1 * noise(vec2(p.x * 0.35 + uTime * 0.012, p.y * 1.4)).r);
-  halo *= smoothstep(2.5, 1.2, r0);
-  vec3 glow = vec3(0.60, 0.74, 1.0) * halo * (1.0 - a * 0.7) + vec3(1.0, 0.86, 0.6) * lamp;
-  o = dithered(vec4(c * a * 0.86 + glow, a * 0.9 + luma(glow) * 0.4) * uAt.w * band(P.x));
-}`;
 const EMBER_V = `
 layout(location=0) in vec4 aWay;    // from, to
 layout(location=1) in vec4 aCol;
@@ -110,13 +68,13 @@ const FIRES: readonly Rgb[] = [GOLD, [0.45, 1, 0.5], [0.5, 0.72, 1], [1, 0.4, 0.
 const MOST = 1100;
 
 interface Going { t: number; life: number; a: number; b: number; own: number }
-type What = 'dragon' | 'ship' | 'star' | 'shadow';
-const LIVES: Readonly<Record<What, number>> = { dragon: 26, ship: 80, star: 130, shadow: 70 };
+type What = 'dragon' | 'star' | 'shadow';
+const LIVES: Readonly<Record<What, number>> = { dragon: 26, star: 130, shadow: 70 };
 
 export class Wonders implements Pass {
   readonly id = 'wonders';
   private readonly on = new Map<What, Going>();
-  private readonly p = new Map<string, Program>();
+  private readonly p = { star: later('star', STAR), shadow: later('shadow', SHADOW), embers: later('embers', EMBER, EMBER_V) };
   private airQ: Quads | null = null;
   private emberQ: Quads | null = null;
   private readonly dragon: Bird = { p: [0, 0, 0], v: [-1, 0, 0], up: [0, 1, 0], ph: 0, amp: 1, shut: 0, hz: 0.42, size: 1, beating: true, turn: 0, seed: 1, slot: [0, 0, 0] };
@@ -124,17 +82,11 @@ export class Wonders implements Pass {
   private rockets: Rocket[] = [];
   /** The rockets still to come, s from now. */
   private plan: { in: number; bloom: Bloom }[] = [];
-  constructor(private readonly life: Life) {}
-
-  private program(name: string, frag: string, vert?: string): Program {
-    let p = this.p.get(name);
-    if (!p) this.p.set(name, (p = vert ? new Program(name, frag, vert) : new Program(name, frag)));
-    return p;
-  }
+  constructor(private readonly life: Life, private readonly air: Later) {}
 
   step(s: SkyState, dt: number): void {
     const r = Math.random;
-    for (const w of ['dragon', 'ship', 'star', 'shadow'] as const) if (this.life.has(w)) this.on.set(w, { t: 0, life: LIVES[w], a: r(), b: r(), own: r() * 9 });
+    for (const w of ['dragon', 'star', 'shadow'] as const) if (this.life.has(w)) this.on.set(w, { t: 0, life: LIVES[w], a: r(), b: r(), own: r() * 9 });
     if (this.life.has('fireworks')) {
       let t = 0.3;
       const kinds: Bloom[] = ['lily', 'willow', 'ring', 'butterflies', 'lily', 'wheel', 'willow'];
@@ -289,7 +241,7 @@ export class Wonders implements Pass {
 
   wants(): number {
     if (this.embers.length || this.plan.length || this.rockets.length || this.on.has('dragon')) return FAST;
-    return this.on.has('ship') || this.on.has('shadow') ? SLOW : this.on.has('star') ? 12 : 0;
+    return this.on.has('shadow') ? SLOW : this.on.has('star') ? 12 : 0;
   }
 
   back(d: Draw): void {
@@ -303,7 +255,7 @@ export class Wonders implements Pass {
       d.blend('over');
       const R = H * 0.42;
       const [x, y] = [lerp(W * 1.25, W * 0.35, u), H * (0.16 + 0.12 * shadow.a) + 20 * Math.sin(u * 5)];
-      this.program('shadow', SHADOW).use(d, { uAt: [x, y, R, 0.96 * sst(0, 0.15, u) * (1 - sst(0.8, 1, u)) * s.out] });
+      this.p.shadow.get()?.use(d, { uAt: [x, y, R, 0.96 * sst(0, 0.15, u) * (1 - sst(0.8, 1, u)) * s.out] });
       full(d.to, [x - R * 1.6, y - R, R * 3.2, R * 2]);
     }
     const star = this.on.get('star');
@@ -311,33 +263,20 @@ export class Wonders implements Pass {
       const k = sst(0, 14, star.t) * (1 - sst(star.life - 18, star.life, star.t)) * clear;
       this.star(d, lerp(from, to, 0.35 + 0.4 * star.a), H * (0.30 + 0.05 * star.b) - star.t * 0.22, k, 1.5, [0.78, 0.88, 1]);
     }
-    const ship = this.on.get('ship');
-    if (ship) {
-      // It lies low, swings, lifts, and is a light, and then a star; and then not that.
-      const u = ship.t / ship.life;
-      const lift = sst(0.18, 0.86, u) ** 1.35;
-      const [x, y] = [lerp(lerp(from, to, 0.70 + 0.12 * ship.a), lerp(from, to, 0.16), 0.15 * u + 0.85 * lift), lerp(H * 0.44, H * 0.13, lift) + 1.4 * Math.sin(s.T * 0.9) * (1 - lift)];
-      const size = lerp(52, 2.4, lift ** 0.8);
-      d.blend('over');
-      this.program('ship', SHIP).use(d, { uAt: [x, y, size, sst(0, 0.09, u) * (1 - sst(0.72, 0.86, u)) * clear], uHeel: [0.030 * Math.sin(s.T * 0.7) - 0.20 * lift, 0] });
-      full(d.to, [x - size * 2.7, y - size * 2.9, size * 5.4, size * 5.2]);
-      this.star(d, x, y - size * 0.4, sst(0.45, 0.80, u) * (1 - sst(0.93, 1, u)) * clear * 0.9, 1.05, [0.85, 0.92, 1]);
-    }
     const dragon = this.on.get('dragon');
     if (dragon) {
       const eye = eyeOf(W, H);
-      let p = this.p.get('dragon');
-      if (!p) this.p.set('dragon', (p = birdProgram()));
       const q = (this.airQ ??= birdQuads(1));
       q.clear();
       const u = dragon.t / dragon.life;
       putBird(q, this.dragon, SPECIES.dragon, 0.97 * sst(0, 0.1, u) * (1 - sst(0.9, 1, u)) * s.out);
       d.blend('over');
       const m = s.moon;
-      p.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.02], uEdge: [0.5, 0.6, 0.85, 0.16 * m.show] }, [d.noise]);
+      this.air.get()?.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.02], uEdge: [0.5, 0.6, 0.85, 0.16 * m.show] }, [d.noise]);
       q.draw();
     }
-    if (!this.embers.length) return;
+    const embers = this.p.embers.get();
+    if (!this.embers.length || !embers) return;
     const q = (this.emberQ ??= new Quads([4, 4, 1], MOST));
     q.clear();
     for (const e of this.embers) {
@@ -350,13 +289,14 @@ export class Wonders implements Pass {
       q.push(e.x - vx, e.y - vy + flit, e.x, e.y + flit, lerp(e.c[0], e.to[0], k), lerp(e.c[1], e.to[1], k), lerp(e.c[2], e.to[2], k), (1 - u * u) * wink * s.out * (1 - 0.6 * s.cover), e.r * 1.2 * (1 - 0.3 * u));
     }
     d.blend('add');
-    this.program('embers', EMBER, EMBER_V).use(d);
+    embers.use(d);
     q.draw();
   }
   private star(d: Draw, x: number, y: number, k: number, z: number, c: Rgb): void {
-    if (k < 0.004) return;
+    const p = this.p.star.get();
+    if (k < 0.004 || !p) return;
     d.blend('over');
-    this.program('star', STAR).use(d, { uAt: [x, y, k, z], uCol: c });
+    p.use(d, { uAt: [x, y, k, z], uCol: c });
     full(d.to, [x - 150 * z, y - 150 * z, 300 * z, 300 * z]);
   }
 }

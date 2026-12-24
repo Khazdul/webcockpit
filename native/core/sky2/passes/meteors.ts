@@ -5,7 +5,7 @@
 // place in the sky. The panes' iron gleams where they pass.
 
 import { type Draw, FAST, type Pass } from '../pass';
-import { Program, Quads } from '../gl';
+import { Quads, later } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
 import { type Life, openSky } from '../life/life';
@@ -81,7 +81,7 @@ const COLORS: readonly Rgb[] = [[0.74, 0.86, 1], [0.74, 0.86, 1], [0.86, 0.92, 1
 
 export class Meteors implements Pass {
   readonly id = 'meteors';
-  private prog: Program | null = null;
+  private readonly prog = later('meteors', FRAG, VERT);
   private quads: Quads | null = null;
   private list: Meteor[] = [];
   /** A shower: seconds left of it, until its next star, and the place they come from. */
@@ -124,6 +124,13 @@ export class Meteors implements Pass {
     const { life, rain, list } = this;
     const { W, H } = s.geom;
     if (life.has('shoot')) this.launch(s);
+    if (life.has('twin')) {
+      // Two that were one: side by side, the second a breath behind.
+      this.launch(s);
+      const a = list[list.length - 1]!;
+      const [x, y] = [a.x - a.dy * 26 - a.dx * 70, a.y + a.dx * 26 - a.dy * 70];
+      list.push({ ...a, x, y, k: a.k * 0.8, len: a.len * 0.86, t: -0.22, size: a.size * 0.8, own: a.own + 3, flare: 0 });
+    }
     if (life.has('fireball')) this.launch(s, { ball: true });
     if (life.has('shower')) Object.assign(rain, { left: 34 + 16 * Math.random(), next: 0, x: W * (0.7 + 0.16 * Math.random()), y: -H * 0.12 });
     if (rain.left > 0) {
@@ -138,6 +145,7 @@ export class Meteors implements Pass {
     if (!list.length) return;
     for (const m of [...list]) {
       m.t += dt;
+      if (m.t < 0) continue;
       const go = m.v * m.t;
       if (go < m.len) {
         const u = go / m.len;
@@ -162,13 +170,14 @@ export class Meteors implements Pass {
     return this.list.length ? FAST : 0;
   }
   back(d: Draw): void {
-    this.prog ??= new Program('meteors', FRAG, VERT);
+    const prog = this.prog.get();
+    if (!prog) return;
     const q = (this.quads ??= new Quads([4, 4, 4, 2], 16));
     const k = this.sees(d.s);
     q.clear();
-    for (const m of this.list) q.push(m.x, m.y, m.x + m.dx * m.len, m.y + m.dy * m.len, m.v * m.t, m.v, m.k * k, m.train, ...m.color, m.size, m.own, m.flare);
+    for (const m of this.list) if (m.t > 0) q.push(m.x, m.y, m.x + m.dx * m.len, m.y + m.dy * m.len, m.v * m.t, m.v, m.k * k, m.train, ...m.color, m.size, m.own, m.flare);
     d.blend('over');
-    this.prog.use(d);
+    prog.use(d);
     q.draw();
   }
 }

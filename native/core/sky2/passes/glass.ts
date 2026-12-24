@@ -7,12 +7,13 @@
 // only what sits on the irons and in the panes' outermost corners.
 
 import { type Draw, FAST, type Pass, SLOW } from '../pass';
-import { Program, Quads, full as cover, texture } from '../gl';
+import { Later, type Program, Quads, full as cover, later, texture } from '../gl';
 import type { SkyState } from '../state';
 import { clamp, ease, lerp, sst } from '../../../../src/weather/worker/env';
 import type { PaneGeom } from '../../../../src/weather/protocol';
+import { wall } from '../life/clear';
 import { type Life, openSky } from '../life/life';
-import { growFrost } from '../life/frost';
+import { grow } from '../life/frost';
 
 const DROP_V = `
 layout(location=0) in vec4 aAt;     // x, y, r (px), how much longer than wide
@@ -196,19 +197,26 @@ const LETS_GO = 4.4;
 /** Seconds from the first crystal to the last in a cold night; in falling snow; and until it is gone in the sun. */
 const [FREEZE_S, SNOW_S, MELT_S] = [260, 130, 55];
 
+function* fern(seed: number): Generator<void, WebGLTexture> {
+  const f = yield* grow(320, seed);
+  return texture(f.n, f.n, { data: f.data });
+}
+
 export class Glass implements Pass {
   readonly id = 'glass';
-  private dropP: Program | null = null;
-  private frostP: Program | null = null;
-  private iceP: Program | null = null;
-  private webP: Program | null = null;
+  private readonly dropP = later('drops', DROP, DROP_V);
+  private readonly frostP = later('frost', FROST, FROST_V, ['uA', 'uB']);
+  private readonly iceP = later('icicles', ICE, ICE_V);
+  private readonly webP = later('web', WEB);
   private dropQ: Quads | null = null;
   private frostQ: Quads | null = null;
   private iceQ: Quads | null = null;
-  private tex: [WebGLTexture, WebGLTexture] | null = null;
+  private readonly ferns = [31, 97].map((seed) => new Later(fern(seed))) as [Later<WebGLTexture>, Later<WebGLTexture>];
   private drops: Drop[] = [];
   private hangs: Hang[] = [];
   private beads: Bead[] = [];
+  /** What runs down the dock's iron when one comes in from the rain. */
+  private runs: Drop[] = [];
   private icicles: Icicle[] = [];
   /** 0 to 1: how wet it is, the frost, the dew, the ice. */
   private wet = 0;
@@ -270,8 +278,29 @@ export class Glass implements Pass {
     }
   }
 
+  private down(s: SkyState, dt: number): void {
+    const r = Math.random;
+    if (this.life.has('drip')) {
+      const on = wall(s, 8);
+      if (on) for (let i = 0; i < 9; i++) this.runs.push({ x: on.x + 0.5 + (on.b - 1) * r(), y: lerp(on.y0, on.y1, r() ** 1.4), r: 1.5 + 1.5 * r(), v: 0, own: r(), shed: 0.2 + 5 * r(), sway: on.y1 });
+    }
+    for (const d of this.runs) {
+      // (`shed`: how long it hangs where it is; `sway`: where the iron ends.)
+      d.shed -= dt;
+      if (d.shed > 0) continue;
+      const stick = Math.sin(d.y * 0.11 + d.own * 40) + Math.sin(d.y * 0.043 + d.own * 13);
+      const to = stick > 1.1 ? 5 : 70 + 60 * (d.r - 1.5);
+      d.v = ease(d.v, to, dt, to < d.v ? 0.10 : 0.5);
+      d.y += d.v * dt;
+      d.r -= 0.0035 * d.v * dt;
+      if (d.y > d.sway) d.r = 0;
+    }
+    this.runs = this.runs.filter((d) => d.r > 0.8);
+  }
+
   step(s: SkyState, dt: number): void {
     const { life, until } = this;
+    this.down(s, dt);
     const { mix: m } = s;
     const r = Math.random;
     if (this.laid !== s.laid) this.place(s);
@@ -387,6 +416,7 @@ export class Glass implements Pass {
   }
 
   wants(s: SkyState): number {
+    if (this.runs.length) return FAST;
     if (s.out < 0.01) return 0;
     if (this.hangs.some((h) => h.v > 0)) return FAST;
     if (this.drops.some((d) => d.v > 0)) return SLOW + 4;
@@ -402,12 +432,9 @@ export class Glass implements Pass {
     const l = 0.05 * (1 - s.day);
     return [a[0] * 0.95 + l, a[1] * 0.95 + l * 1.1, a[2] * 0.95 + l * 1.4];
   }
-  private fern(): Program {
-    this.tex ??= [31, 97].map((seed) => {
-      const f = growFrost(320, seed);
-      return texture(f.n, f.n, { data: f.data });
-    }) as [WebGLTexture, WebGLTexture];
-    return (this.frostP ??= new Program('frost', FROST, FROST_V, ['uA', 'uB']));
+  private fern(): { p: Program; tex: WebGLTexture[] } | null {
+    const [a, b, p] = [this.ferns[0].get(), this.ferns[1].get(), this.frostP.get()];
+    return a && b && p && { p, tex: [a, b] };
   }
   /** On the window's glass, behind the lines. */
   back(d: Draw): void {
@@ -416,36 +443,36 @@ export class Glass implements Pass {
     const box = this.window(s);
     const right = box.x + box.w;
     d.blend('over');
-    if (this.frost > 0.004) {
-      const p = this.fern();
+    const ice = this.frost > 0.004 ? this.fern() : null;
+    if (ice) {
       const q = (this.frostQ ??= new Quads([4, 4], 32));
       q.clear();
       const reach = Math.min(330, box.w * 0.85);
       q.push(right, 0, -reach, reach, this.frost * s.out, 0, 0, 1);
-      p.use(d, { uSky: sky.map((v, i) => Math.max(v, [0.26, 0.31, 0.40][i]!)) }, this.tex!);
+      ice.p.use(d, { uSky: sky.map((v, i) => Math.max(v, [0.26, 0.31, 0.40][i]!)) }, ice.tex);
       q.draw();
     }
     this.spun(d);
-    if (!this.drops.length) return;
+    const drop = this.dropP.get();
+    if (!this.drops.length || !drop) return;
     const q = (this.dropQ ??= new Quads([4, 4], 256));
     q.clear();
     for (const p of this.drops) q.push(p.x, p.y, p.r, p.v > 12 ? 1.35 + Math.min(0.5, p.v / 200) : 1.06 + 0.05 * p.r, s.out * sst(0.5, 1.1, p.r) * sst(box.x, box.x + 90, p.x), p.own, 0, 0);
-    this.dropP ??= new Program('drops', DROP, DROP_V);
-    this.dropP.use(d, { uSky: sky });
+    drop.use(d, { uSky: sky });
     q.draw();
   }
   /** The web, in the corner of the window's top and the dock. */
   private spun(d: Draw): boolean {
     const { s } = d;
     const { web } = this;
-    if (web.t >= web.life) return false;
+    const prog = this.webP.get();
+    if (web.t >= web.life || !prog) return false;
     const { W } = s.geom;
     const dock = s.geom.panes.find((p) => p.rims?.some((r) => r.side === 'l') && p.x > W * 0.4);
-    this.webP ??= new Program('web', WEB);
     const size = 168;
     const x = dock ? dock.x : W;
     d.blend('over');
-    this.webP.use(d, { uAt: [x, 0, -1, size], uHow: [sst(0, 4, web.t) * (1 - sst(web.life - 5, web.life, web.t)) * s.out, lerp(0.35, 1, 1 - sst(90, 200, web.t)), s.wind.gust, web.spider ? 1 : 0], uSky: this.skyLight(s) });
+    prog.use(d, { uAt: [x, 0, -1, size], uHow: [sst(0, 4, web.t) * (1 - sst(web.life - 5, web.life, web.t)) * s.out, lerp(0.35, 1, 1 - sst(90, 200, web.t)), s.wind.gust, web.spider ? 1 : 0], uSky: this.skyLight(s) });
     cover(d.to, [x - size * 1.3, 0, size * 1.3, size * 1.3]);
     return true;
   }
@@ -455,8 +482,8 @@ export class Glass implements Pass {
     const sky = this.skyLight(s);
     let drew = false;
     d.blend('over');
-    if (this.frost > 0.004) {
-      const p = this.fern();
+    const ice = this.frost > 0.004 ? this.fern() : null;
+    if (ice) {
       const q = (this.frostQ ??= new Quads([4, 4], 32));
       q.clear();
       this.boxes(s).forEach((p, i) => {
@@ -474,19 +501,19 @@ export class Glass implements Pass {
           q.push(r ? p.x + p.w - b : p.x + b, y, r ? -reach : reach, low ? -reach : reach, clamp(this.frost * (0.82 + 0.3 * own), 0, 1) * s.out, (i + c) % 2, own > 0.5 ? 1 : 0, own * 5);
         }
       });
-      p.use(d, { uSky: sky }, this.tex!);
+      ice.p.use(d, { uSky: sky }, ice.tex);
       q.draw();
       drew = true;
     }
-    if (this.ice > 0.01) {
-      this.iceP ??= new Program('icicles', ICE, ICE_V);
+    const iceP = this.iceP.get();
+    if (this.ice > 0.01 && iceP) {
       const q = (this.iceQ ??= new Quads([4, 2], 128));
       q.clear();
       for (const i of this.icicles) {
         const l = this.long(i);
         if (l > 0.03) q.push(i.x, i.y, i.w * (0.5 + 0.5 * l), i.len * l, i.own, s.out * Math.min(1, l * 3) * 0.9);
       }
-      this.iceP.use(d, { uSky: sky });
+      iceP.use(d, { uSky: sky });
       q.draw();
       drew ||= q.n > 0;
     }
@@ -500,9 +527,10 @@ export class Glass implements Pass {
       }
     }
     for (const h of this.hangs) q.push(h.x, h.y, Math.max(0.4, h.v < 0 ? h.r : h.r * 0.9), h.v > 60 ? 2.6 : 1.3, s.out * 0.9, h.own, 2, 0);
-    if (q.n) {
-      this.dropP ??= new Program('drops', DROP, DROP_V);
-      this.dropP.use(d, { uSky: sky });
+    const drop = this.dropP.get();
+    for (const h of this.runs) q.push(h.x, h.y, h.r, 1.15 + Math.min(0.9, h.v / 90), 0.95, h.own, 0, 0);
+    if (q.n && drop) {
+      drop.use(d, { uSky: sky });
       q.draw();
       drew = true;
     }

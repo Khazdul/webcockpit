@@ -5,11 +5,14 @@ import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type Weath
 import { type PlaceKind, kindOf } from '../place';
 import { type Look, lookFor, lookOf } from '../place-look';
 import { pace } from './stage';
-import { Program, type Target, blend, full, gl, target, texture } from './gl';
+import { Pen } from './passes/small';
+import type { Drawing } from './life/smallgl';
+import { Program, prepare, type Target, type Value, blend, full, gl, target, texture } from './gl';
+import type { Pass } from './pass';
 import { Sky2 } from './engine';
 import { birdProgram, birdQuads, edgeOf, putBird } from './life/birdgl';
 import { type Kind, SPECIES, at, eyeOf } from './life/flocks';
-import type { Draw, Pass } from './pass';
+import type { Draw } from './pass';
 import { type LifeWord, isLife } from './life/plan';
 import { NO_WORLD, type World } from './life/world';
 
@@ -47,8 +50,10 @@ interface Shot {
   seed?: number;
   /** How far the text reaches; without: as in the picture of the text. `line`: a long one, there and as far (px). */
   line?: [number, number];
-  /** A film of its last seconds: `fast` steps a frame until `slow` seconds before the end, then as it goes. */
-  film?: { seconds: number; fast?: number; slow?: number };
+  /** The small things (life/smallgl.ts) in some of their poses, large. */
+  small?: boolean;
+  /** A film of its last seconds: `fast` steps a frame until `slow` seconds before the end, then as it goes; `crop`: this part of the window only (px). */
+  film?: { seconds: number; fast?: number; slow?: number; crop?: [number, number, number, number] };
   /** Panes moved: which, how many seconds before the end, how long it takes, how far (px). */
   moves?: [string, number, number, number, number][];
   /** Without the text and the panes. */
@@ -72,6 +77,7 @@ let canvas: HTMLCanvasElement;
 let overlay: WebGLTexture | null = null;
 /** The text's rows in the picture of it: y, x of the end. */
 let lines: number[] = [];
+const words: number[] = [];
 const out = { back: null as Target | null, front: null as Target | null };
 let clock = 1.8e12;
 const now = (): number => clock;
@@ -105,7 +111,9 @@ const base64 = (all: Uint8Array): string => {
 /** Every kind of bird, a row each: eight moments of a beat from beside, two from below, one in a turn. */
 function plate(sky: Sky2, to: Target): void {
   const { d, s } = sky as unknown as { d: Draw; s: Sky2['s'] };
-  const [prog, q] = [birdProgram(), birdQuads()];
+  const [later, q] = [birdProgram(), birdQuads()];
+  prepare(() => performance.now(), Infinity);
+  const prog = later.get()!;
   const eye = eyeOf(s.geom.W, s.geom.H);
   const kinds = (Object.keys(SPECIES) as Kind[]).filter((k) => k !== 'greatEagle' && k !== 'raven' && k !== 'starling');
   kinds.forEach((k, row) => {
@@ -121,6 +129,28 @@ function plate(sky: Sky2, to: Target): void {
   d.blend('over');
   prog.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [1e3, 1e4], uAir: [0, 0.01], uEdge: edgeOf(s) }, [d.noise]);
   q.draw();
+}
+
+/** The small things large, a row each: on the shot's sky, by its light. */
+function smalls(sky: Sky2, to: Target): void {
+  const { d, s } = sky as unknown as { d: Draw; s: Sky2['s'] };
+  const pen = new Pen(birdProgram());
+  prepare(() => performance.now(), Infinity);
+  d.into(to);
+  const O = [0, 0, 0, 0];
+  const rows: [Drawing, number, number[][], number[][], (readonly [number, number])[]?, Record<string, Value>?][] = [
+    ['snail', 70, [[1, 0, 0, 1], [1, 0.4, 0, 1], [0.5, 0.7, 0.4, 1], [0, 0, 1, 1]], [O]],
+    ['beetle', 55, [[0, 1, 0, 1], [0.3, 1, 0, 1], [0.3, 0, 0.5, 1], [0, 0, 1, 1]], [O]],
+    ['insect', 62, [[1.42, 0, 0, 1], [0.3, 0, 0, 1], [0.9, 0, 0, 1], [0.6, 0.5, 0, 1], [-0.2, 0.4, 0, 1]], [[0.26, 0, 0, 0], [0.26, 0, 0, 0], [0.26, 0, 0, 0], [0.5, 0.22, 0, 0], [0.5, 0.22, 0, 0]], undefined, { uCol: [0.86, 0.36, 0.09] }],
+    ['insect', 62, [[0.06, 0, 1, 1], [-0.18, 0, 1, 1], [0.1, 1.1, 1, 1]], [[0.12, 0, 0, 0], [0.12, 0, 0, 0], [0.2, 0.22, 0, 0]], undefined, { uCol: [0.16, 0.42, 0.78] }],
+    ['mouse', 62, [[0, 0, 0, 0], [0, 0.3, 0.1, 1], [0, 0, 0.6, 1], [1, 0, 0, 0], [1, 0.1, 0, 0]], [O, [0, 0, 0, 1], [0, 0, 0, 2], O, [0, 1, 1, 2]]],
+    ['roost', 110, [[0, 0, 0, 1], [0, 1, 1, 1], [0.6, 0, 0, 1], [1, 1, 0, 1]], [O, [1, 0, 0, 0], O, O]],
+    ['feather', 130, [[1, 0.42, 1, 0], [0.6, 0.5, 1, 0], [0.2, 0.3, 1, 0]], [O], undefined, { uCol: [0.86, 0.87, 0.9] }],
+  ];
+  rows.forEach(([what, size, a, b, , more], row) => a.forEach((p, i) => {
+    const [x, y] = [s.geom.W * 0.5 + 90 + i * 170, 120 + row * 135];
+    pen.put(d, what, x, what === 'roost' ? y - 90 : y, { size, seen: 1, along: [1, 0], out: [0, -1], a: p, b: b[i % b.length]!, more, box: [x - 120, y - 120, 240, 240] });
+  }));
 }
 
 const api = {
@@ -142,6 +172,15 @@ const api = {
           if (px[i]! + px[i + 1]! + px[i + 2]! > 150) end = x + 6;
         }
         if (end) lines.push(y, end);
+      }
+      // And in the panes, a row at a time.
+      for (let y = 0; y < H0; y += 18) {
+        let [a, b] = [1e9, 0];
+        for (let yy = y; yy < y + 18; yy += 3) for (let x = Math.ceil(W0 * 0.7023) + 6; x < W0; x++) {
+          const i = 4 * (Math.floor(yy * k) * img.width + Math.floor(x * k));
+          if (px[i]! + px[i + 1]! + px[i + 2]! > 150) [a, b] = [Math.min(a, x), Math.max(b, x)];
+        }
+        if (b) words.push(a, y, b, y + 18);
       }
       overlay = texture(img.width, img.height, { data: new Uint8Array(c.getImageData(0, 0, img.width, img.height).data.buffer) });
     }
@@ -182,6 +221,9 @@ const api = {
       },
       { geom, cats: { ...ALL_CATEGORIES, ...Object.fromEntries((o.off ?? []).map((c) => [c, false])) }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
     );
+    prepare(() => performance.now(), Infinity);
+    if (o.panes === 'floats') sky.handle({ t: 'words', at: geom.panes.flatMap((p) => [p.x, p.y + 6, p.x + p.w, p.y + p.h]) });
+    else if (words.length && !o.panes) sky.handle({ t: 'words', at: [...words, 0.7023 * geom.W, 0.291 * geom.H, geom.W, 0.7 * geom.H] });
     // (Its numbers begin again with every sky: a new one, or it keeps the last one's size.)
     show = new Program('show', SHOW, undefined, ['uBack', 'uFront', 'uOver']);
     const paint = (): void => {
@@ -231,7 +273,10 @@ const api = {
       if (o.film && left <= o.film.seconds * 30 && (left <= (o.film.slow ?? 0) * 30 || left % (o.film.fast ?? 1) === 0)) {
         sky.draw();
         paint();
-        const blob = await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/jpeg', 0.95));
+        const [cx, cy, cw, ch] = (o.film.crop ?? [0, 0, geom.W, geom.H]).map((v) => v * scale) as [number, number, number, number];
+        const cut = new OffscreenCanvas(cw, ch);
+        cut.getContext('2d')!.drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+        const blob = await cut.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
         await (globalThis as unknown as { frame(b: string): Promise<void> }).frame(base64(new Uint8Array(await blob.arrayBuffer())));
       }
     }
@@ -253,6 +298,7 @@ const api = {
       g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
       ms = performance.now() - t0;
       if (o.plate) plate(sky, out.back!);
+      if (o.small) smalls(sky, out.back!);
       const err = g.getError();
       if (err) errors.push(`gl ${err}`);
       paint();

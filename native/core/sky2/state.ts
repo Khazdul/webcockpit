@@ -125,6 +125,8 @@ export class SkyState {
   readonly look = Object.fromEntries(TRAITS.map((t) => [t, 0])) as Record<Trait, number>;
   lookTo: Readonly<Look> = lookFor('unknown');
   seed = 0;
+  /** What is written in the panes, and the map: [left, top, right, bottom, …], logical px (cockpit.ts `words`); null: not told. */
+  words: readonly number[] | null = null;
   /** The area, the room's name and the calendar (life/world.ts). */
   world: Readonly<World> = NO_WORLD;
   /** 0 to 1: how much may be spent (engine.ts); 1 on mains. */
