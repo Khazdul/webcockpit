@@ -34,9 +34,13 @@ back. A legend on the map: a click on a row puts that one out, the cross all. Ke
 | flat, near / far | 1.8 / 1.3 ms | 2.7 / 3.4 ms |
 | 3D (`land`, the plain one), near / far | 4.4 / 6.4 ms | 6.4 / 12.3 ms |
 
-- Lighting layers, and each change of floor with them lit: about 50 ms for one, 180 ms for four, 650 ms for all, once, on the map's thread
-  (Node's numbers). The text does not wait, **but the map stands still that long**. The texture is 3 MB for four, 13 MB for all.
-- Nothing lit: no program, no texture. The Room pane: 0.13 ms to sort 30 beings; the drawing of the pane is not measured by itself.
+- The squares are worked out 3 ms at a time beside the drawing, with 2 ms between; the old ones stay, on their own floor, until the new are
+  whole. What is worked out is kept for each layer and floor (at most 25 MB for all layers on all four floors), and the floors above and below are done ahead.
+  Longest hold of the map's thread, all eight layers lit, in the app: **300 to 440 ms at the first lighting and at every change of floor
+  before; now no slice over 8 ms** but one: the shader's compile, 15 ms, once in the app's life. (On a machine busy with other builds a slice can
+  be held up from outside: 14 ms, seen once.) Work in all: about 270 ms for eight layers the first time, 25 ms for a floor done before.
+- The texture is 3 MB for four layers, 10 MB for eight and the terrain; in 3D one picture (0.8 MB) more.
+- Nothing lit: no texture; no program either until something has been lit. The Room pane: 0.13 ms to sort 30 beings; the drawing of the pane is not measured by itself.
 
 ## Checked
 
@@ -51,5 +55,4 @@ of `land`, so their real looks are not tried. `tools/scenes.mjs`: all but `play`
 
 ## Next
 
-1. Make the squares a slice at a time, or keep the last floors', so that stairs with layers lit do not hold the map up.
-2. A real `Room.Chars` log, to set the flags right.
+1. A real `Room.Chars` log, to set the flags right.

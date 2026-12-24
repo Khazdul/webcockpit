@@ -215,6 +215,7 @@ Object.assign(window, {
       r.projection?.roomAt(map, view, p.x, p.y);
     }
     const made = performance.now() - t0;
+    while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
       fog.still = false;

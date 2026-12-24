@@ -214,13 +214,14 @@ export class StyledRenderer implements Renderer {
     this.flat.setLayers?.(layers);
     this.drapeOver();
   }
-  /** The cloth is there only while something is lit in 3D. */
+  /** Layers are lit that are not drawn yet (tools/map3d waits for them). */
+  get waits(): boolean {
+    return this.deep ? !!this.drape?.waits : this.flat.waits;
+  }
+  /** The cloth is made when something is lit in 3D, and empty when nothing is. */
   private drapeOver(): void {
-    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl)).set(this.world, this.lit, this.style.height);
-    else {
-      this.drape?.dispose();
-      this.drape = null;
-    }
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl, this.h.onChange)).set(this.world, this.lit, this.style.height);
+    else this.drape?.clear();
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
