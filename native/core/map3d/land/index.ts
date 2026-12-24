@@ -85,6 +85,7 @@ out float vHigh;
 flat out vec2 vPart;
 flat out vec4 vSeed;
 out vec3 vLeaf; // on a card of leaves or needles: where, and which
+invariant gl_Position; // (drawn twice near by: FIRST_FS)
 void main() {
   // Low where the character stands: nobody is lost in the wood.
   float by = ${how === 'stand' ? 'abs(aJ.w) > 0.5 ? 1.0 : mix(0.42, 1.0, smoothstep(0.45, 1.7, distance(aI.xy, uYou)))' : '1.0'};
@@ -119,6 +120,31 @@ void main() {
   ${how === 'drape' ? 'if (aJ.w < -0.5 && abs(aJ.w + uHow.x) > 0.5) p.z = -99.0;' : ''}
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
+}`;
+
+/** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
+const CUT = /* glsl */ `
+  if (vLeaf.z > 1.5) {
+    // Needles: twigs out to both sides, shorter towards the end.
+    float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
+    float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
+    leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
+    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
+  } else if (vLeaf.z > 0.5) {
+    vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
+    vec2 q = vLeaf.xy * 2.0 - 1.0;
+    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62) discard;
+    leaf = l.b;
+  }`;
+/** How deep the picture is where leaves are, and no colour: then each dot of them is coloured once, however many lie behind each other. */
+const FIRST_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform highp sampler2DArray uStuff;
+flat in vec4 vSeed;
+in vec3 vLeaf;
+void main() {
+  float leaf = 1.0;
+  ${CUT}
 }`;
 
 const THING_FS = /* glsl */ `#version 300 es
@@ -156,18 +182,7 @@ void main() {
   vec3 t = TONE[min(tone, 25)];
   float near = smoothstep(14.0, 50.0, uPx);
   float leaf = 1.0;
-  if (vLeaf.z > 1.5) {
-    // Needles: twigs out to both sides, shorter towards the end.
-    float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
-    float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
-    leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
-    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
-  } else if (vLeaf.z > 0.5) {
-    vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
-    vec2 q = vLeaf.xy * 2.0 - 1.0;
-    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62) discard;
-    leaf = l.b;
-  }
+  ${CUT}
   vec4 g = tiled(vP.xy * 2.3 + vP.z * 1.7), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0);
   vec3 a = t;
   float ao = 1.0, thin = 0.0;
@@ -338,6 +353,7 @@ class Land implements Style {
   private readonly gl: GL;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  private readonly first: Program;
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
@@ -367,6 +383,7 @@ class Land implements Style {
       crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
     });
     this.things = make(THING_FS, 'things');
+    this.first = new Program(gl, 'trees, how deep', thingVs('stand', false), FIRST_FS);
     this.dark = { ...make(NOTHING, 'shadows'), ground: new Program(gl, 'shadow', LAND_VS, NOTHING) };
     this.sheets = [64, 32, 16].map((n) => {
       const s = sheet(n);
@@ -508,6 +525,17 @@ class Land implements Style {
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
+    // Near by how deep it all is goes before its colours (FIRST_FS).
+    const leafy = px > LEAFY;
+    if (near) {
+      gl.colorMask(false, false, false, false);
+      if (leafy) {
+        this.dusk.dress(this.first.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
+        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), this.drawThings(t, true, seen, share);
+      }
+      this.dusk.deep(view, (p) => p.mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCave', light.cave).tex('uGround', 0, b.ground));
+      gl.colorMask(true, true, true, true);
+    }
     for (const [kind, t] of this.made) {
       if (!small && TINY.has(kind)) continue;
       if (t.how === 'aloft') {
@@ -515,12 +543,18 @@ class Land implements Style {
         continue;
       }
       this.dusk.dress(common(pick(this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
-      this.drawThings(t, near && (t.how !== 'tree' || px > 64), seen, t.how === 'tree' ? share : 1);
+      const again = leafy && t.how === 'tree';
+      if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
+      this.drawThings(t, near && (t.how !== 'tree' || leafy), seen, t.how === 'tree' ? share : 1);
+      if (again) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     }
+    if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(view, common);
+    if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     // (Unit 7 is the fog's.)
-    this.dusk.dress(common(this.dusk.ground), light).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
-    this.drawGround(this.dusk.ground, sheetOf, seen);
+    const ground = px > 26 ? this.dusk.ground : this.dusk.plain;
+    this.dusk.dress(common(ground), light).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+    this.drawGround(ground, sheetOf, seen);
 
     const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;
 
@@ -584,7 +618,7 @@ class Land implements Style {
   dispose(): void {
     this.clear();
     this.plane.dispose();
-    for (const p of [...this.painters, this.mist, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    for (const p of [...this.painters, this.mist, this.first, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.life.dispose();
@@ -593,6 +627,8 @@ class Land implements Style {
   }
 }
 let made: Shapes | null = null;
+/** So many dots a room, and trees have leaves. */
+const LEAFY = 140;
 /** The near trees are the dusk's. */
 function nearOnes(): Partial<Shapes> {
   const [far, near] = [shapes(), nearTrees()];

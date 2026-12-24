@@ -7,7 +7,7 @@ import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string }
 
-export const groundFs = (glsl: Glsl): string => /* glsl */ `#version 300 es
+export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -27,6 +27,7 @@ out vec4 o;
 
 vec3 skyIn(vec3 r) { return mix(uMist.rgb * 1.1, uSkyCol * 0.95, clamp(r.z * 1.4, 0.0, 1.0)); }
 
+const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
   vec4 d1 = tiled(mat2(0.36, 0.1, -0.1, 0.36) * vP.xy), d2 = tiled(mat2(1.25, 0.83, -0.83, 1.25) * vP.xy), d3 = tiled(mat2(2.6, -4.4, 4.4, 2.6) * vP.xy);
@@ -36,7 +37,7 @@ void main() {
   vec2 at = vP.xy - uGrid.xy;
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
-  vec4 t = texture(uTouch, uv);
+  vec4 t = uPx > 10.0 ? texture(uTouch, uv) : vec4(0.0);
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
@@ -48,18 +49,20 @@ void main() {
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
   vec2 bump = (d2.rg - 0.5) * 0.35;
   float gloss = 0.0, pave = 0.0;
-  if (near > 0.0) {
-    vec2 gx = dFdx(vP.xy), gy = dFdy(vP.xy);
+  // (How fine a texture is asked for is reckoned once: textureGrad is several times as dear.)
+  vec2 gx = dFdx(vP.xy), gy = dFdy(vP.xy);
+  float grain = 0.25 * log2(max(dot(gx, gx) * dot(gy, gy), 1e-20)) + 9.0;
+  if (NEAR && uPx > 26.0) {
     float ratio = (a.g - a.r) / (a.g + a.r + 1e-3);
     float green = smoothstep(-0.11, -0.01, ratio + (d3.b - 0.5) * 0.05) * (1.0 - water);
     vec2 q = vP.xy + (d2.rg - 0.5) * 0.06;
-    float detail = near * (1.0 - water) * step(float(k.b), 2.5);
+    float detail = near * smoothstep(26.0, 44.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
     if (t.a > 0.02) {
       // (Up to a half: cobbles; over it: laid flags, paler.)
       float fine_ = smoothstep(0.515, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;
       float lay = fine_ > 0.5 ? ${STUFF.FLAG}.0 : ${STUFF.COBBLE}.0;
       float s = fine_ > 0.5 ? TILE[${STUFF.FLAG}].x : TILE[${STUFF.COBBLE}].x;
-      vec4 m = textureGrad(uStuff, vec3(q * s, lay), gx * s, gy * s);
+      vec4 m = textureLod(uStuff, vec3(q * s, lay), grain + log2(s));
       pave = smoothstep(0.40, 0.62, much + (m.b - 0.55) * 0.5 + (d3.b - 0.5) * 0.25) * detail;
       // Mud and dust lie over much of it; the stones come through where carts and rain keep them clean.
       if (fine_ < 0.5) pave *= 1.0 - 0.85 * smoothstep(0.40, 0.62, d1.b * 0.55 + d2.a * 0.45 + (0.5 - m.b) * 0.25);
@@ -72,12 +75,12 @@ void main() {
     }
     if (pave < 0.98 && detail > 0.0) {
       float s1 = TILE[${STUFF.GRASS}].x, s2 = TILE[${STUFF.EARTH}].x;
-      vec4 m = green > 0.5 ? textureGrad(uStuff, vec3(q * s1, ${STUFF.GRASS}.0), gx * s1, gy * s1) : textureGrad(uStuff, vec3(q * s2, ${STUFF.EARTH}.0), gx * s2, gy * s2);
+      vec4 m = green > 0.5 ? textureLod(uStuff, vec3(q * s1, ${STUFF.GRASS}.0), grain + log2(s1)) : textureLod(uStuff, vec3(q * s2, ${STUFF.EARTH}.0), grain + log2(s2));
       float in_ = smoothstep(0.0, 0.25, abs(green - 0.5)) * (1.0 - pave) * detail;
       vec3 b = green > 0.5 ? a * mix(vec3(0.42, 0.48, 0.42), vec3(1.36, 1.33, 1.20), m.b) * (0.88 + 0.24 * m.a) : a * (0.62 + 0.72 * m.b) * mix(1.0, 1.10, step(0.94, m.a));
       if (green > 0.5) {
         // Tussocks, and small flowers here and there among them.
-        if (uPx > 70.0) b *= 0.66 + 0.72 * textureGrad(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), gx.yx * 0.62, gy.yx * 0.62).b;
+        if (uPx > 110.0) b *= 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b;
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
         float dot_ = step(0.90, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
@@ -165,22 +168,21 @@ void main() {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
-    float sh = mix(1.0, softSun(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    float sh = mix(1.0, NEAR && uPx > 40.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     float ao = g.a * (1.0 - 0.86 * t.r);
     a *= mix(1.0, 0.62, uNow.y * (1.0 - water));
     a = mix(a, vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * (1.0 - water) * smoothstep(0.5, 0.9, n.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao);
     // Stones worn smooth: the sky in them, and the low sun; more after rain.
     float wetness = clamp(0.22 + uNow.y, 0.0, 1.0) * gloss + uNow.y * 0.35 * (1.0 - water);
-    if (wetness > 0.0) {
+    if (NEAR && wetness > 0.0) {
       vec3 sheen = normalize(bare + vec3(bump * 0.45, 0.0));
       float f0 = 0.05 + 0.8 * pow(1.0 - max(0.0, dot(sheen, v)), 3.5);
       col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
       col += WARM * (t.g * awake(t.b) * wetness * uLamp * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
     // The light of the windows on the street.
-    float up = t.g * awake(t.b) * uLamp;
-    col += (a + 0.015) * WARM * up * 2.1 * (0.6 + 0.4 * max(0.0, n.z));
+    if (t.g > 0.0 && uLamp > 0.0) col += (a + 0.015) * WARM * (t.g * awake(t.b) * uLamp * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
     // Wet earth along the water.
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;
     if (water > 0.01) {

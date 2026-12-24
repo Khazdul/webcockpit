@@ -65,6 +65,8 @@ export class Dusk {
   private readonly dark: Program;
   private readonly glow: Program;
   readonly ground: Program;
+  /** The same without what is only seen near by (px <= 26). */
+  readonly plain: Program;
   private readonly matter: Matter;
   private readonly touch: Touch;
   private made: Thing[] = [];
@@ -77,6 +79,7 @@ export class Dusk {
     this.dark = new Program(gl, 'dusk shadows', things(glsl), NOTHING);
     this.glow = new Program(gl, 'dusk glow', GLOW_VS(glsl), GLOW_FS(glsl));
     this.ground = new Program(gl, 'dusk ground', landVs, groundFs(glsl));
+    this.plain = new Program(gl, 'dusk ground, far', landVs, groundFs(glsl, true));
     this.matter = new Matter(gl);
     this.touch = new Touch(gl);
   }
@@ -193,9 +196,17 @@ export class Dusk {
   dress(p: Program, l: Readonly<Light>): Program {
     return p.tex('uTouch', 9, this.touch.tex).tex('uStuff', 10, this.matter.tex, this.gl.TEXTURE_2D_ARRAY).set('uLamp', Dusk.lamps(l));
   }
+  /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
+  deep(v: View, set: (p: Program) => Program): void {
+    const p = set(this.dark.use()).set('uOpen', v.open);
+    this.each(p, v, (t) => this.run(this.of(t, v), t.start, v.seen));
+  }
+  private of(t: Thing, v: View): Mesh {
+    return v.px > 72 ? t.near : t.far;
+  }
   draw(v: View, common: (p: Program) => Program): void {
     const p = this.dress(common(this.prog), v.light).set('uOpen', v.open);
-    this.each(p, v, (t) => this.run(v.px > 72 ? t.near : t.far, t.start, v.seen));
+    this.each(p, v, (t) => this.run(this.of(t, v), t.start, v.seen));
   }
   /** Last of all, over the land. */
   glows(v: View, common: (p: Program) => Program, right: readonly number[], up: readonly number[], eye: readonly number[]): void {
@@ -223,7 +234,7 @@ export class Dusk {
   }
   dispose(): void {
     this.clear();
-    for (const p of [this.prog, this.dark, this.glow, this.ground]) p.dispose();
+    for (const p of [this.prog, this.dark, this.glow, this.ground, this.plain]) p.dispose();
     this.matter.dispose();
     this.touch.dispose();
   }

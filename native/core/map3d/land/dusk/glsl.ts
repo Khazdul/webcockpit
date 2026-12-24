@@ -53,7 +53,8 @@ export const FILM_GLSL = /* glsl */ `
 vec3 aired(vec3 c, vec3 p) {
   vec3 d = p - uEye.xyz;
   float l = length(d), far = l / uEye.w;
-  float t = 1.0 - exp(-max(0.0, far - 0.92) * 0.42);
+  if (far < 0.92) return c;
+  float t = 1.0 - exp(-(far - 0.92) * 0.42);
   float low = 1.0 - smoothstep(0.15, 0.6, uSunDir.z);
   float to = pow(max(0.0, dot(d / l, uSunDir) * 0.5 + 0.5), 3.0);
   vec3 air = uSkyCol * 0.42 + uMist.rgb * 0.35 + uSunCol * (0.018 + 0.20 * to * low);
@@ -119,6 +120,7 @@ out vec3 vAo; // shade, height over the ground, gloss
 flat out vec4 vBase; // colour, moss
 flat out ivec3 vWhat; // stuff, layer, indoors
 flat out vec3 vSeed;
+invariant gl_Position;
 const vec3 WALLS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.wall)).join(', ')});
 const vec3 ROOFS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.roof)).join(', ')});
 const vec3 CLOTHS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.cloth)).join(', ')});
