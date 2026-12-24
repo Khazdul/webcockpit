@@ -26,6 +26,12 @@ on `main`, released, pushed or written to an account until they have chosen.
   battery.
 - **Not**: sound and music, seasons on the map, search through saved evenings, a film of a journey, pictures of areas.
 
+Chosen from the pictures, 2026-12-24:
+
+- Hidden exits in MMapper's short form on the exits line (A).
+- Map layers: slanting bands where they overlap (A); no layer is missing.
+- The route: a glowing thread with pins (A). A room's card opens by a right-click only.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
