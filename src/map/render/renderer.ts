@@ -60,6 +60,8 @@ export interface Renderer {
   setTokenSource?(src: TokenImageSource | null): void;
   /** A token picture arrived: build the scene again at the next render. */
   tokensChanged?(): void;
+  /** Draws over the finished map, under the path, marks and characters (the desktop app's fog); absent: the renderer has no place for it. */
+  veil?: ((view: View) => void) | null;
   /** What the last scene build drew as tokens (tests): tokens, `+n` discs, HP arcs. */
   readonly tokenCounts?: { tokens: number; plus: number; arcs: number; hp: number };
   /** False while tiles or the font are still loading (absent: nothing to load). */

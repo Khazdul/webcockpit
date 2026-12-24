@@ -545,6 +545,9 @@ export class WebGLMapRenderer implements Renderer {
 
   // ------------------------------------------------------------ render
 
+  /** Drawn over the finished map and under all that stands on it (the desktop app's fog); null on the web. */
+  veil: ((view: View) => void) | null = null;
+
   render(view: View): void {
     const gl = this.gl;
     if (this.disposed || gl.isContextLost()) return;
@@ -588,6 +591,10 @@ export class WebGLMapRenderer implements Renderer {
       const l = this.layers.find((x) => x.z === cur);
       if (l?.marks) this.drawColor(l.marks, WHITE, ink);
       if (l?.markTextMesh) this.drawFont(l.markTextMesh, this.fontTex, false);
+    }
+    if (this.veil) {
+      this.veil(view);
+      blendOver(gl);
     }
     this.drawScene(view, cssW, cssH);
   }
