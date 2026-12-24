@@ -10,6 +10,7 @@ import { VITAL_KINDS } from '../../src/gmcp/bands';
 import { barClockView, nextRingStepAt } from '../../src/menubar/bar-clock';
 import { ICON } from '../../src/menubar/icons';
 import { barView, groupVitals, groupRows } from '../../src/panes/group-model';
+import { isLight } from '../../src/theme/color';
 import { type PaneTheme } from '../../src/panes/pane-theme';
 import type { Settings } from '../../src/settings/types';
 import type { FieldEvent } from '../../src/panes/script-pane';
@@ -273,7 +274,8 @@ export class FullMap {
       list.push({ ...this.parts.get(key, `${state}|${cw}|${ch}|${dpr}`, make), ...(at ? { at } : {}), ...(scale ? { scale } : {}) });
     };
     const flat = JSON.stringify(p);
-    add('shade', flat, () => shade(p, ch), undefined, 0.25);
+    const { bg } = st.appearance;
+    add('shade', `${flat}|${bg}`, () => shade(p, ch, bg), undefined, 0.25);
 
     const char = env.game.char.view();
     const mine = groupVitals(st, false);
@@ -502,11 +504,11 @@ function plate(r: Rect, lit = false): Svg {
   return g;
 }
 
-/** Dusk under the text, with no edge anywhere: small, as it is drawn large. */
-function shade(p: FullPlan, ch: number): Svg {
+/** Dusk under the text, with no edge anywhere: small, as it is drawn large. On a light page the letters are dark: then it is the page's own light. */
+function shade(p: FullPlan, ch: number, bg: string): Svg {
   const { shade: r, text } = p;
   const g = new Svg(r, 0);
-  const dark = '#0b0907';
+  const dark = isLight(bg) ? bg : '#0b0907';
   const [top, full] = [0, Math.min(0.9, (text.y + ch - r.y) / r.h)];
   const v = g.def((id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="${top}" stop-color="#fff" stop-opacity="0"/><stop offset="${full * 0.55}" stop-color="#fff" stop-opacity=".4"/><stop offset="${full}" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff"/></linearGradient>`);
   const mask = g.def((id) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${v}"/></mask>`);

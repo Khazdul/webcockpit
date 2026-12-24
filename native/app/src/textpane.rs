@@ -537,11 +537,14 @@ fn matches(text: &[char], find: &[char]) -> Vec<usize> {
 
 /// The dark round a row's letters, so that they are read on any map.
 fn shadow(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {
+    let page = rgb(look::BG, 0);
+    // (Dark letters, on a light page, stand on its light.)
+    let color = if page[0] + page[1] + page[2] > 1.5 { [page[0], page[1], page[2], 0.5] } else { [0.02, 0.015, 0.01, 0.5] };
     let (cw, d) = (g.cell.w, (g.cell.scale * 1.1).round().max(1.0));
     for i in r.start..r.end {
         let (px, bold) = (x + (i - r.start) as f32 * cw, line.runs.iter().find(|q| i >= q.start as usize && i < q.end as usize).map_or(0, |q| q.flags));
         for (dx, dy) in [(-d, 0.0), (d, 0.0), (0.0, -d), (0.0, d), (d, d)] {
-            g.char(px + dx, y + dy, line.text[i], bold, [0.02, 0.015, 0.01, 0.5]);
+            g.char(px + dx, y + dy, line.text[i], bold, color);
         }
     }
 }
