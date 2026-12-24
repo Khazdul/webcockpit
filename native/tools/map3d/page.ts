@@ -17,7 +17,7 @@ const drawing: Drawing = (svg, w, h) => {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
-    pad.font = `${a('font-weight')} ${a('font-size')}px ${a('font-family')}, monospace`;
+    pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
     pad.letterSpacing = `${a('letter-spacing') || 0}px`;
     pad.textAlign = 'center';
     pad.lineJoin = 'round';
@@ -71,7 +71,7 @@ r.still = true;
 const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
 const g0 = performance.now();
 r.setMap(map);
-await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack')]);
+await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack'), document.fonts.load('700 12px "Cormorant Garamond"'), document.fonts.load('italic 700 12px "Cormorant Garamond"')]);
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));

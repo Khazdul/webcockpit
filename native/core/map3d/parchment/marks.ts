@@ -1,0 +1,189 @@
+// Where the parchment's drawings stand, for three scales: the whole land,
+// a region, the rooms. Strewn by chance that is the same every time, thinner
+// out where nobody has been, and never over a road, a river or a town. Pure.
+
+import { CAVE, T, type World, isWet } from '../world';
+import { type Drawn, DRAWN, chance } from './pen';
+
+/** Numbers a mark: x, y, size, drawing, turned over (-1, 1), strength. */
+export const MARK = 6;
+/** Marks are kept in squares of so many cells. */
+export const TILE = 32;
+/** CSS px a room where one scale gives way to the next. */
+export const SCALES = [0, 7, 16, 1e9] as const;
+
+export interface Marks {
+  /** Squares, tilesW to a row; each with its marks. */
+  tilesW: number;
+  tilesH: number;
+  tiles: Float32Array[];
+}
+
+interface Strew {
+  kinds: readonly number[];
+  draw: readonly Drawn[];
+  /** How far apart, how large (rooms), and how much larger or smaller by chance. */
+  apart: number;
+  size: number;
+  vary: number;
+  /** How far out from the rooms they go. */
+  out: number;
+  /** Chance that a place is left empty. */
+  gap: number;
+}
+const M = [T.MOUNTAINS];
+const H = [T.HILLS];
+const F = [T.FOREST];
+const FAR: readonly Strew[] = [
+  { kinds: M, draw: ['peak'], apart: 6.4, size: 13, vary: 0.35, out: 15, gap: 0.05 },
+  { kinds: H, draw: ['hill'], apart: 8, size: 8.5, vary: 0.25, out: 11, gap: 0.3 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 4.4, size: 7, vary: 0.2, out: 11, gap: 0.12 },
+];
+const MID: readonly Strew[] = [
+  { kinds: M, draw: ['peak'], apart: 2.9, size: 4.8, vary: 0.4, out: 9, gap: 0.08 },
+  { kinds: H, draw: ['hill'], apart: 3.1, size: 3.2, vary: 0.3, out: 7, gap: 0.35 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 1.35, size: 1.8, vary: 0.25, out: 7, gap: 0.12 },
+  { kinds: [T.BRUSH], draw: ['reed'], apart: 2.2, size: 1.1, vary: 0.3, out: 5, gap: 0.5 },
+];
+const NEAR: readonly Strew[] = [
+  { kinds: M, draw: ['peak'], apart: 1.7, size: 2.5, vary: 0.4, out: 7, gap: 0.12 },
+  { kinds: H, draw: ['hill'], apart: 2, size: 1.8, vary: 0.3, out: 5, gap: 0.45 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 0.72, size: 0.95, vary: 0.25, out: 6, gap: 0.2 },
+  { kinds: [T.BRUSH], draw: ['reed'], apart: 1.1, size: 0.55, vary: 0.3, out: 4, gap: 0.5 },
+];
+
+/** The rock: caves, and what is empty between caves close to each other (1). */
+export function rockOf(o: World): Uint8Array {
+  const { w, h } = o;
+  const far = (to: (c: number) => boolean): Float32Array => {
+    const d = new Float32Array(w * h).map((_, c) => (to(c) ? 0 : 1e6));
+    for (const [from, end, s] of [[0, w * h, 1], [w * h - 1, -1, -1]] as const) {
+      for (let c = from; c !== end; c += s) d[c] = Math.min(d[c]!, (d[c - s] ?? 1e6) + 1, (d[c - s * w] ?? 1e6) + 1, (d[c - s * w - s] ?? 1e6) + 1.4, (d[c - s * w + s] ?? 1e6) + 1.4);
+    }
+    return d;
+  };
+  const cave = (c: number): boolean => {
+    const r = o.room[c]!;
+    return r >= 0 && (o.inside[r] === CAVE || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE));
+  };
+  // Wider by some cells, then narrower by as many: gaps are closed.
+  const near = far(cave);
+  const out = far((c) => near[c]! > 3.5);
+  return Uint8Array.from(out, (d, c) => (cave(c) || (d > 3.5 && o.room[c]! < 0) ? 1 : 0));
+}
+
+export function* strew(o: World): Generator<void, Marks[]> {
+  const out: Marks[] = [];
+  // In the rock and close to it nothing stands: its plan is to be read. (From afar it is not read: there the peaks may.)
+  const solid = rockOf(o);
+  const rock = new Uint8Array(o.w * o.h);
+  for (let j = 1; j < o.h - 1; j++) for (let i = 1; i < o.w - 1; i++) if (solid[j * o.w + i]) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) rock[(j + v) * o.w + i + u] = 1;
+  yield;
+  const deep = (c: number): boolean => o.room[c]! >= 0 && solid[c] === 1 && o.islands[o.island[o.room[c]!]!]!.count >= 60;
+  const shut = (c: number, level: number): boolean => {
+    if (rock[c]) return level > 0;
+    const r = o.room[c]!;
+    if (r < 0) return false;
+    const t = o.kind[c]!;
+    return o.inside[r] !== 0 || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
+  };
+  for (const [level, list] of [FAR, MID, NEAR].entries()) {
+    const tilesW = Math.ceil(o.w / TILE);
+    const tilesH = Math.ceil(o.h / TILE);
+    const tiles: number[][] = Array.from({ length: tilesW * tilesH }, () => []);
+    const r = chance(level * 101 + 7);
+    const put = (x: number, y: number, size: number, kind: Drawn, a: number): void => {
+      const [first, n] = DRAWN[kind];
+      const t = Math.floor((y - o.y0) / TILE) * tilesW + Math.floor((x - o.x0) / TILE);
+      tiles[t]?.push(x, y, size, first + Math.floor(r() * n), r() < 0.5 ? -1 : 1, a);
+    };
+    const kindAt = (x: number, y: number): number => {
+      const i = Math.floor(x) - o.x0;
+      const j = Math.floor(y) - o.y0;
+      return i < 0 || j < 0 || i >= o.w || j >= o.h ? -1 : j * o.w + i;
+    };
+    for (const s of list) {
+      const rows = Math.floor(o.h / (s.apart * 0.62));
+      const cols = Math.floor(o.w / s.apart);
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const x = o.x0 + (i + (j & 1) * 0.5 + 0.5 + (r() - 0.5) * 0.7) * s.apart;
+          const y = o.y0 + (j + 0.5 + (r() - 0.5) * 0.7) * s.apart * 0.62;
+          const [q, big, what] = [r(), r(), r()];
+          const c = kindAt(x, y);
+          if (c < 0 || !s.kinds.includes(level === 0 && deep(c) ? T.MOUNTAINS : o.kind[c]!)) continue;
+          const d = o.dist[c]!;
+          const thin = Math.max(0, d / s.out - 0.35) / 0.65;
+          if (q < (level === 0 && deep(c) ? 0.55 : 0) || q < s.gap + (1 - s.gap) * thin * thin || d > s.out) continue;
+          // Rooms: near, each has its own small drawings (below).
+          if (level === 2 && d === 0) continue;
+          let size = s.size * (1 - s.vary + 2 * s.vary * big) * (1 - 0.3 * thin);
+          for (let turn = 0; turn < 4; turn++) {
+            let free = true;
+            for (let v = 0; v <= size * 0.62 && free; v++) for (let u = -size * 0.36; u <= size * 0.36 && free; u += 0.9) {
+              const e = kindAt(x + u, y + v);
+              if (e >= 0 && (shut(e, level) || (level === 2 && o.room[e]! >= 0))) free = false;
+            }
+            if (free) {
+              // (Firs where it is high, broad trees below.)
+              const kind = s.draw.length > 1 ? s.draw[what < 0.25 + 0.2 * o.corner[c]! ? 1 : 0]! : s.draw[0]!;
+              put(x, y, size, kind, 1 - 0.55 * thin);
+              break;
+            }
+            size *= 0.62;
+          }
+        }
+        if ((j & 7) === 7) yield;
+      }
+    }
+    // What the rooms themselves are: towns, and near small drawings at the back of each.
+    const step = [12, 2, 1][level]!;
+    for (let j = 0; j < o.h; j += step) {
+      for (let i = 0; i < o.w; i += step) {
+        const c = j * o.w + i;
+        if (level < 2) {
+          let n = 0;
+          for (let v = 0; v < step; v++) for (let u = 0; u < step; u++) {
+            const e = (j + v) * o.w + i + u;
+            if (i + u < o.w && j + v < o.h && o.room[e]! >= 0 && o.kind[e] === T.INDOORS && !rock[e]) n++;
+          }
+          if (level === 0 ? n > 14 : n > 1 && r() < 0.8) put(o.x0 + i + step * (0.35 + 0.3 * r()), o.y0 + j + step * (0.1 + 0.2 * r()), level === 0 ? 9 + Math.min(4, n / 12) : 1.8, level === 0 ? 'town' : 'house', 1);
+          continue;
+        }
+        const room = o.room[c]!;
+        if (room < 0 || rock[c]) continue;
+        const [x, y] = [o.x0 + i, o.y0 + j];
+        const t = o.kind[c]!;
+        if (t === T.FOREST) {
+          put(x + 0.2 + 0.1 * r(), y + 0.64 + 0.1 * r(), 0.5 + 0.12 * r(), r() < 0.5 ? 'tree' : 'fir', 1);
+          put(x + 0.72 + 0.1 * r(), y + 0.62 + 0.14 * r(), 0.52 + 0.14 * r(), r() < 0.6 ? 'tree' : 'fir', 1);
+          if (r() < 0.5) put(x + 0.86, y + 0.12 + 0.1 * r(), 0.34, 'tree', 1);
+        } else if (t === T.MOUNTAINS) put(x + 0.4 + 0.2 * r(), y + 0.5 + 0.08 * r(), 0.84 + 0.14 * r(), 'peak', 1);
+        else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), 'hill', 1);
+        else if (t === T.BRUSH) put(x + 0.25 + 0.5 * r(), y + 0.6 + 0.12 * r(), 0.42, 'reed', 1);
+        else if (t === T.INDOORS && r() < 0.62) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, 'house', 1);
+      }
+      yield;
+    }
+    out.push({ tilesW, tilesH, tiles: tiles.map((t) => new Float32Array(t)) });
+  }
+  return out;
+}
+
+/** Where there is most room for a rose and a title: the middles of the emptiest places, the best first, apart from each other. */
+export function empties(o: World, edge: number): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = [];
+  const free = (i: number, j: number): number => Math.min(o.dist[j * o.w + i]!, i - edge, j - edge, o.w - i - edge, o.h - j - edge);
+  for (let k = 0; k < 2; k++) {
+    let best = { x: 0, y: 0, r: 0 };
+    for (let j = 0; j < o.h; j += 3) {
+      for (let i = 0; i < o.w; i += 3) {
+        let r = free(i, j);
+        for (const q of out) r = Math.min(r, Math.hypot(o.x0 + i - q.x, o.y0 + j - q.y) - q.r);
+        if (r > best.r) best = { x: o.x0 + i, y: o.y0 + j, r };
+      }
+    }
+    out.push(best);
+  }
+  return out;
+}
