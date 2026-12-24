@@ -52,7 +52,7 @@ vec3 whitened(vec3 a, vec3 n, float grain, float most) {
   if (uWeather.y <= 0.005) return a;
   float at = 1.02 - 1.12 * uWeather.y;
   float k = smoothstep(at, at + 0.22, grain * 0.7 + 0.3 * n.z) * smoothstep(0.42, 0.78, n.z) * most;
-  return mix(a, vec3(0.47, 0.51, 0.59) * (0.72 + 0.56 * grain), k);
+  return mix(a, vec3(0.305, 0.36, 0.465) * (0.72 + 0.56 * grain), k);
 }
 
 // A flash stands over a place: hills and roofs are lit from there.
@@ -72,8 +72,8 @@ vec3 inValley(vec3 c, vec3 p) {
   if (deep <= 0.0) return c;
   vec3 v = normalize(uEye.xyz - p);
   float k = 1.0 - exp(-deep / max(0.4, v.z) * uValley.x);
-  // Thin round the character and where one looks: the rooms are always to be seen.
-  k *= mix(0.30, 0.74, smoothstep(1.5, 7.0, distance(p.xy, uLantern.xy)));
+  // Thin about the character, dense farther away (the owner's word).
+  k *= mix(0.14, 0.93, smoothstep(2.0, 13.0, distance(p.xy, uLantern.xy)));
   float lit_ = 0.55 + 0.75 * smoothstep(0.25, 0.8, a * 0.6 + b * 0.4);
   vec3 m = (uSkyCol * 0.85 + uGroundCol * 0.4 + uSunCol * (0.10 + 0.16 * pow(max(0.0, dot(-v, uSunDir) * 0.5 + 0.5), 3.0))) * lit_ * 0.8 + vec3(1.4, 1.6, 2.1) * uFlash.w * 0.12;
   return mix(c, m, k);
@@ -90,7 +90,7 @@ vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
   vec3 h = normalize(uMoon + v);
   vec2 off = vec2(dot(h.xy, vec2(uMoon.y, -uMoon.x)), dot(h.xy, uMoon.xy)) / max(0.1, length(uMoon.xy)) + n.xy * vec2(0.26, 0.8);
   float road = exp(-off.x * off.x * 11000.0 - off.y * off.y * 60.0) * 1.25 + exp(-off.x * off.x * 700.0 - off.y * off.y * 30.0) * 0.09;
-  vec3 c = uSunCol * road;
+  vec3 c = uSunCol * road * 0.68;
   if (uPx > 26.0) {
     // The stars hang far under the water: they keep their places as the eye moves, and tremble.
     vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));

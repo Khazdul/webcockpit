@@ -29,7 +29,7 @@ const DRIFT = 0.009;
 export function valley(l: Pick<Light, 'foggy' | 'fair' | 'dir' | 'night' | 'outside'>): { thick: number; high: number } {
   // (The sun rises in the east; what stands there at night is the moon.)
   const dawn = ramp(0.55, 0.9, l.dir[0]) * ramp(0.42, 0.24, l.dir[2]) * (1 - ramp(0.55, 0.95, l.night)) * l.fair;
-  const thick = Math.max(0.62 * ramp(0, 0.5, l.foggy), 0.42 * dawn);
+  const thick = Math.max(0.9 * ramp(0, 0.5, l.foggy), 0.42 * dawn);
   return { thick: thick * ramp(0.3, 0.9, l.outside), high: Math.max(l.foggy > 0 ? -0.35 + 1.25 * l.foggy : -9, dawn > 0 ? -0.22 : -9, -0.35) };
 }
 

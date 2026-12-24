@@ -15,6 +15,9 @@ game's hour, sun, moon and weather by itself, and hears lightning in the text (`
 | `veil.ts` | clouds and curtains of rain from afar, in a quarter of the dots, laid on by the land's own shaders |
 | `index.ts` | `LandWeather`: what `land/index.ts` calls |
 
+The owner has chosen (2026-12-24): rain and clouds as they are; mist thin about the player, dense farther away; snow a little darker and
+bluer than white; a faint road of the moon.
+
 Rules: signs, names, arrows and tokens are drawn over all of it. Clouds are thin where you stand. Roads are trodden in the snow. Floors
 under a roof are dry. The land has no seasons; snow is the game's weather.
 
