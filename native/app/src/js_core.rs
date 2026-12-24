@@ -24,7 +24,8 @@ const LEAVE: Duration = Duration::from_secs(3);
 static CORE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/core.js"));
 
 pub enum CoreIn {
-    Ui(UiEvent),
+    /// And when the hand moved (checks only).
+    Ui(UiEvent, Option<Instant>),
     /// With the connection's number: a late word from an old one is dropped.
     Net(u32, NetEvent),
     /// What the core asked another thread for.
@@ -57,6 +58,8 @@ struct Host {
     conn_no: u32,
     inbox: Sender<CoreIn>,
     map: Sender<MapIn>,
+    /// Of the event that is being handled (checks only).
+    moved: Option<Instant>,
     sky: Sender<SkyIn>,
     paint: Sender<PaintIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
@@ -80,7 +83,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, time
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
             let (running, left_running) = Running::open(&dir);
-            let h = Host { dir, cloud, store, running, left_running, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, running, left_running, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, moved: None, sky, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -102,7 +105,7 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 }
 /// A message for the map, packed.
 fn post(_: &mut Scope, a: Args, _: Ret) {
-    host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
+    host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)), h.moved)));
 }
 /// A message for the weather, packed.
 fn sky(_: &mut Scope, a: Args, _: Ret) {
@@ -716,7 +719,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 call(scope, &map, &[Arg::Buffer(b)]);
                 call(scope, &flush, &[]);
             }
-            Ok(CoreIn::Ui(e)) => {
+            Ok(CoreIn::Ui(e, moved)) => {
+                host(|h| h.moved = moved);
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
@@ -763,6 +767,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     }
                 };
                 call(scope, &flush, &[]);
+                host(|h| h.moved = None);
             }
         }
     }
