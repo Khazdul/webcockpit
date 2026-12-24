@@ -68,6 +68,9 @@ is quick enough not to show it). `disable_throttling` had no part in it. The pic
 the frame will be (`frames`), and the window draws the old one out to it, corners and hood untouched (`gfx.rs` `stretched`); the old map picture lies with its middle in the pane's
 middle, and the strip it lacks (10 px a side at a hand's pace) is its own edge mirrored. It holds for floating frames of every pane and for the map in docks.
 
+**The far view (24 Dec).** 2.9 million triangles at 16 notches out, most of them in walls some dots wide; now about 0.5. Three shapes of each kind by distance (`land/rank.ts`), blocks out of
+the picture skipped, corners shared. Old and new side by side are the same land; what can be seen: bushes a touch quieter, and between 7 and 10 px a room the peaks a little rounder in a low slant.
+
 Not tried: on battery, on a real screen with the owner's own hand, the map in a window of its own.
 
 Next: smoke and birds on the parchment, drawn.

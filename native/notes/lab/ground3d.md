@@ -64,7 +64,7 @@ Then in the app: `LAB='{"map":{"style":"board"}}' tools/lab-shot.sh` (steps `tur
 **What a frame may cost** (full screen, 3456 x 2160, Iris Xe, the card free). While the view is turned, zoomed or dragged a picture has **13 ms**, to the finished picture:
 60 a second, the hand at most two pictures ahead. `Pace` (`pace.ts`) keeps to it by drawing fewer dots (down to half as many each way, one step up again when there is room)
 and 0.14 s after the last movement one picture comes with all of them. So what costs by the dot is paid with softness while it moves, and what costs by the triangle is not paid
-by anything: the far view (`ZOOM=-16`) is where it breaks first.
+by anything: see the three shapes below.
 With all dots, medians, on a machine that was not quiet (read them against each other, not as limits): near, ground 12.4 ms, trees and houses 7.2, shadows 3.2, resolve 3.9,
 mist 1.8, what is laid on the ground 1.8, names and tokens 1.3, life 1.2: 37 in all. Far: trees and houses 8.8, ground 6.6, the rest 3.5.
 - Buildings and trees together: no more than they cost now, near and far. A finer house needs a plainer one from afar (its rooms under some 20 px).
@@ -85,6 +85,10 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
   `Grown.slowly` or any list that goes block by block. In the shadow give `from` = `PLAIN`: it is made of no more.
 - **Budget, triangles:** far, 2 to 6 for a wall, 4 for a tree, 20 for a house; plain, 20 for a tree, 40 for a house. Everything in the picture under **600 000** at any zoom from 17 px a room down, and
   under a million above it, with every tree counted (`tests/rank.test.ts` counts; put your kinds in it). Before this the far view had 2.9 million, and as many in the shadow, most of them in walls some dots wide.
+- The ground is one sheet for the whole picture (its heights are finer than a room: two sheets side by side would gape): whole-room pieces under 20 device px a room.
+- Measured with it (full screen, card free, pictures a second while turning): 64 to 67 near and at 10, 13, 16 and 20 notches out, over 10 s too, 11 to 16 ms behind; the wheel 56 to 64. Before: 53 to 59 at 16
+  notches, the wheel 40 to 45.
+- Who measures makes `/tmp/webcockpit-lab-measuring` and takes it away again, within ten minutes; nobody else draws meanwhile, `look.mjs` too.
 - A far shape keeps what is seen from there: a roof's two slopes and colour, a light in a window at night, a crown's round light. No ends, undersides, frames, beams, stems.
 
 **Rules of the house**: nothing on the GPU longer than some ms at a time (the text shares it); a picture where nothing moves asks for no frames.
