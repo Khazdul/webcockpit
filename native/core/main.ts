@@ -365,8 +365,10 @@ const script: ScriptEngine = new ScriptEngine({
 
 /** `#map full`, also of a macro. The rest of `#map` is tt++'s, and does nothing here. */
 function mapCommand(args: string): boolean {
-  const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off)?\s*\}?$/i.exec(args.trim());
-  if (m) full.toggle(m[1] ? m[1].toLowerCase() === 'on' : undefined);
+  const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off|corners|band)?\s*\}?$/i.exec(args.trim());
+  const how = m?.[1]?.toLowerCase();
+  if (how === 'corners' || how === 'band') lab.update({ map: { full: how } });
+  if (m) full.toggle(how ? how !== 'off' : undefined);
   return !!m;
 }
 
