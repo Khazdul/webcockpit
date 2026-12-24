@@ -9,7 +9,7 @@
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
-import { type Found, type Hit, type Query, type Way, findRooms, wayFrom, wayTo } from './map-find';
+import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
 import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
 import type { Rect } from './ui/svg';
 
@@ -20,8 +20,10 @@ export type ToGuide =
   | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; home?: boolean }
   /** Draws the view out in `free`, till it holds the nearest of what was found. */
   | { t: 'wide'; free?: Rect }
-  /** What was found is no longer marked. */
+  /** What was found is no longer lit. */
   | { t: 'unmark' }
+  /** The rooms the player has marked, all of them. */
+  | { t: 'marks'; rooms: readonly number[] }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
@@ -41,7 +43,7 @@ export interface About {
   moving: boolean;
 }
 export type FromGuide =
-  | { t: 'sought'; n: number; hits: Hit[]; total: number; here: number | null; by: Found['by'] }
+  | { t: 'sought'; n: number; hits: Hit[]; total: number; rooms: readonly number[]; here: number | null; by: Found['by'] }
   /** Another map has come: the marks are gone. */
   | { t: 'unmarked' }
   /** The way as it is now; `done`: the player has come there; `none`: there is no way (any more). */
@@ -85,10 +87,14 @@ export class MapGuide {
   private spot: SceneSpot | null = null;
   /** Every room of the last search, till it is taken away; how it is looked at. */
   private found: SceneFound | null = null;
+  /** What the player has marked: it stays when the search is closed. */
+  private kept: readonly number[] = [];
+  /** What was found without the marked ones. */
+  private lit: SceneFound | null = null;
   private wide: View | null = null;
   private light: number | null = null;
   private moves: { from: View; to: View; t0: number } | null = null;
-  private lit = 0;
+  private lit0 = 0;
   private moved = -Infinity;
   private running = false;
   private back: ReturnType<typeof setTimeout> | null = null;
@@ -99,16 +105,21 @@ export class MapGuide {
     const { map } = this.core;
     switch (m.t) {
       case 'seek': {
-        if (!map) return this.post({ t: 'sought', n: m.n, hits: [], total: 0, here: null, by: null });
+        if (!map) return this.post({ t: 'sought', n: m.n, hits: [], total: 0, rooms: [], here: null, by: null });
         const { rooms, weak, ...f } = findRooms(map, m.query, this.core.tracker.current.room, this.own);
-        this.post({ t: 'sought', n: m.n, ...f });
+        const most = rooms.slice(0, MARKS);
+        this.post({ t: 'sought', n: m.n, ...f, rooms: most });
         // (One letter is the beginning of a word.)
-        return this.mark(/^\s*\S?\s*$/.test(m.query.text) && m.query.text.trim() ? null : { rooms: rooms.slice(0, MARKS), weak: weak || rooms.length });
+        return this.mark(oneLetter(m.query.text) ? null : { rooms: most, weak: weak || rooms.length });
       }
       case 'wide':
         return this.widen(m.free);
       case 'unmark':
         return this.mark(null);
+      case 'marks':
+        this.kept = m.rooms;
+        this.sift();
+        return this.show();
       case 'spot':
         if (m.home) this.wide = null;
         return this.point(m.room, m.free, m.still);
@@ -138,8 +149,9 @@ export class MapGuide {
   said(m: { t: string; room?: number | null }): void {
     if (m.t === 'loaded') {
       this.home = this.wide = this.spot = this.moves = null;
-      if (this.found) this.post({ t: 'unmarked' });
-      this.found = null;
+      if (this.found || this.kept.length) this.post({ t: 'unmarked' });
+      this.found = this.lit = null;
+      this.kept = [];
       if (this.way) this.post({ t: 'way', way: (this.way = null) });
       this.place();
     } else if (m.t === 'status') this.walked(m.room ?? null);
@@ -183,8 +195,17 @@ export class MapGuide {
     // (Asked again from another room: the same ones in another order.)
     if (!now && !found) return;
     this.found = now;
+    this.sift();
     if (!now) this.wide = null;
     this.show();
+  }
+  /** A marked room is not lit as one that was found too. */
+  private sift(): void {
+    const { found, kept } = this;
+    if (!found || !kept.length) return void (this.lit = found);
+    const on = new Set(kept);
+    const rooms = found.rooms.filter((r) => !on.has(r));
+    this.lit = { rooms, weak: found.rooms.slice(0, found.weak).filter((r) => !on.has(r)).length };
   }
   /** All of the nearest and the player's own room, as far out as one still sees what the land is. */
   private widen(free?: Rect): void {
@@ -251,7 +272,7 @@ export class MapGuide {
       else more = true;
     } else if (this.spot && this.spot.grown < 1) this.spot = { ...this.spot, grown: 1 };
     if (this.light !== null) {
-      const t = (now - this.lit) / LIGHT_MS;
+      const t = (now - this.lit0) / LIGHT_MS;
       this.light = t >= 1 ? null : t;
       more ||= t < 1;
     }
@@ -262,10 +283,10 @@ export class MapGuide {
 
   /** The scene's own parts. */
   private show(): void {
-    const { way, spot, light, own, found } = this;
+    const { way, spot, light, own, lit, kept } = this;
     const route: SceneRoute | null = way && way.rooms.length > 1 ? { rooms: way.rooms, ...(light === null ? {} : { light }) } : null;
     const pins = !this.drawn ? [] : [...own].map(([room, n]) => pinOf(n, room));
-    this.core.setOver(route || spot || found || pins.length ? { ...(route ? { route } : {}), ...(found ? { found } : {}), ...(pins.length ? { pins } : {}), ...(spot ? { spot } : {}) } : null);
+    this.core.setOver(route || spot || lit || kept.length || pins.length ? { ...(route ? { route } : {}), ...(lit ? { found: lit } : {}), ...(kept.length ? { kept } : {}), ...(pins.length ? { pins } : {}), ...(spot ? { spot } : {}) } : null);
   }
 
   // ---------------------------------------------------------------- the way
@@ -286,7 +307,7 @@ export class MapGuide {
       else {
         // All of it for a moment, while its light runs along it.
         this.light = 0;
-        this.lit = this.now();
+        this.lit0 = this.now();
         const at = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
         this.home ??= this.core.view;
         const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };

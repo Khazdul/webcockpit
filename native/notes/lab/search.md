@@ -10,20 +10,25 @@ arrows, notes as pins; a room's card opens by the right button only.
   mouse is over the map. It opens a field on the map: names, own notes, map
   notes, contents, areas, flags and door names at once, every word in any of
   them, and descriptions last. Nearest first in steps (a weaker kind of match
-  counts as some steps farther), each with name, steps, way and the line it was
-  found by, the word lit. Pointing at a result, or the arrow keys, shows its room, and
-  the view comes back. Enter or a click shows the way and gives the keys back to the game.
+  counts as some steps farther), each with name, how far and the line it was
+  found by, the word lit; no directions. Pointing at a result, or the arrow keys, shows its room, and the view comes back.
+- **How far**, in the words of MUME's locate life (the owner, 2026-12-24): "Very near" to 15 steps, "Near" to 60, "Far away" to 200, and our own
+  "Very far away". Resting on the word says the steps. "You are here", "No known way" when there is none, red when the way goes through a death trap.
+- **Two signs at the right of a row**, faint but on the row that is pointed at; each says its key when one rests on it. The pin is Set destination: the way (a room
+  without one has no pin). The ring is Mark, on and off, for as many rooms as one likes; on, it is the filled ring with a tick that the map has too.
+- **Keys.** A click or Enter chooses a row (gold edge): the map stays at its room whatever the pointer passes. Enter again is the way, so Enter twice from
+  the field. Shift+Enter marks the row or takes its mark away, Ctrl+Enter all that was found ("Mark all 40" in the head, "Unmark all" when all are on). Marking leaves the search open.
 - **Where to look.** One row under the field: All, Names, Notes, Herbs, Text
   (descriptions, and who and what is there), each with how many it has of the same
   words. Backspace in an empty field goes back to All. `note:sage` in the field, or
   `#map note:sage`, does the same (name, note, herb, text). Herbs without a word has every
   herb, Notes the player's own. Under All, with nothing written, eleven places in two rows of words (Inn, Shop …).
-- **Every hit on the map.** All rooms that are found are marked at once, turquoise (the way and the
-  pointed room are gold): near, the room's square; from afar a dot that never gets smaller. Weaker where
+- **Every hit on the map.** All rooms that are found are lit at once, turquoise (the way and the
+  pointed room are gold), as a hollow ring from afar and the edge of the room's square near; weaker where
   only a description has the word. When one stops typing the view is drawn out to hold the player and the
-  nearest twelve or fewer. The marks stay when the list is closed, while one walks and while a way is shown; a small
-  plate with the words and the number stands where the glass was: press it for the list, its cross or Esc
-  (or `#map stop`) takes them away. Escape is first the text's, when that is scrolled or searched.
+  nearest twelve or fewer. That is a preview: it goes when the search is closed. **Marked rooms** stay, filled, with a tick in 3D. They stay
+  through other searches, while one walks and while a way is shown, till a second press, or all of them by Esc or the plate's cross (or `#map stop`). The plate
+  stands where the glass was: the room's name, "3 marked", or the words and the number when all of one search is marked; press it for that search. Escape is first the text's, when that is scrolled or searched.
 - **Doors and flags** as typed prefixes only: `exit:trapdoor` (or `door:`) looks at door names, `flag:climb hidden` at
   all of the map's flags, exits', doors' and ridability with them. The words stay in the field as written.
 - **Ctrl+F** opens the search with the keys in it, pressed again it closes; a macro of the player's own on the key goes
@@ -58,11 +63,24 @@ query, its pane's place) stays, its name stays taken, and a new player's record 
 What it did that the new search does not: single rooms could be marked by a click and a new search kept the marks of
 the one before; it matched inside words also when others begin so ("hound" in "wolfhound"); it kept the last query to the next evening.
 
+## The limits of the words
+
+Steps from five places (Bree, Rivendell, the Greenway, Moria, the Blue Mountains) to every sage, inn, shop, trainer and herb: a town's own shops are 1 to 6 steps
+away, and between 6 and 15 there is next to nothing; the next village 20 to 60; the middle one of all sage or inns 260 to 330 (from the Blue Mountains 430 to 570), the farthest 430 to 820. From Bree that gives:
+
+| | Very near (15) | Near (60) | Far away (200) | Very far away |
+|---|---|---|---|---|
+| sage, 40 | 0 | 6 | 11 | 23 |
+| inns, 29 | 1 | 1 | 8 | 19 |
+| shops, 76 | 5 | 4 | 29 | 38 |
+
+`FAR` in `core/map-find.ts`.
+
 ## Try it
 
-0. `#map sage`; press Herbs; Esc; zoom out; walk; Esc.
+0. `#map sage`; press Herbs; Ctrl+Enter; zoom out; walk; Esc.
 
-1. Mouse over the map, press the glass, press Inn; point at the results; Enter.
+1. Mouse over the map, press the glass, press Inn; point at the results; press the ring on two of them, then a pin. Rest on the words and signs.
 2. Walk a few steps along the line, then a wrong one, then to the end.
 3. `#map smith`, `#map trapdoor`, `#map herb`, `#map note:sage`, `#map stop`.
 4. Right-click a room: write, choose a pin. Or `#map note danger Trolls at night`,
@@ -87,8 +105,9 @@ of its own, also one that fills the screen, the same cards stand in the same pla
 - `pins: { room, pin, color }[]`: `pin` is a name of `PINS` (core/own-notes.ts),
   `color` 0xRRGGBB. `signSvg('star|15775823')`, `signSvg('goal')`, `'up'`, `'down'`
   (core/ui/pins.ts) give the pictures, for `host.drawing`.
-- `found: { rooms, weak }`: what a search found, the best first, from `weak` on only by a description; a new
+- `found: { rooms, weak }`: what a search found, without the marked ones, the best first, from `weak` on only by a description; a new
   array only when it has changed. At most 3000.
+- `kept: number[]`: the rooms the player has marked.
 - `spot: { room, grown }`: the room pointed at; `grown` 0…1 as it comes.
 
 The flat map draws them in `core/map-over.ts`: `OverMap`, the flat map with its layers, whose

@@ -9,8 +9,9 @@ import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
 import { type Slow, until } from '../slow';
-import type { Grown } from './grow';
-import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+import { type Grown, chance } from './grow';
+import { hallCell } from './hall';
+import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
 export const FINE = 4;
 const TILE = 20;
@@ -278,15 +279,15 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
         }
       }
       g = count.indexOf(Math.max(...count));
-      if (r >= 0 && o.inside[r] === CAVE) g = count[4]! + count[3]! > count[0]! ? 4 : g;
+      if (r >= 0 && inRock(o.inside[r]!)) g = count[4]! + count[3]! > count[0]! ? 4 : g;
     }
     // (The river goes on under a bridge and a ferry.)
     const over = grown.bridges.has(r) || grown.ferries.has(r);
     cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave.
-    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : 1 + o.inside[r]!;
-    cells[c * 4 + 3] = r >= 0 && !over && grown.small(r) ? 1 : 0; // a small house
+    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : 1 + Math.min(CAVE, o.inside[r]!);
+    cells[c * 4 + 3] = r < 0 || over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;

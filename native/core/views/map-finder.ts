@@ -7,7 +7,7 @@ import type { FieldEvent } from '../../../src/panes/script-pane';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
-import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, placeOf } from '../map-find';
+import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../map-find';
 import type { About, FromGuide, ToGuide } from '../map-guide';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
 import { type Scene, hex } from '../scene';
@@ -58,6 +58,13 @@ export interface FinderEnv {
   hush(): void;
 }
 
+/** What a key or a button of the list does: Enter (choose, then the way), and its sisters. */
+type Act = 'enter' | 'mark' | 'all';
+const SISTERS: Partial<Record<string, Act>> = { 'Shift+Enter': 'mark', 'Ctrl+Enter': 'all' };
+const SISTER_KEYS = ['Shift+Enter', 'Ctrl+Enter', 'Shift+NumpadEnter', 'Ctrl+NumpadEnter'];
+/** There is a way to it, and one is not there already. */
+const leads = (h: Hit): boolean => !!h.steps;
+
 export const stepsText = (n: number): string => (n === 1 ? '1 step' : `${n} steps`);
 const inBox = (r: Rect | null, x: number, y: number): boolean => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 /** How a quick choice may be written after `#map`. */
@@ -71,22 +78,31 @@ export class MapFinder {
   private pick: Pick | null = null;
   private scope: Scope = 'all';
   private by: Found['by'] = null;
-  /** The rooms of the last search are marked on the map, also when it is closed. */
-  marked = false;
+  /** The rooms the player has marked, with their names; `words`: they are all that this search found. They stay when it is closed; what is only found is lit while it is open. */
+  private readonly marks = new Map<number, string>();
+  private words: string | null = null;
+  private from: { text: string; pick: Pick | null; scope: Scope } = { text: '', pick: null, scope: 'all' };
+  /** The room that is chosen in the list: the map stays at it, and Enter shows the way there. */
+  private chosen: number | null = null;
   private wide: ReturnType<typeof setTimeout> | null = null;
   private hits: Hit[] = [];
   private total = 0;
+  /** Every room that was found, of which `hits` are the best. */
+  private rooms: readonly number[] = [];
   private here: number | null = null;
   /** The answer that is awaited, and whether one has come for what is asked now. */
   private asked = 0;
   private known = true;
-  private hasty = false;
+  /** Pressed before the answer was there. */
+  private hasty: Act[] = [];
   private sel = -1;
   private top = 0;
   private body = { h: 0, all: 0, row: 1 };
   /** Set by the keys: the chosen one is brought into view. */
   private follow = false;
   private overWas: string | null = null;
+  /** Where the pointer lay when the list came under it (`undefined`: to be seen): it points at nothing till it moves. */
+  private rest: string | null | undefined = null;
   private pointed: number | null = null;
   private free: Rect | undefined;
   private card: Rect | null = null;
@@ -124,7 +140,7 @@ export class MapFinder {
     const { env } = this;
     if (m.t === 'owned') return env.own.placed(m.rooms);
     if (m.t === 'unmarked') {
-      this.marked = false;
+      this.marks.clear();
       if (this.open) this.seek(true);
       return env.changed();
     }
@@ -133,12 +149,15 @@ export class MapFinder {
       this.known = true;
       this.hits = m.hits;
       this.total = m.total;
+      this.rooms = m.rooms;
       this.here = m.here;
       this.by = m.by;
-      this.marked = m.total > 0;
+      // (They walk: the chosen one may stand in another place.)
+      const at = this.chosen === null ? -1 : m.hits.findIndex((h) => h.room === this.chosen);
+      if (at < 0) this.chosen = null;
+      else this.sel = at;
       this.sel = m.hits.length ? Math.max(0, Math.min(this.sel, m.hits.length - 1)) : -1;
-      if (this.hasty && this.open) this.choose(this.sel);
-      this.hasty = false;
+      for (const act of this.hasty.splice(0)) if (this.open) this.does(act);
     } else if (m.t === 'way') {
       const was = this.way;
       this.way = m.done ? null : m.way;
@@ -188,6 +207,9 @@ export class MapFinder {
     if (anew) {
       this.top = 0;
       this.sel = -1;
+      this.chosen = null;
+      this.hasty = [];
+      this.rest = undefined;
       this.point(null);
       this.later();
     }
@@ -195,12 +217,11 @@ export class MapFinder {
     if (this.idle) {
       this.asked++;
       this.hits = [];
+      this.rooms = [];
       this.total = 0;
       this.by = null;
       this.known = true;
-      if (this.marked) this.env.say({ t: 'unmark' });
-      this.marked = false;
-      return;
+      return this.env.say({ t: 'unmark' });
     }
     this.env.say({ t: 'seek', n: ++this.asked, query: { text: this.text, pick: this.pick, scope: this.scope } });
   }
@@ -209,14 +230,18 @@ export class MapFinder {
     if (this.wide !== null) clearTimeout(this.wide);
     this.wide = !on ? null : setTimeout(() => {
       this.wide = null;
-      if (this.open && this.marked && this.pointed === null) this.env.say({ t: 'wide', ...(this.free ? { free: this.free } : {}) });
+      if (this.open && this.total > 0 && this.pointed === null) this.env.say({ t: 'wide', ...(this.free ? { free: this.free } : {}) });
     }, WIDE_MS);
+  }
+  /** Something is marked on the map while the search is closed. */
+  get marked(): boolean {
+    return this.marks.size > 0;
   }
   /** The marks go from the map. */
   unmark(): void {
-    if (!this.marked) return;
-    this.marked = false;
-    this.env.say({ t: 'unmark' });
+    if (!this.marks.size) return;
+    this.marks.clear();
+    this.env.say({ t: 'marks', rooms: [] });
     this.env.changed();
   }
   private point(room: number | null): void {
@@ -224,23 +249,78 @@ export class MapFinder {
     this.pointed = room;
     this.env.say({ t: 'spot', room, ...(this.free ? { free: this.free } : {}) });
   }
+  /** The search goes, and with it the light on what was only found. `back`: the view goes where it was. */
   private shut(back = true): void {
     if (!this.open) return;
     this.open = false;
-    this.card = null;
+    this.card = this.chosen = null;
+    this.hasty = [];
     this.later(false);
+    this.env.say({ t: 'unmark' });
+    // (What the pointer rested on is gone.)
+    this.env.tip('');
     if (back) this.env.say({ t: 'spot', room: null, home: true });
     this.pointed = null;
     this.env.changed();
   }
-  /** The chosen result: the way to it is shown, and the game has the keys again. */
+  /** What Enter and its two sisters do. */
+  private does(act: Act): void {
+    const h = this.hits[this.sel];
+    if (act === 'all') return this.markAll();
+    if (!h) return;
+    if (act === 'mark') return this.mark(h);
+    if (this.chosen === null) return this.choose(this.sel);
+    if (leads(h)) this.go(h);
+  }
+  /** A result is chosen: its room is shown, and what can be done with it. Nothing is done yet. */
   private choose(i: number): void {
     const h = this.hits[i];
     if (!h) return;
-    if (h.steps === null) return this.point(h.room);
+    this.sel = i;
+    this.chosen = h.room;
+    this.follow = true;
+    this.later(false);
+    this.point(h.room);
+    // (A press of the mouse took the keys from the field.)
+    this.env.focus(FIND);
+    this.env.changed();
+  }
+  /** The way to it is shown, and the game has the keys again. */
+  private go(h: Hit): void {
     this.shut(false);
     this.lead(h.room, h.name);
     this.env.focus(null);
+  }
+  /** That room is marked, or no longer. */
+  private mark(h: Hit): void {
+    if (!this.marks.delete(h.room)) this.marks.set(h.room, h.name || 'A room');
+    this.words = null;
+    this.remark();
+  }
+  private get canAll(): boolean {
+    return this.known && !this.picking && this.hits.length > 1 && !oneLetter(this.text);
+  }
+  private get allOn(): boolean {
+    return this.marks.size >= this.rooms.length && this.rooms.every((r) => this.marks.has(r));
+  }
+  /** All that was found is marked, or none of it when all of it was. */
+  private markAll(): void {
+    if (!this.canAll) return;
+    const { allOn } = this;
+    const names = new Map(this.hits.map((h) => [h.room, h.name]));
+    for (const r of this.rooms) {
+      if (allOn) this.marks.delete(r);
+      else if (!this.marks.has(r)) this.marks.set(r, names.get(r) || 'A room');
+    }
+    // (With others beside them the words would not be true.)
+    this.words = allOn || this.marks.size > this.rooms.length ? null : (this.pick ? `${PICKS[this.pick].label} ${this.text}` : this.scope === 'all' ? this.text : `${SCOPES[this.scope]}: ${this.text || 'all'}`).trim();
+    this.remark();
+  }
+  private remark(): void {
+    this.from = { text: this.text, pick: this.pick, scope: this.scope };
+    this.env.say({ t: 'marks', rooms: [...this.marks.keys()] });
+    this.env.focus(FIND);
+    this.env.changed();
   }
   lead(room: number, name: string): void {
     this.goal = name;
@@ -276,14 +356,14 @@ export class MapFinder {
     this.env.say({ t: 'about', n: ++this.abouts, at });
   }
   private close(save: boolean): void {
-    if (this.about && save) this.keep();
+    if (this.about && save) this.note();
     if (!this.about) return;
     this.about = this.placed = null;
     this.env.say({ t: 'spot', room: null });
     this.env.changed();
   }
   /** What stands in the field is the note. */
-  private keep(what: { pin?: PinKind; color?: number } = {}): void {
+  private note(what: { pin?: PinKind; color?: number } = {}): void {
     const a = this.about;
     if (!a) return;
     const was = this.env.own.in(a.room);
@@ -311,21 +391,20 @@ export class MapFinder {
     this.shut();
     this.close(true);
   }
-  /** Enter leaves the keys in the search while there is nothing to go to. */
+  /** Enter leaves the keys in the search while it is open. */
   get keepsFocus(): boolean {
-    return this.open && (this.sel < 0 || (this.hits[this.sel]?.steps ?? null) === null);
+    return this.open;
   }
   onField(id: number, e: FieldEvent): void {
     if (id === NOTE) {
       if (e.type === 'change') this.draft = e.text;
       else if (e.type === 'submit') this.close(true);
       else if (e.type === 'cancel') this.close(false);
-      else if (e.type === 'blur') this.keep();
+      else if (e.type === 'blur') this.note();
       return;
     }
     if (e.type === 'cancel') return this.shut();
     if (e.type === 'change') {
-      this.hasty = false;
       const place = placeOf(e.text);
       if (place) this.scope = place.scope;
       else if (RARE.test(e.text)) this.scope = 'all';
@@ -336,16 +415,18 @@ export class MapFinder {
       if (this.text.startsWith('#')) {
         const line = this.text;
         this.shut();
+        this.env.focus(null);
         return this.env.run(line);
       }
       // (Typed and sent at once: the answer is on its way.)
-      if (!this.picking && !this.known) return void (this.hasty = true);
-      if (!this.picking) return this.choose(this.sel);
+      if (!this.picking) return this.press('enter');
       if (this.sel >= 0) this.choosePick(PICK_IDS[this.sel]!);
       return;
     }
     if (e.type !== 'key') return;
     if (e.key === 'Backspace') return this.choosePick(null);
+    const act = SISTERS[e.key.replace('Numpad', '')];
+    if (act) return this.picking ? undefined : this.press(act);
     const cols = this.picking ? this.cols : 1;
     const page = Math.max(1, Math.floor(this.body.h / this.body.row) - 1);
     const by = { ArrowDown: cols, ArrowUp: -cols, PageDown: page * cols, PageUp: -page * cols, Tab: 1, 'Shift+Tab': -1, ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -357,7 +438,12 @@ export class MapFinder {
     if (this.picking && (to < 0 || to >= n)) return;
     this.sel = Math.max(0, Math.min(n - 1, to));
     this.follow = true;
+    this.chosen = null;
     if (!this.picking) this.point(this.hits[this.sel]!.room);
+  }
+  private press(act: Act): void {
+    if (this.known) this.does(act);
+    else this.hasty.push(act);
   }
   private cols = 3;
   /** Nothing is asked yet: the quick choices are shown. */
@@ -376,7 +462,7 @@ export class MapFinder {
   }
   /** The right button: a result's room, or the one on the map. */
   onMenu(over: string | null, x: number, y: number): void {
-    const hit = /^over-r\d/.test(over ?? '') ? this.hits[Number(over!.slice(6))] : undefined;
+    const hit = /^over-[rgms]\d/.test(over ?? '') ? this.hits[Number(over!.slice(6))] : undefined;
     // (The view stays where the search has shown it; it goes home when the card does.)
     if (hit) this.shut(false);
     else if (inBox(this.card, x, y)) return;
@@ -488,11 +574,12 @@ export class MapFinder {
     }
     const d = Math.round(1.9 * k.em);
     if (this.marked) {
-      const text = (this.pick ? `${PICKS[this.pick].label} ${this.text}` : this.scope === 'all' ? this.text : `${SCOPES[this.scope]}: ${this.text || 'all'}`).trim();
-      const count = String(this.total);
+      const { marks, words, from } = this;
+      const text = words ?? (marks.size === 1 ? [...marks.values()][0]! : `${marks.size} marked`);
+      const count = words === null ? '' : String(marks.size);
       const w = Math.ceil(Math.min(at.w, ui.markedWidth(k, text, count)));
       put('marked', `${text}|${count}|${w}|${/^over-(find|unmark)$/.test(s.over ?? '') ? s.over : ''}`, at, (p) => ui.marked(k, p, w, text, count, s.over));
-      s.spot(at.x, at.y, w - 1.7 * k.em, d, 'over-find', 'Back to the search', () => this.start(this.text, this.pick, this.scope));
+      s.spot(at.x, at.y, w - 1.7 * k.em, d, 'over-find', 'Back to the search', () => this.start(from.text, from.pick, from.scope));
       s.spot(at.x + w - 1.7 * k.em, at.y, 1.7 * k.em, d, 'over-unmark', 'Take the marks away (Esc)', () => this.unmark());
       return;
     }
@@ -515,12 +602,16 @@ export class MapFinder {
   private search(s: Scene, k: ui.CardInk, put: Put, box: Rect, seen: Rect): void {
     const { em } = k;
     // The pointer is on another: it is the chosen one.
-    if (s.over !== this.overWas) {
-      const n = /^over-[rc](\d+)$/.exec(s.over ?? '');
+    const lies = s.pointer ? `${s.pointer.x},${s.pointer.y}` : null;
+    if (this.rest === undefined) this.rest = lies;
+    else if (this.rest !== null && lies !== this.rest) this.rest = this.overWas = null;
+    // (One is chosen: the map stays at it, and a row under the pointer only lights up.)
+    if (this.rest === null && s.over !== this.overWas && this.chosen === null) {
+      const n = /^over-[rcgms](\d+)$/.exec(s.over ?? '');
       if (n) {
         this.sel = Number(n[1]);
         if (!this.picking) this.point(this.hits[this.sel]?.room ?? null);
-      } else if (/^over-r/.test(this.overWas ?? '')) this.point(null);
+      } else if (/^over-[rgms]\d/.test(this.overWas ?? '')) this.point(null);
     }
     const w = Math.min(box.w, 28 * em);
     const [right, foot] = [seen.x + seen.w, seen.y + seen.h];
@@ -534,6 +625,7 @@ export class MapFinder {
     let all: number;
     const label = 1.5 * em;
     const lead = 0.35 * em;
+    const { canAll } = this;
     if (picking) {
       this.cols = Math.max(3, Math.min(6, Math.floor(inner.w / (4.5 * em))));
       this.body.row = ui.chipHeight(k) + 0.15 * em;
@@ -562,7 +654,7 @@ export class MapFinder {
     s.spot(card.x, card.y, card.w, card.h, 'over-card', '');
     const boxes = ui.placeBoxes(k, inner.w, this.by);
     // (How many there are stands at each place, where there is room for that.)
-    const count = picking || !this.hits.length || !this.known || boxes[0]!.count ? '' : String(this.total);
+    const count = picking || !this.hits.length || !this.known || boxes[0]!.count || canAll ? '' : String(this.total);
     put('head', `${w}|${count}|${s.over === 'over-shut'}`, card, (p) => ui.head(k, p, w, fieldH, count, s.over));
     const lit = /^over-in-/.test(s.over ?? '') ? s.over : null;
     const on = this.pick ? null : this.scope;
@@ -581,10 +673,20 @@ export class MapFinder {
       s.spot(fx, y, tw, fieldH, 'over-token', 'Take it away (Backspace)', () => this.choosePick(null));
       fx += tw + 0.5 * em;
     }
-    const fw = x + w - 1.9 * em - (count ? (count.length * 0.52 + 0.6) * em : 0) - fx;
+    let aw = 0;
+    if (canAll) {
+      const { allOn } = this;
+      const label = allOn ? 'Unmark all' : `Mark all ${this.rooms.length}`;
+      aw = ui.allWidth(k, label);
+      const at = { x: x + w - 1.9 * em - aw, y: y + 0.35 * em };
+      put('all', `${label}|${s.over === 'over-all'}`, at, (p) => ui.all(k, p, label, allOn, s.over === 'over-all'));
+      s.spot(at.x, y, aw, fieldH, 'over-all', `${allOn ? 'Takes the marks of all these away' : 'Marks all that was found; the marks stay on the map'} (Ctrl+Enter)`, () => this.markAll());
+      aw += 0.5 * em;
+    }
+    const fw = x + w - 1.9 * em - aw - (count ? (count.length * 0.52 + 0.6) * em : 0) - fx;
     s.fields.push({
       id: FIND, x: fx / k.cw, y: fieldTop(k, y + (fieldH - 1.3 * em) / 2) / k.ch, w: Math.max(1, Math.floor(fw / k.cw)), value: this.text, placeholder: this.pick ? 'and…' : ASK[this.scope][0], max: 80,
-      fg: hex(k.hot), bg: 0xff000000, keys: this.text ? [] : this.pick || this.scope !== 'all' ? ['Backspace'] : ['ArrowLeft', 'ArrowRight'], ink: [hex(k.dim), hex(k.gold)],
+      fg: hex(k.hot), bg: 0xff000000, keys: [...(picking ? [] : SISTER_KEYS), ...(this.text ? [] : this.pick || this.scope !== 'all' ? ['Backspace'] : ['ArrowLeft', 'ArrowRight'])], ink: [hex(k.dim), hex(k.gold)],
     });
     if (!h) return;
     const view: Rect = { x, y: top + lead, w, h };
@@ -612,13 +714,29 @@ export class MapFinder {
     this.hits.forEach((hit, i) => {
       const at = { ...inner, y: y0 + i * this.body.row, h: this.body.row };
       if (at.y > view.y + view.h || at.y + at.h < view.y) return;
-      const lit = i === this.sel;
+      const under = new RegExp(`^over-([rgms])${i}$`).exec(this.rest === null ? (s.over ?? '') : '')?.[1];
+      const chosen = hit.room === this.chosen;
+      const lit = i === this.sel || !!under;
+      const on = this.marks.has(hit.room);
       const r: ui.Row = {
         name: hit.name, sub: hit.why ? hit.why.text : hit.area, ...(hit.why?.at ? { at: hit.why.at } : {}), own: hit.why?.k === 'own',
-        steps: hit.room === this.here ? 'you are here' : hit.steps !== null ? stepsText(hit.steps) : this.here === null ? '' : 'no known way',
-        dirs: hit.dirs ?? '', deadly: !!hit.deadly,
+        far: hit.room === this.here ? 'You are here' : hit.steps !== null ? farWord(hit.steps) : this.here === null ? '' : 'No known way',
+        deadly: !!hit.deadly, leads: leads(hit), led: this.way?.to === hit.room, marked: on,
       };
-      see(`r${i}`, `${JSON.stringify(r)}|${at.w}|${lit}`, at, `over-r${i}`, hit.deadly ? 'The way goes through a death trap' : '', (p) => ui.row(k, p, r, at.w, lit), () => this.choose(i));
+      const sign = under === 'g' ? 'go' : under === 'm' ? 'mark' : null;
+      see(`r${i}`, `${JSON.stringify(r)}|${at.w}|${lit}|${chosen}|${sign}`, at, `over-r${i}`, '', (p) => ui.row(k, p, r, at.w, lit, chosen, sign), () => this.choose(i));
+      // Its signs, as high as the row, and the word for how far.
+      const [from, to] = [Math.max(view.y, at.y), Math.min(view.y + view.h, at.y + at.h)];
+      if (to - from < 2) return;
+      const side = ui.SIGN_W * em;
+      // (While another is chosen the keys are that one's.)
+      const keys = chosen || this.chosen === null;
+      const edge = at.x + at.w - 0.15 * em;
+      s.spot(edge - side, from, side, to - from, `over-m${i}`, `${on ? 'Take the mark away' : 'Mark on the map'}${keys ? ' (Shift+Enter)' : ''}`, () => this.mark(hit));
+      if (r.leads) s.spot(edge - 2 * side, from, side, to - from, `over-g${i}`, `Set destination: shows the way${chosen ? ' (Enter)' : keys ? ' (Enter twice)' : ''}`, () => this.go(hit));
+      const fw2 = ui.farWidth(k, r.far);
+      const tip = [hit.steps ? stepsText(hit.steps) : '', hit.deadly ? 'the way goes through a death trap' : ''].filter(Boolean).join(', ');
+      if (tip) s.spot(at.x + ui.wordsEnd(k, at.w) - fw2, from, fw2, Math.min(to, at.y + 1.45 * em) - from, `over-s${i}`, tip, () => this.choose(i));
     });
     if (all > h) {
       const th = Math.max(1.2 * em, (h * h) / all);
@@ -690,11 +808,11 @@ export class MapFinder {
     });
     if (!tight) PINS.forEach((kind, i) => {
       const b = ui.pinBox(k, at, i);
-      s.spot(b.x, b.y, b.w, b.h, `over-pin-${kind}`, PIN_NAMES[kind], () => (this.keep({ pin: kind }), env.changed()));
+      s.spot(b.x, b.y, b.w, b.h, `over-pin-${kind}`, PIN_NAMES[kind], () => (this.note({ pin: kind }), env.changed()));
     });
     if (!tight) PIN_COLORS.forEach((color, i) => {
       const b = ui.colourBox(k, at, i);
-      s.spot(b.x, b.y, b.w, b.h, `over-ink-${i}`, '', () => (this.keep({ color }), env.changed()));
+      s.spot(b.x, b.y, b.w, b.h, `over-ink-${i}`, '', () => (this.note({ color }), env.changed()));
     });
     for (const { id, r: b } of ui.buttonBoxes(k, at, c)) {
       s.spot(b.x, b.y, b.w, b.h, `over-${id}`, '', () => {

@@ -72,6 +72,7 @@ void main() {
 
 export class Rims implements Pass {
   readonly id = 'rims';
+  readonly inside = true;
   private readonly prog = new Program('rims', RIM, RIM_V, ['uRays']);
   private readonly quads = new Quads([4, 4, 4]);
 
@@ -111,7 +112,7 @@ export class Rims implements Pass {
   }
   wants(s: SkyState): number {
     if (!s.rims.length) return 0;
-    if (s.flash.k > 0.003 || s.sparks.some((p) => !p.calm)) return SLOW;
+    if (s.flash.k > 0.003 || s.sparks.length) return SLOW;
     return s.turn && s.turn.rays > 0.003 ? SLOW : STILL;
   }
   front(d: Draw): boolean {

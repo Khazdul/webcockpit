@@ -52,9 +52,14 @@ Notices on Windows and macOS.
 
 - Tabs: Appearance, Text, Mapper, Docks, Weather, Notices. In a narrow popup they stand closer, then in smaller letters.
 - Text (was "Text input"): what the app adds to the game text (Event lines, Hidden exits, Exit warnings, Room notes), and the line one types on.
-- Mapper: the style on four pictures (`app/pictures/map-*.jpg`, 480 x 300, drawn by `tools/map3d/look.mjs`, in the program as `style:<name>`), fog, layers,
-  what is on the map, the map file; last what only some styles use: the background (Flat), the tileset (not Parchment).
-- Weather: Weather, Character effects, Balloons. "New sky" and `weather.fresh` are gone: the app's sky is drawn on a dark page, the web's on a light one.
+- Mapper: three pages under the tab (`MAP_PAGES`, `mapper-rows.ts`), the same in the Map pane's Gear. Map: the style on four pictures, Landscape first
+  (`app/pictures/map-*.jpg`, 480 x 300, drawn by `tools/map3d/look.mjs`, in the program as `style:<name>`), fog, and all that is changed often.
+  Layers. Tiles and file: what one sets once. A popup opens on Map. What the chosen style does not use is pale, not away: nothing jumps.
+- The popup is never higher than in `main` at be9960d6 (777 px at 1716 x 1056 and 1400 x 860, 560 at 900 x 600): a test holds it (`settings-popup.test.ts`).
+  Before the pages it was 878, 820 and 560. A new row goes on the page where it belongs, and the test says when there is no room.
+- Landscape is the default (`core/lab.ts`); a style that is in `lab.json` stays. When a look throws, made or drawn, the flat map is there and the text says so
+  (`fell`, tried at a first start with both). The scenes of `reference/` are played with Flat, as their pictures were made.
+- Weather: Weather behind the text (the map has its own, always), Character effects, Balloons. "New sky" and `weather.fresh` are gone: the app's sky is drawn on a dark page, the web's on a light one.
 - Pictures over a popup are cut to what shows of its body (`Pen.pictures`). They spilled past its edge before, in `main` too.
 - The panel with its shadow is a sheet of its own (`popup-back`): a change on Mapper is painted in 15 to 60 ms instead of some 200 (at two dots a px).
 - A page is never lower than the highest (`Popup.least`), scrolls only when its own rows need it, and follows the Tab key.

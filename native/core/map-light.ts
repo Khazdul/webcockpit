@@ -64,9 +64,9 @@ export function skyNow(game: GameState, place: PlaceKind, now: number, live = tr
 let settled: PlaceKind = 'unknown';
 let lights: MapLight | null = null;
 onHeard(() => lights?.look());
-/** Where the character has come to; null: the weather is off. */
-export function settlePlace(kind: PlaceKind | null): void {
-  settled = kind ?? 'unknown';
+/** Where the character has come to. */
+export function settlePlace(kind: PlaceKind): void {
+  settled = kind;
   lights?.look();
 }
 

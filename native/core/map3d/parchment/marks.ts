@@ -2,7 +2,7 @@
 // a region, the rooms. Strewn by chance that is the same every time, thinner
 // out where nobody has been, and never over a road, a river or a town. Pure.
 
-import { CAVE, T, type World, isWet } from '../world';
+import { CAVE, T, type World, inRock, isWet } from '../world';
 import { type Drawn, DRAWN, chance } from './pen';
 
 /** Numbers a mark: x, y, size, drawing, turned over (-1, 1), strength. */
@@ -67,7 +67,7 @@ export function* rockOf(o: World, room: Int32Array = o.room): Generator<void, Ui
   const cave = new Uint8Array(size);
   yield* parts(size, (c) => {
     const r = room[c]!;
-    if (r >= 0 && (o.inside[r] === CAVE || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE))) cave[c] = 1;
+    if (r >= 0 && (inRock(o.inside[r]!) || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE))) cave[c] = 1;
   });
   /** Cells to the nearest place where `d` is 0. */
   const far = function* (d: Float32Array): Generator<void> {

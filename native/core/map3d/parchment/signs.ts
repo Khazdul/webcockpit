@@ -3,7 +3,7 @@
 // more when nearer. Our own drawings, not the tileset's pictures. Pure.
 
 import { LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
-import { CAVE, type World } from '../world';
+import { type World, inRock } from '../world';
 import { SIGN_AT, type SignName } from './pen';
 
 /** Numbers a sign: x, y, drawing, from how many CSS px a room, its colour (TONE), 1 on cave ink. */
@@ -78,7 +78,7 @@ export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<v
   const out: [number, number[]][] = [];
   for (let r = 0; r < map.roomCount; r++) {
     if (map.z[r] === layer) {
-      const dark = o.inside[r] === CAVE || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
+      const dark = inRock(o.inside[r]!) || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
       found(map, r).slice(0, PLACES.length).forEach((k, i) => {
         const [x, y, from] = PLACES[i]!;
         out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from), k.tone, dark]]);

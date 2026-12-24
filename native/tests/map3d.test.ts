@@ -47,7 +47,7 @@ describe('the ground', () => {
   });
   it('knows houses, caves and the sky, also a pond in a cave', () => {
     expect(o.inside[named('Sign of the Prancing Pony')]).toBe(OUTSIDE);
-    expect(o.inside[map.terrain.indexOf(T.INDOORS)]).toBe(BUILDING);
+    expect(o.inside[named('Farmhouse')]).toBe(BUILDING);
     expect(o.inside[map.terrain.indexOf(T.CAVERN)]).toBe(CAVE);
     expect([...map.terrain.keys()].some((r) => isWet(map.terrain[r]!) && map.terrain[r] !== T.UNDERWATER && o.inside[r] === CAVE)).toBe(true);
   });

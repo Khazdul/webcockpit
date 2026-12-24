@@ -1,43 +1,22 @@
-// The map's layers in its settings: a page of their own behind a button,
+// The map's layers in its settings: a page of their own,
 // for they are not for the daily play. Each is a row that lights it; the
 // map shows a legend while any is lit (ui/legend.ts).
 
 import { LAYER_GROUPS, type LayerKind, TERRAIN_LAYER, shownLayers, toggledLayer } from '../map-layers';
 import { lab } from '../lab-now';
-import { alpha, type Pen, type Popup } from './popup';
+import { alpha, type Pen } from './popup';
 import type { Rect } from './svg';
 
 const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-/** The popups that show the layers in the place of the map's settings. */
-const open = new WeakSet<Popup>();
 const put = (p: Pen, layers: string[]): void => (lab.update({ map: { layers } }), p.p.ui.changed());
 
-/** In the map's settings: what is lit, and the button. */
-export function layersButton(p: Pen): void {
-  const { layers } = lab.get().map;
-  const names = [...shownLayers(layers).map((k) => k.label), ...(layers.includes(TERRAIN_LAYER) ? ['Terrain'] : [])];
-  p.setting('Map layers', (x, y) => p.button('layers', x, y - p.e(0.845), 'Choose…', () => open.add(p.p)), {
-    help: names.length ? `Lit: ${names.join(', ')}` : 'Light mobs, herbs, water, hidden doors and more over the map',
-  });
-}
-
-/** The layers' page, when `p`'s popup shows it. */
-export function layersPage(p: Pen): boolean {
-  if (!open.has(p.p)) return false;
+export function layersPage(p: Pen): void {
   const { e, sf, at, s } = p;
   const { layers } = lab.get().map;
   const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
-  const top = p.y + e(0.2);
-  // Back, and all out.
-  const back = { x: left - e(0.4), y: top, w: e(7.6), h: e(1.846) };
-  const hot = p.hot('layers-back');
-  if (hot) s.box(back, { r: 3, fill: [sf.hover] });
-  s.drawing(back.x + e(0.3), top + e(0.5), e(0.846), 10, '<path d="M6.5 2l-3 3 3 3"/>', hot ? sf.hot : sf.icon, 1.6);
-  p.text(back.x + e(1.5), top, back.h, 'Map settings', hot ? sf.hot : sf.dim);
-  p.control({ id: 'layers-back', rect: back, press: () => open.delete(p.p) });
-  p.ring('layers-back', back);
-  p.button('layers-none', right, top + e(0.08), 'Put all out', () => put(p, []), { off: layers.length === 0 });
-  p.y = top + e(2.2);
+  const end = p.button('layers-none', right, p.y, 'Put all out', () => put(p, []), { off: layers.length === 0 });
+  p.text(left, p.y, e(1.69), 'Lit over the map, each in its colour', sf.faint, { k: 0.846, max: end - left - e(0.46) });
+  p.y += e(2);
 
   const cols = 2;
   const w = (right - left + e(0.62)) / cols;
@@ -70,5 +49,4 @@ export function layersPage(p: Pen): boolean {
     const own = g.layers.map((k): [LayerKind, string[]] => [k, [css(k.color)]]);
     list(i === LAYER_GROUPS.length - 1 ? [...own, [terrain, ['#93ad6a', '#4583b0', '#a9905c', '#4b7546']]] : own);
   });
-  return true;
 }

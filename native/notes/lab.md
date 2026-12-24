@@ -70,6 +70,10 @@ What they said, in their order:
 Tracks of this round, each in its worktree: `settings` (in lab-notices), `search`, `smooth` (in lab-land), `place`, `sky` (the moon; then the map's weather),
 `art-a`, `art-b`, `art-c` (directions for the landscape near).
 
+Chosen on the question page, 2026-12-24, 20:00: the Mapper tab in three pages (A); nothing behind the text under any roof, houses too; the weather
+behind the text is on from the start for a new player. The search's rows: Set destination and Mark as icons at the right with what they do and their key on hover; Mark is a toggle and
+several can be on; distance in locate life's words (Very near, Near, Far away …), the steps on hover.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
@@ -115,7 +119,7 @@ Tracks of this round, each in its worktree: `settings` (in lab-notices), `search
 | board | 3D: today's tiles raised | at work |
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
 | life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
-| place | cave, building, town, forest in the whole client; the map's fading outside | at work |
+| place | cave, building, town, forest in the whole client; the map's fading outside | on `native/lab` |
 | fog | fog of war | done on `native/lab-fog`, notes in `lab/fog.md` |
 
 ## Known

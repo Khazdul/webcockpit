@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { DIR_COUNT, type MapData } from '../../src/map/model';
 import { readMm2 } from '../../src/map/mm2';
-import { findRooms, placeOf, stepOf, wayFrom, wayTo } from '../core/map-find';
+import { farWord, findRooms, placeOf, stepOf, wayFrom, wayTo } from '../core/map-find';
 import { ribbon, threadOf } from '../core/map-over';
 import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../core/own-notes';
 import { type FinderEnv, MapFinder } from '../core/views/map-finder';
@@ -66,7 +66,7 @@ it('has the descriptions last', () => {
 });
 it('takes a quick choice with or without words', () => {
   const inn = find('', { pick: 'inn' });
-  expect(inn.hits[0]).toMatchObject({ name: 'Lodging Foyer', steps: 2, dirs: '2n' });
+  expect(inn.hits[0]).toMatchObject({ name: 'Lodging Foyer', steps: 2 });
   expect(find('river', { pick: 'inn' }).total).toBeLessThan(inn.total);
 });
 it("finds the player's own notes, and says that they are", () => {
@@ -80,7 +80,7 @@ it("finds the player's own notes, and says that they are", () => {
 it('works without a place to stand', () => {
   const f = findRooms(map, { text: 'prancing' }, null, none);
   expect(f.total).toBeGreaterThan(0);
-  expect(f.hits[0]).toMatchObject({ steps: null, dirs: null });
+  expect(f.hits[0]).toMatchObject({ steps: null });
 });
 
 it('gives a way whose every step is an exit, and follows it', () => {
@@ -145,10 +145,88 @@ it('does not lose a file it cannot read', () => {
 
 it('a command in the search field is run, not looked for', () => {
   const run = vi.fn();
-  const finder = new MapFinder({ own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
+  const finder = new MapFinder({ own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
   finder.start('inn');
   finder.onField(0, { type: 'change', text: '#panes' });
   finder.onField(0, { type: 'submit', text: '#panes' });
   expect(run).toHaveBeenCalledExactlyOnceWith('#panes');
   expect(finder.keepsFocus).toBe(false);
+});
+
+const finding = () => {
+  const said: Record<string, unknown>[] = [];
+  const focus = vi.fn();
+  const f = new MapFinder({ own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
+  const answer = (): void => {
+    const q = said.findLast((m) => m.t === 'seek') as unknown as { n: number; query: { text: string } };
+    f.take({ t: 'sought', n: q.n, ...find(q.query.text) });
+  };
+  const key = (k: string): void => f.onField(1, k === 'Enter' ? { type: 'submit', text: '' } : { type: 'key', key: k });
+  const told = (t: string) => said.filter((m) => m.t === t);
+  return { f, focus, answer, key, told, first: find('sage').hits[0]!, second: find('sage').hits[1]! };
+};
+it('a result is chosen first; Enter again shows the way to it', () => {
+  const { f, key, answer, told, first, focus } = finding();
+  f.start('sage');
+  answer();
+  key('Enter');
+  expect(told('way')).toEqual([]);
+  expect(told('spot').at(-1)).toMatchObject({ room: first.room });
+  expect(f.searching).toBe(true);
+  key('Enter');
+  expect(told('way')).toMatchObject([{ to: first.room }]);
+  expect(f.searching).toBe(false);
+  expect(focus).toHaveBeenLastCalledWith(null);
+  // Nothing was marked by that.
+  expect(f.marked).toBe(false);
+  expect(told('marks')).toEqual([]);
+});
+it('Enter twice before the answer is there does the same', () => {
+  const { f, key, answer, told, first } = finding();
+  f.start('sage');
+  key('Enter');
+  key('Enter');
+  expect(told('way')).toEqual([]);
+  answer();
+  expect(told('way')).toMatchObject([{ to: first.room }]);
+});
+it('marks as many rooms as one likes, and nothing when the search is only closed', () => {
+  const { f, key, answer, told, first, second } = finding();
+  const rooms = () => told('marks').at(-1)?.rooms as number[];
+  f.start('sage');
+  answer();
+  f.toggle();
+  expect([f.marked, told('marks').length]).toEqual([false, 0]);
+  f.start('sage');
+  answer();
+  key('Shift+Enter');
+  key('ArrowDown');
+  key('ArrowDown');
+  key('Shift+Enter');
+  expect(rooms()).toEqual([first.room, second.room]);
+  expect([f.marked, f.searching, told('way').length]).toEqual([true, true, 0]);
+  key('Shift+Enter');
+  expect(rooms()).toEqual([first.room]);
+  // All of another search beside it, and away again: the first one is still there.
+  f.start('smith');
+  answer();
+  key('Ctrl+Enter');
+  expect(rooms()).toHaveLength(1 + find('smith').total);
+  key('Ctrl+Enter');
+  expect(rooms()).toEqual([first.room]);
+  f.toggle();
+  expect(f.marked).toBe(true);
+  f.unmark();
+  expect(f.marked).toBe(false);
+  expect(rooms()).toEqual([]);
+});
+it('one letter marks nothing', () => {
+  const { f, key, answer, told } = finding();
+  f.start('s');
+  answer();
+  key('Ctrl+Enter');
+  expect(told('marks')).toEqual([]);
+});
+it('says how far in a word', () => {
+  expect([1, 15, 16, 60, 61, 200, 201, 800].map(farWord)).toEqual(['Very near', 'Very near', 'Near', 'Near', 'Far away', 'Far away', 'Very far away', 'Very far away']);
 });

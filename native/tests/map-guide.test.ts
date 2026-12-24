@@ -31,3 +31,23 @@ it.each([0, 900, 1800, 1900, 4000])('the map follows who walks %i ms after a way
   expect([Math.floor(core.view.x), Math.floor(core.view.y), core.view.layer]).toEqual([map.x[far], map.y[far], map.z[far]]);
   expect(core.view.zoom).toBeCloseTo(0.4);
 });
+
+it('what was found is lit while the search is open; what is marked stays, and is not lit twice', () => {
+  vi.useFakeTimers();
+  let now: { found?: { rooms: readonly number[]; weak: number }; kept?: readonly number[] } | null = null;
+  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: (o: typeof now) => void (now = o) };
+  const guide = new MapGuide(core as unknown as MapWorkerCore, () => {}, () => Date.now());
+  guide.told({ t: 'init', width: 600, height: 400 });
+  const seek = (text: string): void => guide.handle({ t: 'seek', n: 1, query: { text } });
+  seek('smith');
+  const { rooms, weak } = now!.found!;
+  expect(rooms.length).toBeGreaterThan(2);
+  guide.handle({ t: 'marks', rooms: [rooms[1]!, shop] });
+  expect(now!.kept).toEqual([rooms[1], shop]);
+  expect(now!.found!.rooms).toEqual(rooms.filter((r) => r !== rooms[1] && r !== shop));
+  expect(now!.found!.weak).toBeLessThan(weak);
+  guide.handle({ t: 'unmark' });
+  expect(now).toEqual({ kept: [rooms[1], shop] });
+  guide.handle({ t: 'marks', rooms: [] });
+  expect(now).toBe(null);
+});

@@ -19,8 +19,8 @@ export const LIFE = {
   // on the panes
   drops: 'drops on the glass', dew: 'dew', frost: 'frost', web: "a spider's web", icicles: 'icicles', thaw: 'all of it dries and melts',
   // small things
-  snail: 'a snail on the iron', beetle: 'a ladybird', butterfly: 'a butterfly that rests', dragonfly: 'a dragonfly by water', mouse: 'a mouse indoors', roost: 'a bat that hangs in a cave',
-  eyes: 'eyes in the dark', rings: 'smoke rings', feather: 'a feather', fires: 'fires on a far hill', twin: 'two shooting stars', drip: 'drops that run down the iron', gleam: 'a light round the irons',
+  snail: 'a snail on the iron', beetle: 'a ladybird', butterfly: 'a butterfly that rests', dragonfly: 'a dragonfly by water',
+  eyes: 'eyes in the dark', feather: 'a feather', fires: 'fires on a far hill', twin: 'two shooting stars', drip: 'drops that run down the iron', gleam: 'a light round the irons',
   // wonders
   dragon: 'a dragon before the moon', fireworks: "the Old Took's fireworks", star: 'the evening star', shadow: 'a shadow over the stars',
 } as const;
@@ -60,8 +60,6 @@ export interface Seen {
   wet: number;
   /** How long no text has come: 1 after two minutes. */
   still: number;
-  /** A hearth, a hobbit's hole. */
-  cosy: number;
 }
 
 interface Thing {
@@ -71,8 +69,6 @@ interface Thing {
   /** Seconds before it may come again, and the quiet after it, s. */
   rest: number;
   quiet: number;
-  /** Under a roof, and only there. */
-  inside?: true;
   fits(s: Seen): number;
 }
 const dry = (s: Seen): number => (1 - s.rain) * (1 - s.snow);
@@ -97,9 +93,6 @@ export const THINGS: readonly Thing[] = [
   { word: 'feather', every: 12, rest: 500, quiet: 30, fits: (s) => s.day * dry(s) },
   { word: 'fires', every: 9, rest: 1300, quiet: 60, fits: (s) => s.night * (1 - s.fog) * dry(s) * (s.place === 'heights' ? 1 : s.place === 'open' || s.place === 'road' ? 0.6 : 0) },
   { word: 'twin', every: 12, rest: 900, quiet: 30, fits: (s) => s.night * s.clear },
-  { word: 'mouse', every: 4, rest: 400, quiet: 40, inside: true, fits: (s) => (s.seat && s.place === 'building' ? 1 : 0) * shy(s) },
-  { word: 'rings', every: 4, rest: 400, quiet: 40, inside: true, fits: (s) => (s.place === 'building' ? s.cosy : 0) },
-  { word: 'roost', every: 3, rest: 600, quiet: 60, inside: true, fits: (s) => (s.place === 'cave' ? 1 : 0) * shy(s) },
   { word: 'fireball', every: 40, rest: 1200, quiet: 60, fits: (s) => s.night * s.clear },
   { word: 'shower', every: 1.5, rest: 700, quiet: 0, fits: (s) => s.night * s.clear * s.shower },
   { word: 'fireflies', every: 3, rest: 420, quiet: 30, fits: (s) => s.night * s.year.warm * dry(s) * (s.place === 'open' || s.place === 'water' || s.place === 'forest' ? 1 : s.place === 'road' ? 0.5 : 0.1) },
@@ -157,13 +150,12 @@ export class Plan {
       this.shootIn = SHOOT[0] + (SHOOT[1] - SHOOT[0]) * this.rand();
       if (s.night * s.clear > 0.3) this.due.add('shoot');
     }
-    if (this.quiet > 0) return;
+    if (inside || this.quiet > 0) return;
     // One at the most: the first of them that is lucky, from a place in the list that changes.
     const from = Math.floor(this.rand() * THINGS.length);
     for (let i = 0; i < THINGS.length; i++) {
       const x = THINGS[(from + i) % THINGS.length]!;
       if (this.t - (this.last.get(x.word) ?? -Infinity) < x.rest) continue;
-      if (!!x.inside !== inside) continue;
       const k = x.fits(s);
       if (k < 0.02 || this.rand() >= (k * took) / (60 * x.every)) continue;
       this.come(x.word);

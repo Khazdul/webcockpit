@@ -1,5 +1,6 @@
-// The Mapper settings (src/chrome/popups/mapper-settings.tsx): one page for
-// the Settings popup's Mapper tab and the popup of the Map pane's Gear.
+// The Mapper settings (src/chrome/popups/mapper-settings.tsx): for
+// the Settings popup's Mapper tab and the popup of the Map pane's Gear. In
+// pages, none higher than the popup's other tabs are.
 
 import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';
 import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
@@ -12,16 +13,19 @@ import type { Cockpit } from '../cockpit';
 import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
+import { TERRAIN_LAYER, shownLayers } from '../map-layers';
 import { fogRows } from './fog-rows';
-import { layersButton, layersPage } from './layer-rows';
-import { type Option, type Pen, alpha } from './popup';
+import { layersPage } from './layer-rows';
+import { type Option, type Pen, type Popup, alpha } from './popup';
 import { type Rect, Svg, wrap } from './svg';
 
-const STYLES: readonly Option<MapStyle>[] = [
-  { value: 'flat', label: 'Flat' },
-  { value: 'land', label: 'Landscape' },
-  { value: 'board', label: 'Board' },
-  { value: 'parchment', label: 'Parchment' },
+const TURNS = 'The right button turns it.';
+/** The looks, the first the one the app comes with; what each is. */
+const STYLES: readonly (Option<MapStyle> & { is: string })[] = [
+  { value: 'land', label: 'Landscape', is: `Middle-earth from above. ${TURNS}` },
+  { value: 'board', label: 'Board', is: `The tiles as pieces on a table. ${TURNS}` },
+  { value: 'parchment', label: 'Parchment', is: `Drawn in ink on old paper. ${TURNS}` },
+  { value: 'flat', label: 'Flat', is: 'The tiles from straight above, as in the web client.' },
 ];
 const HOVER: readonly Option<MapHoverMode>[] = [
   { value: 'off', label: 'Off' },
@@ -40,26 +44,60 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
   { value: 'hp', label: 'With HP arc' },
 ];
 
-/** `tallest`: as the style with the most rows has it, to measure by. */
-export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles, tallest = false): void {
-  if (layersPage(p)) return;
+/** What is changed often is on the first page; what one sets once, on the others. */
+export const MAP_PAGES = ['map', 'layers', 'tiles'] as const;
+export type MapPage = (typeof MAP_PAGES)[number];
+/** The page each popup shows: it opens with the first. */
+const shown = new WeakMap<Popup, MapPage>();
+
+/** `only`: that page, to measure by. */
+export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles, only?: MapPage): void {
+  const page = only ?? shown.get(p.p) ?? 'map';
+  pageTabs(p, page);
+  if (page === 'layers') layersPage(p);
+  else if (page === 'tiles') tilesPage(p, store, files);
+  else mapPage(p, store, cockpit);
+}
+
+/** The pages' names over all of the width. */
+function pageTabs(p: Pen, page: MapPage): void {
+  const { e, sf, s, at } = p;
+  const lit = shownLayers(lab.get().map.layers).length + Number(lab.get().map.layers.includes(TERRAIN_LAYER));
+  const names: Record<MapPage, string> = { map: 'Map', layers: lit ? `Layers (${lit} lit)` : 'Layers', tiles: 'Tiles and file' };
+  const go = (to: MapPage): void => {
+    if (to === page) return;
+    shown.set(p.p, to);
+    p.p.toTop();
+    p.p.ui.changed();
+  };
+  const box = { x: at.x + e(1.077), y: p.y + e(0.15), w: at.w - 2 * e(1.077), h: e(1.9) };
+  s.box(box, { r: 4, border: sf.line, fill: [sf.field] });
+  const w = box.w / MAP_PAGES.length;
+  MAP_PAGES.forEach((id, i) => {
+    const r = { x: box.x + i * w, y: box.y, w, h: box.h };
+    const on = id === page;
+    if (on) s.box({ x: r.x, y: r.y, w: r.w, h: r.h }, { r: 4, border: sf.borderHot, fill: [sf.hover] });
+    p.text(r.x + w / 2, r.y, r.h, names[id], on ? sf.hot : p.hot(`map-page-${id}`) ? sf.fg : sf.dim, { anchor: 'middle', max: w - e(0.6) });
+    p.hots.push({ id: `map-page-${id}`, rect: r, press: () => (p.p.pressed('map-pages'), go(id)) });
+  });
+  const step = (d: number): true => (go(MAP_PAGES[(MAP_PAGES.indexOf(page) + d + MAP_PAGES.length) % MAP_PAGES.length]!), true);
+  p.controls.push({ id: 'map-pages', rect: box, press: () => {}, key: (n) => (n === 'ArrowLeft' ? step(-1) : n === 'ArrowRight' ? step(1) : false) });
+  p.ring('map-pages', box);
+  p.y = box.y + box.h + e(0.62);
+}
+
+function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
-  const l = lab.get().map;
-  const style = tallest ? 'flat' : l.style;
-  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
-  p.y += e(0.31);
+  const { style, search, pins } = lab.get().map;
+  const left = at.x + e(1.077);
   cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
     const { value, label } = STYLES[i]!;
     return { id: `map-style-${value}`, label, on: value === style, press: () => (lab.update({ map: { style: value } }), p.p.ui.changed()), draw: (s, r) => image(s, `style:${value}`, r) };
   });
-  // (The line keeps its place: the rows under it stay where they are.)
-  p.text(left, p.y, e(1.23), style === 'flat' ? '' : 'Right button turns it.', sf.faint, { k: 0.846, max: right - left });
-  p.y += e(1.4);
+  p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
+  p.y += e(1.5);
   fogRows(p);
-  layersButton(p);
-
-  p.sub('On the map');
   const third = at.w / 3;
   const row = p.y;
   const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {
@@ -67,32 +105,44 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files
     p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + i * third, wide: third });
   };
   toggle(0, 'Map pane', 'map', cockpit.isOn('map'), (on) => cockpit.setOn('map', on));
-  toggle(1, 'Search', 'map-search', l.search, (search) => (lab.update({ map: { search } }), p.p.ui.changed()));
-  toggle(2, 'My pins', 'map-pins', l.pins, (pins) => (lab.update({ map: { pins } }), p.p.ui.changed()));
+  toggle(1, 'Search', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
+  toggle(2, 'My pins', 'map-pins', pins, (on) => (lab.update({ map: { pins: on } }), p.p.ui.changed()));
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
   p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));
-  const size = (): void => p.setting('Hover text size', (x, y) => p.segmented('hover-size', x, y, SIZES, m.hoverSize, (hoverSize) => store.update({ mapper: { hoverSize } })));
-  if (m.hover === 'off') p.s.group('opacity="0.45"', size);
-  else size();
-  file(p, files);
+  pale(p, m.hover === 'off', () => p.setting('Hover text size', (x, y) => p.segmented('hover-size', x, y, SIZES, m.hoverSize, (hoverSize) => store.update({ mapper: { hoverSize } }))));
+}
 
-  // What only some styles are drawn with.
-  if (style === 'flat')
+/** The file the map is read from, and the tiles it is drawn with. */
+function tilesPage(p: Pen, store: SettingsStore, files: MapFiles): void {
+  const { e, sf, at } = p;
+  const m = store.get().mapper;
+  const { style } = lab.get().map;
+  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  file(p, files);
+  p.sub('How the map is drawn');
+  pale(p, style !== 'flat', () =>
     p.setting('Background colour', (x, y) =>
       p.dropdown('mapbg', x, y, MAP_BACKGROUNDS.map((c) => ({ value: c.hex, label: c.name, swatch: c.hex })), mapBgChoice(m.background), (background) => store.update({ mapper: { background } })),
-    );
-  if (style === 'parchment') return;
-  // The tilesets: the label with the credit right of it, then the cards.
+    { help: 'Round the rooms of the Flat map' }),
+  );
   p.y += e(0.54);
-  const lw = p.text(left, p.y, e(1.23), style === 'land' ? 'Tileset, for the signs' : 'Tileset', mix(sf.dim, sf.fg, 0.3));
+  const lw = p.text(left, p.y, e(1.23), 'Tileset', mix(sf.dim, sf.fg, 0.3));
   p.text(right, p.y, e(1.23), tilesetCreditNow(m.tileset), sf.faint, { k: 0.846, anchor: 'end', max: right - left - lw - e(0.92) });
-  p.y += e(1.23 + 0.46);
+  p.y += e(1.23 + 0.1);
+  p.text(left, p.y, e(1.07), 'All of Flat and Board; the signs of Landscape; nothing of Parchment', sf.faint, { k: 0.846, max: right - left });
+  p.y += e(1.07 + 0.46);
   const chosen = tilesetChoice(m.tileset).id;
   cards(p, 'popup-tiles', TILESET_CARDS.length, 5, e(0.46), 1, (i) => {
     const c = TILESET_CARDS[i]!;
     return { id: `tile-${c.id}`, label: c.label, on: c.id === chosen, press: () => store.update({ mapper: chooseTileset(store.get().mapper, c.id) }), draw: (s, r) => tile(s, c.id, r, p) };
   });
+}
+
+/** What has no say just now is pale, and can be changed all the same. */
+function pale(p: Pen, on: boolean, rows: () => void): void {
+  if (on) p.s.group('opacity="0.45"', rows);
+  else rows();
 }
 
 interface Card {
