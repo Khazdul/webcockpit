@@ -1,9 +1,9 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `menu x y` (a click of it), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate` (from the middle of the window, round about, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 #[derive(Debug, Clone)]
@@ -18,6 +18,8 @@ pub enum Step {
     /// The next keys and mouse go to this window of the menus' ('': the client's).
     To(String),
     Wait(u64),
+    /// So long between the steps after it, µs; 0: as usual.
+    Pace(u64),
     /// The app has the keys, or another program (a check's window never gets them).
     Keys(bool),
     Shot(String),
@@ -31,6 +33,9 @@ pub enum Step {
     /// The window is asked to close.
     Close,
 }
+
+/// Where a `pull` begins, and the wheel turns.
+const PULL: [f32; 2] = [0.5, 0.45];
 
 pub fn parse(text: &str) -> Vec<Step> {
     let mut out = vec![];
@@ -50,6 +55,25 @@ pub fn parse(text: &str) -> Vec<Step> {
             "drop" => out.push(Step::Button(false)),
             "shift" => out.push(Step::Shift(rest == "on")),
             "wheel" => out.push(Step::Wheel(n[0])),
+            "pull" => {
+                crate::trace::watch_lag();
+                let right = rest.starts_with("right");
+                let button = |d| if right { Step::Right(d) } else { Step::Button(d) };
+                let (rate, all) = (n[1], (n[0] * n[1]) as u32);
+                out.extend([Step::Move(PULL[0], PULL[1]), button(true), Step::Pace((1e6 / rate) as u64)]);
+                out.extend((1..=all).map(|i| {
+                    let t = i as f32 / rate;
+                    Step::Move(PULL[0] + 0.16 * (t * 2.1).sin(), PULL[1] + 0.1 * (t * 1.3).sin())
+                }));
+                out.extend([Step::Pace(0), button(false)]);
+            }
+            "notches" => {
+                crate::trace::watch_lag();
+                let half = n[0] as usize;
+                out.extend([Step::Move(PULL[0], PULL[1]), Step::Pace((n[1] * 1000.0) as u64)]);
+                out.extend((0..2 * half).map(|i| Step::Wheel(if i < half { 3.0 } else { -3.0 })));
+                out.push(Step::Pace(0));
+            }
             "to" => out.push(Step::To(rest.into())),
             "wait" => out.push(Step::Wait(n[0] as u64)),
             "keys" => out.push(Step::Keys(rest == "on")),
@@ -86,16 +110,29 @@ fn press(name: &str) -> Step {
     Step::Press { name: name.into(), mods, key }
 }
 
-pub fn run(steps: Vec<Step>, send: impl Fn(Step) + Send + 'static) {
+pub fn run(steps: Vec<Step>, send: impl Fn(Step, Instant) + Send + 'static) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
+        let (mut pace, mut next) = (Duration::ZERO, Instant::now());
         for s in steps {
+            if let Step::Pace(us) = s {
+                (pace, next) = (Duration::from_micros(us), Instant::now());
+                crate::trace::hand(us > 0);
+                continue;
+            }
+            // (A hand does not wait for the app: a step that is late comes with those after it.)
+            if !pace.is_zero() {
+                next += pace;
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+                send(s, next.min(Instant::now()));
+                continue;
+            }
             let gap = match &s {
                 Step::Wait(ms) => *ms,
                 Step::Type(_) => 5,
                 _ => 30,
             };
-            send(s);
+            send(s, Instant::now());
             std::thread::sleep(Duration::from_millis(gap));
         }
     });

@@ -13,13 +13,13 @@ use std::path::{Component, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 static MAP_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/map.js"));
 
 pub enum MapIn {
-    /// From the core, packed.
-    Say(Vec<u8>),
+    /// From the core, packed; when the hand moved that it is of (checks only).
+    Say(Vec<u8>, Option<Instant>),
     Stop,
 }
 
@@ -29,6 +29,8 @@ pub struct Picture {
     pub tex: glow::NativeTexture,
     pub w: i32,
     pub h: i32,
+    /// The newest movement of the hand it shows (checks only).
+    pub of: Option<Instant>,
 }
 
 /// The picture the window shows and the one after it; neither is drawn in.
@@ -70,6 +72,7 @@ struct Host {
     slots: Vec<Slot>,
     /// The slot being drawn in, and the last one that was.
     at: usize,
+    heard: Option<Instant>,
     shared: Shared<Picture>,
     core: Sender<CoreIn>,
     assets: PathBuf,
@@ -238,9 +241,9 @@ fn gl_drop(scope: &mut Scope, a: Args, _: Ret) {
 /// current here, `build_gl` another that shares with it; `ready` says that there is a new picture.
 pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
-    let Ok(MapIn::Say(first)) = rx.recv() else { return };
+    let Ok(MapIn::Say(first, _)) = rx.recv() else { return };
     let gl = Rc::new(gl());
-    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
+    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
     BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), to: None, done: Arc::default() }));
 
@@ -279,7 +282,10 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         // faster than the map, and what it did waits in a longer and longer line.
         loop {
             match got {
-                Ok(MapIn::Say(b)) => crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)])),
+                Ok(MapIn::Say(b, of)) => {
+                    host(|h| h.heard = of.or(h.heard));
+                    crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)]));
+                }
                 Err(RecvTimeoutError::Timeout) => break,
                 Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -369,13 +375,14 @@ fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
     host(|o| unsafe {
         let gl = &o.gl;
         while o.slots.len() < 4 {
-            let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0 };
+            let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0, of: None };
             o.slots.push(Slot { pic, fbo: gl.create_framebuffer().unwrap() });
         }
         let taken = o.shared.lock().unwrap().taken().map(|p| p.map(|p| p.tex));
         let n = o.slots.len();
         o.at = (1..=n).map(|i| (o.at + i) % n).find(|i| !taken.contains(&Some(o.slots[*i].pic.tex))).expect("two of four are free");
         let s = &mut o.slots[o.at];
+        s.pic.of = o.heard.take();
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(s.fbo));
         if (s.pic.w, s.pic.h) != (w, h) {
             (s.pic.w, s.pic.h) = (w, h);
@@ -542,7 +549,7 @@ mod tests {
 
     #[test]
     fn the_window_keeps_its_picture_until_there_is_a_new_one() {
-        let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1 };
+        let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1, of: None };
         let mut p = super::Pictures::default();
         assert_eq!(p.show(), None);
         p.give(pic(1));
