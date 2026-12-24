@@ -8,7 +8,7 @@ import type { Light } from '../../light';
 import type { Slow } from '../../slow';
 import type { World } from '../../world';
 import { type Grown, KINDS } from '../grow';
-import { type Home, type Roof, lands } from './folk';
+import { type Home, type Roof } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch } from './halls';
@@ -88,9 +88,7 @@ export class Dusk {
   *make(o: World, grown: Grown): Slow {
     const { gl } = this;
     yield* this.matter.make();
-    const who = yield* lands(o);
-    yield;
-    const placing = (this.placing = new Placing(o, grown, who));
+    const placing = (this.placing = new Placing(o, grown));
     yield* placing.all();
     const chunks = grown.cols * grown.rows;
     const { spots, smoke, lists } = placing.out;

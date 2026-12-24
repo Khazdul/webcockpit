@@ -107,6 +107,10 @@ export class Touch {
       gl.finish();
       yield;
     }
+    // (Smaller ones too: read as it is from high up it takes longer than all the rest of the ground.)
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
     quad.dispose();
     gl.deleteFramebuffer(fbo);
   }

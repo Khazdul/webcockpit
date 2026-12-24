@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
-import { FOLK, HOMES, ROOFS, folkAt, homeOf, lands, roofOf } from '../core/map3d/land/dusk/folk';
+import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
 import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/halls';
 import { homeModel } from '../core/map3d/land/dusk/houses';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
@@ -45,17 +45,17 @@ describe('the near view, the film at dusk', () => {
   it('knows who lives where on the real map, and leaves ways and middles free', async () => {
     const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), inflateZlib);
     const o = worldOf(map);
-    const l = whole(lands(o));
-    expect(folkAt(o, l, 237, -97)).toBe(FOLK.MEN);
-    expect(folkAt(o, l, 153, -58)).toBe(FOLK.HOBBIT);
-    expect(folkAt(o, l, 388, -20)).toBe(FOLK.ELF);
-    expect(folkAt(o, l, 22, -47)).toBe(FOLK.DWARF);
-    expect(folkAt(o, l, 338, -245)).toBe(FOLK.NORTH);
-    expect(folkAt(o, l, 463, -82)).toBe(FOLK.ORC);
+    const at = (x: number, y: number): number => folkAt(o, o.atlas.near[(y - o.y0) * o.w + x - o.x0]!);
+    expect(at(237, -97)).toBe(FOLK.MEN);
+    expect(at(153, -58)).toBe(FOLK.HOBBIT);
+    expect(at(388, -20)).toBe(FOLK.ELF);
+    expect(at(22, -47)).toBe(FOLK.DWARF);
+    expect(at(338, -245)).toBe(FOLK.NORTH);
+    expect(at(463, -82)).toBe(FOLK.ORC);
 
     const grown = new Grown(o, false);
     whole(grown.grow());
-    const placing = new Placing(o, grown, l);
+    const placing = new Placing(o, grown);
     whole(placing.all());
     let things = 0;
     for (const [key, of] of placing.out.lists) for (const list of of.values()) for (let i = 0; i < list.n; i += EACH) {

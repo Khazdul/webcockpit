@@ -37,7 +37,7 @@ void main() {
   vec2 at = vP.xy - uGrid.xy;
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
-  vec4 t = uPx > 10.0 ? texture(uTouch, uv) : vec4(0.0);
+  vec4 t = texture(uTouch, uv);
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);

@@ -1,14 +1,13 @@
-// Who lives where, and what they have built: read out of the map's own words
-// (names, descriptions, terrain), so that a room is never given a house that
-// its people would not have made. Pure.
+// What the peoples of the atlas (../../atlas.ts) have built: read out of the
+// rooms' names, so that a room is never given a house that its people would
+// not have made. Pure.
 
 import type { MapData } from '../../../../../src/map/model';
-import type { Slow } from '../../slow';
+import { type Folk, folkOf, landOf } from '../../atlas';
 import { BUILDING, OUTSIDE, type World } from '../../world';
 
 /** The peoples, by how they build. */
 export const FOLK = { MEN: 0, HOBBIT: 1, ELF: 2, DWARF: 3, NORTH: 4, ORC: 5, RUIN: 6 } as const;
-const MANY = 7;
 
 /** What stands in a room, when it stands alone. */
 export const HOMES = [
@@ -19,64 +18,15 @@ export type Home = (typeof HOMES)[number];
 export const ROOFS = ['tiled', 'straw', 'turf', 'leafed', 'hewn', 'boards'] as const;
 export type Roof = (typeof ROOFS)[number];
 
-const WORDS: readonly (readonly [string, number, number])[] = [
-  [String.raw`hobbit(?:s|on)?|smials?|shire|shirriff\w*|halflings?|baggins|bag end|tuckborough|michel delving|bucklebury|brandybuck\w*|buckland|mathom\w*|pipe-?weed|greenholm|frogmo\w+|woodhall|bywater|gamgee\w*|stock|rushey|standelf|maggot\w*`, FOLK.HOBBIT, 1.2],
-  [String.raw`el(?:f|ves|ven|vish)|noldor\w*|sindar\w*|rivendell|imladris|elrond\w*|last homely|grey havens|mithlond|harlond|forlond|lindon|l[oó]rien|galadh\w*|flets?|talans?|elostirion|mallorns?|telain`, FOLK.ELF, 1],
-  [String.raw`dwar(?:f|ves|ven|vish|rows?)|khazad\w*|moria|durin\w*|ered luin|blue mountains|mahal\w*|naugrim`, FOLK.DWARF, 1],
-  [String.raw`rohirrim|rohan|eorl\w*|beorn\w*|woodm[ae]n|vale of (?:the )?anduin|anduin vale|northm[ae]n|dunland\w*|dunlending\w*|hillm[ae]n|carrock|honburg|mead ?hall`, FOLK.NORTH, 1.3],
-  [String.raw`orc(?:s|ish|-?men)?|orkish|goblins?|uruks?|snagas?|trolls?|wargs?|zaugurz|morgul\w*`, FOLK.ORC, 0.55],
-  [String.raw`ruin(?:s|ed)?|crumbl\w+|ancient (?:city|fortress|walls?)|tharbad|fornost|ost-in-edhil|weathertop|abandoned|collapsed`, FOLK.RUIN, 0.4],
-  [String.raw`bree(?:land|-land)?|staddle|combe|archet|townsfolk|townsm[ae]n|villagers?|big folk|prancing pony`, FOLK.MEN, 1.2],
-];
-/** All of them at once (30 000 rooms are read): which of the words it was is the group. */
-const ANY = new RegExp(String.raw`\b(?:${WORDS.map(([w]) => `(${w})`).join('|')})\b`, 'gi');
-function heard(text: string, say: (word: number) => void): void {
-  ANY.lastIndex = 0;
-  for (let m = ANY.exec(text); m; m = ANY.exec(text)) for (let i = 0; i < WORDS.length; i++) if (m[i + 1] !== undefined) say(i);
+/** How each people of the atlas builds. */
+const BUILDS: Readonly<Record<Folk, number>> = {
+  none: FOLK.MEN, men: FOLK.MEN, dunedain: FOLK.MEN, darkmen: FOLK.MEN, hobbits: FOLK.HOBBIT, elves: FOLK.ELF, galadhrim: FOLK.ELF, dwarves: FOLK.DWARF, northmen: FOLK.NORTH, dunlendings: FOLK.NORTH, orcs: FOLK.ORC, trolls: FOLK.ORC,
+};
+/** Who has built what stands in a room (atlas.ts); men's and elves' lands that lie waste: RUIN. */
+export function folkAt(o: World, r: number): number {
+  const by = BUILDS[folkOf(o.atlas, r)];
+  return by !== FOLK.ORC && by !== FOLK.HOBBIT && by !== FOLK.DWARF && landOf(o.atlas, r).ruin >= 0.6 ? FOLK.RUIN : by;
 }
-const BLOCK = 6;
-
-export interface Lands {
-  of: Uint8Array;
-  w: number;
-}
-/** The people of each block of 6 x 6 cells, spread to those where nobody says anything. */
-export function* lands(o: World): Slow<Lands> {
-  const w = Math.ceil(o.w / BLOCK);
-  const h = Math.ceil(o.h / BLOCK);
-  let votes = new Float32Array(w * h * MANY);
-  const { map } = o;
-  const said = new Uint8Array(WORDS.length);
-  for (let r = 0; r < map.roomCount; r++) {
-    if (r % 96 === 0) yield;
-    const b = Math.floor((map.y[r]! - o.y0) / BLOCK) * w + Math.floor((map.x[r]! - o.x0) / BLOCK);
-    heard(`${map.names[r]!} ${map.areas[r] ?? ''}`, (i) => (votes[b * MANY + WORDS[i]![1]]! += 3 * WORDS[i]![2]));
-    said.fill(0);
-    heard(map.descs[r]!, (i) => ++said[i]! < 3 && (votes[b * MANY + WORDS[i]![1]]! += WORDS[i]![2]));
-  }
-  const m = map.infomarks;
-  for (let i = 0; i < m.count; i++) {
-    const [x, y] = [Math.floor((m.x1[i]! / 100 - o.x0) / BLOCK), Math.floor((m.y1[i]! / 100 - o.y0) / BLOCK)];
-    if (!m.text[i] || m.z1[i] !== 0 || x < 0 || y < 0 || x >= w || y >= h) continue;
-    heard(m.text[i]!, (k) => (votes[(y * w + x) * MANY + WORDS[k]![1]]! += 12 * WORDS[k]![2]));
-  }
-  // Men are where nobody else is.
-  for (let b = 0; b < w * h; b++) votes[b * MANY]! += 0.35;
-  for (let s = 0; s < 7; s++) {
-    yield;
-    const was = votes;
-    votes = votes.slice();
-    for (let b = 0; b < w * h; b++) for (let k = 0; k < MANY; k++) {
-      const x = b % w;
-      const sum = (x > 0 ? was[(b - 1) * MANY + k]! : 0) + (x < w - 1 ? was[(b + 1) * MANY + k]! : 0) + (was[(b - w) * MANY + k] ?? 0) + (was[(b + w) * MANY + k] ?? 0);
-      votes[b * MANY + k]! += sum * 0.11;
-    }
-  }
-  const of = new Uint8Array(w * h);
-  for (let b = 0; b < w * h; b++) for (let k = 1; k < MANY; k++) if (votes[b * MANY + k]! > votes[b * MANY + of[b]!]!) of[b] = k;
-  return { of, w };
-}
-export const folkAt = (o: World, l: Lands, x: number, y: number): number => l.of[Math.floor((y - o.y0) / BLOCK) * l.w + Math.floor((x - o.x0) / BLOCK)] ?? 0;
 
 const SAYS = {
   hobbit: /\b(hobbit|smials?)\b/i,

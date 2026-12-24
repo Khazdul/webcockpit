@@ -9,10 +9,12 @@ import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../../world';
 import { DX, DY } from '../crossing';
+import { landOf } from '../../atlas';
+import type { Roofs } from '../../atlas-lands';
 import { MOUND } from '../../earth';
 import { doorOf } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, type Lands, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
+import { FOLK, type Home, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import { FURNISH, type Inner, instead } from './insides';
 import { SECRET } from './glsl';
@@ -28,6 +30,10 @@ const SKINS: Readonly<Record<Home, readonly number[]>> = {
   timber: [0, 1, 2, 15], gabled: [15, 0, 1, 2], cottage: [3, 4], shop: [0, 2, 1, 15], barn: [14], smial: [5], burrowed: [5], elven: [6, 6, 7], pavilion: [6], flet: [6], dwarven: [8], thatched: [9], hut: [14, 3],
   tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12],
 };
+/** What a town's roofs are of in a land (skins, by the atlas's word for it). */
+const TILED: Partial<Record<Roofs, readonly number[]>> = { tile: [0, 15, 0, 2], slate: [1, 1, 2], shingle: [2, 0] };
+const TOWN: ReadonlySet<Home> = new Set<Home>(['timber', 'gabled', 'shop']);
+const of = (l: readonly number[], v: number): number => l[Math.min(l.length - 1, Math.floor(v * l.length))]!;
 const OTHERS: ReadonlySet<Home> = new Set<Home>(['timber', 'hut', 'tower', 'ruin', 'smial']);
 const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken'];
 const GATES: readonly Yard[] = ['gatePost', 'gateRound', 'gateArch', 'gateHewn', 'gatePost', 'gatePost', 'gatePost'];
@@ -66,7 +72,7 @@ export interface Placed {
 
 export class Placing {
   readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats() };
-  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {}
+  constructor(private readonly o: World, private readonly grown: Grown) {}
 
   private add(key: Key, x: number, y: number, turn: number, size: number, high: number, skin: number, group: number, seed: number, ax = x, ay = y): void {
     let of = this.out.lists.get(key);
@@ -132,7 +138,7 @@ export class Placing {
     let folk = 0;
     {
       const votes = [0, 0, 0, 0, 0, 0, 0];
-      for (const r of l) votes[folkAt(o, this.lands, map.x[r]!, map.y[r]!)]!++;
+      for (const r of l) votes[folkAt(o, r)]!++;
       folk = votes.indexOf(Math.max(...votes));
     }
     const names = l.map((r) => map.names[r]!);
@@ -144,8 +150,8 @@ export class Placing {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
       const home = id === OVER ? 'smial' : homeOf(names[0]!, folk, v);
-      const skins = SKINS[home];
-      skin = skins[Math.floor(chance(x, y, 8) * skins.length)]!;
+      const own = TILED[landOf(o.atlas, r).roof];
+      skin = of(own && TOWN.has(home) ? own : SKINS[home], chance(x, y, 8));
       let face = 1;
       for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
       if (id === OVER) face = doorOf(o, r) < 0 ? face : doorOf(o, r);
@@ -154,7 +160,7 @@ export class Placing {
       this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'smial' || home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
     } else {
       const roof = id === OVER ? 'turf' : roofOf(names, folk);
-      skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? [0, 1, 2, 15][Math.floor(v * 4)]! : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? (v < 0.7 ? 6 : 7) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
+      skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? of(TILED[landOf(o.atlas, l[0]!).roof] ?? [0, 1, 2, 15], v) : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? (v < 0.7 ? 6 : 7) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
       roofed = roof !== null;
       if (roof) {
         const h = l.map((r) => heightAt(o, map.x[r]! + 0.5, map.y[r]! + 0.5));
@@ -248,7 +254,7 @@ export class Placing {
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = map.terrain[r]!;
     if (isWet(t) || grown.bridges.has(r) || grown.ferries.has(r)) return;
-    const folk = folkAt(o, this.lands, x, y);
+    const folk = folkAt(o, r);
     const name = map.names[r]!;
     const skin = YARDS[folk]!;
     const seed = Math.floor(chance(x, y, 21) * 250) / 255;
