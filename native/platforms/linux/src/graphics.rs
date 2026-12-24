@@ -28,6 +28,13 @@ pub fn held(m: ModifiersState) -> ModifiersState {
 pub struct Screen(Config);
 
 pub fn start(el: &ActiveEventLoop, attrs: WindowAttributes) -> Result<(Window, Screen), String> {
+    // glibc keeps what each thread has freed in a heap of the thread's own. With the map in 3D that grew to
+    // 1.1 GB in five minutes of changing styles, of which 0.6 was nobody's; with two heaps it stays at 0.5.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: a number for an option that takes one.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+    }
     // (EGL on X11 too: the map's thread draws without a surface.)
     let (window, config) = DisplayBuilder::new()
         .with_preference(ApiPreference::PreferEgl)
