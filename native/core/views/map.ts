@@ -38,6 +38,7 @@ import { type OwnNotes, ownRows } from '../own-notes';
 import type { Rect } from '../ui/svg';
 import { MapFinder } from './map-finder';
 import type { PaneEnv } from './builtin';
+import { HomeButton } from './map-home';
 import type { FieldEvent } from '../../../src/panes/script-pane';
 
 export interface MapEnv extends PaneEnv {
@@ -56,7 +57,7 @@ export interface MapEnv extends PaneEnv {
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
   /** The search, the way to a room and the player's own notes; none in a played run. */
-  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; eye?(): { all: boolean; turn(): void } | null };
+  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
 }
 
 /** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
@@ -444,7 +445,11 @@ export class MapView implements Pane {
         return this.env.fog?.take(m);
       case 'turned':
         this.turned = m.on;
-        return;
+        // (The way back stands over the compass, or in its place.)
+        return this.homing.away ? this.env.changed(this) : undefined;
+      case 'away':
+        this.homing.away = m.on;
+        return this.env.changed(this);
       case 'fell':
         // The flat map is there already, whole: nothing stands over it.
         this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
@@ -476,15 +481,27 @@ export class MapView implements Pane {
       this.finder?.render(s, width, height, t, this.env.settings.get());
     }
     // (Over the way's card, and not with a card open: they are at the same place.)
-    if (!this.game && !this.finder?.listOpen) this.legend(s, this.finder?.foot ?? 0);
+    const open = !!this.finder?.listOpen;
+    const legend = this.game || open ? null : this.legend(s, this.finder?.foot ?? 0);
+    if (thread.state === 'ready' && thread.by === this) {
+      const { width: w, height: h } = this.css();
+      const place = compassBox(w, h);
+      this.homing.render(s, !open, { w, h, place, compass: this.turned && lab.get().map.style !== 'flat' ? place : null, taken: [this.finder?.wayBox ?? null, legend], key: !!this.env.finder?.homeKey() }, t, this.env.settings.get());
+      if (s.over === 'home') this.unhover();
+    }
+  }
+  private readonly homing: HomeButton = new HomeButton({ wake: (ms) => this.env.wake(this, this.env.now() + ms), press: () => this.goHome(), hush: () => this.env.finder?.tip('') });
+  /** The view goes back to the character. */
+  goHome(): void {
+    if (thread.state === 'ready' && thread.by === this) say({ t: 'home' });
   }
   private sentBg = '';
 
   private readonly parts = new Parts();
   /** The colours of what is lit; a press on one puts it out. */
-  private legend(s: Scene, foot: number): void {
+  private legend(s: Scene, foot: number): Rect | null {
     const ids = lab.get().map.layers;
-    if (!ids.length) return;
+    if (!ids.length) return null;
     const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
     if (over !== null) this.unhover();
     const sf = surfaceColors(this.env.settings.get().appearance.bg);
@@ -492,12 +509,13 @@ export class MapView implements Pane {
     const height = H - foot;
     const px = s.cell.w / 0.60205;
     const l = legend(ids, sf, width, height, px, dpr, over);
-    if (!l) return;
+    if (!l) return null;
     s.above.push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), at: l.at });
     for (const p of l.parts) {
       const go = p.id === null ? null : () => lab.update({ map: { layers: p.id === 'all' ? [] : ids.filter((x) => x !== p.id) } });
       s.spot(l.at.x + p.rect.x, l.at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
     }
+    return { ...l.at, w: l.parts[0]!.rect.w, h: l.parts[0]!.rect.h };
   }
 
   /** The place in CSS px. */

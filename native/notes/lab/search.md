@@ -87,6 +87,16 @@ away, and between 6 and 15 there is next to nothing; the next village 20 to 60; 
    `#map note remove` where you stand.
 5. The Map pane's Gear: "Search button" and "My pins" turn them off.
 
+## Back to the character
+
+A sight on a coin at the map's lower right, in the place of the compass (over it when the map is turned, and over the way's box or the legend when they
+reach so far). It comes softly when the character is more than a quarter of the picture from its middle, or on another layer than the one shown, and is
+not there under the search or a room's card. A press, Ctrl+G (a macro of the player's own on it goes first) or `#map center` (`centre`) glides back; the zoom and
+the turn stay. From far away only the last bit is glided. No arrow of its own: every look has one already, at the edge, for a character out of the picture.
+
+When one walks the view goes back by itself at the first step, as on the web and in MMapper. That is as it was. A double click on the map or
+on the character's token does nothing of its own (its presses are the drag's), so it is free. `core/views/map-home.ts`; `away` in `core/map-guide.ts`, asked once a picture.
+
 ## In 3D, and in a small pane
 
 All of it works on every look of the map. A click of the right button opens the card at the room, a drag
