@@ -103,7 +103,7 @@ export class Flock {
   private lead = 0;
   private leadIn = 14;
 
-  constructor(readonly kind: Kind, readonly mode: Mode, n: number, private readonly eye: Eye, private readonly rand: Rand, o: { z?: number; ltr?: boolean; life?: number; y?: number; radius?: number } = {}) {
+  constructor(readonly kind: Kind, readonly mode: Mode, n: number, private readonly eye: Eye, private readonly rand: Rand, o: { z?: number; ltr?: boolean; life?: number; y?: number; radius?: number; /** Where the open sky is, px: soarers keep to it, and a great flock. */ over?: readonly [number, number] } = {}) {
     const sp = (this.sp = SPECIES[kind]);
     const { W, H } = eye;
     const R = (a: number, b: number): number => a + (b - a) * rand();
@@ -111,7 +111,7 @@ export class Flock {
     const z = o.z ?? 90;
     const y = o.y ?? R(0.1, 0.3);
     if (mode === 'soar' || mode === 'dart') {
-      const x = R(0.56, 0.8);
+      const x = o.over ? (o.over[0] + (o.over[1] - o.over[0]) * R(0.35, 0.8)) / W : R(0.56, 0.8);
       const r = o.radius ?? 12;
       const c = at(eye, x * W, y * H, z);
       this.way = { a: c, b: c, c: [c[0] + (ltr ? 1 : -1) * r * 1.6, c[1] + r * 0.4, z * 1.25], t: 0, len: 1 };
@@ -126,9 +126,15 @@ export class Flock {
       const b = at(eye, R(0.55, 0.8) * W, H * (y + R(-0.05, 0.05)), z);
       const c = at(eye, x1 * W, H * (y - R(-0.04, 0.12)), z * R(0.85, 1.5));
       this.way = { a, b, c, t: 0, len: 1 };
-      this.way.len = (dist(a, b) + dist(b, c) + dist(a, c)) / 2;
+      if (n > 60 && o.over) {
+        // It comes from behind the dock, turns over the open sky, and goes the same way, higher and farther.
+        const [from, to] = o.over;
+        const put = (u: number, h: number, zz: number): V3 => at(eye, from + (to - from) * u, H * h, zz);
+        this.way = { a: put(1.35, y + 0.1, z), b: put(0.42, y, z), c: put(1.5, y - 0.1, z * 1.3), t: 0, len: 1 };
+      }
+      this.way.len = (dist(this.way.a, this.way.b) + dist(this.way.b, this.way.c) + (n > 60 && o.over ? 0 : dist(a, c))) / 2;
       // (A great flock takes its time: it is on its way to its trees, and in no hurry.)
-      this.life = this.way.len / (sp.speed * (n > 60 ? 0.28 : 1));
+      this.life = this.way.len / (sp.speed * (n > 60 ? 0.17 : 1));
       this.show = ltr ? 0 : 1;
     }
     this.along(0, this.home);
@@ -229,7 +235,7 @@ export class Flock {
     const n = birds.length;
     const many = n > 60;
     const near = sp.span * (many ? 5.5 : 5);
-    const own = sp.span * (many ? 2.6 : 2.2);
+    const own = sp.span * (many ? 4.2 : 2.2);
     const d = this.heading();
     const T = this.age;
     // A great flock is a cloud that folds and pours: its heart wanders, and turns run through it.
@@ -275,7 +281,7 @@ export class Flock {
         const pull = many ? clamp(Math.sign(to) * Math.max(0, Math.abs(to) - wide * (a === 1 ? 0.55 : 1)) * 1.1, -1.4 * s, 1.4 * s) : clamp(to * 0.28, -s, s);
         const avg = m ? vel[a]! / m : b.v[a]!;
         const uneasy = Math.sin(T * (0.9 + a * 0.3) + b.seed * (a + 1)) * (many ? 0.14 : 0.3) * s * (a === 1 ? 0.5 : 1);
-        want[a] = avg * (many ? 0.9 : 0.5) + (many ? swirl[a]! * s * 0.3 : d[a]! * s * 0.5) + pull + (m ? (mid[a]! / m) * 0.35 : 0) + off[a]! * s * 0.9 + uneasy;
+        want[a] = avg * (many ? 0.9 : 0.5) + (many ? swirl[a]! * s * 0.3 : d[a]! * s * 0.5) + pull + (m ? (mid[a]! / m) * (many ? 0.06 : 0.35) : 0) + off[a]! * s * 0.9 + uneasy;
         if (a === 1) want[a] = want[a]! * 0.8;
       }
       // Small birds bound: down with shut wings, up with the next beats.

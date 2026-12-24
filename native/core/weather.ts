@@ -173,7 +173,7 @@ export class Weather {
     if (living && !lab.get().weather.fresh) return '#weather demo life: only in the new weather (Settings, Lab).';
     const c = parseWeatherCommand(living ? args.replace(/\blife\b/i, '') : args);
     if (c.kind === 'stop') return this.command('stop');
-    if (c.kind !== 'demo') return `#weather demo [life|${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}], or #weather stop.`;
+    if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}|life], or #weather stop.`;
     this.demoOff();
     this.held = false;
     this.tried = {};

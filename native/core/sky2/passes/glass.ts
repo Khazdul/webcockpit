@@ -420,10 +420,9 @@ export class Glass implements Pass {
       const p = this.fern();
       const q = (this.frostQ ??= new Quads([4, 4], 32));
       q.clear();
-      const reach = Math.min(300, box.w * 0.8);
+      const reach = Math.min(330, box.w * 0.85);
       q.push(right, 0, -reach, reach, this.frost * s.out, 0, 0, 1);
-      q.push(right, reach * 0.92, -reach * 0.42, reach * 0.62, clamp(this.frost * 1.2 - 0.35, 0, 1) * s.out, 1, 1, 3);
-      p.use(d, { uSky: sky }, this.tex!);
+      p.use(d, { uSky: sky.map((v, i) => Math.max(v, [0.26, 0.31, 0.40][i]!)) }, this.tex!);
       q.draw();
     }
     this.spun(d);

@@ -166,7 +166,7 @@ export class Drift implements Pass {
       what, kind, color: c, z, x: side ? W + 24 : R(0.52, 1.25) * W, y: side ? R(0.02, 0.5) * H : what === 'seed' ? R(0.35, 0.8) * H : -24, vx: s.wind.v * 0.5, vy: 20,
       size: (what === 'leaf' ? R(9.5, 12.5) : what === 'petal' ? R(4.6, 6) : R(10, 13)) * lerp(0.55, 1.3, z), a: R(0, 6.28), tip: R(-0.6, 0.6), roll: R(0, 6.28), va: R(-1, 1), ph: R(0, 6.28), pace: R(0.8, 1.25), own: r(), lies: null, left: 0, old: 0,
     });
-    if (what === 'seed') this.list[this.list.length - 1]!.x = W + 20;
+    if (what === 'seed') Object.assign(this.list[this.list.length - 1]!, { x: this.corner(s).x + 10 + 60 * r(), vx: s.wind.v });
   }
 
   step(s: SkyState, dt: number): void {
@@ -220,7 +220,7 @@ export class Drift implements Pass {
       if (p.what === 'seed') {
         // It hangs under its down and rides every breath.
         const up = Math.sin(T * 0.6 + p.own * 30) * 9 + Math.sin(T * 0.23 + p.own * 9) * 12 - gust * 40;
-        p.vx += ((wind * 1.1 - 9) * near - p.vx) * Math.min(1, dt * 1.6);
+        p.vx += ((wind * 1.3 - 16) * near - p.vx) * Math.min(1, dt * 1.6);
         p.vy += (4 + up - p.vy) * Math.min(1, dt * 1.6);
         p.a = -Math.PI / 2 + clamp(p.vx * 0.006, -0.6, 0.6) + Math.sin(p.ph) * 0.12;
       } else {

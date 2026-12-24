@@ -6,7 +6,7 @@ import type { Program, Quads } from '../gl';
 import type { SkyState } from '../state';
 import { birdProgram, birdQuads, edgeOf, putBird } from '../life/birdgl';
 import { Flock, type Kind, eyeOf } from '../life/flocks';
-import type { Life } from '../life/life';
+import { type Life, openSky } from '../life/life';
 import { within } from '../life/world';
 
 const MOST = 4;
@@ -23,8 +23,9 @@ export class Birds implements Pass {
     const r = Math.random;
     const R = (a: number, b: number): number => a + (b - a) * r();
     const eye = eyeOf(s.geom.W, s.geom.H);
+    const over = openSky(s);
     const add = (kind: Kind, mode: Flock['mode'], n: number, o: ConstructorParameters<typeof Flock>[5] = {}): void => {
-      if (this.flocks.length < MOST) this.flocks.push(new Flock(kind, mode, Math.round(n), eye, r, o));
+      if (this.flocks.length < MOST) this.flocks.push(new Flock(kind, mode, Math.round(n), eye, r, { over, ...o }));
     };
     if (life.has('birds')) this.usual(s, add, R);
     if (life.has('geese')) add('goose', 'wedge', R(9, 24), { z: r() < 0.35 ? R(42, 60) : R(80, 150), y: R(0.1, 0.24) });
@@ -82,7 +83,7 @@ export class Birds implements Pass {
       for (const b of f.birds) putBird(q, b, f.sp, a * far * 0.95);
       this.prog.use(d, {
         uEye: [eye.cx, eye.hy, eye.f, clouds ? clouds.h / clouds.k / s.geom.H : 0], uHide: f.kind === 'greatEagle' ? [200, 420] : [70, 170],
-        uAir: [0, 0.01 + 0.035 * night], uEdge: edgeOf(s),
+        uAir: [0, (f.kind === 'bat' ? 0.05 : 0.01) + (f.kind === 'bat' ? 0.16 : 0.035) * night], uEdge: edgeOf(s),
       }, [clouds?.tex ?? d.noise]);
       d.blend('over');
       q.draw();

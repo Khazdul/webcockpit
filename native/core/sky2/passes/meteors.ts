@@ -8,7 +8,7 @@ import { type Draw, FAST, type Pass } from '../pass';
 import { Program, Quads } from '../gl';
 import type { Rgb, SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
-import type { Life } from '../life/life';
+import { type Life, openSky } from '../life/life';
 
 const VERT = `
 layout(location=0) in vec4 aWay;    // from, to (px)
@@ -104,10 +104,15 @@ export class Meteors implements Pass {
       a = R(0.05, 0.2) * Math.PI;
       if (!ltr) a = Math.PI - a;
       [x, y] = [W * (ltr ? R(0.38, 0.62) : R(0.66, 1.02)), H * R(0.02, 0.24)];
+      // (The one to remember goes right through the open sky.)
+      if (o.ball) {
+        const [from, to] = openSky(s);
+        [x, y] = [ltr ? from + (to - from) * R(-0.15, 0.1) : to + (to - from) * R(-0.05, 0.12), H * R(0.04, 0.14)];
+      }
     }
     // (Most are small and quick; one in seven is a thing to remember.)
     const m = o.ball ? 1 : o.small ? r() * 0.4 : r() ** 2.6;
-    const len = o.ball ? R(0.42, 0.56) * W : R(210, 330) + m * 420;
+    const len = o.ball ? R(0.3, 0.38) * W : R(210, 330) + m * 420;
     this.list.push({
       x, y, dx: Math.cos(a), dy: Math.sin(a), len, v: o.ball ? R(330, 430) : R(640, 1080) * (1 - 0.25 * m), t: 0,
       k: o.ball ? 1.25 : 0.72 + 0.45 * m, train: o.ball ? 5.5 : m > 0.35 ? 0.7 + m * 2 : 0.25, size: o.ball ? 2.3 : 0.55 + 0.7 * m, flare: o.ball ? 1.2 : r() < 0.4 ? R(0.3, 1) * (0.5 + m) : 0,
