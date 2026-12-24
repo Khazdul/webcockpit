@@ -1,8 +1,8 @@
-// The small marks for up and down on the map in 3D, the flat map's own: a
-// round with a dot (up: it comes towards one) and a round with a cross (down:
-// it goes away), a little ladder beside it where one climbs. Up is light, down
-// is dark, a hidden one violet. They stand where the way itself does
-// (stairs.ts) while that is too small to be seen, or a roof or rock lies over it.
+// The small marks for up and down on the map in 3D: a light round with an arrow
+// up, a dark one with an arrow down (the owner's choice; the flat map keeps its
+// dot and cross), a little ladder beside it where one climbs, a hidden one
+// violet. They stand where the way itself does (stairs.ts) while that is too
+// small to be seen, or a roof or rock lies over it.
 
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program } from './gl';
@@ -49,8 +49,9 @@ void main() {
   vec3 pale = hidden ? vec3(0.83, 0.70, 0.98) : vec3(0.97, 0.93, 0.82), dark = hidden ? vec3(0.20, 0.08, 0.31) : vec3(0.075, 0.068, 0.062);
   vec3 ground = down ? dark : pale, ink = down ? pale : dark;
   float disc = smoothstep(1.0, 1.0 - w, d), edge = down ? 0.88 : 0.80, rim = smoothstep(edge - w, edge, d);
-  // (Down: the cross is within the rim.)
-  float mark = down ? smoothstep(0.10 + w * 0.5, 0.10 - w * 0.5, min(abs(vQ.x - vQ.y), abs(vQ.x + vQ.y)) * 0.7071) * smoothstep(0.62, 0.62 - w, d) : smoothstep(0.32 + w * 0.5, 0.32 - w * 0.5, d);
+  // An arrow's head, as large and as heavy both ways.
+  vec2 h = vec2(abs(vQ.x), down ? -vQ.y : vQ.y);
+  float mark = smoothstep(w * 0.5, -w * 0.5, max(-0.34 - h.y, dot(h - vec2(0.0, 0.62), normalize(vec2(0.96, 0.58)))));
   vec4 c = vec4(mix(ground, ink, max(mark, rim)), 1.0) * disc;
   // Where one climbs: a ladder, to the right of up and to the left of down.
   if (vWhat.z > 0.5) {
