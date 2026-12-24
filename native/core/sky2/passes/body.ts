@@ -1,7 +1,8 @@
 // What happens to the character, over everything (category `body`): asleep the
 // edges are a little darker, still; a stun jolts, and two pictures of the
 // light come apart; bleeding out there are spatters that shine wet, and the
-// heart is heard in the red at the edges, slow and weak, or fast when dying.
+// world drains away behind it all (engine.ts, `uDrain`): no colour, less light,
+// red from the edges in the heart's beat, slower the nearer the end.
 // The middle of the window stays clear of it.
 
 import { type Draw, FAST, type Pass, STILL } from '../pass';
@@ -49,8 +50,9 @@ void main() {
     float vein = noise(u * vec2(0.42, 0.30) + n * 0.10).b * noise(u * vec2(1.1, 0.8) + 0.3).b;
     float w = smoothstep(1.06 - reach, 1.62, r + n * 0.16 + vein * 0.30);
     float k = uHeart.x * (0.26 + 0.10 * uHeart.y + (0.14 + 0.24 * uHeart.y) * uHeart.z);
-    float all = uHeart.x * (0.035 + 0.03 * uHeart.y * uHeart.z);
-    float b = sat(w * k * 1.5 + all);
+    float all = uHeart.x * (0.04 + 0.075 * uHeart.y + 0.03 * uHeart.y * uHeart.z);
+    // (Never so much that a number under it cannot be read: least of all now.)
+    float b = 0.42 * (1.0 - exp(-(w * k * 1.5 + all) * 2.4));
     vec3 red = mix(vec3(0.20, 0.0, 0.02), vec3(0.66, 0.04, 0.035), sat(uHeart.z * 0.75 + vein * 0.3) * w);
     c = c * (1.0 - b) + red * b; a = a + (1.0 - a) * b;
   }
@@ -155,10 +157,11 @@ export class Body implements Pass {
     this.stun = ease(this.stun, pos === 'stunned' ? 1 : 0, dt, 0.8);
     this.dying = ease(this.dying, pos === 'dying' ? 1 : 0, dt, 1.2);
     if (s.mix.down > 0.004) {
-      this.heart = (this.heart + dt / (1.75 - 0.7 * this.dying)) % 1;
+      this.heart = (this.heart + dt / (1.45 + 0.45 * this.dying)) % 1;
       const h = this.heart;
       this.beat = Math.min(1, Math.exp(-(((h - 0.06) / 0.055) ** 2)) + 0.55 * Math.exp(-(((h - 0.27) / 0.065) ** 2)));
     } else [this.heart, this.beat] = [0, 0];
+    [s.drain, s.beat] = [clamp(s.mix.down / 0.6, 0, 1) * (0.5 + 0.5 * this.dying), this.beat];
     const want = pos === 'dying' ? 12 : pos === 'incapacitated' ? 6 : 0;
     const fresh = this.blood.filter((b) => b.dryAt === Infinity);
     for (let n = fresh.length; n < want; n++) this.spatter(s);
@@ -183,6 +186,10 @@ export class Body implements Pass {
       const near = Math.min(x - p.left, W - x, y, (p.fadeTop - y) * 1.5);
       let k = (-near / Math.min(W, H)) * 3 + R() * 0.25 - 3 * s.reach.k(x - size * 4, y);
       for (const b of this.blood) k -= Math.max(0, 1 - Math.hypot(b.x - x, b.y - y) / (size * 9)) * 2;
+      // (The map is needed now more than ever: clear but for its outermost edge.)
+      if (s.geom.panes.some((p) => p.id === 'map' && x > p.x - size && x < p.x + p.w + size && y > p.y - size && y < p.y + p.h + size)) k -= 4;
+      // (Not over the character's and the group's numbers.)
+      if (s.geom.panes.some((p) => /character|group/.test(p.id) && x > p.x - size * 3 && x < p.x + p.w + size * 3 && y > p.y - size * 3 && y < p.y + p.h + size * 4)) k -= 4;
       if (k > best.k) best = { k, x, y };
     }
     this.blood.push({ x: best.x, y: best.y, size, seed: R(), born: s.T + R() * 0.16, a: 1, dry: 0, dryAt: Infinity, runs: R() < 0.6 ? 18 + 46 * R() : 0 });

@@ -198,5 +198,7 @@ export class GearPopup extends Popup {
     p.y += p.e(0.615);
     this.gear.rows(p, this.h);
     p.y += p.e(0.46);
+    // (A style of the map with fewer rows does not make it smaller under the mouse.)
+    if (this.pane === 'map') this.least = Math.max(this.least, p.y - p.at.y);
   }
 }

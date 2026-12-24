@@ -67,7 +67,7 @@ it('stands beside its pane, toward the game', () => {
   const { pane, game } = t.cockpit.gearPlace('group')!;
   expect(pane.x).toBeGreaterThan(game.x);
   const p = t.open('group');
-  const s = sheets.get('popup')!;
+  const s = sheets.get('popup-back')!;
   // (Its picture has 40 px of room for the shadow, 30 over it.)
   expect(s.x + s.w - 40).toBeLessThanOrEqual(pane.x);
   expect(Math.round(s.y + 30)).toBe(Math.round(Math.max(4, pane.y)));

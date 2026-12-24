@@ -97,6 +97,9 @@ export class SkyState {
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
+  /** How far the world has drained away for a character that bleeds out (0; 0.55 incapacitated; 1 dying), and the heart's beat now (body.ts). */
+  drain = 0;
+  beat = 0;
   /** The blue day sky's share (category `daySky`; off: the page is the day's sky, as today). */
   blue = -1;
   /** The colour of what is in the air (drops, flakes, mist, dust): bright by day, silver by the moon, amber where there is a torch. */
@@ -254,7 +257,7 @@ export class SkyState {
       const s = kind === 'rise' ? rise : set;
       const p = turnProgress(s);
       const o = this.out;
-      this.turn = { kind, s, p, glow: turnGlow(kind, s) * o, rays: turnRays(kind, s) * o, glint: turnGlint(kind, s) * o, dusk: turnDusk(kind, s) * o, tint: turnIntensity(s, kind), palette: turnPalette(s, kind) };
+      this.turn = { kind, s, p, glow: turnGlow(kind, s) * o, rays: turnRays(kind, s) * o, glint: turnGlint(kind, s) * o * (1 - 0.9 * this.drain), dusk: turnDusk(kind, s) * o, tint: turnIntensity(s, kind), palette: turnPalette(s, kind) };
       sun.psi = sunPsi(kind, p);
       sun.color = along(kind === 'rise' ? RISE : SET, p);
     } else {
@@ -339,7 +342,7 @@ export class SkyState {
     const byNight = moon.show * (0.25 + 0.75 * moon.phase) * 0.55;
     const s = byDay * open * this.out;
     const n = byNight * open;
-    light.k = Math.max(s, n);
+    light.k = Math.max(s, n) * (1 - 0.8 * this.drain);
     const own = s + n > 1e-4 ? n / (s + n) : this.day > 0.5 ? 0 : 1;
     // (The stronger one is where the light comes from: they meet only when both are faint.)
     [light.x, light.y] = n > s ? [moon.x, moon.y] : [sun.x, sun.y];
