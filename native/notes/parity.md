@@ -24,7 +24,7 @@ Checks with real keys and a real mouse: `platforms/linux/tools/own-windows.sh`,
 `platforms/linux/tools/login-restart.sh`.
 
 Where the app does otherwise than the web: the search in the text is
-Ctrl+Shift+F (Ctrl+F too when no macro has it; the library's mapsearch has),
+Ctrl+Shift+F (Ctrl+F is the search on the map),
 the locked copy's buttons are on the Log in page, plain signs in MUME's editor
 are Alt+P, and a sleep that broke the link is noticed.
 

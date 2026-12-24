@@ -24,6 +24,11 @@ arrows, notes as pins; a room's card opens by the right button only.
   nearest twelve or fewer. The marks stay when the list is closed, while one walks and while a way is shown; a small
   plate with the words and the number stands where the glass was: press it for the list, its cross or Esc
   (or `#map stop`) takes them away. Escape is first the text's, when that is scrolled or searched.
+- **Doors and flags** as typed prefixes only: `exit:trapdoor` (or `door:`) looks at door names, `flag:climb hidden` at
+  all of the map's flags, exits', doors' and ridability with them. The words stay in the field as written.
+- **Ctrl+F** opens the search with the keys in it, pressed again it closes; a macro of the player's own on the key goes
+  first. Without a map it says so. `mapsearch words`, typed or in an alias, searches as `#map words` does, but never
+  writes a note (`mapsearch note x` looks for the words).
 - **The way.** A line from the player to the room, lit once along its length. The
   box has the next step (doors by name, hidden ones said, climbs, water), what
   comes after, the steps left, copy and end. It shortens as one walks, is worked
@@ -43,6 +48,15 @@ old man, oak, fennel (in descriptions only).
 
 MMapper's Find Rooms and `search` (its behaviour, read in its source): one kind at a time or all, a phrase inside any
 word, every hit marked till `-clear`. Its regular expressions, exits and flags as kinds of their own are not taken over: flags and door names are found under All.
+
+## The bundled script `mapsearch` is hidden
+
+The owner's word of 2026-12-24. `core/library.ts`: the app's library leaves it out of its list, so it does not run and has no
+pane, macro or alias here, and the script manual does not name it. Nothing in `src/` is changed. What the account has of it (on, its last
+query, its pane's place) stays, its name stays taken, and a new player's record is written as the web does it.
+
+What it did that the new search does not: single rooms could be marked by a click and a new search kept the marks of
+the one before; it matched inside words also when others begin so ("hound" in "wolfhound"); it kept the last query to the next evening.
 
 ## Try it
 
