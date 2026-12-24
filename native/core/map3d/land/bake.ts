@@ -9,6 +9,7 @@ import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
 import { type Slow, until } from '../slow';
+import type { Grown } from './grow';
 import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
 
 export const FINE = 4;
@@ -251,7 +252,7 @@ void main() {
 }`;
 
 /** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, small: (room: number) => boolean): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture }> {
+function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
@@ -279,13 +280,16 @@ function* cellTextures(gl: GL, o: World, small: (room: number) => boolean): Slow
       g = count.indexOf(Math.max(...count));
       if (r >= 0 && o.inside[r] === CAVE) g = count[4]! + count[3]! > count[0]! ? 4 : g;
     }
-    cells[c * 4] = t;
+    // (The river goes on under a bridge and a ferry.)
+    const over = grown.bridges.has(r) || grown.ferries.has(r);
+    cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave.
-    cells[c * 4 + 2] = r < 0 ? 0 : 1 + o.inside[r]!;
-    cells[c * 4 + 3] = r >= 0 && small(r) ? 1 : 0; // a small house
+    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : 1 + o.inside[r]!;
+    cells[c * 4 + 3] = r >= 0 && !over && grown.small(r) ? 1 : 0; // a small house
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
+    if (over) continue;
     for (let d = 0; d < 4; d++) {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;
@@ -350,11 +354,11 @@ export class Baked {
     this.cols = Math.ceil(o.w / TILE);
   }
   /** All of it: once it is through, it can be drawn with. */
-  *bake(small: (room: number) => boolean): Slow {
+  *bake(grown: Grown): Slow {
     const { gl, o } = this;
     this.corner = cornerTexture(gl, o);
     yield;
-    Object.assign(this, yield* cellTextures(gl, o, small));
+    Object.assign(this, yield* cellTextures(gl, o, grown));
     yield;
     const picture = (w: number, inner: number, type: number): WebGLTexture => {
       const t = texture(gl, { w: o.w * w, h: o.h * w, inner, format: gl.RGBA, type, data: null });

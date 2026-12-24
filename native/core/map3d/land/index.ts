@@ -6,9 +6,10 @@
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
-import { BUILDING, type World, isWet } from '../world';
+import { BUILDING, type World, heightAt, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
+import { deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
@@ -136,14 +137,14 @@ void main() {
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
   }
   if (k.b == 3) {
-    // In the rock: no sun comes; a cold gleam from above, and fires here and there.
+    // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
     vec2 f = fract(at) - 0.5;
     float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
     float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
     n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
     float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
-    col = mix(low, a * (l + vec3(3.0, 1.25, 0.38) * glow + lantern(vP, n)), uCave);
+    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + lantern(vP, n)), uCave);
   } else {
     n = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
@@ -235,9 +236,11 @@ void main() {
   p.xy += j * 0.045;
   p.z *= mix(0.4, 1.0, uDug);
   p.z *= 0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0);` : ''}
-  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += aJ.w;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
+  // (Aloft, a bridge: its height goes with the land, and it slopes.)
+  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * step(0.5, aPart) * step(aPart, 1.5) * aJ.y;
   p.xy += sway * 0.05 * vec2(sin(uHow.z * 1.7 + aI.x * 1.3 + aI.y * 0.7), sin(uHow.z * 1.3 + aI.y * 1.1));
+  if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
   if ((aJ.w > 0.5 && abs(aJ.w - uHow.x) < 0.5)) p.z = -99.0;`}
   ${how === 'drape' ? 'if (aJ.w < -0.5 && abs(aJ.w + uHow.x) > 0.5) p.z = -99.0;' : ''}
   vP = p;
@@ -412,8 +415,10 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
   return texture(gl, { w: n, h: n, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d, mips: true, repeat: true });
 }
 
-type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft';
-const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft' };
+type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft' | 'span';
+/** Not seen from high up. */
+const TINY: ReadonlySet<Kind> = new Set<Kind>(['bush', 'rock', 'door', 'boat', 'ferry']);
+const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house' };
 
 class Things {
   readonly far: Mesh | null;
@@ -430,7 +435,7 @@ class Land implements Style {
   private readonly gl: GL;
   private readonly ground: Program;
   private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
-  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
+  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
   private readonly mist: Program;
@@ -469,6 +474,13 @@ class Land implements Style {
     this.sun = new Sun(gl);
     this.life = new Life(gl);
   }
+  /** One walks on the bridges, not in the water. */
+  readonly rise = (room: number, x: number, y: number): number => {
+    const b = this.grown?.bridges.get(room);
+    const o = this.world;
+    if (!b || !o) return 0;
+    return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
+  };
   setWorld(o: World): void {
     this.clear();
     this.world = o;
@@ -502,7 +514,7 @@ class Land implements Style {
     }
     yield* this.life.setWorld(o, grown, houses);
     this.baked = new Baked(gl, o, this.painters);
-    yield* this.baked.bake((r) => grown.small(r));
+    yield* this.baked.bake(grown);
   }
 
   /** The chunks a box touches. */
@@ -561,7 +573,7 @@ class Land implements Style {
     const small = px > 11;
     const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
     const how = [open, 1, this.clock, 1] as const;
-    const pick = (p: { stand: Program; drape: Program; crag: Program }, t: Things): Program => (t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
+    const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     // The shadows, when the picture has left them.
     if (this.sun.begin(cam, box, light.dir, (o.top + 4) * this.up, `${this.up.toFixed(2)}|${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`)) {
@@ -570,8 +582,8 @@ class Land implements Style {
       gl.polygonOffset(2, 4);
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all);
       for (const [kind, t] of this.made) {
-        if (t.how === 'aloft' || (!small && (kind === 'bush' || kind === 'rock' || kind === 'door'))) continue;
-        pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        if (t.how === 'aloft' || (!small && TINY.has(kind))) continue;
+        pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.drawThings(t, false, all, t.how === 'tree' ? share : 1);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -587,7 +599,7 @@ class Land implements Style {
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
     for (const [kind, t] of this.made) {
-      if (!small && (kind === 'bush' || kind === 'rock' || kind === 'door')) continue;
+      if (!small && TINY.has(kind)) continue;
       if (t.how === 'aloft') {
         if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), this.drawThings(t, true, seen, 1);
         continue;

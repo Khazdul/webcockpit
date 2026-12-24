@@ -9,7 +9,8 @@ import { type GL, Floats, Mesh, Program } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
-import { BUILDING, CAVE, OUTSIDE, T, type World, heightAt, isWet } from '../world';
+import { BUILDING, CAVE, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../world';
+import { DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
 import type { Box } from './sun';
 
@@ -46,7 +47,9 @@ float cloudy(vec2 p) {
 }
 `;
 
-const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING }
+const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH }
+/** `group` of what burns under the rock. */
+const UNDER = -1;
 const PUFFS = 11;
 const PUFF_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -107,7 +110,22 @@ void main() {
     size = n < 0.5 ? 0.16 : 1.0;
     vInk = vec4(vec3(2.6, 1.7, 0.7) * (n < 0.5 ? 1.3 : 0.16) * aJ.y, 0.0);
   }
-  else if (what == ${Puff.SHADE} && n < 0.5) {
+  else if (what == ${Puff.TORCH} && n < 5.5) {
+    // On the wall: a small flame, and its light on the rock round it.
+    float glim = 1.0 + 0.13 * sin(uTime * 8.0 + aJ.x * 50.0) + 0.09 * sin(uTime * 19.0 + aJ.x * 20.0);
+    if (n < 1.5) {
+      p.z += n < 0.5 ? 0.08 : -aI.z + 0.05;
+      if (n > 0.5) p += vec3(aC.xy * 0.5, 0.0);
+      else size = 0.34;
+      vInk = vec4(vec3(1.5, 0.6, 0.16) * (n < 0.5 ? 0.2 : 0.26) * glim * aJ.y, 0.0);
+    } else {
+      float age = fract(uTime * (1.1 + 0.4 * odd(n)) + odd(n + 3.0));
+      p.xy += (vec2(odd(n + 7.0), odd(n + 11.0)) - 0.5) * 0.03;
+      p.z += 0.13 * age;
+      size = mix(0.055, 0.016, age);
+      vInk = vec4(mix(vec3(3.4, 1.7, 0.45), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
+    }
+  } else if (what == ${Puff.SHADE} && n < 0.5) {
     p += vec3(aC.xy * aJ.y * 1.1, 0.0);
     vInk = vec4(0.0, 0.0, 0.0, -0.5);
   } else if (what == ${Puff.RING} && n < 1.5) {
@@ -278,6 +296,13 @@ export class Life {
       const [x, y] = [map.x[r]!, map.y[r]!];
       const name = map.names[r]!;
       const seed = chance(x, y, 78);
+      if (o.inside[r] === CAVE) {
+        const what = burns(map, r);
+        if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, UNDER);
+        const walls = what === 'torch' ? [0, 2, 3, 1].filter((d) => (o.side[r * 4 + d]! & 7) === SIDE.WALL) : [];
+        for (const d of walls.slice(0, seed < 0.4 ? 2 : 1)) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.37 + (d < 2 ? 0.22 : 0), y + 0.5 + DY[d]! * 0.37 + (d < 2 ? 0 : 0.22), 0.2, Puff.TORCH, chance(x, y, 90 + d), UNDER);
+        continue;
+      }
       if (o.inside[r] === OUTSIDE && SAYS.camp.test(name) && !SAYS.cold.test(name) && !isWet(o.kind[(y - o.y0) * o.w + x - o.x0]!)) put(this.spots, x, y, x + 0.22, y + 0.7, 0, Puff.FIRE, seed, 0);
       if (SAYS.light.test(name)) put(this.spots, x, y, x + 0.5, y + 0.5, 1.15, Puff.LAMP, seed, 0);
       const group = grown.group[r]! + 1;
@@ -317,10 +342,12 @@ export class Life {
     const { gl } = this;
     const { cam, light, time } = f;
     const o = this.world;
-    const live = light.live * light.outside;
+    // In a cave its fires burn; what is under the sky is not seen.
+    const under = light.cave > 0.3;
+    const live = light.live * (under ? light.cave : light.outside);
     if (!o || live < 0.3 || cam.scale < FROM) return Infinity;
     const near = Math.min(1, (cam.scale - FROM) / 6);
-    const wind = 0.35 + 0.75 * light.wind;
+    const wind = under ? 0.04 : 0.35 + 0.75 * light.wind;
     // More fires in the evening than by day, few in the small hours.
     const smoking = light.night < 0.5 ? 0.36 : light.late < 0.35 ? 0.62 : light.late > 0.85 ? 0.4 : 0.2;
     this.p.clear();
@@ -331,23 +358,23 @@ export class Life {
       const l = this.spots.get(c);
       for (let i = 0; l && i < l.length; i += 6) {
         const [x, y, z, what, seed, group] = [l[i]!, l[i + 1]!, l[i + 2]!, l[i + 3]!, l[i + 4]!, l[i + 5]!];
-        if (!on(x, y)) continue;
+        if (!on(x, y) || (group === UNDER) !== under) continue;
         if (what === Puff.SMOKE && (seed > smoking || group === open)) continue;
-        const much = what === Puff.LAMP ? Math.max(0, light.night * 1.4 - 0.4) : what === Puff.FIRE ? 0.55 + 0.45 * light.night : 0.75 + 0.5 * ((seed * 13) % 1);
+        const much = what === Puff.LAMP ? Math.max(0, light.night * 1.4 - 0.4) : what === Puff.TORCH ? live : what === Puff.FIRE ? (under ? live : 0.55 + 0.45 * light.night) : 0.75 + 0.5 * ((seed * 13) % 1);
         if (much * near < 0.02) continue;
         this.p.push(x, y, z, what, seed, much * near);
         if (what !== Puff.LAMP) moves = true;
       }
       const s = this.still.get(c);
-      for (let i = 0; s && i < s.length; i += 8) {
+      for (let i = 0; s && !under && i < s.length; i += 8) {
         if (!on(s[i + 1]!, s[i + 2]!) || s[i + 7] === open) continue;
         this.t[s[i] as Thing].push(s[i + 1]!, s[i + 2]!, s[i + 3]!, s[i + 4]!, s[i + 5]!, s[i + 6]!, 0);
         moves = true;
       }
     }
-    if (light.night > 0.6 && light.fair > 0.2 && cam.scale > 20) moves = this.worms(o, box, near * light.fair * Math.min(1, (light.night - 0.6) * 3)) || moves;
-    if (cam.scale > 24) this.fish(o, box, time);
-    const flies = this.birds(f, o, box);
+    if (!under && light.night > 0.6 && light.fair > 0.2 && cam.scale > 20) moves = this.worms(o, box, near * light.fair * Math.min(1, (light.night - 0.6) * 3)) || moves;
+    if (!under && cam.scale > 24) this.fish(o, box, time);
+    const flies = under ? Infinity : this.birds(f, o, box);
 
     const common = (p: Program): Program => {
       p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uGrid', ...gridOf(o)).tex('uGround', 0, ground);

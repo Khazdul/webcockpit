@@ -10,7 +10,7 @@ thread of its own compiles them in the app (`Builder`, `app/src/map.rs`). One us
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
 own accord (`Infinity`: none, `0`: at once). `frame.light` has the hour, the moon, the weather and what lives: `live` (0 with Weather off: nothing
 moves of itself), `fair`, `wind`, `late` (0 dusk to 1 dawn). On the battery the frames are half as many (`StyledHost.mains`). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
-everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
+everything goes. `rise(room, x, y)`: how much higher than the ground one walks there (a bridge). When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
 through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`; `look.signs`: the style has its own), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
 A style that throws is dropped for the flat map and says why.
 

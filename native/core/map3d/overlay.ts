@@ -255,11 +255,13 @@ void main() {
   }
 
   private ownOf: Style['heightOf'];
+  private rise: Style['rise'];
   private look: Look = {};
   /** `style`: its own ground, where all layers lie in one plane, or a room's own; and how it wants the marks and names. */
-  *setWorld(o: World, style: Pick<Style, 'height' | 'heightOf' | 'look'> = {}): Slow {
+  *setWorld(o: World, style: Pick<Style, 'height' | 'heightOf' | 'rise' | 'look'> = {}): Slow {
     const { height, heightOf, look = {} } = style;
     this.ownOf = heightOf;
+    this.rise = style.rise;
     yield* this.symbols.setWorld(o);
     this.world = o;
     this.step = height ? 0 : LAYER_STEP;
@@ -280,11 +282,11 @@ void main() {
   private on: (x: number, y: number) => number = () => 0;
   private step = LAYER_STEP;
   private height(room: number, x: number, y: number): number {
-    return this.ownOf ? this.ownOf(room, x, y) : this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step);
+    return this.ownOf ? this.ownOf(room, x, y) : this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step + (this.rise?.(room, x, y) ?? 0));
   }
   /** The same by layer, in between for a way from one to another. */
   private over(x: number, y: number, z: number): number {
-    return this.ownOf ? this.ownOf(roomOn(this.world!, x, y, Math.round(z)), x, y) : this.on(x, y) + z * this.step;
+    return this.ownOf ? this.ownOf(roomOn(this.world!, x, y, Math.round(z)), x, y) : this.on(x, y) + z * this.step + (this.rise && z === 0 ? this.rise(roomOn(this.world!, x, y, 0), x, y) : 0);
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
@@ -452,6 +454,8 @@ void main() {
     this.signV.clear();
     const tags: Tag[] = [];
     const quads: TokenQuad[] = [];
+    /** Where the tokens are drawn: middle and half the size, with the arrows round the player's own. */
+    const taken: { x: number; y: number; r: number }[] = [];
     const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
     const at = (room: number, w: Walker): NonNullable<ReturnType<typeof rooms.get>> => {
       let q = rooms.get(room);
@@ -492,6 +496,8 @@ void main() {
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
       if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
       if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
+      const over = Math.min(4, q.names.length) * 6.5;
+      taken.push({ x: p.x, y: p.y - lift - over, r: Math.max(s * 0.5, q.you ? s * 0.36 + 22 : 0) + over });
       const from = quads.length;
       layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
       for (let i = from; i < quads.length; i++) {
@@ -516,7 +522,10 @@ void main() {
         }
         if (cam.scaleAt(p.d) < 12) this.signV.push(p.x, p.y, 9, 2, ...rgb(m.color), m.alpha, 0, 1);
         if (!named) {
-          tags.push({ x: p.x, y: p.y - Math.max(12, cam.scaleAt(p.d) * 0.6), text: m.label!, hand: 'someone' });
+          let y = p.y - Math.max(12, cam.scaleAt(p.d) * 0.6);
+          // Over the faces, not on them.
+          for (const q of taken.sort((a, b) => b.y - a.y)) if (Math.abs(p.x - q.x) < q.r + m.label!.length * 4 && Math.abs(y - q.y) < q.r + 8) y = q.y - q.r - 8;
+          tags.push({ x: p.x, y, text: m.label!, hand: 'someone' });
           named = true;
         }
       }
