@@ -368,14 +368,17 @@ void main() {
   float off = length(q) - R, front = 0.5 + 0.5 * sin(a);          // the near side lies lower on the window
   float w = uA.y * (0.75 + 0.7 * m * uA.w) * mix(1.15, 0.85, front);
   float dist = off * mix(1.0, tilt, abs(sin(a)));
-  float s = exp(-dist * dist / (w * w));
+  // A thin roll in a wide soft one, thick here and thin there.
+  float s = 0.78 * exp(-dist * dist / (w * w * 0.8)) + 0.20 * exp(-dist * dist / (w * w * 3.2));
+  s *= 0.62 + 0.72 * smoothstep(0.25, 0.75, noise(vec2(a / 6.2832 * 2.0 + uB.x * 2.0, dist / w * 0.05 + uTime * 0.012)).r);
   // Rolled up on itself, it is brightest along its upper lip, and thins where the air has it.
-  float curl = 0.72 + 0.5 * smoothstep(w, -w, d.y - R * tilt * sin(a)) + 0.5 * (noise(vec2(a * 0.35, dist / w * 0.10 + uTime * 0.02)).r - 0.5);
+  float curl = 0.72 + 0.5 * smoothstep(w, -w, d.y - R * tilt * sin(a)) + 0.5 * (noise(vec2(a / 6.2832 * 2.0, dist / w * 0.10 + uTime * 0.02)).r - 0.5);
   float worn = smoothstep(0.0, 0.35, 1.0 - uA.w + 1.1 * (n + 0.35) * (1.0 - uA.w) );
   float veil = 0.10 * exp(-dot(q, q) / (R * R * 0.9)) * (1.0 - uA.w);
   float k = (s * curl * worn + veil) * uAt.w;
-  vec3 c = vec3(0.82, 0.80, 0.78) * (uAmb * 1.2 + uKey);
-  o = dithered(vec4(c * k, k * 0.55));
+  vec3 L = uAmb * 1.2 + uKey * 0.55;
+  vec3 c = vec3(0.82, 0.80, 0.78) * mix(L, vec3(dot(L, vec3(0.3, 0.5, 0.2))), 0.45);
+  o = dithered(vec4(c * k, k * 0.6));
 }`;
 
 const FIRES = `${HEAD}

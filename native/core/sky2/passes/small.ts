@@ -625,7 +625,7 @@ class Rings implements Thing {
       const y = r.y - r.v * (a - 0.35 * a * u) - 7 * (1 - Math.exp(-a * 3));
       const x = r.x + 9 * sway(this.t * 0.35, 1) * u + 16 * u * u;
       const wide = r.r * sst(-0.35, 0.7, a) + r.grow * a;
-      const seen = 0.60 * sst(0, 0.5, a) * (1 - sst(0.45, 1, u)) ** 1.2 * (1 - 0.8 * s.reach.k(x, y));
+      const seen = 0.46 * sst(0, 0.5, a) * (1 - sst(0.45, 1, u)) ** 1.2 * (1 - 0.8 * s.reach.k(x, y));
       const tilt = r.tilt * (1 + 0.16 * Math.sin(a * 0.9 + r.own));
       pen.put(d, 'ring', x, y, { size: 1, seen, along: [1, 0], out: [0, -1], a: [wide, r.thick * (0.85 + 1.5 * u), tilt, u], b: [r.own, r.own * 0.37, 0, 0], box: [x - wide * 1.7 - 12, y - wide * tilt * 1.8 - 16, wide * 3.4 + 24, wide * tilt * 3.6 + 32] });
     }
@@ -656,13 +656,13 @@ class Feather implements Thing {
     this.x += side_ * dt;
     this.y += (15 + 34 * Math.cos(this.ph) ** 2 - 60 * s.wind.gust) * dt;
     this.a = 0.52 * Math.cos(this.ph) + 0.10 * Math.sin(this.t * 0.7 + this.own);
-    this.broad = 0.62 + 0.34 * swing * Math.sin(this.t * 0.45 + this.own);
+    this.broad = 0.80 + 0.20 * swing * Math.sin(this.t * 0.45 + this.own);
     return this.y < s.geom.H + 30 && this.x > s.geom.W * 0.4 && this.x < s.geom.W + 40 && s.out > 0.1 && s.mix.heavy < 0.5;
   }
   back(d: Draw, pen: Pen): void {
     const { s } = d;
     const seen = s.out * (1 - 0.75 * s.reach.k(this.x, this.y));
-    pen.put(d, 'feather', this.x, this.y, { size: 27, seen, along: [Math.cos(this.a), Math.sin(this.a)], out: [Math.sin(this.a), -Math.cos(this.a)], a: [this.broad, 0.17 + 0.09 * Math.cos(this.ph * 2), this.own, 0], more: { uCol: this.color }, box: round(this.x, this.y, 20) });
+    pen.put(d, 'feather', this.x, this.y, { size: 31, seen, along: [Math.cos(this.a), Math.sin(this.a)], out: [Math.sin(this.a), -Math.cos(this.a)], a: [this.broad, 0.17 + 0.09 * Math.cos(this.ph * 2), this.own, 0], more: { uCol: this.color }, box: round(this.x, this.y, 20) });
   }
 }
 
