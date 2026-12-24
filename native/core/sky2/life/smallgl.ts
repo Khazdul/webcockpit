@@ -209,109 +209,6 @@ void main() {
   o = vec4(min(c, vec3(1.0) * cover), cover) * uAt.w * cut();
 }`;
 
-const MOUSE = `${HEAD}
-// uA: how far it sits up, its head up or down, the run's phase, how much it runs; uB: its ears, its eye shut, washing, its tail
-void main() {
-  vec2 p = mine();
-  float bob = uA.w * 0.03 * sin(uA.z * 12.566);
-  p.y -= bob;
-  float up = uA.x;
-  vec2 hip = vec2(-0.30, 0.30);
-  vec2 f = spin(p, hip, up * 0.95);      // the fore part, turned about the hip
-  vec2 h0 = vec2(0.42, 0.40), h = spin(f, h0, uA.y - up * 0.85);
-  float haunch = egg(p, vec2(-0.33, 0.29), vec2(0.33, 0.29), 0.25);
-  float body = smin(haunch, cone(f, vec2(-0.20, 0.34), vec2(0.26, 0.31), 0.27, 0.19), 0.16);
-  float head = smin(cone(h, vec2(0.42, 0.40), vec2(0.60, 0.36), 0.165, 0.10), cone(h, vec2(0.58, 0.355), vec2(0.755, 0.325), 0.09, 0.034), 0.05);
-  float d = smin(body, head, 0.10);
-  float twitch = 0.10 * uB.x;
-  float ear2 = egg(h, vec2(0.45, 0.59 + twitch * 0.4), vec2(0.095, 0.13), 0.5 + twitch), ear = egg(h, vec2(0.33, 0.58 + twitch * 0.4), vec2(0.115, 0.145), -0.25 + twitch);
-  // Feet: the run's gather and stretch; a mouse that sits up has them before its breast.
-  float feet = 9.0, run = uA.w;
-  for (float i = 0.0; i < 2.0; i++) {
-    float a = uA.z * 6.2832 + i * 0.7;
-    vec2 k = vec2(-0.30 + 0.05 * i + run * 0.24 * cos(a), 0.03 + run * max(0.0, sin(a)) * 0.09);
-    feet = min(feet, min(seg(p, vec2(-0.30, 0.13), k) - 0.045, seg(p, k, k + vec2(0.15, -0.005)) - 0.030));
-    vec2 rest_ = vec2(0.28 + 0.07 * i + run * 0.22 * cos(a + 2.6), 0.03 + run * max(0.0, sin(a + 2.6)) * 0.09);
-    vec2 paw = mix(rest_, vec2(0.34 + 0.03 * i, 0.16 + uB.z * (0.13 + 0.05 * sin(uTime * 15.0 + i * 1.2))), up);
-    vec2 q = mix(p, f, up);
-    feet = min(feet, min(seg(q, vec2(0.22, 0.22), paw) - 0.034, length(q - paw - vec2(0.03, 0.0)) - 0.036));
-  }
-  // The tail, long, and never still while it runs.
-  float tail = 9.0; vec2 l = vec2(-0.60, 0.16);
-  for (float i = 1.0; i <= 9.0; i++) { float t = i / 9.0; vec2 n = vec2(-0.60 - 0.95 * t, 0.16 - 0.13 * smoothstep(0.0, 0.5, t) + (0.03 + 0.11 * run) * sin(t * 5.0 - uB.w) * t + 0.12 * up * t * t); tail = min(tail, seg(p, l, n) - mix(0.036, 0.010, t)); l = n; }
-  float whisk = 9.0;
-  for (float i = -1.0; i <= 1.0; i++) whisk = min(whisk, seg(h, vec2(0.68, 0.33), vec2(0.72 + 0.03 * abs(i), 0.33) + 0.20 * vec2(0.35 + 0.25 * i, -0.35 + 0.62 * i + 0.10 * sin(uTime * 21.0 + i))));
-  vec2 n = side(d), ne = side(ear);
-  float D = in_(d), F = in_(feet), T = in_(tail), E = in_(ear), E2 = in_(ear2), K = sat(0.6 - whisk / px) * 0.35;
-  float cover = max(max(max(D, F), max(T, K)), max(E, E2));
-  if (cover < 0.004) { o = vec4(0.0); return; }
-  vec3 fur = vec3(0.43, 0.32, 0.22), pale = vec3(0.70, 0.62, 0.53), skin = vec3(0.72, 0.46, 0.40);
-  float hair = 0.80 + 0.45 * noise(vec2(p.x * 0.5 + p.y * 0.3, p.y * 1.6 - p.x * 0.5)).r;
-  float low = smoothstep(0.24, 0.10, mix(p.y, h.y - 0.13, smoothstep(0.35, 0.5, h.x) * (1.0 - up)));
-  vec3 c = vec3(0.62) * (uAmb + uKey * 0.7);
-  c = mix(c, lit(skin * 0.8, side(tail), 0.6), T);
-  c = mix(c, lit(skin * 0.75 * (0.8 + 0.4 * smoothstep(0.0, -0.06, ear2)), side(ear2), 0.3), E2);
-  c = mix(c, lit(mix(fur, pale, low) * hair, n, smoothstep(-0.20, 0.0, d)), D);
-  c = mix(c, lit(skin * 0.9, side(feet), 0.6), F * (1.0 - 0.0 * D));
-  c = mix(c, lit(mix(fur * 0.75, skin, smoothstep(-0.012, -0.045, ear)), ne, 0.35), E);
-  c = mix(c, lit(skin, n, 0.4), smoothstep(0.034, 0.018, length(h - vec2(0.775, 0.330))));
-  float eye = length(h - vec2(0.575, 0.435)) - 0.036, open = 1.0 - uB.y;
-  c = mix(c, vec3(0.015), in_(max(eye, abs(h.y - 0.435) - 0.036 * open)));
-  c += (uAmb + uKey) * 0.9 * open * exp(-dot(h - vec2(0.585, 0.448), h - vec2(0.585, 0.448)) / 0.00011);
-  // The down round it catches the light.
-  c += uKey * 0.30 * smoothstep(-0.05, 0.0, d) * max(0.0, dot(n, uTo)) * D;
-  o = done(c, cover);
-}`;
-
-const ROOST = `${HEAD}
-// It hangs: its feet at 0, its head at -1. uA: how far its wings are open, its eyes, its ears, of its own; uB: its breath
-void main() {
-  vec2 p = mine();
-  float k = sin(uA.w * 7.0) * 0.05;
-  float open = uA.x, breath = uB.x;
-  float grip = 9.0;
-  for (float s = -1.0; s <= 1.0; s += 2.0) { grip = min(grip, seg(p, vec2(0.05 * s, 0.01), vec2(0.045 * s, -0.17)) - 0.016); for (float i = -1.0; i <= 1.0; i++) grip = min(grip, seg(p, vec2(0.05 * s, 0.00), vec2(0.05 * s + 0.022 * i, 0.035)) - 0.007); }
-  float body = egg(p, vec2(0.0, -0.46), vec2(0.17 + 0.012 * breath, 0.34), 0.0);
-  float head = min(length((p - vec2(0.0, -0.84)) * vec2(1.0, 1.05)) - 0.115, egg(p, vec2(0.0, -0.895), vec2(0.055, 0.045), 0.0));
-  float ears = 9.0, inner = 9.0;
-  for (float s = -1.0; s <= 1.0; s += 2.0) {
-    vec2 a = vec2(0.075 * s, -0.89), b = a + vec2(s * (0.075 + 0.03 * uA.z), -0.20 + 0.03 * uA.z * s);
-    float e = cone(p, a, b, 0.062, 0.008); ears = min(ears, e); inner = min(inner, cone(p, a + vec2(0.006 * s, -0.01), b, 0.036, 0.003));
-  }
-  // The wings, wrapped: each from the back over the breast, its edge a long bow; the thumb at the wrist.
-  float wings = 9.0, rib = 0.0, fold = 0.0;
-  for (float s = -1.0; s <= 1.0; s += 2.0) {
-    float wide = 0.215 + 0.10 * open + 0.010 * breath;
-    vec2 q = vec2(p.x * s, p.y);
-    float e = egg(q, vec2(0.070 + 0.10 * open, -0.44), vec2(wide, 0.385), -0.06 - 0.10 * open);
-    e = max(e, -(q.x + 0.075 - 0.16 * open + 0.10 * smoothstep(-0.55, -0.85, q.y)));
-    if (e < wings) {
-      wings = e;
-      float a = atan(q.x + 0.04, q.y + 0.86);
-      rib = smoothstep(0.80, 1.0, cos((a - 0.05) * 21.0)) * smoothstep(-0.02, -0.06, e);
-      fold = smoothstep(0.035, 0.0, q.x + 0.075 - 0.16 * open + 0.10 * smoothstep(-0.55, -0.85, q.y));
-    }
-    wings = min(wings, cone(q, vec2(0.17 + 0.08 * open, -0.76), vec2(0.20 + 0.10 * open, -0.84), 0.018, 0.006));
-  }
-  vec2 nw = side(wings), nb = side(min(body, head)), ne = side(ears);
-  float W = in_(wings), B = in_(min(body, head)), E = in_(ears), G = in_(grip);
-  float cover = max(max(W, B), max(E, G));
-  if (cover < 0.004) { o = vec4(0.0); return; }
-  float fuzz = noise(p * vec2(0.9, 0.45) + uA.w).r;
-  vec3 fur = vec3(0.36, 0.235, 0.15) * (0.65 + 0.75 * fuzz), skin = vec3(0.17, 0.115, 0.10);
-  vec3 c = lit(skin * 1.3, nb, 0.5);
-  c = mix(c, lit(mix(skin * 1.5, vec3(0.42, 0.25, 0.21), in_(inner)), ne, 0.4), E);
-  c = mix(c, lit(fur, nb, smoothstep(-0.12, 0.0, min(body, head))), B);
-  // The face, upside down.
-  vec2 h = p - vec2(0.0, -0.84);
-  for (float s = -1.0; s <= 1.0; s += 2.0) { vec2 e = h - vec2(0.050 * s, 0.005); float r = length(e); c = mix(c, vec3(0.012), smoothstep(0.021, 0.013, r)); c += uA.y * (uAmb + uKey) * 1.4 * exp(-dot(e - vec2(0.006, 0.006), e - vec2(0.006, 0.006)) / 0.00005); c *= 1.0 - (1.0 - uA.y) * 0.4 * smoothstep(0.026, 0.02, r); }
-  c = mix(c, vec3(0.05, 0.03, 0.03), smoothstep(0.018, 0.008, length((h - vec2(0.0, -0.075)) * vec2(1.0, 1.4))));
-  vec3 hide = skin * (0.85 + 0.35 * fuzz) * (1.0 - 0.45 * fold) + vec3(0.10, 0.065, 0.055) * rib;
-  vec3 w = lit(hide, nw, smoothstep(-0.16, 0.0, wings)) + uKey * vec3(0.20, 0.10, 0.07) * smoothstep(0.55, 1.0, dot(nw, uTo)) * smoothstep(-0.10, -0.02, wings);
-  c = mix(c, w, W * (1.0 - 0.92 * in_(head)));
-  o = done(c, cover);
-}`;
-
 const FEATHER = `${HEAD}
 uniform vec3 uCol;
 // uA: how much of its broad side is seen, how bent it is, of its own
@@ -357,30 +254,6 @@ void main() {
   o = dithered(vec4(c * uAt.w, 0.34 * shape * uAt.w * smoothstep(0.0, 0.4, open + 0.4)));
 }`;
 
-const RING = `${HEAD}
-// uA: how wide the ring is, how thick its smoke, how it lies (0 on edge, 1 round), its age 0 to 1; uB: how it wobbles
-void main() {
-  vec2 d = (P - uAt.xy) / uAt.z;
-  float tilt = max(uA.z, 0.12);
-  vec2 q = vec2(d.x, d.y / tilt);
-  float a = atan(q.y, q.x), n = noise(vec2(a / 6.2832 + uB.x, uA.w * 0.35 + uB.y)).r - 0.5, m = noise(vec2(a / 6.2832 * 2.0 + uB.y, uA.w * 0.6)).g - 0.5;
-  float R = uA.x * (1.0 + 0.34 * n * uA.w + 0.05 * sin(a * 2.0 + uB.x * 9.0));
-  float off = length(q) - R, front = 0.5 + 0.5 * sin(a);          // the near side lies lower on the window
-  float w = uA.y * (0.75 + 0.7 * m * uA.w) * mix(1.15, 0.85, front);
-  float dist = off * mix(1.0, tilt, abs(sin(a)));
-  // A thin roll in a wide soft one, thick here and thin there.
-  float s = 0.78 * exp(-dist * dist / (w * w * 0.8)) + 0.20 * exp(-dist * dist / (w * w * 3.2));
-  s *= 0.62 + 0.72 * smoothstep(0.25, 0.75, noise(vec2(a / 6.2832 * 2.0 + uB.x * 2.0, dist / w * 0.05 + uTime * 0.012)).r);
-  // Rolled up on itself, it is brightest along its upper lip, and thins where the air has it.
-  float curl = 0.72 + 0.5 * smoothstep(w, -w, d.y - R * tilt * sin(a)) + 0.5 * (noise(vec2(a / 6.2832 * 2.0, dist / w * 0.10 + uTime * 0.02)).r - 0.5);
-  float worn = smoothstep(0.0, 0.35, 1.0 - uA.w + 1.1 * (n + 0.35) * (1.0 - uA.w) );
-  float veil = 0.10 * exp(-dot(q, q) / (R * R * 0.9)) * (1.0 - uA.w);
-  float k = (s * curl * worn + veil) * uAt.w;
-  vec3 L = uAmb * 1.2 + uKey * 0.55;
-  vec3 c = vec3(0.82, 0.80, 0.78) * mix(L, vec3(dot(L, vec3(0.3, 0.5, 0.2))), 0.45);
-  o = dithered(vec4(c * k, k * 0.6));
-}`;
-
 const FIRES = `${HEAD}
 // Fires on a hill: uFire: where (px), how large, how it burns now
 uniform vec4 uFire[4];
@@ -405,6 +278,6 @@ void main() {
   o = dithered(vec4(c, a) * uAt.w * band(P.x));
 }`;
 
-const MORE = { snail: SNAIL, trail: TRAIL, beetle: BEETLE, insect: INSECT, mouse: MOUSE, roost: ROOST, feather: FEATHER, eyes: EYES, ring: RING, fires: FIRES } as const;
+const MORE = { snail: SNAIL, trail: TRAIL, beetle: BEETLE, insect: INSECT, feather: FEATHER, eyes: EYES, fires: FIRES } as const;
 export type Drawing = keyof typeof MORE;
 export const drawings = (): Record<Drawing, Later> => Object.fromEntries(Object.entries(MORE).map(([k, f]) => [k, later(k, f)])) as Record<Drawing, Later>;

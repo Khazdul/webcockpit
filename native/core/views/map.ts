@@ -65,9 +65,9 @@ const CLICK_PX = 4;
 const say = (m: ToMap): void => host.post(host.pack(m));
 
 /** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
-export function sayUnder(look: Readonly<Look> | null): void {
-  say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
-  settlePlace(look && look.kind);
+export function sayUnder(look: Readonly<Look>): void {
+  say({ t: 'under', kind: look.kind, lamp: look.flame });
+  settlePlace(look.kind);
 }
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */

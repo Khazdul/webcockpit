@@ -22,8 +22,8 @@ export class Embers implements Pass {
   private readonly prog = new Program('embers', `
     uniform float uK;
     void main() { float a = uK * band(P.x) * smoothstep(0.5, 0.8, noise(P * 0.002 + vec2(0.0, uTime * 0.02)).r); o = dithered(vec4(vec3(1.0, 0.5, 0.2) * a, 0.0)); }`);
-  wants(s: SkyState): number { return s.place.cave > 0.01 ? SLOW : 0; }   // pictures a second; 0: it is not drawn; STILL: there, but only a change draws it
-  back(d: Draw): void { this.prog.use(d, { uK: d.s.place.cave }); full(d.to); }   // or front(d): over the panes; full(d.to, [x, y, w, h]): only a box
+  wants(s: SkyState): number { return s.place.forest > 0.01 ? SLOW : 0; }   // pictures a second; 0: it is not drawn; STILL: there, but only a change draws it
+  back(d: Draw): void { this.prog.use(d, { uK: d.s.place.forest * d.s.out }); full(d.to); }   // or front(d): over the panes; full(d.to, [x, y, w, h]): only a box
 }
 ```
 
@@ -33,6 +33,7 @@ export class Embers implements Pass {
 - In a shader: `P` the place in logical px (y down), `uSize`, `uTime`, `uLight` (x, y, strength), `uLightCol`, `uAmbient`, `uWind`
   (px/s, gust 0 to 1, how far it has blown), `uFlash` (x, y, strength), `uDark`; `noise(p)` (512 px, tiles at 1: r and g soft, b ridges, a
   cells), `uVolume` (3D), `hash`, `grain`, `band(x)`. Colours leave premultiplied; alpha 0 with a colour adds light.
+- Under a roof nothing of the weather is drawn (`s.roof`); a pass with `inside = true` is, for what befalls the character.
 - **Times `s.out`** what belongs outdoors, `band(x)` what may be bright or moves: the left, where the game's text begins, stays the page.
   `dithered()` last on every wide soft light. `s.place.<kind>` is 0 to 1, eased; `s.quality` 1 on mains, less on the battery or
   when the card is slow: fewer steps, fewer things, never another look.

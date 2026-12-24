@@ -44,7 +44,7 @@ export class FlatMap extends WebGLMapRenderer {
   private you: number | null = null;
   private more: () => void = () => {};
 
-  setUnder(kind: PlaceKind | null, lamp: number, more: () => void): void {
+  setUnder(kind: PlaceKind, lamp: number, more: () => void): void {
     this.more = more;
     this.under.set(kind, lamp, performance.now());
     more();
