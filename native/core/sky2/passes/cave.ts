@@ -38,7 +38,7 @@ void main() {
   float fall = 1.0 / (1.0 + far * far * uReach);
   vec3 c = stone * uFlameCol * wrap * seen * fall;
   // Light that has met a wall already: warm, from everywhere near the flame.
-  c += stone * uFlameCol * vec3(0.9, 0.55, 0.42) * 0.10 * g.w * g.w / (1.0 + far * far * uReach * 0.45);
+  c += stone * uFlameCol * vec3(0.9, 0.55, 0.42) * 0.07 * g.w * g.w / (1.0 + far * far * uReach * 0.45);
   // Wet rock has points of light.
   vec3 h = normalize(l - rd); float wet = w.g * uWetness;
   c += uFlameCol * seen * fall * wet * pow(sat(dot(normalize(n + fine * 0.35), h)), 42.0) * 1.1;
@@ -47,15 +47,22 @@ void main() {
   c += uDeep.rgb * uDeep.a * (in_ * (0.25 + 0.75 * sat(n.z * -0.2 + 0.6)) * g.w + 0.10 * g.w * stone);
   c += uHeat.rgb * uHeat.a * sat(0.55 - n.y * 0.3) * g.w * exp(-(p.y + 1.6) * 0.75) * (0.3 + 0.7 * smoothstep(0.40, 0.62, noise(p.xz * 0.05 + uTime * 0.002).r));
   if (uCrystal > 0.003) {
-    // Needles in the cracks, each with a hue and a moment of its own.
-    vec3 q = p * 3.2; vec3 id = floor(q); float k = hash(id.xy * 1.3 + id.z * 7.7);
-    vec3 at = fract(q) - 0.5; float s = smoothstep(0.30, 0.0, length(at)) * step(0.80, k) * smoothstep(0.62, 0.35, g.w);
-    vec3 hue = mix(vec3(0.35, 0.75, 1.0), vec3(0.72, 0.45, 1.0), fract(k * 31.0));
-    c += hue * uCrystal * s * (0.30 + 0.70 * seen * fall * 3.0) * (0.55 + 0.45 * sin(uTime * 0.7 + k * 90.0));
+    // Clusters of needles, each with a hue and a moment of its own; the rock round them has their light.
+    float where = smoothstep(0.54, 0.70, noise(p.xz * 0.07 + p.y * 0.05).r) * smoothstep(0.98, 0.70, g.w + 0.12);
+    vec3 col = mix(vec3(0.16, 0.62, 1.0), vec3(0.62, 0.30, 1.0), smoothstep(0.35, 0.65, noise(p.xz * 0.03).g));
+    c += col * uCrystal * where * 0.055 * (0.85 + 0.15 * sin(uTime * 0.5));
+    for (int i = 0; i < 2; i++) {
+      vec3 q = p * (i == 0 ? 2.6 : 5.5) + float(i) * 3.3; vec3 id = floor(q), r = vec3(hash2(id.xy + id.z * 5.1), hash(id.zx + id.y * 3.7));
+      vec3 at = fract(q) - 0.5 - (r - 0.5) * 0.4, ax = normalize(r - 0.5 + n * 0.8);
+      float along = dot(at, ax), off = length(at - ax * along);
+      float s = smoothstep(0.10 * sat(1.0 - abs(along) * 2.6) + 0.004, 0.0, off) * where;
+      c += mix(col, vec3(0.8, 0.95, 1.0), 0.35) * uCrystal * s * (0.35 + 0.65 * r.x) * (0.55 + 0.45 * sin(uTime * (0.4 + r.y) + r.z * 40.0));
+    }
   }
   // The air takes the far off: into the dark.
   float mist = 1.0 - exp(-t * t * 0.0016 - t * 0.022);
   c = mix(c, uAir * (0.65 + 0.6 * noise(P * 0.0011 + vec2(uTime * 0.004, 0.0)).r), mist);
+  c = c / (1.0 + max(c.r, c.g) * 0.55);
   o = vec4(sqrt(sat(c)) + (grain(gl_FragCoord.xy) - 0.5) / 255.0, w.b);
 }`;
 
@@ -65,11 +72,28 @@ uniform sampler2D uLit, uHow, uWhat;
 uniform vec4 uRing[3];              // a drop's rings: x, z in the cave, s since it fell, strength
 uniform vec4 uHow2;                 // all of it, water, mist, webs
 uniform vec3 uFlame, uFlameCol, uMist;
-uniform float uBreath, uFallen;
+uniform float uBreath, uMolten;
+// A spider's web in a corner: threads out from it, and others slung between them, torn here and there.
+float web(vec2 p, vec2 at, float R, float seed) {
+  p += vec2(sin(uTime * 0.7 + p.y * 0.012), 0.5 * sin(uTime * 0.9 + p.x * 0.010)) * 1.6 * length(p - at) / R;
+  vec2 v = p - at; float r = length(v); if (r > R * 1.25) return 0.0;
+  const float N = 0.262;
+  float a = atan(v.y, v.x) / N + 0.22 * sin(seed * 3.0) , i = floor(a), f = a - i;
+  float w = 0.55 + 0.35 * hash(vec2(i, seed));
+  float far = R * (0.72 + 0.45 * mix(hash(vec2(i, seed + 2.0)), hash(vec2(i + 1.0, seed + 2.0)), f));
+  float spoke = min(f, 1.0 - f) * N * r;
+  float sag = r * (1.0 + 0.16 * f * (1.0 - f)) / R * 11.0; sag += 0.35 * hash(vec2(i, seed + 5.0));
+  float ring = abs(fract(sag) - 0.5) * R / 11.0, k = floor(sag);
+  ring = hash(vec2(k, i + seed)) < 0.16 ? 9.0 : ring;
+  float l = smoothstep(1.1, 0.25, spoke) * 0.8 + smoothstep(1.0, 0.2, ring) * w * step(1.0, k);
+  // Dew, where the threads bear it.
+  l += smoothstep(1.9, 0.4, length(vec2(ring, (fract(f * 7.0) - 0.5) * N * r / 7.0))) * step(0.72, hash(vec2(k * 7.0 + floor(f * 7.0), i))) * 1.4;
+  return l * smoothstep(far * 1.05, far * 0.55, r);
+}
 void main() {
   vec2 uv = P / uSize;
   vec3 c = soft(uLit, uv).rgb; c *= c;
-  float water = texture(uWhat, uv).b;
+  float water = smoothstep(0.2, 0.8, soft(uWhat, uv).b);
   vec3 rd = dirAt(P);
   if (uHow2.y > 0.0 && water > 0.02) {
     vec3 p = rd * (WATER_Y / rd.y);
@@ -86,7 +110,17 @@ void main() {
     float glint = pow(sat(dot(back, l)), 90.0) + 0.12 * pow(sat(dot(back, l)), 9.0);
     float mirror = 0.30 + 0.70 * pow(1.0 - sat(-dot(rd, n)), 3.0);
     vec3 w = m * mirror * 0.95 + uFlameCol * glint * 0.55;
-    c = mix(c, w, smoothstep(0.02, 0.6, water));
+    if (uMolten > 0.003) {
+      // Rock that runs: a dark skin that parts, and what is under it.
+      vec2 q = p.xz * 0.055 + vec2(uTime * 0.0011, uTime * 0.0007); vec4 a = noise(q), b = noise(q * 3.1 + a.rg * 0.12);
+      float crack = sat(smoothstep(0.79, 0.93, a.b * 0.62 + b.b * 0.38) + 0.22 * smoothstep(0.62, 0.9, a.r));
+      w = mix(w, mix(vec3(0.035, 0.007, 0.002), vec3(1.0, 0.24, 0.03), crack * (0.8 + 0.2 * sin(uTime * 0.6 + a.g * 20.0))), uMolten);
+    }
+    c = mix(c, w, water);
+  }
+  if (uHow2.w > 0.003) {
+    vec3 thread = uFlameCol * 0.30 + vec3(0.030, 0.036, 0.044);
+    c += thread * uHow2.w * (web(P, vec2(uSize.x * 0.700, -6.0), 250.0, 1.0) + web(P, vec2(uSize.x * 0.425, -30.0), 170.0, 4.0) * 0.6 + web(P, vec2(uSize.x + 8.0, uSize.y * 0.26), 230.0, 9.0));
   }
   if (uHow2.z > 0.0) {
     // Mist along the floor, and the draught that draws it.
@@ -99,11 +133,13 @@ void main() {
   vec2 at = placeOf(uFlame); float d = length((P - at) * vec2(1.0, 1.15)) / uSize.x;
   c += uFlameCol * (0.030 * exp(-d * 5.5) + 0.018 * exp(-d * d * 14.0)) * (0.8 + 0.4 * noise(P * 0.0007 + uTime * 0.003).g);
   // Quiet behind the text's beginning, and the corners go under.
-  float quiet = mix(0.16, 1.0, band(P.x));
+  float quiet = mix(0.10, 1.0, pow(smoothstep(0.12, 0.72, uv.x), 1.3));
+  // What is dim goes under, what the flame falls on stays: a dark room, not a grey one.
+  float lu = luma(c); c *= 1.30 * lu / (lu + 0.034) + 0.08;
   vec2 e = (uv - 0.5) * 2.0;
   c *= quiet * uBreath * (1.0 - 0.35 * dot(e, e) * 0.5);
   // Never more behind the text than it can bear.
-  float y = luma(c), most = P.x < uSize.x * 0.7 ? 0.075 : 0.16; c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
+  float y = luma(c), most = mix(0.045, 0.13, smoothstep(0.62, 0.80, uv.x)); c *= 1.0 / (1.0 + max(y - most * 0.5, 0.0) / most);
   c *= uHow2.x;
   o = dithered(vec4(pow(c, vec3(1.0 / 2.2)), 0.0));
 }`.replace(/WATER_Y/g, '-1.42');
@@ -224,12 +260,12 @@ export class Cave implements Pass {
     const to = s.lookTo;
     if (to.kind === 'cave') {
       const rock: Rock = to.hewn > 0.5 && to.narrow < 0.5 ? 'halls' : to.narrow > 0.5 ? 'narrow' : 'wide';
-      const wet = rock === 'wide' && to.hot < 0.5;
+      const wet = rock === 'wide';
       if (rock !== this.rock || wet !== this.wet || s.seed !== this.seed) [this.rock, this.wet, this.seed, this.ready] = [rock, wet, s.seed, false];
     }
     const pools = this.rock === 'wide' && this.wet;
     this.nextFall -= dt * (0.5 + s.look.damp + s.look.pool);
-    if (this.nextFall < 0 && pools && k > 0.8) {
+    if (this.nextFall < 0 && pools && k > 0.8 && s.look.hot < 0.3) {
       this.nextFall = 5 + 11 * s.random();
       this.falls.push({ x: 0.2 + 2.0 * s.random(), z: 3.5 + 1.8 * s.random(), from: 1.5, t: 0 });
     }
@@ -268,7 +304,7 @@ export class Cave implements Pass {
     if (!b) return;
     const l = s.look;
     const flick = this.flare.v;
-    const bright = this.rock === 'narrow' ? 1.5 : this.rock === 'wide' ? 5.6 : 7.5;
+    const bright = this.rock === 'narrow' ? 1.25 : this.rock === 'wide' ? 3.9 : 4.6;
     const flame = times(this.colour(s), bright * flick * l.flame);
     let stone = mix3([0.40, 0.37, 0.34], [0.30, 0.34, 0.40], l.cold);
     stone = mix3(stone, [0.36, 0.28, 0.22], l.foul * 0.7);
@@ -281,7 +317,7 @@ export class Cave implements Pass {
     d.blend('none');
     this.lit.use(d, {
       uLens: LENS, uFlame: this.at(), uFlameCol: flame, uSway: [this.flare.x, this.flare.y], uStone: stone,
-      uMoss: times([0.17, 0.27, 0.13], l.damp), uAir: air, uReach: this.rock === 'narrow' ? 0.55 : this.rock === 'wide' ? 0.24 : 0.17,
+      uMoss: times([0.17, 0.27, 0.13], l.damp), uAir: air, uReach: this.rock === 'narrow' ? 0.6 : this.rock === 'wide' ? 0.36 : 0.27,
       uDeep: [...deep, (this.rock === 'halls' ? 0.20 : 0.055) * (1 + 1.6 * dark)], uHeat: [1, 0.22, 0.04, 0.32 * l.hot], uWetness: 0.35 + 0.65 * Math.max(l.damp, l.pool), uCrystal: l.crystal,
     }, [b.how.tex, b.what.tex]);
     full(pic);
@@ -308,7 +344,7 @@ export class Cave implements Pass {
     d.blend('add');
     this.lay_.use(d, {
       uLens: LENS, 'uRing[0]': ring, uHow2: [all, pools ? 1 : 0, 0.2 + 0.8 * Math.max(l.cold, l.damp), l.web], uFlame: at, uFlameCol: flame,
-      uMist: mix3(mix3([0.010, 0.013, 0.018], [0.012, 0.022, 0.016], l.damp), [0.05, 0.010, 0.002], l.hot), uBreath: 1 + 0.10 * Math.sin(s.T * 0.42) + 0.06 * Math.sin(s.T * 0.19 + 1), uFallen: 0,
+      uMist: mix3(mix3([0.010, 0.013, 0.018], [0.012, 0.022, 0.016], l.damp), [0.05, 0.010, 0.002], l.hot), uBreath: 1 + 0.10 * Math.sin(s.T * 0.42) + 0.06 * Math.sin(s.T * 0.19 + 1), uMolten: l.hot,
     }, [rock.tex, b.how.tex, b.what.tex]);
     full(d.to);
     // The dust, where the light is.

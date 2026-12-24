@@ -76,10 +76,10 @@ vec3 what(vec3 p, vec3 n) {
 
 const HALLS = `
 const float FAR = 90.0;
-const vec3 FLAME = vec3(1.7, -0.9, 5.0);
+const vec3 FLAME = vec3(1.25, -0.8, 5.6);
 const vec2 GRID = vec2(5.6, 6.4);
 float map(vec3 p) {
-  p.xz -= vec2(0.75, 3.1);
+  p.xz -= vec2(-2.55, 4.4);
   float worn = (fbm(p * 1.7 + uSeed) - 0.5) * 0.10 + (fbm(p * vec3(7.0, 7.0, 7.0)) - 0.5) * 0.012;
   vec2 q = p.xz - GRID * floor(p.xz / GRID + 0.5);
   // Pillars, eight-sided, on steps and under a head of steps; vaults from one to the next.
@@ -114,4 +114,4 @@ export function caveStage(rock: Rock, seed: number, wet: boolean): Stage {
   const head = 'uniform float uSeed, uWet;\n';
   return { id: `${rock} ${n} ${wet ? 1 : 0}`, glsl: head + (rock === 'narrow' ? NARROW : rock === 'wide' ? WIDE : HALLS), values: { uSeed: 3.7 + n * 17.3, uWet: wet ? 1 : 0 } };
 }
-export const FLAME_AT: Readonly<Record<Rock, readonly [number, number, number]>> = { narrow: [0.95, -0.55, 1.3], wide: [2.1, -0.75, 4.2], halls: [1.7, -0.9, 5.0] };
+export const FLAME_AT: Readonly<Record<Rock, readonly [number, number, number]>> = { narrow: [0.95, -0.55, 1.3], wide: [2.1, -0.75, 4.2], halls: [1.25, -0.8, 5.6] };
