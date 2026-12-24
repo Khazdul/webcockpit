@@ -299,7 +299,7 @@ function smial(fine: boolean, seed: number): Kit {
     const v = j / nv;
     const back = 0.6 * Math.sqrt(Math.max(0, 1 - (x / 0.62) ** 2)) + 0.02;
     const y = front(x) + (back - front(x)) * v;
-    const dome = brow(x) * (1 - v) + (0.355 + 0.1 * Math.sin(Math.PI * Math.min(1, v * 1.25))) * Math.max(0, 1 - (x / 0.6) ** 2.6) * v;
+    const dome = brow(x) * (1 - v) + (0.355 + 0.1 * Math.sin(Math.PI * Math.min(1, v * 1.25))) * Math.max(0, 1 - (Math.abs(x) / 0.6) ** 2.6) * v;
     const z = dome * (1 - v ** 3.4) + 0.012 * Math.sin(x * 11 + a1) * Math.sin(y * 9 + a2) * Math.sin(Math.PI * v);
     return [x, y, z - (v === 1 || i === 0 || i === nu ? 0.12 : 0)];
   };

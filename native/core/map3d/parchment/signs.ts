@@ -78,7 +78,7 @@ export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<v
   const out: [number, number[]][] = [];
   for (let r = 0; r < map.roomCount; r++) {
     if (map.z[r] === layer) {
-      const dark = inRock(o.inside[r]!) || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
+      const dark = (inRock(o.inside[r]!) && !o.earth[r]) || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
       found(map, r).slice(0, PLACES.length).forEach((k, i) => {
         const [x, y, from] = PLACES[i]!;
         out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from), k.tone, dark]]);

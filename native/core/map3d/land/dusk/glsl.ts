@@ -13,13 +13,13 @@ export const SKINS: readonly Skin[] = [
   { wall: [0.40, 0.325, 0.215], wallOf: S.PLASTER, roof: [0.165, 0.072, 0.040], roofOf: S.SHINGLE, cloth: [0.30, 0.07, 0.04], moss: 0.35 }, // 0 Bree, red
   { wall: [0.37, 0.27, 0.150], wallOf: S.PLASTER, roof: [0.092, 0.098, 0.112], roofOf: S.SHINGLE, cloth: [0.10, 0.16, 0.22], moss: 0.45 }, // 1 Bree, slate
   { wall: [0.44, 0.39, 0.300], wallOf: S.PLASTER, roof: [0.150, 0.108, 0.066], roofOf: S.SHINGLE, cloth: [0.12, 0.19, 0.08], moss: 0.7 }, // 2 Bree, old oak
-  { wall: [0.24, 0.215, 0.175], wallOf: S.RUBBLE, roof: [0.255, 0.200, 0.120], roofOf: S.THATCH, cloth: [0.28, 0.10, 0.05], moss: 0.4 }, // 3 cottage
+  { wall: [0.24, 0.215, 0.175], wallOf: S.RUBBLE, roof: [0.225, 0.178, 0.110], roofOf: S.THATCH, cloth: [0.28, 0.10, 0.05], moss: 0.4 }, // 3 cottage
   { wall: [0.40, 0.33, 0.215], wallOf: S.PLASTER, roof: [0.205, 0.165, 0.108], roofOf: S.THATCH, cloth: [0.12, 0.17, 0.09], moss: 0.6 }, // 4 cottage, old
   { wall: [0.47, 0.385, 0.215], wallOf: S.PLASTER, roof: [0.290, 0.222, 0.118], roofOf: S.THATCH, cloth: [0.36, 0.22, 0.05], moss: 0.3 }, // 5 hobbits
   { wall: [0.52, 0.50, 0.435], wallOf: S.PLASTER, roof: [0.110, 0.190, 0.185], roofOf: S.SCALE, cloth: [0.16, 0.24, 0.27], moss: 0.15 }, // 6 Elves
   { wall: [0.50, 0.49, 0.460], wallOf: S.PLASTER, roof: [0.185, 0.215, 0.275], roofOf: S.SCALE, cloth: [0.30, 0.31, 0.36], moss: 0.1 }, // 7 Elves of the Havens
   { wall: [0.205, 0.205, 0.215], wallOf: S.ASHLAR, roof: [0.150, 0.150, 0.158], roofOf: S.FLAG, cloth: [0.09, 0.13, 0.25], moss: 0.3 }, // 8 Dwarves
-  { wall: [0.20, 0.120, 0.062], wallOf: S.PLANK, roof: [0.285, 0.210, 0.112], roofOf: S.THATCH, cloth: [0.10, 0.20, 0.08], moss: 0.25 }, // 9 the North, Rohan
+  { wall: [0.20, 0.120, 0.062], wallOf: S.PLANK, roof: [0.215, 0.163, 0.093], roofOf: S.THATCH, cloth: [0.10, 0.20, 0.08], moss: 0.25 }, // 9 the North, Rohan
   { wall: [0.205, 0.200, 0.180], wallOf: S.RUBBLE, roof: [0.120, 0.105, 0.085], roofOf: S.SHINGLE, cloth: [0.16, 0.13, 0.09], moss: 1.0 }, // 10 ruins
   { wall: [0.110, 0.080, 0.058], wallOf: S.PLANK, roof: [0.085, 0.068, 0.055], roofOf: S.CLOTH, cloth: [0.180, 0.092, 0.060], moss: 0.1 }, // 11 orcs
   { wall: [0.34, 0.29, 0.21], wallOf: S.CLOTH, roof: [0.36, 0.30, 0.21], roofOf: S.CLOTH, cloth: [0.42, 0.35, 0.235], moss: 0.1 }, // 12 tents

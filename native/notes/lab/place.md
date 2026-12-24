@@ -35,6 +35,12 @@ dressed stone (dark, pale or grey by its words; one name, one floor), straight w
 the words have them and here and there where somebody lives. A smial has boards and walls of clay. The map knows the rock itself
 (`StyledRenderer.rock`), so the cave's light comes also where MUME says "indoors". The parchment inks a hall as it does a cave; the board is unchanged.
 
+**What lies over it** (`map3d/earth.ts`, `World.earth`, by room; `inside` stays as it is, so inside nothing differs): 0 rock; `MOUND` a hobbit's
+hole (Bag End, Brandy Hall, those in Bree), from outside a green mound, rooms side by side one hill, with a round door, round windows and a chimney
+(`TONE.turf`, the kinds `mound` and `hole`, `doorOf` in `land/hall.ts`); `COVERED` a cellar, crypt, sewer or tunnel in a town or a field: the ground goes on over it.
+By what is drawn within three rooms: hills, mountains or other natural caves mean rock. Moria, Goblin-town and wild caves stay rock. About 80 rooms
+are mounds and 900 covered; a few natural caves that hang together with cellars are covered too. The parchment draws both like buildings.
+
 Cost: 1 to 2 ms more a frame in the thick of Moria (5.6-6.7 to 7.4 ms at 1800 x 1280). Look: `tools/map3d/look.mjs` at "The Royal Antechamber", or in
 the lab's stand-in `goto The Royal Antechamber`. Not done: stairs, furniture.
 

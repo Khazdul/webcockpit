@@ -67,7 +67,7 @@ export function* rockOf(o: World, room: Int32Array = o.room): Generator<void, Ui
   const cave = new Uint8Array(size);
   yield* parts(size, (c) => {
     const r = room[c]!;
-    if (r >= 0 && (inRock(o.inside[r]!) || (o.inside[r] !== 0 && o.islands[o.island[r]!]!.inside === CAVE))) cave[c] = 1;
+    if (r >= 0 && ((inRock(o.inside[r]!) && !o.earth[r]) || (o.inside[r] !== 0 && !o.earth[r] && o.islands[o.island[r]!]!.inside === CAVE))) cave[c] = 1;
   });
   /** Cells to the nearest place where `d` is 0. */
   const far = function* (d: Float32Array): Generator<void> {

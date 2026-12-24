@@ -37,13 +37,8 @@ void main() {
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
-  if (k.b == 3 && t.a > 0.3 && uCave < 0.5) {
-    // A hole with a hill or a mound over it: the ground goes on round that as if there were none.
-    vec2 f = fract(at) - 0.5, m = abs(f);
-    off += m.x > m.y ? vec2(sign(f.x) * (1.0 - 2.0 * m.x), 0.0) : vec2(0.0, sign(f.y) * (1.0 - 2.0 * m.y));
-    k = ivec4(0, 0, 1, 0);
-    t.a = 0.0;
-  }
+  // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
+  if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);

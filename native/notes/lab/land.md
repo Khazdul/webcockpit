@@ -60,4 +60,14 @@ Films: `look.mjs` with `film` in a shot (`seconds`, `sky` by the second, `walk`)
 
 - Bridges longer than a room, covered ones (they are houses in the map) and rope bridges over a gully are not made.
 
+**The lag under the mouse (24 Dec).** The map's thread took one message between two pictures. A mouse says 1000 things a second; once a picture took longer than about 15 ms the rest
+stood in line, and the map went on turning 3 s after the hand had let go. Now all that waits is heard before a picture is drawn (`app/src/map.rs`, commit 58a570e3, alone, for `main`: its flat map
+is quick enough not to show it). `disable_throttling` had no part in it. The picture itself then keeps to 13 ms (`pace.ts`, the budget in `ground3d.md`).
+
+**A map pane dragged larger.** Its frame's sheet is painted some pictures later than the pane has its size, and the map's picture comes one or two later. The core now says with the layout where
+the frame will be (`frames`), and the window draws the old one out to it, corners and hood untouched (`gfx.rs` `stretched`); the old map picture lies with its middle in the pane's
+middle, and the strip it lacks (10 px a side at a hand's pace) is its own edge mirrored. It holds for floating frames of every pane and for the map in docks.
+
+Not tried: on battery, on a real screen with the owner's own hand, the map in a window of its own.
+
 Next: smoke and birds on the parchment, drawn.

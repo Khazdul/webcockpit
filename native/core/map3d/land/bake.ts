@@ -69,7 +69,7 @@ Land landAt(vec2 p) {
   for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
     ivec4 k = cellAt(c + ivec2(i - 1, j - 1));
     float w = wx[i] * wy[j];
-    if (k.r >= 7 && k.r <= 10 && k.b != 3) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
+    if (k.r >= 7 && k.r <= 10 && k.b != 3 && k.b != 5) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
     if (k.b == 3) l.rock += w;
     float s = w * w * w;
     if (k.r == 2) l.w[5] += s;
@@ -279,14 +279,14 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
         }
       }
       g = count.indexOf(Math.max(...count));
-      if (r >= 0 && inRock(o.inside[r]!)) g = count[4]! + count[3]! > count[0]! ? 4 : g;
+      if (r >= 0 && inRock(o.inside[r]!) && !o.earth[r]) g = count[4]! + count[3]! > count[0]! ? 4 : g;
     }
     // (The river goes on under a bridge and a ferry.)
     const over = grown.bridges.has(r) || grown.ferries.has(r);
     cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
-    // 0: no room, 1: under the sky, 2: a house, 3: a cave.
-    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : 1 + Math.min(CAVE, o.inside[r]!);
+    // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
+    cells[c * 4 + 2] = r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
     cells[c * 4 + 3] = r < 0 || over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;

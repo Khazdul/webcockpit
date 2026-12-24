@@ -12,7 +12,8 @@ import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
-import { torchAlong, torchOn } from './hall';
+import { MOUND } from '../earth';
+import { TURN, doorOf, torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 
 /** What a room's name says of what stands there. */
@@ -300,6 +301,12 @@ export class Life {
       if (inRock(o.inside[r]!)) {
         const what = burns(map, r);
         if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, UNDER);
+        const door = o.earth[r] === MOUND ? doorOf(o, r) : -1;
+        if (door >= 0 && grown.built) {
+          // (Out of its chimney: shapes.ts `hole`.)
+          const [c, s] = [Math.cos(TURN[door]!), Math.sin(TURN[door]!)];
+          put(this.spots, x, y, x + 0.5 + c * 0.165 - s * 0.105, y + 0.5 + s * 0.165 + c * 0.105, 0.5, Puff.SMOKE, seed, 0);
+        }
         if (o.inside[r] === HALL) {
           const d = torchOn(o, r, seed);
           if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), UNDER);

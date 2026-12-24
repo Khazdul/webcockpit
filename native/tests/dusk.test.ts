@@ -6,7 +6,7 @@ import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/hall
 import { homeModel } from '../core/map3d/land/dusk/houses';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
 import { CORNER, type Model } from '../core/map3d/land/dusk/kit';
-import { EACH, Placing, covered } from '../core/map3d/land/dusk/place';
+import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { Grown } from '../core/map3d/land/grow';
 import { whole } from '../core/map3d/slow';
@@ -53,7 +53,7 @@ describe('the near view, the film at dusk', () => {
     expect(folkAt(o, l, 338, -245)).toBe(FOLK.NORTH);
     expect(folkAt(o, l, 463, -82)).toBe(FOLK.ORC);
 
-    const grown = new Grown(o, false, covered(o));
+    const grown = new Grown(o, false);
     whole(grown.grow());
     const placing = new Placing(o, grown, l);
     whole(placing.all());

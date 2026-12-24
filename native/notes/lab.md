@@ -72,7 +72,7 @@ Tracks of this round, each in its worktree: `settings` (in lab-notices), `search
 
 Chosen on the question page, 2026-12-24, 20:00: the Mapper tab in three pages (A); nothing behind the text under any roof, houses too; the weather
 behind the text is on from the start for a new player. The search's rows: Set destination and Mark as icons at the right with what they do and their key on hover; Mark is a toggle and
-several can be on; distance in locate life's words (Very near, Near, Far away …), the steps on hover.
+several can be on; distance in locate life's words (Very near, Near, Far away …), the steps on hover. The halls in the rock (Moria): right as they are.
 
 ## Rules for every track
 

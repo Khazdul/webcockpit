@@ -12,7 +12,7 @@ import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
 import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
-import { NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
+import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
@@ -608,7 +608,7 @@ void main() {
           if (to === T.ROAD || to === T.CITY || what === SIDE.DOOR) way |= 1 << d;
         } else if (what !== SIDE.WALL) way |= 1 << d;
       }
-      cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (o.inside[r]! << 5);
+      cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | ((o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
       cells[c * 4 + 2] = way;
       cells[c * 4 + 3] = open;
@@ -796,7 +796,7 @@ void main() {
         if (d > 3 || map.z[from] !== f.layer || x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
         const [dx, dy] = D[d]!;
         const [tx, ty] = [map.x[to]! + 0.5, map.y[to]! + 0.5];
-        const pale = inRock(o.inside[from]!);
+        const pale = (inRock(o.inside[from]!) && !o.earth[from]);
         const c = pale ? ([0.6, 0.47, 0.31] as const) : ([0.2, 0.1, 0.07] as const);
         let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
         if (a < 0.05) continue;

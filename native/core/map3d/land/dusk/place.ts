@@ -7,9 +7,10 @@
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
-import { BUILDING, HALL, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
+import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../../world';
 import { DX, DY } from '../crossing';
-import { smial } from '../hall';
+import { MOUND } from '../../earth';
+import { doorOf } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, type Home, type Lands, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
@@ -37,25 +38,20 @@ const FACE = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
-/** Rooms in the rock that have something over them, seen from under the sky: a hobbits' hill, a mound with a door, not bare rock. */
-export function covered(o: World): Uint8Array {
-  const out = new Uint8Array(o.map.roomCount);
-  for (const l of holes(o)) for (const r of l) out[r] = 1;
-  return out;
-}
+/** Hobbits' holes that lie side by side: one green hill over them, seen from under the sky (earth.ts). */
 function* holes(o: World): Generator<number[]> {
   const { map } = o;
   const seen = new Uint8Array(map.roomCount);
   for (let s = 0; s < map.roomCount; s++) {
-    if (seen[s] || map.z[s] !== 0 || !inRock(o.inside[s]!)) continue;
+    if (seen[s] || map.z[s] !== 0 || o.earth[s] !== MOUND) continue;
     const l = [s];
     seen[s] = 1;
     for (let i = 0; i < l.length; i++) for (let d = 0; d < 4; d++) {
       const [x, y] = [map.x[l[i]!]! + DX[d]! - o.x0, map.y[l[i]!]! + DY[d]! - o.y0];
       const to = x < 0 || y < 0 || x >= o.w || y >= o.h ? -1 : o.room[y * o.w + x]!;
-      if (to >= 0 && !seen[to] && inRock(o.inside[to]!)) (seen[to] = 1), l.push(to);
+      if (to >= 0 && !seen[to] && o.earth[to] === MOUND) (seen[to] = 1), l.push(to);
     }
-    if (l.length === 1 || (l.length <= 14 && l.filter((r) => o.inside[r] === HALL && smial(o, r)).length * 2 > l.length)) yield l;
+    yield l;
   }
 }
 /** `group` of what lies over them (glsl.ts). */
@@ -70,10 +66,7 @@ export interface Placed {
 
 export class Placing {
   readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats() };
-  private readonly over: Uint8Array;
-  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {
-    this.over = covered(o);
-  }
+  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {}
 
   private add(key: Key, x: number, y: number, turn: number, size: number, high: number, skin: number, group: number, seed: number, ax = x, ay = y): void {
     let of = this.out.lists.get(key);
@@ -122,7 +115,6 @@ export class Placing {
     let i = 5000;
     for (const l of holes(o)) {
       this.house(i++, l, OVER);
-      for (const r of l) this.spot(map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 0.5, 0.5, SPOT.PAVED, 1, 1);
       if (i % 16 === 0) yield;
     }
     let n = 0;
@@ -151,11 +143,12 @@ export class Placing {
     if (l.length === 1) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = homeOf(names[0]!, folk, v);
+      const home = id === OVER ? 'smial' : homeOf(names[0]!, folk, v);
       const skins = SKINS[home];
       skin = skins[Math.floor(chance(x, y, 8) * skins.length)]!;
       let face = 1;
       for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
+      if (id === OVER) face = doorOf(o, r) < 0 ? face : doorOf(o, r);
       const s = 0.98 + 0.08 * chance(x, y, 6);
       const other = OTHERS.has(home) && chance(x, y, 12) < 0.45;
       this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'smial' || home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
@@ -176,10 +169,11 @@ export class Placing {
           const p = pieceFor(goes);
           if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
           if (goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
+          const door = id === OVER ? doorOf(o, r) : -1;
           for (let d = 0; d < 4; d++) {
             const to = this.beside(r, d);
             if (in_.has(to)) continue;
-            if (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE)) {
+            if (d === door || (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE))) {
               this.add(`${inn && !doors++ ? 'inn' : 'porch'}:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
             } else if (stacks < Math.ceil(l.length / 4) && chance(g, i * 4 + d, 31) < 0.5 && (to < 0 || o.inside[to] === OUTSIDE)) {
               stacks++;
@@ -264,7 +258,7 @@ export class Placing {
         const mine = (o.side[r * 4 + d]! & 7) === s;
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
         // (A house has its own door; a hidden one is always told of.)
-        if (to >= 0 && (o.inside[to] === BUILDING || this.over[to]) && !secret) continue;
+        if (to >= 0 && (o.inside[to] === BUILDING || o.earth[to] === MOUND) && !secret) continue;
         this.add(`yard:${GATES[folk]!}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
         continue;
       }

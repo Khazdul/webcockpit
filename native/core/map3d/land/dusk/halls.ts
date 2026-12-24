@@ -75,6 +75,20 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
     if (xs[i]! * ys[j]! >= 0 && (xs[i]! >= 0 && ys[j]! >= 0 || xs[i + 1]! <= 0 && ys[j + 1]! <= 0)) k.tri(a, b, c, part, undefined, s.soft).tri(a, c, d, part, undefined, s.soft);
     else k.tri(a, b, d, part, undefined, s.soft).tri(b, c, d, part, undefined, s.soft);
   }
+  if (roof === 'straw') {
+    // The ridge: a thick roll of it along every wing, tied down with rods.
+    const [z, low] = [s.ridge + 0.03, s.eave + (s.ridge - s.eave) * s.bend(0.105 / far) + 0.004];
+    [arms.n, arms.e, so, w].forEach((goes, q) => {
+      const l = goes ? 0.5 : piece === 'end' ? 0.1 : 0;
+      if (l) k.put(0, 0, 0, [0, -Math.PI / 2, Math.PI, Math.PI / 2][q]!, () => {
+        for (const m of [-1, 1]) {
+          const [a, b] = m > 0 ? [0, l] : [l, 0];
+          k.quad([m * 0.105, a, low], [m * 0.105, b, low], [0, b, z], [0, a, z], M.HAY, { soft: 0.4 });
+          if (fine) for (const t of [0.12, 0.29, 0.46]) if (t < l) k.quad([m * 0.112, t - (m > 0 ? 0.009 : -0.009), low - 0.004], [m * 0.112, t + (m > 0 ? 0.009 : -0.009), low - 0.004], [0, t + (m > 0 ? 0.009 : -0.009), z + 0.006], [0, t - (m > 0 ? 0.009 : -0.009), z + 0.006], M.BEAM);
+        }
+      });
+    });
+  }
   const thick = roof === 'straw' ? 0.06 : 0.035;
   const sides = [[0, n, w, e], [1, e, n, so], [2, so, e, w], [3, w, so, n]] as const; // which, goes on, what is to its right and left seen from outside
   for (const [q, goes, rightOn, leftOn] of sides) {
