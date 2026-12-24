@@ -5,6 +5,7 @@ import type { MapData } from '../../src/map/model';
 import { defaultView, pxPerRoom } from '../../src/map/view';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
+import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -143,5 +144,39 @@ describe('the light', () => {
     for (let i = 0; i < 30; i++) l.step(0.1);
     expect(l.now.night).toBe(0);
     expect(l.step(0.1)).toBe(false);
+  });
+});
+
+describe('what grows and stands in the landscape', () => {
+  const grown = () => {
+    const g = new Grown(o);
+    while (!g.step(50));
+    return new Map(KINDS.map((k) => [k, g.of(k)]));
+  };
+  it('is the same every time, and not too much of it', () => {
+    const [a, b] = [grown(), grown()];
+    let n = 0;
+    for (const k of KINDS) {
+      expect(Buffer.from(a.get(k)!.data.buffer).equals(Buffer.from(b.get(k)!.data.buffer)), k).toBe(true);
+      expect(a.get(k)!.data.length / EACH, k).toBe(a.get(k)!.start.at(-1));
+      n += a.get(k)!.data.length / EACH;
+    }
+    expect(n).toBeGreaterThan(100_000);
+    expect(n).toBeLessThan(600_000);
+  });
+  it('leaves the middle of a room and its ways out open', () => {
+    const all = grown();
+    for (const k of ['oak', 'pine', 'birch', 'gnarl'] as const) {
+      const d = all.get(k)!.data;
+      for (let i = 0; i < d.length; i += EACH) {
+        const [x, y] = [d[i]!, d[i + 1]!];
+        const r = roomOn(o, x, y, 0);
+        if (r < 0) continue;
+        const [u, v] = [x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5];
+        expect(Math.max(Math.abs(u), Math.abs(v))).toBeGreaterThan(0.28);
+        const s = Math.abs(u) > Math.abs(v) ? (u > 0 ? 2 : 3) : v > 0 ? 0 : 1;
+        if ((o.side[r * 4 + s]! & 7) !== SIDE.WALL) expect(Math.min(Math.abs(u), Math.abs(v))).toBeGreaterThan(0.2);
+      }
+    }
   });
 });

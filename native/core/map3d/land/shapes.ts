@@ -4,7 +4,7 @@
 // A corner is 7 numbers: place, normal, part (what it is made of: P). A thing
 // stands on z = 0 and is about 1 high; walls lie along x from -0.5 to 0.5.
 
-export const P = { BARK: 0, LEAF: 1, STONE: 2, PLASTER: 3, ROOF: 4, WINDOW: 5, WOOD: 6, LAMP: 7 } as const;
+export const P = { BARK: 0, LEAF: 1, STONE: 2, PLASTER: 3, ROOF: 4, WINDOW: 5, WOOD: 6, CHIMNEY: 7 } as const;
 type V = readonly [number, number, number];
 
 const rand = (seed: number): (() => number) => {
@@ -143,7 +143,7 @@ export function shapes(): Shapes {
     h.box(x - 0.025, x + 0.025, -0.36, -0.31, -0.3, 0.42, P.WOOD);
     h.box(x - 0.025, x + 0.025, 0.31, 0.36, -0.3, 0.42, P.WOOD);
   }
-  h.box(0.2, 0.31, 0.06, 0.17, 0.5, 1.0, P.STONE);
+  h.box(0.2, 0.31, 0.06, 0.17, 0.5, 1.0, P.CHIMNEY);
   h.box(-0.09, 0.09, -0.365, -0.33, -0.2, 0.3, P.WOOD);
   for (const x of [-0.27, 0.27]) h.quad([x - 0.07, -0.345, 0.12], [x + 0.07, -0.345, 0.12], [x + 0.07, -0.345, 0.29], [x - 0.07, -0.345, 0.29], P.WINDOW);
   for (const s of [-1, 1]) {

@@ -59,27 +59,27 @@ export function lightOf(s: Readonly<SkyNow>): Light {
   // From the east over the south to the west, but never straight behind the eye: the land needs its shadows.
   const turn = mix(82, 278, u) + (u < 0.5 ? -1 : 1) * 14 * Math.sin(Math.PI * u);
   const az = (turn * Math.PI) / 180;
-  const height = up ? mix(11, 47, Math.sin(Math.PI * u)) : mix(26, 46, Math.sin(Math.PI * u));
+  const height = up ? mix(11, 41, Math.sin(Math.PI * u)) : mix(26, 46, Math.sin(Math.PI * u));
   const el = (height * Math.PI) / 180;
   const dir: V3 = [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)];
   const cloud = s.weather === ' ' || s.weather === null ? 0 : s.weather === '~' ? 0.65 : s.weather === '"' ? 1 : 0.85;
   const fog = s.fog === '=' ? 1 : s.fog === '-' ? 0.55 : 0;
   const low = up ? 1 - ramp(0.02, 0.2, Math.min(u, 1 - u)) : 0;
 
-  const high: V3 = mix3([2.65, 2.4, 2.02], [2.7, 1.42, 0.62], low);
+  const high: V3 = mix3([2.75, 2.25, 1.6], [2.8, 1.3, 0.5], low);
   const dawn = up ? Math.max(0.35, s.day) : 0;
-  const moon = 0.12 + 0.42 * s.moon;
+  const moon = 0.22 + 0.55 * s.moon;
   let sun: V3 = up ? [high[0] * dawn, high[1] * dawn, high[2] * dawn] : [0.55 * moon, 0.74 * moon, 1.15 * moon];
   const dim = 1 - 0.8 * cloud;
   sun = [sun[0] * dim, sun[1] * dim, sun[2] * dim];
   const day = s.day;
-  let sky = mix3([0.05, 0.075, 0.14], mix3([0.44, 0.56, 0.78], [0.5, 0.42, 0.5], low), day);
-  let ground = mix3([0.025, 0.028, 0.04], mix3([0.3, 0.26, 0.19], [0.3, 0.19, 0.14], low), day);
+  let sky = mix3([0.085, 0.12, 0.2], mix3([0.3, 0.4, 0.56], [0.34, 0.31, 0.42], low), day);
+  let ground = mix3([0.035, 0.042, 0.06], mix3([0.2, 0.17, 0.12], [0.22, 0.14, 0.1], low), day);
   const grey = 0.45 * cloud * day;
   sky = mix3(sky, [0.6, 0.64, 0.7], grey);
   ground = mix3(ground, [0.27, 0.27, 0.27], grey);
-  let mist = mix3([0.017, 0.022, 0.038], mix3([0.25, 0.33, 0.42], [0.4, 0.27, 0.23], low), day);
-  mist = mix3(mist, mix3([0.03, 0.034, 0.045], [0.34, 0.37, 0.41], day), 0.7 * Math.max(cloud, fog));
+  let mist = mix3([0.017, 0.022, 0.038], mix3([0.135, 0.165, 0.185], [0.2, 0.15, 0.14], low), day);
+  mist = mix3(mist, mix3([0.03, 0.034, 0.045], [0.2, 0.22, 0.24], day), 0.7 * Math.max(cloud, fog));
   const roofed = s.place === 'cave' || s.place === 'building';
   return {
     dir, sun, sky, ground, mist,
@@ -87,8 +87,8 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     night: 1 - day,
     wet: s.weather === "'" ? 0.7 : s.weather === '"' ? 1 : 0,
     snow: s.weather === '*' ? 1 : 0,
-    outside: roofed ? 0.35 : 1,
-    lantern: Math.max(1 - day, roofed ? 0.9 : 0, 0.12),
+    outside: roofed ? 0.1 : 1,
+    lantern: Math.max(1 - day, s.place === 'cave' ? 0.9 : roofed ? 0.35 : 0, 0.12),
     time: 0,
   };
 }
@@ -179,7 +179,10 @@ vec3 shown(vec3 c) {
   // Soft in the lights (Hable's curve fitted by Narkowicz, a little milder), then sRGB.
   c *= 0.62;
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
-  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+  c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+  // A little of ink and lantern: less colour, cool in the shade, warm in the light.
+  float g = dot(c, vec3(0.3, 0.59, 0.11));
+  return clamp(mix(vec3(g), c, 0.86) * mix(vec3(0.90, 0.95, 1.0), vec3(1.02, 0.99, 0.93), smoothstep(0.15, 0.65, g)), 0.0, 1.0);
 }
 `;
 

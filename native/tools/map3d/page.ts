@@ -122,10 +122,11 @@ Object.assign(window, {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }
+    const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

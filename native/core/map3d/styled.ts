@@ -20,6 +20,9 @@ import { Overlay } from './overlay';
 import type { Frame, MakeStyle, Style } from './style';
 import { type World, heightAt, roomOn, worldOf } from './world';
 
+/** So many dots at most are drawn in 3D. */
+const FULL = 4.4e6;
+
 export interface StyledHost {
   gl: GL;
   assets: AssetResolver;
@@ -53,8 +56,10 @@ export class StyledRenderer implements Renderer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
-  /** Dots of the 3D picture to one of the screen's: less on a very large picture (`settle`). */
-  sharp = 1;
+  /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
+  private get sharp(): number {
+    return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+  }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
   frames = 0;

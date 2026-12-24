@@ -122,6 +122,10 @@ export class Grown {
     this.wood = woods(o);
   }
 
+  /** In a house of few rooms, which has a roof. */
+  small(r: number): boolean {
+    return this.group[r]! >= 0 && this.size[this.group[r]!]! <= ROOFED;
+  }
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
     let of = this.lists.get(kind);
     if (!of) this.lists.set(kind, (of = new Map()));
@@ -168,9 +172,10 @@ export class Grown {
     // Needles take over as the land rises.
     const high = o.corner[(iy - o.y0) * (o.w + 1) + ix - o.x0]! > 1.7 + p * 1.2;
     const s = size * (0.78 + 0.5 * v);
-    if (w === 4) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
+    if (high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.25, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
+    else if (w === 4) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
     else if (w === 3) this.add(p < 0.8 ? 'gnarl' : 'oak', x, y, turn, s * 1.12, s * 1.12, s * 1.05, TONE.mirk + v);
-    else if (w === 1 || high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.3, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
+    else if (w === 1) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.3, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
     else if (w === 2) this.add(p < 0.75 ? 'birch' : 'oak', x, y, turn, s, s, s * 1.15, TONE.birch + v);
     else if (p < 0.62) this.add('oak', x, y, turn, s, s, s, TONE.oak + v);
     else if (p < 0.8) this.add('oak', x, y, turn, s * 0.9, s * 0.9, s * 1.12, TONE.beech + v);
@@ -187,7 +192,7 @@ export class Grown {
     let trees = 0;
     let bushes = 0;
     let rocks = 0;
-    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 5 : 7, 1];
+    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 7 : 9, 1];
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
     else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
@@ -199,7 +204,7 @@ export class Grown {
       const p = this.spot(r, x, y, k, k < trees ? 0.1 : 0.05);
       if (!p) continue;
       const v = chance(x, y, k + 20);
-      if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? 0.54 : 0.46);
+      if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? (r < 0 ? 0.56 : 0.48) : 0.44);
       else if (k < trees + bushes) {
         const s = t === T.ROAD ? 0.09 : 0.11 + 0.08 * v;
         this.add('bush', p[0], p[1], v * 6.28, s * 1.2, s * 1.2, s, (t === T.HILLS || (t === T.BRUSH && v > 0.6) ? TONE.heather : TONE.bush) + v * 0.99);
@@ -250,7 +255,7 @@ export class Grown {
       }
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
       const [a, b] = [o.map.terrain[r]!, o.map.terrain[to]!];
-      if (isWet(a) && isWet(b)) {
+      if (isWet(a) || isWet(b)) {
         // Stones in the stream.
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
       } else if (a === T.MOUNTAINS || b === T.MOUNTAINS || (a === T.HILLS && b === T.HILLS)) {
@@ -285,13 +290,13 @@ export class Grown {
   private building(r: number, x: number, y: number): void {
     const { o } = this;
     const g = this.group[r]!;
-    const small = this.size[g]! <= ROOFED;
+    const small = this.small(r);
     const id = g + 1;
     if (small) {
       // Its door to where one comes in.
       let face = 1;
       for (const d of [2, 3, 0, 1] as const) if ((o.side[r * 4 + d]! & 7) !== SIDE.WALL && beside(o, r, d) >= 0 && o.inside[beside(o, r, d)] === OUTSIDE) face = d;
-      const v = chance(x, y, 5) * 0.99;
+      const v = chance(g, 3, 5) * 0.99;
       const s = 0.8 + 0.1 * chance(x, y, 6);
       this.add('house', x + 0.5, y + 0.5, [Math.PI, 0, Math.PI / 2, -Math.PI / 2][face]!, s, s, s * (0.86 + 0.2 * v), [TONE.plaster, TONE.plaster, TONE.timber, TONE.stone][Math.floor(chance(x, y, 8) * 4)]! + v, id);
     }

@@ -9,7 +9,7 @@ import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet }
 import { BUILDING, type World } from '../world';
 import { Baked } from './bake';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
-import { shapes } from './shapes';
+import { type Shapes, shapes } from './shapes';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 
 const TILED = /* glsl */ `
@@ -39,6 +39,7 @@ const LAND_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow;
 uniform float uPx; // device px a room
+uniform float uHouses; // uOutside for what is in a house
 ${GRID}
 ${LIGHT_GLSL}
 ${SHADOW_GLSL}
@@ -50,7 +51,7 @@ vec3 skyIn(vec3 r) { return mix(uMist.rgb * 1.1, uSkyCol * 0.95, clamp(r.z * 1.4
 
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
-  vec4 d1 = tiled(vP.xy * 0.37), d2 = tiled(vP.xy * 1.9), d3 = tiled(vP.xy * 6.3);
+  vec4 d1 = tiled(mat2(0.36, 0.1, -0.1, 0.36) * vP.xy), d2 = tiled(mat2(1.25, 0.83, -0.83, 1.25) * vP.xy), d3 = tiled(mat2(2.6, -4.4, 4.4, 2.6) * vP.xy);
   float near = smoothstep(9.0, 40.0, uPx), close = smoothstep(50.0, 160.0, uPx);
   // The paint's edges are broken by the grain, so that they are sharp near by.
   vec2 off = ((d2.rg - 0.5) * 0.05 + (d3.rg - 0.5) * 0.035) * near;
@@ -58,13 +59,21 @@ void main() {
   vec3 a = c.rgb * c.rgb;
   float water = smoothstep(0.42, 0.62, c.a);
   vec4 g = groundOf(vP.xy);
-  a *= mix(1.0, 0.72 + 0.56 * d2.b, near) * mix(1.0, 0.7 + 0.6 * d3.b, close) * (0.86 + 0.28 * d1.b);
+  a *= mix(1.0, 0.82 + 0.36 * d2.b, near) * mix(1.0, 0.86 + 0.28 * d3.b, close) * (0.86 + 0.28 * d1.b);
 
   vec2 at = vP.xy - uGrid.xy;
+  // Close to: blades and tufts, that stand up in the picture.
+  if (uPx > 45.0) {
+    float blade = tiled(vec2(vP.x * 15.0 + d3.b * 0.5, vP.y * 5.0 + d2.b)).b;
+    a *= mix(1.0, 0.62 + 0.8 * blade, close * smoothstep(0.02, 0.06, a.g - a.b) * 0.8);
+  }
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   float far = texture(uFar, uv).r * 32.0;
   bool room = k.b > 0;
+
+  // The small house one stands in has a floor of planks.
+  if (k.b == 2 && k.a == 1 && uHouses > uOutside && floor(vP.xy) == floor(uLantern.xy)) a = vec3(0.26, 0.165, 0.09) * (0.7 + 0.6 * d3.b) * (0.7 + 0.3 * smoothstep(0.02, 0.09, abs(fract(at.x * 6.0) - 0.5)));
 
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
@@ -76,16 +85,17 @@ void main() {
     float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
     n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
     float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
-    vec3 l = vec3(0.32, 0.37, 0.48) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
+    vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
     col = a * (l + vec3(3.0, 1.25, 0.38) * glow + lantern(vP, n));
   } else {
     n = normalize(n + vec3((d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.55 * close, 0.0) * near * (1.0 - water));
-    float sh = sunAt(vP, n);
+    // (The trees are low round the character, and so are their shadows.)
+    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy))));
     float ao = g.a;
     a *= mix(1.0, 0.62, uNow.y * (1.0 - water));
     a = mix(a, vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * (1.0 - water) * smoothstep(0.5, 0.9, n.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao);
-    if (k.b == 2) col += a * vec3(1.9, 0.95, 0.4) * uNow.x * (0.35 + 0.65 * max(0.0, 1.0 - 1.6 * length(fract(at) - 0.5)));
+    if (k.b == 2) col += a * vec3(1.5, 0.75, 0.3) * uNow.x * (k.a == 1 ? 0.35 : 1.0) * (0.3 + 0.65 * max(0.0, 1.0 - 1.6 * length(fract(at) - 0.5)));
     if (water > 0.01) {
       // It runs where the map says, in two turns that take over from each other.
       vec3 fl = texture(uFlow, uv).rgb;
@@ -102,13 +112,13 @@ void main() {
       float spec = pow(max(0.0, dot(wn, h)), 180.0) * 5.0 + pow(max(0.0, dot(wn, h)), 26.0) * 0.12;
       vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
-      float edge = smoothstep(0.98, 0.6, c.a) * smoothstep(0.45, 0.6, c.a);
+      float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
       float foam = smoothstep(0.6, 0.78, fine.b * 0.6 + big.b * 0.4 + edge * 0.22 + fl.b * 0.3) * (edge * 0.8 + fl.b) * near;
       wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.75, clamp(foam, 0.0, 0.8));
       col = mix(col, wat, water);
     }
     // A cave's own land lies in its shade.
-    col = mix(uMist.rgb * 0.35 + col * 0.1, col, k.b == 2 ? 1.0 : uOutside);
+    col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
   }
 
   // The map in the land: each room's edge, a fine line of shade; what is no room is a little dimmer.
@@ -118,7 +128,11 @@ void main() {
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
   float gone = smoothstep(3.0, 15.0, far + (drift - 0.5) * 11.0);
-  o = vec4(shown(misty(col, vP, gone)), 1.0);
+  vec3 c2 = misty(col, vP, gone);
+  // The mist is a sea of clouds, with light on its waves, and still where the land ends.
+  vec2 cl = tiled(vP.xy * 0.034 + uNow.w * 0.0009).rg - 0.5;
+  c2 *= 1.0 + gone * smoothstep(24.0, 14.0, far) * (dot(cl, uSunDir.xy) * 0.75 + (drift - 0.5) * 0.7);
+  o = vec4(shown(c2), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -130,6 +144,7 @@ layout(location = 3) in vec4 aI; // x, y, turned, size x
 layout(location = 4) in vec4 aJ; // size y, size z, tone, group
 uniform mat4 uView;
 uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
+uniform vec2 uYou;
 ${GRID}
 out vec3 vP;
 out vec3 vN;
@@ -137,7 +152,9 @@ out float vHigh;
 flat out vec2 vPart;
 flat out vec4 vSeed;
 void main() {
-  vec3 q = aAt * vec3(aI.w, aJ.xy) * uHow.y;
+  // Low where the character stands: nobody is lost in the wood.
+  float by = ${how === 'stand' ? 'abs(aJ.w) > 0.5 ? 1.0 : mix(0.42, 1.0, smoothstep(0.45, 1.7, distance(aI.xy, uYou)))' : '1.0'};
+  vec3 q = aAt * vec3(aI.w, aJ.xy) * uHow.y * by;
   float c = cos(aI.z), s = sin(aI.z);
   vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
   vec3 m = aN / max(vec3(aI.w, aJ.xy), vec3(1e-3));
@@ -163,7 +180,7 @@ void main() {
 
 const THING_FS = /* glsl */ `#version 300 es
 precision highp float;
-uniform float uPx;
+uniform float uPx, uHouses;
 uniform sampler2D uFar;
 uniform vec4 uGrid;
 ${LIGHT_GLSL}
@@ -176,10 +193,10 @@ flat in vec2 vPart;
 flat in vec4 vSeed;
 out vec4 o;
 const vec3 TONE[20] = vec3[20](
-  vec3(0.095, 0.150, 0.030), vec3(0.150, 0.165, 0.034), vec3(0.030, 0.080, 0.040), vec3(0.034, 0.066, 0.050), vec3(0.185, 0.200, 0.050),
-  vec3(0.040, 0.060, 0.030), vec3(0.480, 0.300, 0.040), vec3(0.075, 0.120, 0.032), vec3(0.150, 0.080, 0.090), vec3(0.185, 0.175, 0.165), vec3(0.09),
-  vec3(0.420, 0.355, 0.255), vec3(0.200, 0.130, 0.075), vec3(0.250, 0.235, 0.215), vec3(0.205, 0.195, 0.175), vec3(0.125, 0.120, 0.135), vec3(0.135, 0.120, 0.108),
-  vec3(0.190, 0.105, 0.048), vec3(0.150, 0.080, 0.190), vec3(0.5));
+  vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
+  vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
+  vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
+  vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5));
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
@@ -211,19 +228,20 @@ void main() {
   } else if (part == 3) { a *= 0.85 + 0.3 * g.b; ao = mix(0.55, 1.0, smoothstep(0.0, 0.35, vHigh)); }
   else if (part == 4) {
     // Thatch, shingles or slate.
-    a = vSeed.y < 0.4 ? vec3(0.30, 0.215, 0.105) : vSeed.y < 0.75 ? vec3(0.225, 0.095, 0.055) : vec3(0.12, 0.13, 0.15);
-    a *= (0.8 + 0.4 * vSeed.x) * (0.72 + 0.3 * step(0.25, fract(vHigh * 22.0)) + 0.35 * (g2.b - 0.5));
+    a = vSeed.x < 0.4 ? vec3(0.235, 0.175, 0.095) : vSeed.x < 0.72 ? vec3(0.165, 0.078, 0.048) : vec3(0.105, 0.112, 0.125);
+    a *= (0.8 + 0.4 * vSeed.y) * (0.72 + 0.3 * step(0.25, fract(vHigh * 22.0)) + 0.35 * (g2.b - 0.5));
   } else if (part == 6) a = tone == 18 ? t : vec3(0.15, 0.09, 0.045) * (0.8 + 0.4 * g2.b);
   else if (part == 5) a = vec3(0.05, 0.06, 0.08);
+  else if (part == 7) a = vec3(0.17, 0.15, 0.135) * (0.6 + 0.8 * g2.b);
 
   vec3 col;
   if (roofed) {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
     float in_ = 1.0 - smoothstep(0.35, 0.75, n.z);
-    vec3 cave = a * (vec3(0.26, 0.31, 0.42) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+    vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
     col = mix(lit(a, n, vP, sunAt(vP, n), 0.9) * 0.8, cave, in_);
   } else {
-    float sh = sunAt(vP, n);
+    float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy))));
     float snow = max(uNow.z * 0.85, smoothstep(4.2, 5.2, vP.z)) * smoothstep(0.3, 0.75, n.z);
     a = mix(a, vec3(0.6, 0.64, 0.71), snow * float(part != 5));
     a *= mix(1.0, 0.7, uNow.y);
@@ -231,8 +249,8 @@ void main() {
     // Light through the leaves.
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     if (part == 5) col += vec3(2.4, 1.25, 0.42) * smoothstep(0.25, 0.8, uNow.x) * (0.6 + 0.6 * vSeed.x);
-    bool house = tone >= 11 && tone <= 13;
-    col = mix(uMist.rgb * 0.35 + col * 0.1, col, house ? mix(1.0, uOutside, 0.5) : uOutside);
+    bool house = part == 2 && tone >= 11 && tone <= 13;
+    col = mix(uMist.rgb * 0.16 + col * 0.06, col, house ? uHouses : uOutside);
   }
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
@@ -338,14 +356,14 @@ class Land implements Style {
       return false;
     }
     if (!this.baked) {
-      this.baked = new Baked(gl, o);
+      this.baked = new Baked(gl, o, (r) => this.grown!.small(r));
       return false;
     }
     const painted = this.baked.step();
     if (!this.grown.step()) return false;
     const kind = this.left.pop();
     if (kind) {
-      const s = SHAPES[kind];
+      const s = (made ??= shapes())[kind];
       const { data, start } = this.grown.of(kind);
       const mesh = (d: Float32Array): Mesh => new Mesh(gl, [[0, 3], [1, 3], [2, 1]], d, null, [[3, 4], [4, 4]]).give(data);
       this.made.set(kind, new Things(HOW[kind], mesh(s instanceof Float32Array ? s : s[0]), s instanceof Float32Array ? null : mesh(s[1]), start));
@@ -427,7 +445,7 @@ class Land implements Style {
     }
 
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot);
+      p.use().mat4('uView', cam.matrix).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
@@ -455,7 +473,8 @@ class Land implements Style {
         const [ax, ay, bx, by] = [map.x[p]! + 0.5, map.y[p]! + 0.5, map.x[q]! + 0.5, map.y[q]! + 0.5];
         if (Math.max(ax, bx) < box.minX || Math.min(ax, bx) > box.maxX || Math.max(ay, by) < box.minY || Math.min(ay, by) > box.maxY) continue;
         const l = Math.hypot(bx - ax, by - ay);
-        if (l > 14) continue;
+        // (Long ones only from where one stands.)
+        if (l > (p === f.scene.room || q === f.scene.room ? 40 : 5)) continue;
         const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][links.dir[i]!]!;
         const pts: number[] = [];
         const n = Math.min(24, Math.ceil(l * 4));
@@ -487,5 +506,5 @@ class Land implements Style {
     this.gl.deleteTexture(this.noise);
   }
 }
-const SHAPES = shapes();
+let made: Shapes | null = null;
 export const land: MakeStyle = (h) => new Land(h);

@@ -11,9 +11,11 @@ import { cornerTexture, gridOf } from '../style';
 import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
 
 export const FINE = 4;
-const TILE = 40;
+const TILE = 20;
 /** Tiles at a go. */
-const GO = 5;
+const GO = 3;
+/** Further than this from a room all is mist. */
+const SEEN = 20;
 
 /** The natural ground's classes in a shader. */
 const LAND_CLASS: Readonly<Record<number, number>> = { [T.FIELD]: 0, [T.BRUSH]: 1, [T.FOREST]: 2, [T.HILLS]: 3, [T.MOUNTAINS]: 4 };
@@ -48,12 +50,13 @@ uniform sampler2D uCells, uSides, uFar;
 ${HEIGHT_GLSL}
 ${NOISE_GLSL}
 // w: field, brush, forest, hills, mountains, town, water, shallow, roofed
-struct Land { float w[9]; };
+struct Land { float w[9]; float rock; };
 ivec4 cellAt(ivec2 c) { return ivec4(texelFetch(uCells, clamp(c, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5); }
 vec4 bs(float f) { float g = 1.0 - f; return vec4(g*g*g, 3.0*f*f*f - 6.0*f*f + 4.0, 3.0*g*g*g - 6.0*g*g + 4.0, f*f*f) / 6.0; }
 Land landAt(vec2 p) {
   Land l;
   for (int k = 0; k < 9; k++) l.w[k] = 0.0;
+  l.rock = 0.0;
   vec2 warp = vec2(fbm(p * 1.3), fbm(p * 1.3 + 40.0)) - 0.5;
   vec2 u = p - uGrid.xy + warp * 0.85 - 0.5;
   ivec2 c = ivec2(floor(u));
@@ -64,6 +67,7 @@ Land landAt(vec2 p) {
     ivec4 k = cellAt(c + ivec2(i - 1, j - 1));
     float w = wx[i] * wy[j];
     if (k.r >= 7 && k.r <= 10 && k.b != 3) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
+    if (k.b == 3) l.rock += w;
     float s = w * w * w;
     if (k.r == 2) l.w[5] += s;
     else if (k.b == 2) l.w[5] += s * 0.4;
@@ -102,6 +106,7 @@ float groundAt(vec2 p, Land l) {
   h += hill * mix(0.16, 0.9, off) * (fbm(p * 0.45) - 0.45) * 1.6;
   h += (l.w[0] + l.w[1] + l.w[2]) * (fbm(p * 0.7) - 0.5) * mix(0.10, 0.5, off);
   float crag = wallNear(p + (vec2(noise(p * 4.0), noise(p * 4.0 + 9.0)) - 0.5) * 0.16, 0.25);
+  if (cellAt(ivec2(floor(p - uGrid.xy))).b != 3) h += 0.3 * smoothstep(0.06, 0.42, l.rock) * (0.8 + 0.5 * noise(p * 3.0)); // earth and rock heaped round a cave
   h += crag * (mtn * 0.5 + hill * 0.2) * (0.45 + 0.9 * noise(p * 6.0));
   float wet = l.w[6] + l.w[7];
   h -= 0.2 * smoothstep(0.1, 0.42, wet);
@@ -159,8 +164,8 @@ void main() {
   float d = farAt(p);
 
   // Grass, from fresh in the lows to dry on the heights, with flowers in some places.
-  vec3 grass = mix(vec3(0.085, 0.135, 0.030), vec3(0.185, 0.205, 0.060), smoothstep(0.3, 0.72, n1 * 0.6 + n2 * 0.45));
-  grass = mix(grass, vec3(0.235, 0.215, 0.085), 0.5 * smoothstep(0.55, 0.8, n2));
+  vec3 grass = mix(vec3(0.066, 0.098, 0.030), vec3(0.150, 0.155, 0.058), smoothstep(0.3, 0.72, n1 * 0.6 + n2 * 0.45));
+  grass = mix(grass, vec3(0.200, 0.170, 0.080), 0.6 * smoothstep(0.55, 0.8, n2));
   grass *= 0.8 + 0.4 * n3;
   vec3 brush = mix(vec3(0.115, 0.125, 0.045), vec3(0.195, 0.165, 0.07), n2) * (0.7 + 0.6 * n3);
   vec3 floor_ = mix(vec3(0.035, 0.055, 0.018), vec3(0.085, 0.07, 0.032), smoothstep(0.35, 0.7, n2)) * (0.7 + 0.6 * n3);
@@ -176,6 +181,7 @@ void main() {
   float snow = smoothstep(3.9, 5.2, g.x + (n2 - 0.5) * 2.4) * smoothstep(1.5, 0.7, steep + (n3 - 0.5) * 0.5);
   alp = mix(alp, vec3(0.62, 0.67, 0.74) * (0.9 + 0.2 * n3), snow);
   c += alp * l.w[4];
+  c = mix(c, mix(rock, heath, 0.35 * n2) * 0.85, 0.9 * smoothstep(0.04, 0.3, l.rock + (n3 - 0.5) * 0.12));
   // A town's ground: trodden, with stones in it.
   vec3 paved = mix(vec3(0.185, 0.165, 0.14), vec3(0.265, 0.24, 0.205), n3 * 0.6 + n4 * 0.4);
   c += paved * l.w[5];
@@ -202,39 +208,43 @@ void main() {
       if ((v & 32) != 0) road = smin(road, dd, 0.16);
       else path = smin(path, dd, 0.1);
     }
-    float tread = k.r == 2 ? 0.0 : 1.0;
+    bvec4 way = notEqual(s & 7, ivec4(0));
+    float tread = k.r == 2 || all(way) ? 0.0 : k.r == 3 ? 0.75 : 1.0;
     float pw = (1.0 - smoothstep(0.025, 0.085, path + (n3 - 0.5) * 0.05)) * 0.5 * tread * (1.0 - water);
     c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3), pw);
-    float rd = 1.0 - smoothstep(0.13, 0.19, road + (n3 - 0.5) * 0.06);
+    float rd = 1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06);
     float ruts = smoothstep(0.012, 0.03, abs(road - 0.062));
-    vec3 dirt = mix(vec3(0.21, 0.165, 0.11), vec3(0.335, 0.275, 0.19), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts);
-    float verge = (1.0 - smoothstep(0.15, 0.27, road + (n3 - 0.5) * 0.1)) * 0.45;
-    c = mix(c, vec3(0.2, 0.17, 0.085), verge * (1.0 - water));
+    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts);
+    float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
+    c = mix(c, vec3(0.085, 0.075, 0.035), verge * (1.0 - water));
     c = mix(c, dirt, rd * (1.0 - water * 0.6));
   }
-  if (k.b == 2) {
+  vec2 inCell = fract(p - uGrid.xy) - 0.5;
+  if (k.b == 2 && k.a == 1 && max(abs(inCell.x), abs(inCell.y)) > 0.27) {
+    c = mix(c, mix(paved, vec3(0.19, 0.15, 0.095), 0.5) * (0.8 + 0.4 * n3), 0.6 * (1.0 - smoothstep(0.3, 0.5, max(abs(inCell.x), abs(inCell.y)) + (n3 - 0.5) * 0.12)));
+  } else if (k.b == 2) {
     // Planks, a room's one way, its neighbour's the other.
     vec2 q = ((ci.x + ci.y) & 1) == 0 ? p : p.yx;
     float board = floor(q.x * 6.0);
     c = mix(vec3(0.235, 0.15, 0.08), vec3(0.32, 0.215, 0.12), hash(vec2(board, floor(q.y * 1.5 + hash(vec2(board, 3.0)) * 4.0)))) * (0.8 + 0.4 * n3);
     c *= smoothstep(0.0, 0.1, abs(fract(q.x * 6.0) - 0.5) - 0.0) * 0.35 + 0.65;
   } else if (k.b == 3) {
-    c = (k.r == 13 ? vec3(0.17, 0.145, 0.12) : vec3(0.15, 0.15, 0.17)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
-    if (k.r >= 7 && k.r <= 10) { c = vec3(0.02, 0.07, 0.1); water = 1.0; }
+    c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
+    if (k.r >= 7 && k.r <= 10) { c = vec3(0.03, 0.08, 0.1); water = 1.0; }
   }
   // Banks: wet sand and stones; the bed is what one sees through the water.
   float wet = l.w[6] + l.w[7];
   float bank = smoothstep(0.17, 0.33, wet + (n3 - 0.5) * 0.1) * (1.0 - water);
   c = mix(c, mix(vec3(0.17, 0.145, 0.1), vec3(0.26, 0.23, 0.18), n4), bank * 0.75);
   float shoal = l.w[7] / max(wet, 1e-4);
-  vec3 bed = mix(vec3(0.016, 0.062, 0.088), vec3(0.075, 0.125, 0.115), shoal);
-  bed = mix(bed, vec3(0.105, 0.14, 0.12), 0.5 * (1.0 - smoothstep(0.36, 0.62, wet)));
+  vec3 bed = mix(vec3(0.012, 0.036, 0.046), vec3(0.060, 0.085, 0.070), shoal);
+  bed = mix(bed, vec3(0.085, 0.10, 0.075), 0.6 * (1.0 - smoothstep(0.36, 0.62, wet)));
   c = mix(c, bed * (0.85 + 0.3 * n3), water);
   o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
 }`;
 
 /** What of each cell the shaders look up. */
-export function cellTextures(gl: GL, o: World): { cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture } {
+export function cellTextures(gl: GL, o: World, small: (room: number) => boolean): { cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture } {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
@@ -265,7 +275,7 @@ export function cellTextures(gl: GL, o: World): { cells: WebGLTexture; sides: We
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave.
     cells[c * 4 + 2] = r < 0 ? 0 : 1 + o.inside[r]!;
-    cells[c * 4 + 3] = r < 0 ? 0 : map.light[r]!;
+    cells[c * 4 + 3] = r >= 0 && small(r) ? 1 : 0; // a small house
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     for (let d = 0; d < 4; d++) {
@@ -320,12 +330,13 @@ export class Baked {
   private readonly progs: [Program, Program];
   private readonly vao: WebGLVertexArrayObject;
   private at = 0;
-  private readonly tiles: number;
+  /** The tiles that have land to see. */
+  private readonly tiles: number[] = [];
   private readonly cols: number;
 
-  constructor(private readonly gl: GL, private readonly o: World) {
+  constructor(private readonly gl: GL, private readonly o: World, small: (room: number) => boolean) {
     this.corner = cornerTexture(gl, o);
-    const c = cellTextures(gl, o);
+    const c = cellTextures(gl, o, small);
     [this.cells, this.sides, this.far, this.flow] = [c.cells, c.sides, c.far, c.flow];
     this.ground = texture(gl, { w: o.w * FINE, h: o.h * FINE, inner: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: null });
     this.paint = texture(gl, { w: o.w * FINE * 2, h: o.h * FINE * 2, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
@@ -334,6 +345,8 @@ export class Baked {
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('this graphics card cannot draw the ground');
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       return f;
     };
     this.fbo = [fbo(this.ground), fbo(this.paint)];
@@ -341,18 +354,23 @@ export class Baked {
     this.progs = [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, PAINT)];
     this.vao = gl.createVertexArray()!;
     this.cols = Math.ceil(o.w / TILE);
-    this.tiles = this.cols * Math.ceil(o.h / TILE);
+    for (let i = 0; i < this.cols * Math.ceil(o.h / TILE); i++) {
+      const [x, y] = [(i % this.cols) * TILE, Math.floor(i / this.cols) * TILE];
+      let near = Infinity;
+      for (let v = y; v < Math.min(o.h, y + TILE); v++) for (let u = x; u < Math.min(o.w, x + TILE); u++) near = Math.min(near, o.dist[v * o.w + u]!);
+      if (near < SEEN) this.tiles.push(i);
+    }
   }
   /** Some tiles more; true: all is painted. */
   step(): boolean {
     const { gl, o } = this;
-    if (this.at >= this.tiles * 2) return true;
+    if (this.at >= this.tiles.length * 2) return true;
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
-    for (let n = 0; n < GO && this.at < this.tiles * 2; n++, this.at++) {
-      const pass = this.at < this.tiles ? 0 : 1;
-      const i = this.at % this.tiles;
+    for (let n = 0; n < GO && this.at < this.tiles.length * 2; n++, this.at++) {
+      const pass = this.at < this.tiles.length ? 0 : 1;
+      const i = this.tiles[this.at % this.tiles.length]!;
       const k = FINE * (pass + 1);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[pass]);
       gl.viewport(0, 0, o.w * k, o.h * k);
@@ -366,7 +384,7 @@ export class Baked {
     }
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (this.at < this.tiles * 2) return false;
+    if (this.at < this.tiles.length * 2) return false;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.paint);
     gl.generateMipmap(gl.TEXTURE_2D);
