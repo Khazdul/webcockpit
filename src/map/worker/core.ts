@@ -85,7 +85,7 @@ import { roomDetails, roomPath, searchRooms } from '../search';
 import type { Scene, SceneMark, SceneMember, SceneTokens } from '../scene';
 import { TokenImages } from './token-images';
 import { BACKGROUND, type RGBA, backgroundRgba } from '../render/palette';
-import { type Renderer, type TileStyle, createRenderer } from '../render/renderer';
+import { type Renderer, type RoomLayers, type TileStyle, createRenderer } from '../render/renderer';
 import { Tracker } from '../tracking';
 import type { LearnedIdStore } from './ids';
 import { type View, ZOOM_MAX, ZOOM_MIN, centreOn, defaultView, fitRooms, pan, zoomAt } from '../view';
@@ -233,6 +233,17 @@ export class MapWorkerCore {
     });
   }
 
+  /** What is lit over the rooms, worked out anew for every map (null: nothing). Not the web client's: no message asks for it. */
+  setLayers(of: ((map: MapData) => RoomLayers | null) | null): void {
+    this.layersOf = of;
+    this.pushLayers();
+    this.requestRender();
+  }
+  private layersOf: ((map: MapData) => RoomLayers | null) | null = null;
+  private pushLayers(): void {
+    if (this.map) this.renderer?.setLayers?.(this.layersOf?.(this.map) ?? null);
+  }
+
   handle(m: MainToWorker): void {
     if (this.marks.size > 0) this.expireMarks();
     switch (m.t) {
@@ -255,11 +266,11 @@ export class MapWorkerCore {
         return;
       case 'pan':
         this.touch();
-        this.setView(pan(this.view, m.dx, m.dy));
+        this.setView((this.renderer?.projection?.pan ?? pan)(this.view, m.dx, m.dy));
         return;
       case 'zoom':
         this.touch();
-        this.setView(zoomAt(this.view, m.steps, m.x, m.y, this.css.w, this.css.h));
+        this.setView((this.renderer?.projection?.zoomAt ?? zoomAt)(this.view, m.steps, m.x, m.y, this.css.w, this.css.h));
         return;
       case 'zoomTo': {
         // The centre stays: the lens keeps the player in the middle.
@@ -293,7 +304,8 @@ export class MapWorkerCore {
         this.host.post({ t: 'answer', req: m.req, answer: this.answer(m.ask) });
         return;
       case 'roomAt': {
-        const hit = this.map ? roomAt(this.map, this.view, this.css.w, this.css.h, m.x, m.y) : null;
+        const slanted = this.renderer?.projection;
+        const hit = !this.map ? null : slanted ? slanted.roomAt(this.map, this.view, m.x, m.y) : roomAt(this.map, this.view, this.css.w, this.css.h, m.x, m.y);
         if (!hit || !this.map) this.host.post({ t: 'roomAt', req: m.req, room: null });
         else this.host.post({ t: 'roomAt', req: m.req, room: hit.room, rect: hit.rect, info: hoverInfo(this.map, hit.room, m.full) });
         return;
@@ -381,6 +393,7 @@ export class MapWorkerCore {
       this.renderer?.dispose();
       this.renderer = build();
       this.renderer.setMap(this.map);
+      this.pushLayers();
       if (this.map) this.renderer.setScene(this.scene());
       this.resize(this.css.w, this.css.h, this.css.dpr);
       this.host.post({ t: 'restored' });
@@ -568,6 +581,7 @@ export class MapWorkerCore {
       this.view = centreOn(this.view, map.selected.x, map.selected.y, map.selected.z);
       const tm = now();
       this.renderer?.setMap(map);
+      this.pushLayers();
       stages.meshes = now() - tm;
       this.tracker.setMap(map, hash);
       this.renderer?.setScene(this.scene());
@@ -744,7 +758,7 @@ export class MapWorkerCore {
     const pos = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
     const you = this.tracker.current.room;
     const targets = (k.rooms.length <= 5 ? k.rooms : k.rooms.slice(0, 3)).map(pos);
-    return fitRooms(this.view, you !== null && you >= 0 && you < map.roomCount ? pos(you) : null, targets, this.css.w, this.css.h);
+    return (this.renderer?.projection?.fitRooms ?? fitRooms)(this.view, you !== null && you >= 0 && you < map.roomCount ? pos(you) : null, targets, this.css.w, this.css.h);
   }
 
   /** The player panned or zoomed: a focus stops fitting and does not restore (a `move` focus simply ends). */

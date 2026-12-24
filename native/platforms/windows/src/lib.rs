@@ -10,6 +10,7 @@ mod files;
 mod graphics;
 mod keyring;
 mod link;
+mod notices;
 mod package;
 
 pub use {
@@ -20,5 +21,6 @@ pub use {
     graphics::{Aside, Screen, WindowGl, held, named, start},
     keyring::{secret_read, secret_write},
     link::{on_mains, open_link, slept, watch},
+    notices::{Notices, bring_forward},
     package::{myself, update_back, update_put, update_to},
 };

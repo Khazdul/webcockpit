@@ -58,6 +58,8 @@ pub enum CoreEvent {
     ServerEcho(bool),
     /// A command was sent: show it.
     Echo(String),
+    /// A word for the input line (the Room pane).
+    Fill(String),
     /// The keys that are bound, by their names (src/script/keys.ts).
     Macros(Vec<String>),
     /// The connection's state (`ConnState`), and why it closed.
@@ -112,6 +114,12 @@ pub enum CoreEvent {
     Ready,
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
+    /// Something for the desktop to tell the player (core/notices.ts): a new one with the same key takes the place of the last. `unread`: things they have not seen.
+    Notice { key: String, title: String, body: String, urgent: bool, unread: u32 },
+    /// That key's is no more true; '': the player is back, and all go.
+    Unnotice(String),
+    /// The map in all of a window, or back in its pane.
+    Full(Option<crate::full::Spec>),
     /// `#exit`.
     Quit,
     /// The core asks about the window that is to close, or not any more.
@@ -150,11 +158,15 @@ pub enum UiEvent {
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
-    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
+    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2] },
+    /// The map covers its window now, or is back in its pane.
+    Full(bool),
     /// The map file that was chosen, or why there is none ('' when the player changed their mind).
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).
     Seen(bool),
+    /// One of the app's windows has the keys, or none has.
+    Keys(bool),
     /// `--play`: as if the computer had slept (net.rs `Woke`).
     Woke,
     /// The divider was dragged.

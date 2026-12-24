@@ -1,0 +1,500 @@
+// What stands on the map in 3D whatever its style: the characters' tokens, the
+// way that is coming, the marks, the names and the compass. `ground` draws
+// what lies on the ground, in the style's own picture, so that the land hides
+// it (a shadow of it is seen through); `top` what always is in front.
+
+import type { TokenFace } from '../../../src/map/protocol';
+import { type RoomToken, type TokenQuad, layoutRoom } from '../../../src/map/render/token-layout';
+import { TOKEN_FS } from '../../../src/map/render/shaders';
+import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from '../../../src/map/render/tokens';
+import type { Scene } from '../../../src/map/scene';
+import { ringRgb } from '../../../src/looks/ring';
+import { vitalTone } from '../../../src/gmcp/vital-tone';
+import type { Camera } from './camera';
+import { compassBox } from './compass';
+import { type GL, Floats, Mesh, Program } from './gl';
+import { type Drawing, Labels, type Tag } from './labels';
+import type { Look } from './style';
+import { type World, LAYER_STEP, heightAt } from './world';
+
+/** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
+const TOKEN_ROOM_MIN = 30;
+const TOKEN_ROOM_MAX = 92;
+/** How long a character takes to walk a room, s; further than this it is simply there. */
+const WALK = 0.13;
+const WALK_MAX = 7;
+const YOU = -1;
+
+type Rgb = readonly [number, number, number];
+const rgb = (c: number): Rgb => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+
+/** Ribbons on the ground: so wide in rooms, and never thinner than so many CSS px. */
+export class Ribbons {
+  private readonly prog: Program;
+  private readonly mesh: Mesh;
+  private readonly v = new Floats();
+  constructor(private readonly gl: GL) {
+    this.prog = new Program(gl, 'ribbons', /* glsl */ `#version 300 es
+layout(location = 0) in vec3 aAt;
+layout(location = 1) in vec3 aOn;
+layout(location = 2) in vec4 aSide; // which side (-1, 1), width, least width in px, how far along
+layout(location = 3) in vec4 aColor;
+uniform mat4 uView;
+uniform vec2 uPx;
+out vec4 vColor;
+out vec3 vAlong;
+void main() {
+  vec4 a = uView * vec4(aAt, 1.0), b = uView * vec4(aAt + aOn * 0.05, 1.0);
+  vec2 d = (b.xy / b.w - a.xy / a.w) * uPx;
+  float l = length(d);
+  d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
+  vec4 w = uView * vec4(aAt + vec3(-aOn.y, aOn.x, 0.0) * aSide.y * 0.5, 1.0);
+  float px = max(abs(dot((w.xy / w.w - a.xy / a.w) * uPx, vec2(-d.y, d.x))), aSide.z * 0.5) + 0.7;
+  a.xy += vec2(-d.y, d.x) * aSide.x * px / uPx * a.w;
+  // A little nearer than the ground it lies on.
+  a.z -= 0.0006 * a.w;
+  gl_Position = a;
+  vColor = aColor;
+  vAlong = vec3(aSide.x * px, px, aSide.w);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+in vec4 vColor;
+in vec3 vAlong;
+uniform float uSeen, uTime, uDots, uWide;
+out vec4 o;
+void main() {
+  float a = vColor.a * clamp(vAlong.y - abs(vAlong.x), 0.0, 1.0) * uSeen;
+  if (vAlong.z < -1.5) { // dots of ink, as far apart whatever the scale
+    vec2 d = vec2((fract(-vAlong.z / uDots) - 0.5) * uDots * vAlong.y / max(1e-4, uWide), vAlong.x);
+    a = vColor.a * uSeen * clamp((vAlong.y - length(d * vec2(0.62, 1.0))) * 1.2, 0.0, 1.0);
+  }
+  if (vAlong.z >= 0.0) a *= 0.72 + 0.28 * smoothstep(-0.2, 0.6, sin((vAlong.z - uTime * 0.9) * 6.2832));
+  o = vec4(vColor.rgb * a, a);
+}`);
+    this.mesh = new Mesh(gl, [[0, 3], [1, 3], [2, 4], [3, 4]], new Float32Array(0));
+  }
+  clear(): void {
+    this.v.clear();
+  }
+  get empty(): boolean {
+    return this.v.n === 0;
+  }
+  /** A line through points (x, y, z …). `flow`: a light runs along it; or it is dotted. `closed`: back to the first. */
+  line(pts: readonly number[], c: Rgb, a: number, width: number, least: number, flow: boolean | 'dots' = false, closed = false): void {
+    const n = pts.length / 3;
+    if (n < 2) return;
+    const at = (i: number): [number, number, number] => {
+      const k = closed ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i));
+      return [pts[k * 3]!, pts[k * 3 + 1]!, pts[k * 3 + 2]!];
+    };
+    let along = 0;
+    let was: number[][] | null = null;
+    for (let i = 0; i < (closed ? n + 1 : n); i++) {
+      const [p, q, r] = [at(i - 1), at(i), at(i + 1)];
+      let d = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+      const l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
+      d = d.map((v) => v / l);
+      if (i > 0) along += Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const make = (s: number): number[] => [...q, d[0]!, d[1]!, d[2]!, s, width, least, flow === 'dots' ? -2 - along : flow ? along : -1, ...c, a];
+      const now = [make(-1), make(1)];
+      if (was) for (const v of [was[0]!, was[1]!, now[1]!, was[0]!, now[1]!, now[0]!]) this.v.push(...v);
+      was = now;
+    }
+  }
+  /** `seen`: how strong; premultiplied blending is set here. */
+  draw(cam: Camera, seen: number, time: number): void {
+    if (!this.v.n) return;
+    const { gl } = this;
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().mat4('uView', cam.matrix).set('uPx', cam.w / 2, cam.h / 2).set('uSeen', seen).set('uTime', time);
+    const wide = Math.max(0.065, 1.7 / cam.scale);
+    this.prog.set('uDots', wide * 5.4).set('uWide', wide);
+    this.mesh.put(this.v.data).draw();
+  }
+  dispose(): void {
+    this.prog.dispose();
+    this.mesh.dispose();
+  }
+}
+
+interface Walker {
+  room: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  seen: number;
+}
+
+export class Overlay {
+  private readonly ribbons: Ribbons;
+  private readonly labels: Labels;
+  private readonly tokens: TokenTextures;
+  private readonly token: Program;
+  private readonly tokenMesh: Mesh;
+  private readonly sign: Program;
+  private readonly signs: Mesh;
+  private readonly signV = new Floats();
+  private tokenSrc: TokenImageSource | null = null;
+  private world: World | null = null;
+  private readonly walkers = new Map<number, Walker>();
+  private turn = 0;
+  readonly counts = { tokens: 0, plus: 0, arcs: 0, hp: 0 };
+  /** The player's own place on the ground, as it is drawn now. */
+  you: [number, number, number] | null = null;
+
+  constructor(private readonly gl: GL, drawing: Drawing) {
+    this.ribbons = new Ribbons(gl);
+    this.labels = new Labels(gl, drawing);
+    this.tokens = new TokenTextures(gl);
+    this.token = new Program(gl, 'tokens', /* glsl */ `#version 300 es
+layout(location = 0) in vec4 aA; // place in CSS px, -, the picture's radius
+layout(location = 1) in vec4 aB;
+layout(location = 2) in vec3 aRing;
+layout(location = 3) in vec3 aArc;
+layout(location = 4) in vec2 aCrop;
+layout(location = 5) in vec2 aCorner;
+uniform vec2 uSize;
+uniform float uDpr;
+out vec2 vPx;
+flat out vec4 vB;
+flat out vec3 vRing;
+flat out vec3 vArc;
+flat out vec3 vCrop;
+void main() {
+  float reach = (aA.w + 4.0 + aB.w) * uDpr + 1.0;
+  vPx = aCorner * reach;
+  vB = aB; vRing = aRing; vArc = aArc;
+  vCrop = vec3(aCrop, aA.w * uDpr);
+  vec2 p = aA.xy + vec2(vPx.x, -vPx.y) / uDpr;
+  gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+}`, TOKEN_FS);
+    const quad = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
+    this.tokenMesh = new Mesh(gl, [[5, 2]], quad, null, [[0, 4], [1, 4], [2, 3], [3, 3], [4, 2]]);
+    // Signs of a few forms, each a square with a distance to its edge.
+    this.sign = new Program(gl, 'signs', /* glsl */ `#version 300 es
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 aAt;    // x, y (CSS px), half its side, form
+layout(location = 2) in vec4 aColor;
+layout(location = 3) in vec2 aTurn;  // angle, squeeze
+uniform vec2 uSize;
+out vec2 vP;
+flat out vec4 vColor;
+flat out vec4 vForm;
+void main() {
+  vP = aCorner * aAt.z;
+  vColor = aColor;
+  vForm = vec4(aAt.w, aAt.z, aTurn);
+  vec2 p = aAt.xy + vec2(vP.x, -vP.y);
+  gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vP;
+flat in vec4 vColor;
+flat in vec4 vForm;
+uniform float uDpr;
+out vec4 o;
+float cover(float d) { return clamp(0.5 - d * uDpr, 0.0, 1.0); }
+float tri(vec2 p, vec2 a, vec2 b, vec2 c) {
+  vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
+  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+void main() {
+  float r = vForm.y, c = cos(vForm.z), s = sin(vForm.z);
+  vec2 p = vec2(c * vP.x + s * vP.y, -s * vP.x + c * vP.y);
+  vec4 k = vec4(0.0);
+  if (vForm.x < 0.5) { // a soft round shadow
+    float a = vColor.a * smoothstep(1.0, 0.2, length(vP / vec2(1.0, max(0.2, vForm.w))) / r);
+    k = vec4(vColor.rgb * a, a);
+  } else if (vForm.x < 1.5) { // an arrow to what is outside the picture, to the right when not turned
+    float d = tri(p, vec2(r * 0.8, 0.0), vec2(-r * 0.5, r * 0.62), vec2(-r * 0.5, -r * 0.62));
+    float rim = cover(d - 1.6) * 0.75, a = cover(d) * vColor.a;
+    k = vec4(vColor.rgb * a, a) + vec4(vec3(0.03), 1.0) * rim * (1.0 - a);
+  } else if (vForm.x < 2.5) { // a dot with a dark rim
+    float d = length(vP) - r * 0.6, a = cover(d) * vColor.a, rim = cover(d - 1.5) * 0.7 * vColor.a;
+    k = vec4(vColor.rgb * a, a) + vec4(vec3(0.03) * rim, rim) * (1.0 - a);
+  } else if (vForm.x > 3.5) { // a seal of wax, pressed by hand
+    float a = atan(vP.y, vP.x), l = length(vP);
+    float d = l - r * (0.845 + 0.035 * sin(a * 3.0 + 1.0) + 0.03 * sin(a * 5.0 + 2.4) + 0.014 * sin(a * 11.0)), in1 = cover(d);
+    float rim = smoothstep(-r * 0.2, -r * 0.02, d) * (1.0 - smoothstep(-r * 0.06, 0.0, d)), press = smoothstep(0.0, r * 0.05, abs(l - r * 0.7));
+    vec2 nd = vP / max(l, 1e-3);
+    float shine = dot(nd, vec2(-0.6, 0.8));
+    vec3 wax = vColor.rgb * (0.8 + 0.5 * rim * shine + 0.12 * shine) * mix(0.62, 1.0, press) + vec3(0.32, 0.16, 0.12) * pow(max(0.0, shine), 6.0) * rim;
+    float drop = (1.0 - smoothstep(-1.0, r * 0.14, d + dot(nd, vec2(-0.5, 0.7)) * r * 0.05)) * 0.45;
+    k = vec4(wax * in1, in1) + vec4(0.0, 0.0, 0.0, drop) * (1.0 - in1);
+  } else { // the compass
+    float d = length(vP) - r * 0.92, a = cover(d) * 0.72, ring = cover(abs(d + 0.8) - 0.6);
+    k = vec4(vec3(0.055, 0.05, 0.045) * a, a);
+    k = vec4(vec3(0.72, 0.58, 0.36) * ring, ring) * 0.8 + k * (1.0 - ring * 0.8);
+    p = vec2(vP.x, vP.y / max(0.35, vForm.w));
+    p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
+    float n = cover(tri(p, vec2(0.0, r * 0.72), vec2(r * 0.2, 0.0), vec2(-r * 0.2, 0.0)));
+    float z = cover(tri(p, vec2(0.0, -r * 0.72), vec2(r * 0.2, 0.0), vec2(-r * 0.2, 0.0)));
+    k = vec4(0.95, 0.63, 0.25, 1.0) * n + k * (1.0 - n);
+    k = vec4(0.55, 0.53, 0.5, 1.0) * z + k * (1.0 - z);
+  }
+  o = k;
+}`);
+    this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
+  }
+
+  private own: ((x: number, y: number) => number) | undefined;
+  private look: Look = {};
+  /** `height`: a style's own ground, where all layers lie in one plane. */
+  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
+    this.world = o;
+    this.own = height;
+    this.look = look;
+    this.labels.setWorld(o, height, look.hands);
+    this.walkers.clear();
+    this.you = null;
+  }
+  setTokenSource(src: TokenImageSource | null): void {
+    this.tokenSrc = src;
+  }
+
+  private height(room: number, x: number, y: number): number {
+    const o = this.world!;
+    return this.own ? this.own(x, y) : heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP;
+  }
+  private valid(r: number | null): r is number {
+    return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
+  }
+
+  /** The characters walk on; true while one does. Before the frame's drawing: `you` is where the lantern is. */
+  walk(scene: Scene, dt: number): boolean {
+    if (!this.world) return false;
+    const { map } = this.world;
+    this.turn++;
+    let on = false;
+    const go = (id: number, room: number): Walker => {
+      const [tx, ty] = [map.x[room]! + 0.5, map.y[room]! + 0.5];
+      let w = this.walkers.get(id);
+      if (!w || (w.room !== room && Math.hypot(tx - w.x, ty - w.y) > WALK_MAX)) this.walkers.set(id, (w = { room, x: tx, y: ty, vx: 0, vy: 0, seen: 0 }));
+      w.room = room;
+      w.seen = this.turn;
+      // The camera's spring, a little quicker.
+      const o = 2 / WALK;
+      const q = o * Math.min(0.1, dt);
+      const e = 1 / (1 + q + 0.48 * q * q + 0.235 * q * q * q);
+      for (const [k, v, to] of [['x', 'vx', tx], ['y', 'vy', ty]] as const) {
+        const d = w[k] - to;
+        const t = (w[v] + o * d) * Math.min(0.1, dt);
+        w[v] = (w[v] - o * t) * e;
+        w[k] = to + (d + t) * e;
+      }
+      if (Math.hypot(tx - w.x, ty - w.y) < 0.004) [w.x, w.y, w.vx, w.vy] = [tx, ty, 0, 0];
+      else on = true;
+      return w;
+    };
+    if (this.valid(scene.room)) {
+      const w = go(YOU, scene.room);
+      this.you = [w.x, w.y, this.height(scene.room, w.x, w.y)];
+    } else this.you = null;
+    for (const m of scene.members) if (this.valid(m.room)) go(m.id, m.room);
+    for (const [id, w] of this.walkers) if (w.seen !== this.turn) this.walkers.delete(id);
+    return on;
+  }
+
+  /** The way, the marks and where one stands, on the ground; the depth of the land must be there. True: something moves. */
+  ground(cam: Camera, scene: Scene, time: number, others: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void = () => {}): boolean {
+    const o = this.world;
+    if (!o) return false;
+    const { gl, ribbons } = this;
+    const { map } = o;
+    ribbons.clear();
+    const LIFT = 0.03;
+    for (const m of scene.marks ?? []) {
+      if (m.alpha <= 0.01) continue;
+      for (const r of m.rooms) if (this.valid(r)) this.square(r, rgb(m.color), m.alpha, LIFT);
+    }
+    others(ribbons, (room, x, y) => this.height(room, x, y) + LIFT);
+    if (this.valid(scene.room) && this.you) {
+      const c = rgb(scene.color);
+      const [x, y] = this.you;
+      const ring: number[] = [];
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * 2 * Math.PI;
+        const [u, v] = [x + 0.4 * Math.cos(a), y + 0.4 * Math.sin(a)];
+        ring.push(u, v, this.height(scene.room, u, v) + LIFT);
+      }
+      ribbons.line(ring, this.look.ring ?? c, scene.located ? 0.9 : 0.4, 0.05, 1.8, false, true);
+      if (scene.path.length) {
+        const pts: number[] = [x, y, this.you[2] + LIFT];
+        let from = [x, y, map.z[scene.room]!];
+        for (const r of scene.path) {
+          if (!this.valid(r)) continue;
+          const to = [map.x[r]! + 0.5, map.y[r]! + 0.5, map.z[r]!];
+          const far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!);
+          const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
+          for (let i = 1; i <= n; i++) {
+            const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
+            pts.push(u, v, this.own ? this.own(u, v) + LIFT : heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP + LIFT);
+          }
+          from = to;
+        }
+        if (this.look.path) ribbons.line(pts, this.look.path, 0.95, 0.13, 3.4, 'dots');
+        else ribbons.line(pts, c, 0.95, 0.12, 3, true);
+      }
+    }
+    if (ribbons.empty) return false;
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    // Behind a hill: faint. In sight: whole.
+    gl.depthFunc(gl.GREATER);
+    ribbons.draw(cam, 0.28, time);
+    gl.depthFunc(gl.LEQUAL);
+    ribbons.draw(cam, 1, time);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    return scene.path.length > 0;
+  }
+  private square(r: number, c: Rgb, a: number, lift: number): void {
+    const { map } = this.world!;
+    const [x, y] = [map.x[r]!, map.y[r]!];
+    const p: number[] = [];
+    const side = [[0, 0, 1, 0], [1, 0, 0, 1], [1, 1, -1, 0], [0, 1, 0, -1]] as const;
+    for (const [u, v, du, dv] of side) {
+      for (let i = 0; i < 4; i++) {
+        const [s, t] = [x + 0.03 + 0.94 * (u + (du * i) / 4), y + 0.03 + 0.94 * (v + (dv * i) / 4)];
+        p.push(s, t, this.height(r, s, t) + lift);
+      }
+    }
+    this.ribbons.line(p, c, a, 0.09, 2.4, false, true);
+    this.ribbons.line([x + 0.06, y + 0.5, this.height(r, x, y + 0.5) + lift, x + 0.94, y + 0.5, this.height(r, x + 1, y + 0.5) + lift], c, a * 0.3, 0.88, 2);
+  }
+
+  /** In front of all: tokens, names, arrows to what is outside, the compass. The map's own picture is bound. True: something moves. */
+  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number): boolean {
+    const o = this.world;
+    const { gl } = this;
+    const c = this.counts;
+    c.tokens = c.plus = c.arcs = c.hp = 0;
+    if (!o) return false;
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    this.signV.clear();
+    const tags: Tag[] = [];
+    const quads: TokenQuad[] = [];
+    const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
+    const at = (room: number, w: Walker): NonNullable<ReturnType<typeof rooms.get>> => {
+      let q = rooms.get(room);
+      if (!q) rooms.set(room, (q = { x: w.x, y: w.y, z: this.height(room, w.x, w.y), list: [], names: [], color: 0, you: false }));
+      return q;
+    };
+    const t = scene.tokens;
+    const token = (face: TokenFace | null, color: number): RoomToken => {
+      const [r, g, b] = t ? ringRgb(color & 0xffffff) : rgb(color).map((v) => Math.round(v * 255)) as [number, number, number];
+      const hp = face && t?.hp && face.hp !== null && face.hp < 1 ? Math.max(0, face.hp) : -1;
+      return { face, ring: (r << 16) | (g << 8) | b, hp, arc: hp < 0 || !t ? 0 : t.colors[vitalTone(hp)] };
+    };
+    const self = this.walkers.get(YOU);
+    if (self && this.valid(scene.room)) {
+      const q = at(scene.room, self);
+      q.you = true;
+      q.color = scene.color;
+      q.list.push(token(t?.self ?? null, scene.color));
+    }
+    for (const m of scene.members) {
+      const w = this.walkers.get(m.id);
+      if (!w || !this.valid(m.room)) continue;
+      const q = at(m.room, w);
+      if (!q.list.length) q.color = m.color;
+      q.list.push(token(t?.members.get(m.id) ?? null, m.color));
+      if (!q.you) q.names.push(m.text);
+    }
+    const arrows: { x: number; y: number; color: number; a: number }[] = [];
+    for (const q of rooms.values()) {
+      const p = cam.project(q.x, q.y, q.z);
+      if (!p || p.x < 4 || p.y < 4 || p.x > cam.w - 4 || p.y > cam.h - 4) {
+        arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
+        continue;
+      }
+      const s = Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, cam.scaleAt(p.d) * 0.86));
+      // It stands on the place, its foot a little above it.
+      const lift = s * 0.4;
+      this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
+      if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
+      const from = quads.length;
+      layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
+      for (let i = from; i < quads.length; i++) {
+        const k = quads[i]!;
+        k.x = p.x + (k.x - 0.5) * s;
+        k.y = p.y - lift - (k.y - 0.5) * s;
+      }
+      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone' }));
+    }
+    for (const m of scene.marks ?? []) {
+      if (m.alpha <= 0.01) continue;
+      let n = 0;
+      let named = !m.label;
+      for (const r of m.rooms) {
+        if (!this.valid(r)) continue;
+        const [x, y] = [o.map.x[r]! + 0.5, o.map.y[r]! + 0.5];
+        const p = cam.project(x, y, this.height(r, x, y));
+        const seen = p && p.x > 0 && p.y > 0 && p.x < cam.w && p.y < cam.h;
+        if (!seen) {
+          if (m.arrows && n++ < 8) arrows.push({ x, y, color: m.color, a: m.alpha });
+          continue;
+        }
+        if (cam.scaleAt(p.d) < 12) this.signV.push(p.x, p.y, 9, 2, ...rgb(m.color), m.alpha, 0, 1);
+        if (!named) {
+          tags.push({ x: p.x, y: p.y - Math.max(12, cam.scaleAt(p.d) * 0.6), text: m.label!, hand: 'someone' });
+          named = true;
+        }
+      }
+    }
+    // To what is outside: on the edge of the picture, on the line from its middle.
+    const mid = cam.project(cam.x, cam.y, cam.z);
+    for (const a of arrows) {
+      const [dx, dy] = [a.x - cam.x, a.y - cam.y];
+      const l = Math.hypot(dx, dy) || 1;
+      const near = cam.project(cam.x + (dx / l) * 0.5, cam.y + (dy / l) * 0.5, cam.z);
+      if (!mid || !near) continue;
+      const [u, v] = [near.x - mid.x, near.y - mid.y];
+      const f = Math.min((cam.w / 2 - 20) / Math.max(1e-6, Math.abs(u)), (cam.h / 2 - 20) / Math.max(1e-6, Math.abs(v)));
+      this.signV.push(cam.w / 2 + u * f, cam.h / 2 + v * f, 13, 1, ...rgb(a.color), a.a, Math.atan2(-v, u), 1);
+    }
+    const box = compassBox(cam.w, cam.h);
+
+    const draw = (v: Float32Array): void => {
+      if (!v.length) return;
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
+      this.signs.give(v).draw();
+    };
+    draw(this.signV.data);
+    const on = this.labels.draw(cam, tags, dt, hush, layer);
+    if (quads.length) {
+      for (const k of quads) {
+        if (k.plus > 0) c.plus++;
+        else c.tokens++;
+        if (k.hp >= 0) {
+          c.arcs++;
+          c.hp += Math.round(k.hp * 1000);
+        }
+      }
+      const data = this.tokens.pack(quads, this.tokenSrc);
+      // (Straight colours: as the flat map's.)
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.token.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr).tex('uTex', 0, this.tokens.tex, gl.TEXTURE_2D_ARRAY);
+      this.tokenMesh.give(data.subarray(0, quads.length * TOKEN_STRIDE)).draw();
+    }
+    if (cam.turned) draw(new Float32Array([box.x, box.y, box.r, 3, 1, 1, 1, 1, -cam.yaw, Math.sin(cam.pitch)]));
+    gl.disable(gl.BLEND);
+    return on;
+  }
+  dispose(): void {
+    this.ribbons.dispose();
+    this.labels.dispose();
+    this.tokens.dispose();
+    for (const p of [this.token, this.sign]) p.dispose();
+    for (const m of [this.tokenMesh, this.signs]) m.dispose();
+  }
+}

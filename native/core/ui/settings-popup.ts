@@ -304,9 +304,9 @@ export class SettingsPopup extends Popup {
   }
 }
 const NOTICES: readonly [NoticeKind, string, string][] = [
-  ['comm', 'Words to you', 'Tells, whispers, and your name in a channel'],
-  ['character', 'Your character', 'Attacked, badly hurt, dead, a level, an achievement'],
-  ['group', 'Your group', 'Somebody badly hurt, joins, leaves, dies'],
-  ['timers', 'Timers', 'A spell or a timer is about to end, or has'],
-  ['client', 'The client', 'The connection is lost, a letter from the game, a new version'],
+  ['comm', 'Words to you', 'Tells, whispers, questions and emotes to you, and your name in a channel'],
+  ['character', 'Your character', 'Attacked, under a third of your HP, stunned, poisoned, dead; a level, an achievement'],
+  ['group', 'Your group', 'Somebody is badly hurt, joins, leaves or dies'],
+  ['timers', 'Timers', 'What the Timers pane shows as ending soon, and what has ended'],
+  ['client', 'The client', 'The connection is lost, a text from the game, words from scripts, a new version'],
 ];
