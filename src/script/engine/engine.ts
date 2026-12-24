@@ -114,12 +114,6 @@ export interface EngineOptions {
    * expanded. Not called while a profile loads. Without it both stay inert.
    */
   scriptCommand?: (name: 'script' | 'lua', args: string[]) => void;
-  /**
-   * A command that does nothing here may be one of the host's own (the
-   * desktop app's `#map full`): true when it took it, and there is no hint.
-   * Not called while a profile loads.
-   */
-  ownCommand?: (name: string, args: string) => boolean;
 }
 
 /**
@@ -643,7 +637,6 @@ export class ScriptEngine {
           return ifState;
         }
       }
-      if (!this.loading && this.opts.ownCommand?.(e.name, this.vars(p.rest.trim(), ctx))) return ifState;
       this.hint(e, ctx);
       return ifState;
     }

@@ -3,12 +3,12 @@
 Keys by their place on a US keyboard with what is held before them (AltGr+2,
 Shift+a, F1, Enter), in the compositor of $WAYLAND_DISPLAY. wtype makes a
 layout of its own instead, where no key has the place it has at the player's.
-Among the keys: at:0.5,0.2 (shares of the screen), down, up, click, middle, wait:0.5."""
+Among the keys: at:0.5,0.2 (shares of the screen), down, up, click, middle, right, wait:0.5."""
 import os, socket, struct, subprocess, sys, time
 
 NAMES = ('Esc 1 2 3 4 5 6 7 8 9 0 - = Backspace Tab q w e r t y u i o p [ ] Enter Ctrl a s d f g h j k l ; \' ` Shift \\ '
          'z x c v b n m , . / RShift KP* Alt Space Caps F1 F2 F3 F4 F5 F6 F7 F8 F9 F10').split()
-CODE = {n: i + 1 for i, n in enumerate(NAMES)} | {'AltGr': 100, 'Up': 103, 'Down': 108, 'Left': 105, 'Right': 106}
+CODE = {n: i + 1 for i, n in enumerate(NAMES)} | {'AltGr': 100, 'Up': 103, 'Down': 108, 'Left': 105, 'Right': 106, 'F11': 87, 'F12': 88}
 MASK = {'Shift': 1, 'Ctrl': 4, 'Alt': 8, 'AltGr': 0x80}
 
 keymap = subprocess.run(['xkbcli', 'compile-keymap', '--layout', sys.argv[1]], check=True, capture_output=True).stdout + b'\0'
@@ -80,8 +80,8 @@ for i, key in enumerate(sys.argv[2:]):
     if key.startswith('wait:'):
         time.sleep(float(key[5:]))
         continue
-    if key in ('down', 'up', 'click', 'middle'):
-        n = 0x112 if key == 'middle' else 0x110
+    if key in ('down', 'up', 'click', 'middle', 'right'):
+        n = {'middle': 0x112, 'right': 0x111}.get(key, 0x110)
         if key != 'up':
             button(n, 1)
         if key != 'down':

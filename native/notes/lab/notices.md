@@ -1,4 +1,4 @@
-# Track `notices`: notices from the desktop, and the map in all of the window
+# Track `notices`: notices from the desktop, and the map in a window of its own
 
 ## What it does
 
@@ -9,32 +9,27 @@ old one's place; the same words are not told twice within a minute; all go when 
 the app forward. The title counts them (`(3) MUME Cockpit`) and the window asks for attention. The text goes to this
 machine's notification service only, and never a password prompt's.
 
-**The map in all of the window** (`core/full-map.ts`, `app/src/full.rs`). Alt+M, `#map full` or the button in the
-Map pane's row; the same or Esc goes back. Over it: you and your group, the clock, the last lines (those that
-have been read go after 40 s, the last four stay), the input line. The map can be dragged and zoomed. PageUp
-gives the text more room; Esc closes first an open card, then goes to the text's end, then back to the panes. A map in a window of its own fills its screen, and
-one plays on in the client. It takes the map's picture as it is, so any style of the map works.
+**The map in a window of its own** (`core/cockpit.ts`, `app/src/main.rs` `fill_screen`). The arrow in the Map pane's row, or
+`#panes map window`. There the map goes to the window's edges, and its row has a button that fills the screen; F11 does the same
+when no macro has it (in any pane's own window), and Esc goes back, after an open card. The core sends `fillOwn`; `UiEvent::Own` says
+the window's px and whether it is filled. The size it has while filled is not kept for the next start. The search, the way, a room's card
+and the legend are the pane's own and need nothing more. With the fog of war on, an eye beside the glass shows all, and fog again.
 
-The owner chose (2026-12-24) you and the group at the top left, the text at the bottom left.
-
-What the Map pane has on the map is over the full map too: `plan` gives it a place of its own (`cards`, `keys`), where it
-is never over you, the group, the clock or the input line; `MapView.renderWhole` draws the pane's own search, way, room's card and
-legend there, `FullMap.mouse` presses them. The way's box is at the top, as the text has the foot. Their text fields go
-to the window as those of a pane `map/full`; sheets named `full/over-…` lie over the game's text.
+The map over the game (Alt+M, `#map full`) was tried by the owner on 2026-12-24 and taken away: whoever wants it large has
+it in a window of its own. It is in the history at `6a0b4c76` to `b9c8ff12`.
 
 ## To try it
 
 1. `#notice test`, then go to another program within five seconds.
 2. Settings, Notices: the switches.
-3. Alt+M, walk, PageUp, Esc, Esc.
-4. Over the full map: the glass beside your name (or `#map smith`), Enter for the way, a right-click on a room, a press
-   on a layer in the legend, the eye that shows all under the fog of war.
-5. `#macro {F6} {#map full}` binds another key. A macro of your own on Alt+M goes before the app's.
+3. The arrow at the right of the Map pane's row; then the button in the new window's row, or F11; Esc.
+4. There: the glass (Enter for the way), a right-click on a room, the eye with the fog of war on (Settings, Mapper).
 
 ## Checked how
 
-`tests/notices.test.ts`, `tests/full-map.test.ts`, the tests in `app/src/full.rs`;
-`platforms/linux/tools/notices.sh` (a stand-in service), `notices-seen.sh` (swaync) and `full-seen.sh` (two outputs), each in a
+`tests/notices.test.ts`, `tests/cockpit.test.ts`;
+`platforms/linux/tools/notices.sh` (a stand-in service), `notices-seen.sh` (swaync) and `map-window-seen.sh` (the map's window and
+the client's own full screen, with real keys and mouse), each in a
 session bus or compositor of its own.
 
 Of the reference scenes `settings` differs by the Notices tab and `play` by the season of the map's tiles;
@@ -43,16 +38,11 @@ neither picture was updated.
 ## What it costs
 
 - Nothing while nothing happens: no timer of its own. Notices are worked out after the text is out.
-- The way in or out: 280 ms, about 38 pictures; it starts 7 to 15 ms after it is asked for (three runs, on mains, at a load of 26).
-- A picture in all of the window took 0.3 to 0.4 ms (median) on the window's thread, against 0.8 to 1.0 ms with the panes,
-  which are not drawn meanwhile. One run of each, with other tracks at work: no more than a hint.
 - The latency from key to picture was not measured with `commit-bench.mjs`: that needs the machine alone.
 
 ## Not done
 
-- Windows and macOS show no notices: honest stubs, not compiled or tried here. Nor has the full map been tried there.
-- The fight card of the Group pane belongs over the full map, but the stand-in never gives an opponent: not seen.
-- On another screen the last lines are only shown: they are selected and scrolled in the client's window.
+- Windows and macOS show no notices: honest stubs, not compiled or tried here. Nor has the map's window been filled there.
 
 ## Next
 

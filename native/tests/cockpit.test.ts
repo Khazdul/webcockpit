@@ -1,6 +1,6 @@
 // Moving panes with the mouse: where they land, and the docks' boundaries.
 
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { type PaneId, scriptPaneId } from '../../src/layout/types';
 import { floatPane, splitPane } from '../../src/layout/model';
 import { SettingsStore } from '../../src/settings/store';
@@ -180,4 +180,38 @@ it("a pane of the app's own is off and not in the settings until it is turned on
   expect(box(id)).toMatchObject({ w: 32, h: 12 });
   cockpit.setOn(id, false);
   expect(cockpit.isOn(id)).toBe(false);
+});
+
+it('the map in a window of its own goes to its edges, and its button fills the screen', () => {
+  const said: unknown[][] = [];
+  const saved = vi.fn();
+  cockpit = new Cockpit(store, { map: { cols: 60, rows: 20 }, comm: { cols: 60, rows: 20 } }, saved, (w) => void said.push(w as unknown[]), () => {}, () => {}, new Set());
+  const holes: unknown[] = [];
+  for (const id of IDS) cockpit.add({ id, title: () => id, render: () => {}, ...(id === 'map' ? { onFill: (s) => void holes.push(s) } : {}) });
+  cockpit.resize(170, 58, { w: 10, h: 18, dpr: 1, W: 1700, H: 1044 });
+  const cell = { w: 10, h: 18, dpr: 1 };
+  for (const id of ['map', 'comm'] as const) cockpit.resizeOwn(id, 60, 20, cell, { w: 617, h: 371, full: false });
+  cockpit.flush();
+  const own = (id: string) => (said.filter((w) => w[0] === 'layout').at(-1)![1] as { boxes: { id: string; content: number[] }[] }).boxes.find((b) => b.id === id)!.content;
+  expect(holes.at(-1)).toEqual({ w: 617, h: 371 });
+  expect(own('map')).toEqual([0, 0, 61.7, 371 / 18]);
+  expect(own('comm')).toEqual([0.5, 0, 60, 20]);
+
+  // Its button is left of the Gear; another pane's window has none.
+  const tip = () => said.filter((w) => w[0] === 'tip').at(-1)?.[4];
+  cockpit.mouse('comm', 'down', 55, 0.5);
+  cockpit.mouse('comm', 'up', 55, 0.5);
+  expect(said.some((w) => w[0] === 'fillOwn')).toBe(false);
+  cockpit.mouse('map', 'move', 55, 0.5);
+  expect(tip()).toBe('Fill the screen (F11)');
+  cockpit.mouse('map', 'down', 55, 0.5);
+  expect(said.at(-1)).toEqual(['fillOwn', 'map']);
+
+  // The screen's size is not the one it opens with next time.
+  const times = saved.mock.calls.length;
+  cockpit.resizeOwn('map', 191, 60, cell, { w: 1920, h: 1080, full: true });
+  cockpit.flush();
+  expect(saved.mock.calls.length).toBe(times);
+  cockpit.mouse('map', 'move', 186, 0.5);
+  expect(tip()).toBe('Leave the full screen (Esc or F11)');
 });

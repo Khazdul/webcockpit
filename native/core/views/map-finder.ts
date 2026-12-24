@@ -35,14 +35,6 @@ const ASK: Record<Scope, [string, string]> = {
   herb: ['A herb', ''], text: ['What a room says', 'Looks in descriptions and at who and what is there.'],
 };
 
-/** Where its cards may stand on the map, logical px; the map in all of a window has more on it (core/full-map.ts). */
-export interface Stand {
-  /** The cards keep inside it. */
-  cards: Rect;
-  /** What is seen of the map besides what always lies there. */
-  seen: Rect;
-}
-
 export interface FinderEnv {
   own: OwnNotes;
   /** The switches (core/lab.ts). */
@@ -56,6 +48,8 @@ export interface FinderEnv {
   copy(text: string): void;
   /** What the pane says in its tooltip. */
   tip(text: string): void;
+  /** The fog of war's button; null: it has none here. */
+  eye?(): { all: boolean; turn(): void } | null;
   /** To the game's text, as the app's own word. */
   sys(text: string): void;
   /** The box about a room goes. */
@@ -417,7 +411,7 @@ export class MapFinder {
   // ------------------------------------------------------------ drawing
 
   /** Over the map, `W` × `H` logical px. */
-  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>, stand?: Stand): void {
+  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>): void {
     const { env } = this;
     const { w: cw, h: ch, dpr } = s.cell;
     // (A little smaller than the pane's own letters: it is a guest on the map.)
@@ -437,21 +431,19 @@ export class MapFinder {
     const topY = gap + (s.framed ? 0.75 * em : s.titled ? 0 : ch);
     const px = s.pointer ? { x: s.pointer.x * cw, y: s.pointer.y * ch } : null;
 
-    const box = stand ? { ...stand.cards } : { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap };
-    const seen = stand?.seen ?? { x: 0, y: 0, w: W, h: H };
-    const foot = 3.2 * em;
-    // (The way's card is at the pane's foot; over a whole window, where the game's text has that, at the top.)
-    this.whole = { ...seen, y: seen.y + (stand ? box.y - seen.y + foot : 0), h: seen.h - (stand ? box.y - seen.y : 0) - foot };
+    const box = { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap };
+    const seen = { x: 0, y: 0, w: W, h: H };
+    this.whole = { ...seen, h: H - 3.2 * em };
     this.foot = 0;
     if (this.open) this.search(s, k, put, box, seen);
     else {
       this.card = null;
       this.button(s, k, put, box, px !== null && env.button());
+      this.eye(s, k, put, { x: box.x + (env.button() ? Math.round(1.9 * em) + gap : 0), y: box.y }, px !== null);
       if (this.way || this.told) {
-        const at = stand ? { x: box.x + 1.9 * em + gap, y: box.y, w: box.w - 1.9 * em - gap } : { x: box.x, y: H - gap - ui.WAY_HEIGHT * em, w: box.w };
+        const at = { x: box.x, y: H - gap - ui.WAY_HEIGHT * em, w: box.w };
         this.wayCard(s, k, put, at);
-        if (stand) (box.y += foot), (box.h -= foot);
-        else this.foot = H - at.y;
+        this.foot = H - at.y;
       }
     }
     if (this.about) {
@@ -486,6 +478,16 @@ export class MapFinder {
     const over = s.over === 'over-find';
     put('find', `${this.shown}|${over}`, at, (p) => ui.glass(k, p, d, this.shown / FADE, over));
     s.spot(at.x, at.y, d, d, 'over-find', 'Search the map', () => this.start());
+  }
+
+  /** The fog's: all of the map for the moment, and fog again. It stays while the fog is lifted. */
+  private eye(s: Scene, k: ui.CardInk, put: Put, at: { x: number; y: number }, wanted: boolean): void {
+    const eye = this.env.eye?.();
+    if (!eye || !(wanted || eye.all)) return;
+    const d = Math.round(1.9 * k.em);
+    const over = s.over === 'over-eye';
+    put('eye', `${eye.all}|${over}`, at, (p) => ui.eye(k, p, d, eye.all, over));
+    s.spot(at.x, at.y, d, d, 'over-eye', eye.all ? 'Fog again' : 'Show all that the fog hides', () => (eye.turn(), this.env.changed()));
   }
 
   private search(s: Scene, k: ui.CardInk, put: Put, box: Rect, seen: Rect): void {
