@@ -198,13 +198,20 @@ export class Placing {
         const in_ = new Set(l);
         let stacks = 0;
         let doors = 0;
+        // A house that is wide both ways has long ridges side by side, along its longer way, with valleys between.
+        const deep = l.length > 8 && l.some((r) => [0, 1, 2, 3].every((d) => in_.has(this.beside(r, d))));
+        const span = (v: ArrayLike<number>): number => Math.max(...l.map((r) => v[r]!)) - Math.min(...l.map((r) => v[r]!));
+        const long = span(map.x) >= span(map.y) ? 1 : 0;
         l.forEach((r, i) => {
           const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
           const [ax, ay] = level ? [cx, cy] : [x, y];
           const goes = [0, 2, 1, 3].map((d) => in_.has(this.beside(r, d)));
-          const p = pieceFor(goes);
+          const along = goes.map((g, i) => g && i % 2 === long);
+          const rows = deep && along.includes(true);
+          const p = pieceFor(rows ? along : goes);
+          if (deep) for (const d of long ? [0] : [2]) if (in_.has(this.beside(r, d))) this.add(`valley:${roof}`, x + DX[d]! * 0.5, y + DY[d]! * 0.5, long ? 0 : Math.PI / 2, 1, 1, skin, id, seed, ax, ay);
           if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
-          if (goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
+          if (!deep && goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
           for (let d = 0; d < 4; d++) {
             const to = this.beside(r, d);
             if (in_.has(to)) continue;

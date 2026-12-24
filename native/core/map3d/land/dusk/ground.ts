@@ -77,11 +77,11 @@ void main() {
   // (How fine a texture is asked for is reckoned once: textureGrad is several times as dear.)
   vec2 gx = dFdx(vP.xy), gy = dFdy(vP.xy);
   float grain = 0.25 * log2(max(dot(gx, gx) * dot(gy, gy), 1e-20)) + 9.0;
-  if (NEAR && uPx > 34.0) {
+  if (NEAR && uPx > 40.0) {
     float ratio = (a.g - a.r) / (a.g + a.r + 1e-3);
     float green = smoothstep(-0.11, -0.01, ratio + (d3.b - 0.5) * 0.05) * (1.0 - water);
     vec2 q = vP.xy + (d2.rg - 0.5) * 0.06;
-    float detail = near * smoothstep(34.0, 50.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
+    float detail = near * smoothstep(40.0, 54.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
     if (t.a > 0.02) {
       // (Up to a half: cobbles; over it: laid flags, paler.)
       bool flags = t.a > 0.506;
@@ -217,7 +217,7 @@ void main() {
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
-    col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + flashed(a, n, vP);
+    col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
     // (The windows stand in the puddles.)
     if (pool > 0.0) col += WARM * (pool * t.g * awake(t.b) * uLamp * 0.5);

@@ -13,7 +13,7 @@ import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
-import { type Piece, chimney, fill, hallPiece, porch } from './halls';
+import { type Piece, chimney, fill, hallPiece, porch, valley } from './halls';
 import { type Hole, holeModel } from './hobbits';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
@@ -64,6 +64,7 @@ export function shapeOf(key: Key): Shape {
       const far = farYard(name as Yard);
       return { shapes: trio(yardModel(name as Yard, true), yardModel(name as Yard, false), far ?? undefined), steps: far ? WALL : SMALL };
     }
+    if (what === 'valley') return { shapes: trio(valley(name as Roof)), steps: HOUSE };
     if (what === 'fill') return { shapes: trio(fill(name as Roof)), steps: HOUSE };
     if (what === 'porch' || what === 'inn') return { shapes: trio(porch(name as Roof, what === 'inn')), steps: PART };
     if (what === 'stack') return { shapes: trio(chimney(name as Roof)), steps: PART };
@@ -89,7 +90,7 @@ export class Dusk {
   private readonly dark: Program;
   private readonly glow: Program;
   readonly ground: Program;
-  /** The same without what is only seen near by (px <= 34). */
+  /** The same without what is only seen near by (px <= 40). */
   readonly plain: Program;
   private readonly matter: Matter;
   private readonly touch: Touch;

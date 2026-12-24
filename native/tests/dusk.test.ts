@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
 import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
 import { farHome, farYard } from '../core/map3d/land/dusk/far';
-import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/halls';
+import { PIECES, hallPiece, pieceFor, porch, valley } from '../core/map3d/land/dusk/halls';
 import { homeModel, shapesOf } from '../core/map3d/land/dusk/houses';
 import { HOLES, holeModel } from '../core/map3d/land/dusk/hobbits';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
@@ -31,11 +31,13 @@ describe('the near view, the film at dusk', () => {
   it('makes every shape, near and far', () => {
     const houses = HOMES.filter((h) => h !== 'smial'); // (hobbits.ts)
     for (const h of houses) for (const fine of [true, false]) for (let i = 0; i < shapesOf(h); i++) sound(homeModel(h, fine, i)!);
+    for (const r of ROOFS) sound(valley(r));
     for (const r of ROOFS) for (const p of PIECES) for (const fine of [true, false]) sound(hallPiece(r, p, fine));
     for (const r of ROOFS) for (const inn of [true, false]) sound(porch(r, inn));
     // From high up: some twenty triangles a house, a handful a wall.
     const small = (m: Model, most: number): void => (sound(m), expect(m.data.length / CORNER / 3).toBeLessThanOrEqual(most));
     for (const h of houses) small(farHome(h), 24);
+    for (const r of ROOFS) sound(valley(r));
     for (const r of ROOFS) for (const p of PIECES) small(hallPiece(r, p, false, true), 40);
     for (const y of YARD) if (farYard(y)) small(farYard(y)!, 6);
     for (const i of INNER) sound(innerModel(i));

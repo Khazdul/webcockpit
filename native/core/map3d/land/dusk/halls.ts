@@ -236,6 +236,14 @@ export function fill(roof: Roof): Model {
   for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));
   return k.done();
 }
+/** Between two ridges side by side: a gutter one can walk in, along x. */
+export function valley(roof: Roof): Model {
+  const k = new Kit();
+  const s = STYLE[roof];
+  const [r, z] = [0.5 - s.w + 0.03, s.eave - 0.01];
+  k.quad([-0.5, -r, z], [0.5, -r, z], [0.5, r, z], [-0.5, r, z], roof === 'boards' ? M.PLANK : roof === 'straw' ? M.ROOF : M.STONE);
+  return k.done();
+}
 /** A chimney at a house's side, and one that stands in its roof. */
 export function chimney(roof: Roof): Model {
   const k = new Kit();

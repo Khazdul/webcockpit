@@ -11,7 +11,7 @@ All of it is made in code; nothing is taken from anybody's pictures or models. L
 |---|---|---|
 | `kit.ts` | A builder of shapes with the shade in their corners reckoned in | yes, everything below uses it |
 | `houses.ts`, `folk.ts` | 21 kinds of house for a room alone, near and plain (some in two shapes, the Elves' in three: `home:elven:2`); who builds what (the atlas says who lives there, the room's name says what it is) | with `kit`, `glsl`, `matter`, `place` |
-| `halls.ts` | Houses of several rooms: one roof in pieces that meet (tiles, thatch, leaf, hewn stone, boards), on every house that is not a ruin, porches, chimneys | as above |
+| `halls.ts` | Houses of several rooms: one roof in pieces that meet (tiles, thatch, leaf, hewn stone, boards), on every house that is not a ruin; one that is wide both ways has long ridges side by side with gutters between (`valley`), porches, chimneys | as above |
 | `insides.ts` | An open house: floor, walls cut off, and what the room is for (tavern, kitchen, bedroom, study, smithy, stable ...) | as above |
 | `hobbits.ts` | Hobbits' holes: closed, a hill with a round door, beds and a fence; open, cut out of its hill, whose edge is the outer wall | as above |
 | `yards.ts` | Walls, hedges, fences and gates by people; wells, lamps, carts, stalls, signposts, benches | as above |
@@ -23,6 +23,7 @@ All of it is made in code; nothing is taken from anybody's pictures or models. L
 
 Rules kept: a room's middle and its ways out are free (tested); hidden doors stay violet; a house one is in opens, and so does a hobbits' hill; nothing is baked while the view moves; a still picture asks for no frames.
 
+**Dusk**: `lastLight` (glsl.ts) lifts the ground and the trees between the lamps, most when it is half dark, not at all by day or in full night.
 **Gates**: a door out of doors is a gate in a short fence, a hedge, a wall or the rock, by its name on the map (`CALLED` in place.ts) or by the people there; a round door is only in a hole's own front.
 **Hidden doors**: a skin + `HIDES` (glsl.ts) makes a house's own door violet; one in another wall is a low leaf against it (`yard:doorSecret`, `place.ts` `secrets`). Hidden stairs: a violet runner on the steps, a violet tinge in a ladder or a kerb.
 **Stairs** (`../stairs.ts`) are of the houses' stuffs (`DUSK_GLSL`), pale among the Elves (`made` + 8), shaded and lit by `touch.ts` like the rest.
@@ -34,7 +35,7 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 
 - What stands is drawn first as depth only, then coloured with `EQUAL`: each dot once, however many leaves lie behind each other. (A wood at 60 px a room: 64 ms before, 28 after, on a busy card.)
 - `textureLod` with the size reckoned once, not `textureGrad`. The sheet of `touch.ts` has smaller sizes: read whole from high up it was most of the ground's extra price.
-- From high up (34 dots a room and less) the ground has a program without what is only seen near.
+- From high up (40 dots a room and less) the ground has a program without what is only seen near.
 
 - Shapes by rank (`../rank.ts`): three of each house and wall; the far one (`far.ts`) has some twenty triangles in the same materials, from 12 px down; small things and porches go at 13.
 - `discard` only in the program for trees with leaves: with it in the common one a wood cost 5 ms more, for the card then draws what is hidden too.
@@ -48,17 +49,17 @@ one, with everything in, take turns frame by frame in one page (`bench` in `look
 
 | px a room | where | before | now | more |
 |---|---|---|---|---|
-| 110 | Bree | 9.4 | 11.6 | 2.2 |
-| 60 | Bree | 11.1 | 13.3 | 2.2 |
-| 60 | Bree, night | 11.1 | 13.4 | 2.3 |
+| 110 | Bree | 9.7 | 11.8 | 2.1 |
+| 60 | Bree | 11.1 | 13.4 | 2.3 |
+| 60 | Bree, night | 11.2 | 13.5 | 2.3 |
 | 60 | Bree, seen lower | 14.2 | 16.5 | 2.3 |
-| 60 | a wood | 15.2 | 15.8 | 0.6 |
-| 30 | Bree | 16.1 | 17.7 | 1.6 |
-| 18 | Bree | 21.0 | 23.7 | 2.7 |
-| 12 | Bree | 17.7 | 18.0 | 0.3 |
-| 9.5 | Bree | 15.3 | 15.1 | -0.2 |
-| 8 | Bree | 16.1 | 15.7 | -0.4 |
-| 5 | Bree | 17.9 | 17.8 | -0.1 |
+| 60 | a wood | 15.5 | 16.5 | 1.0 |
+| 30 | Bree | 16.1 | 17.6 | 1.5 |
+| 18 | Bree | 21.1 | 21.9 | 0.8 |
+| 12 | Bree | 17.8 | 18.3 | 0.5 |
+| 9.5 | Bree | 15.5 | 15.6 | 0.1 |
+| 8 | Bree | 16.2 | 16.2 | 0.0 |
+| 5 | Bree | 18.0 | 18.2 | 0.2 |
 
 In the app, full screen (`drag.sh land`, by turns, others on the card 1 %), pictures a second in the four seconds of a turn, then the wheel: near (`ZOOM=6`) 65, 66, 66, 65, 64 against 66, 66, 66, 66, 64;
 `ZOOM=-9` 66, 66, 64, 56, 60 against 65, 66, 65, 56, 60; `ZOOM=-16` 65, 66, 64, 65, 59 against 65, 65, 64, 64, 58. With no notches 65, 66, 64, 66, 61 against 65, 66, 66, 64, 62 (these last with the gates in, and `ZOOM=-9` again: alike). The hand is 12 to 15 ms ahead near, against 10 to 12.

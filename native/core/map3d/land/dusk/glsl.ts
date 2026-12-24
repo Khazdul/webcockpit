@@ -65,6 +65,8 @@ vec3 aired(vec3 c, vec3 p) {
   return mix(c, air, t * mix(0.55, 0.85, low) * uOutside);
 }
 // The picture's tone: deep and a little blue in the shade, warm in the light.
+// At dusk the ground and the trees keep some of the sky's last light, so that the ways between the lamps can be made out.
+vec3 lastLight(vec3 a, vec3 n, float ao) { float dusk = uNow.x * uNow.x * uNow.x * (1.0 - uNow.x) * (1.0 - uNow.x); return a * uSkyCol * (dusk * 38.0 * ao * (n.z * 0.5 + 0.5)); }
 vec3 film(vec3 c) {
   c = shown(c * 1.06);
   float g = dot(c, vec3(0.3, 0.59, 0.11));

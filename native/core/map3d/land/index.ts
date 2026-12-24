@@ -254,7 +254,7 @@ void main() {
     float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     a = mix(a, vec3(0.6, 0.64, 0.71), smoothstep(4.2, 5.2, vP.z) * smoothstep(0.3, 0.75, n.z));
     a = whitened(soaked(a, 0.85), n, g.b * 0.5 + g2.b * 0.3 + 0.2, 0.95);
-    col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao) + flashed(a, n, vP) * mix(0.5, 1.0, ao);
+    col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao) + lastLight(a, n, ao) + flashed(a, n, vP) * mix(0.5, 1.0, ao);
     // Wet rock has the sky in it.
     if (part == 2) col = shining(col, n, vP, 0.0, sh);
     // Light through the leaves.
@@ -603,7 +603,7 @@ class Land implements Style {
     this.dusk.dress(common(this.stairs.prog), light).set('uOpen', open);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
-    const ground = px > 34 ? this.dusk.ground : this.dusk.plain;
+    const ground = px > 40 ? this.dusk.ground : this.dusk.plain;
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
