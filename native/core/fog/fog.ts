@@ -239,7 +239,7 @@ export class Fog {
   // --------------------------------------------------------------- a picture
 
   /** Whether there is any fog to draw; the frame's part of the work, once a frame. `gl`: where it is drawn. */
-  private begin(gl: GL, view: View): boolean {
+  private begin(gl: GL, view: View, drifts = true): boolean {
     clearTimeout(this.timer);
     const now = this.h.now();
     const dt = this.still ? 9 : Math.min(0.1, Math.max(0.001, (now - this.last) / 1000));
@@ -272,7 +272,7 @@ export class Fog {
     this.time += dt * wind * wind;
     this.moments = this.moments.filter((m) => now - m.at < MOMENT * 1000);
     if (gliding || this.moments.length || this.lift !== to) this.h.redraw();
-    else if (wind > 0) this.timer = setTimeout(this.h.redraw, DRIFT_MS);
+    else if (drifts && wind > 0) this.timer = setTimeout(this.h.redraw, DRIFT_MS);
     return true;
   }
   /** Over the flat map. */
@@ -291,7 +291,7 @@ export class Fog {
   }
   /** For a look in 3D; null: there is none. */
   frame(gl: GL, view: View): FogNow | null {
-    if (!this.begin(gl, view)) return null;
+    if (!this.begin(gl, view, false)) return null; // (nothing in 3D drifts)
     const { lift } = this;
     const f = this.field!;
     return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], moments: this.fresh(), lift, look: this.look, at: (x, y) => Math.max(lift, f.at(x, y)) };

@@ -112,6 +112,14 @@ describe('what is hidden', () => {
     fog.setScene(EMPTY_SCENE);
     expect([a, b, c].every((r) => fog.hides(r))).toBe(true);
     expect(fog.remembered).toBe(1);
+    // What MUME says one knows of is dim: not seen, not named and not remembered.
+    const level = (r: number): number => (fog as unknown as { level(r: number): number }).level(r);
+    const known = [...map.serverId.keys()].find((r) => map.serverId[r] && level(r) === 0);
+    expect(known).toBeDefined();
+    fog.take({ t: 'fogKnown', ids: [map.serverId[known!]!, 999999999] });
+    expect(level(known!)).toBe(NEAR);
+    expect(fog.hides(known!)).toBe(true);
+    expect(fog.remembered).toBe(1);
     fog.take({ ...on, all: true });
     expect(fog.hides(d)).toBe(false);
     // A played run is somebody's yesterday.
