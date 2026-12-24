@@ -227,8 +227,11 @@ export class Stage {
   private flat: { fbo: WebGLFramebuffer; tex: WebGLTexture } | null = null;
   w = 0;
   h = 0;
+  /** So much of it is drawn in (from the lower left corner). */
+  private part = [0, 0] as [number, number];
   constructor(private readonly gl: GL, private readonly samples = 4) {}
-  begin(w: number, h: number): void {
+  /** `pw`, `ph`: only so much of it, without making it anew. */
+  begin(w: number, h: number, pw = w, ph = h): void {
     const { gl } = this;
     if (!this.fbo || w !== this.w || h !== this.h) {
       this.free();
@@ -246,13 +249,15 @@ export class Stage {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, w, h);
+    gl.viewport(0, 0, pw, ph);
+    this.part = [pw, ph];
   }
   /** On to the map's picture (`null`), dot for dot; it is bound after. */
   end(w: number, h: number): void {
     const { gl } = this;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
-    if (w === this.w && h === this.h) {
+    const [pw, ph] = this.part;
+    if (w === pw && h === ph) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     } else {
@@ -266,10 +271,11 @@ export class Stage {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.flat.fbo);
-      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(0, 0, pw, ph, 0, 0, pw, ph, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.flat.fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      // (A dot less where another picture lies beside it: a larger dot on the edge would have some of that.)
+      gl.blitFramebuffer(0, 0, pw < this.w ? pw - 1 : pw, ph < this.h ? ph - 1 : ph, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
