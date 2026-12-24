@@ -57,6 +57,7 @@ export function blend(b: Blend): void {
   const g = gl();
   if (b === 'none') return void g.disable(g.BLEND);
   g.enable(g.BLEND);
+  g.blendEquation(b === 'max' ? g.MAX : g.FUNC_ADD);
   const [s, d] = b === 'over' ? [g.ONE, g.ONE_MINUS_SRC_ALPHA] : b === 'cut' ? [g.ZERO, g.ONE_MINUS_SRC_ALPHA] : b === 'under' ? [g.ONE_MINUS_DST_ALPHA, g.ONE] : [g.ONE, g.ONE];
   g.blendFuncSeparate(s, d, s, d);
 }

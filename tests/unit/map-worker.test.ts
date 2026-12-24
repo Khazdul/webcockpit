@@ -217,8 +217,8 @@ describe('map worker core', () => {
       {
         t: 'roomNotes',
         notes: [
-          { seq: 1, note: 'Herb: thyme\n' },
-          { seq: 2, note: '' },
+          { seq: 1, note: 'Herb: thyme\n', room: 0 },
+          { seq: 2, note: '', room: null },
         ],
       },
     ]);

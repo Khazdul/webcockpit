@@ -409,6 +409,15 @@ impl TextPane {
         }
     }
 
+    /// Each row that was drawn last: the y of its middle and where its text ends, px.
+    pub fn reach(&self) -> impl Iterator<Item = [f32; 2]> {
+        self.drawn.iter().filter_map(|(y, r, _)| {
+            let text = &self.out.get(r.line)?.text[r.start..r.end];
+            let n = text.iter().rposition(|c| *c != ' ').map_or(0, |i| i + 1);
+            Some([y + self.cell.1 / 2.0, self.pad + n as f32 * self.cell.0])
+        })
+    }
+
     /// Draws into the rectangle; text grows from the bottom.
     pub fn draw(&mut self, g: &mut Gfx, x: f32, y: f32, w: f32, h: f32) {
         let Cell { w: cw, h: ch, .. } = g.cell;

@@ -8,6 +8,8 @@
 /** What lies over the map in full screen, and where (full-map.ts `plan`). */
 export type MapFull = 'corners' | 'band';
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
+/** How the fog of war looks: banks of mist, or what is not drawn yet. */
+export type FogLook = 'mist' | 'ink';
 /** What may tell the player something while they do something else. */
 export type NoticeKind = 'comm' | 'character' | 'group' | 'timers' | 'client';
 
@@ -16,8 +18,13 @@ export interface Lab {
     style: MapStyle;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
+    fogLook: FogLook;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
+    /** The magnifying glass over the map (`#map` searches without it too). */
+    search: boolean;
+    /** The player's own pins are drawn on it. */
+    pins: boolean;
     full: MapFull;
   };
   text: {
@@ -34,7 +41,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', fog: false, layers: [], full: 'corners' },
+  map: { style: 'flat', fog: false, fogLook: 'mist', layers: [], search: true, pins: true, full: 'corners' },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },

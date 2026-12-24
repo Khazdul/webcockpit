@@ -7,14 +7,30 @@ import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
+import { Fog } from '../../core/fog/fog';
+import { rowsOf } from '../../core/fog/memory';
+import type { FogLook } from '../../core/lab';
 import type { Drawing } from '../../core/map3d/labels';
+import { wayTo } from '../../core/map-find';
+import { PINS, PIN_COLORS } from '../../core/own-notes';
+import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
 
 const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-/** Reads back the one kind of SVG labels.ts writes. */
+/** The signs of guide.ts, drawn beforehand (a page draws an SVG in its own time). */
+const signs = new Map<string, HTMLImageElement>();
+const readySigns = (names: readonly string[]): Promise<unknown> => Promise.all(names.map(signSvg).filter((s) => !signs.has(s)).map(async (s) => {
+  const i = new Image();
+  i.src = `data:image/svg+xml,${encodeURIComponent(s)}`;
+  await i.decode();
+  signs.set(s, i);
+}));
+/** Reads back the one kind of SVG labels.ts writes, and the signs. */
 const drawing: Drawing = (svg, w, h) => {
   pad.canvas.width = w;
   pad.canvas.height = h;
+  const sign = signs.get(svg);
+  if (sign) pad.drawImage(sign, 0, 0, w, h);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
@@ -40,6 +56,9 @@ const drawing: Drawing = (svg, w, h) => {
   return { width: w, height: h, data };
 };
 
+// (The flat map's signs ask the app's own way: map-over.ts.)
+Object.assign(globalThis, { host: { drawing: (svg: string, w: number, h: number) => { const p = drawing(svg, w, h); return [p.width, p.height, p.data]; } } });
+
 interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
@@ -55,7 +74,14 @@ interface Shot {
   sky?: Partial<typeof NOON>;
   you?: boolean;
   path?: number;
+  /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
+  way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
+  /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
+  fog?: FogLook;
+  seen?: number | string[];
+  enter?: number;
+  back?: [number, number, number];
   /** The map's layers (core/map-layers.ts). */
   layers?: string[];
   /** Draws so many frames and says how long each took. */
@@ -66,10 +92,13 @@ const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
 for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
 let errors: string[] = [];
+let clock = 0;
+const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
+fog.still = true;
 /** How often another frame has been asked for. */
 let asked = 0;
 const r = new StyledRenderer({
-  gl, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
@@ -83,6 +112,37 @@ const find = (name: string, n = 0): number => {
   for (let i = 0; i < map.roomCount; i++) if (map.names[i]!.toLowerCase().includes(name.toLowerCase()) && n-- <= 0) return i;
   throw new Error(`no room ${name}`);
 };
+
+/** Where somebody has been who wandered so long, the same every time. */
+function wandered(o: number | string[]): number[] {
+  const been = new Set<number>();
+  if (typeof o === 'number') {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+    let q = find('Prancing Pony');
+    let d = 3;
+    for (let i = 0; i < o; i++) {
+      been.add(q);
+      const open = [0, 1, 2, 3, 4, 5].filter((k) => map.outStart[q * 7 + k + 1]! > map.outStart[q * 7 + k]!);
+      const road = open.filter((k) => k !== (d ^ 1) && map.terrain[map.outTo[map.outStart[q * 7 + k]!]!] === 11);
+      const on = open.filter((k) => k !== (d ^ 1));
+      const from = road.length && rnd() < 0.55 ? road : on.length ? on : open;
+      d = from.includes(d) && rnd() < 0.72 ? d : from[Math.floor(rnd() * from.length)]!;
+      q = map.outTo[map.outStart[q * 7 + d]!]!;
+    }
+    return [...been];
+  }
+  for (let i = 0; i + 1 < o.length; i++) {
+    const [a, b] = [find(o[i]!), find(o[i + 1]!)];
+    const from = new Map<number, number>([[a, -1]]);
+    for (const q of from.keys()) {
+      if (q === b) break;
+      for (let k = map.outStart[q * 7]!; k < map.outStart[q * 7 + 6]!; k++) if (!from.has(map.outTo[k]!)) from.set(map.outTo[k]!, q);
+    }
+    for (let q = b; q >= 0; q = from.get(q) ?? -1) been.add(q);
+  }
+  return [...been];
+}
 
 Object.assign(window, {
   gpu: () => {
@@ -112,14 +172,40 @@ Object.assign(window, {
       q = map.outTo[map.outStart[q * 7 + d]!]!;
       path.push(q);
     }
-    const scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    let scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    if (o.way) {
+      const w0 = performance.now();
+      const rooms = wayTo(map, room, find(o.way))?.rooms ?? [];
+      const wayMs = performance.now() - w0;
+      scene = { ...scene, route: { rooms, ...(o.light === undefined ? {} : { light: o.light }) } };
+      console.log(`way: ${rooms.length} rooms in ${wayMs.toFixed(1)} ms`);
+    }
+    if (o.pins) scene = { ...scene, pins: Array.from({ length: o.pins }, (_, i) => ({ room: (scene.route?.rooms ?? [room])[i * 5 + 3] ?? (room + i * 7) % map.roomCount, pin: PINS[i % PINS.length]!, color: PIN_COLORS[i % PIN_COLORS.length]! })) };
+    if (o.spot) scene = { ...scene, spot: { room: find(o.spot), grown: 1 } };
+    await readySigns(['goal', 'up', 'down', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
+    if (o.fog) {
+      clock = 1e6;
+      const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
+      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been), fresh: true });
+    }
+    if (o.back) r.setBackground([...o.back, 1]);
+    fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
     r.setScene(scene);
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
+    // (The flat map's tiles are fetched.)
+    for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
     const t0 = performance.now();
     let n = 0;
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
-    for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
+    if (o.fog && o.enter) {
+      fog.here(room);
+      fog.still = false;
+      // (As it goes, picture by picture.)
+      for (const end = clock + o.enter; clock < end; clock += 16) r.render(view);
+      fog.still = true;
+    }
+    for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
     asked = 0;
     r.render(view);
     const restless = asked;
@@ -134,7 +220,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

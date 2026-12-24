@@ -16,6 +16,30 @@ use std::time::Duration;
 
 static SKY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/sky.js"));
 
+/// How far the game's text reaches on each row, logical px (y, x, y, x, …), and how many times it has changed.
+static REACH: std::sync::Mutex<(u32, Vec<f32>)> = std::sync::Mutex::new((0, vec![]));
+/// From the window, after a picture is out.
+pub fn reach(rows: impl Iterator<Item = [f32; 2]>, scale: f32) {
+    let Ok(mut r) = REACH.try_lock() else { return };
+    let mut n = 0;
+    let mut new = false;
+    for v in rows.flatten().map(|v| v / scale) {
+        match r.1.get_mut(n) {
+            Some(old) if *old == v => {}
+            Some(old) => (*old, new) = (v, true),
+            None => {
+                r.1.push(v);
+                new = true;
+            }
+        }
+        n += 1;
+    }
+    if new || r.1.len() != n {
+        r.1.truncate(n);
+        r.0 += 1;
+    }
+}
+
 pub enum SkyIn {
     /// From the core, packed.
     Say(Vec<u8>),
@@ -834,6 +858,16 @@ fn present(scope: &mut Scope, a: Args, _: Ret) {
     });
 }
 
+/// `textReach()`: how far the text reaches on each row (y, x, …), null when that is as it was last asked.
+fn text_reach(scope: &mut Scope, _: Args, mut r: Ret) {
+    thread_local!(static SEEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+    let at = REACH.lock().unwrap();
+    if SEEN.replace(at.0) == at.0 {
+        return r.set_null();
+    }
+    let v: Vec<v8::Local<v8::Value>> = at.1.iter().map(|n| v8::Number::new(scope, (*n).into()).into()).collect();
+    r.set(v8::Array::new_with_elements(scope, &v).into());
+}
 /// `onMains()`: the computer is on mains, or has no battery.
 fn on_mains(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_bool(crate::system::on_mains());
@@ -867,7 +901,7 @@ pub fn run(ear: Sender<SkyIn>, rx: Receiver<SkyIn>, shared: Shared<Layers>, spee
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("skyPlay" play "skyPixels" pixels "skyBegin" begin "skyPresent" present "onMains" on_mains "skyArt" art "measure" text_width);
+    give!("skyPlay" play "skyPixels" pixels "skyBegin" begin "skyPresent" present "onMains" on_mains "textReach" text_reach "skyArt" art "measure" text_width);
     let funcs = v8::Object::new(scope);
     crate::map::gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();

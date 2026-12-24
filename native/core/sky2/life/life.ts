@@ -62,8 +62,10 @@ export class Life implements Pass {
 /** Where the open sky is, px: from the dark by the text to the dock, or to the window's edge. What is far away and rare is shown there. */
 export function openSky(s: SkyState): readonly [number, number] {
   const { W, panes } = s.geom;
-  const from = Math.max(W * 0.5, s.band * 0.82);
   const dock = panes.filter((p) => !p.floating && p.x > W * 0.4 && p.y < s.geom.H * 0.3).reduce((x, p) => Math.min(x, p.x), W);
+  // (Beside the lines that are there now, if they leave room.)
+  const least = Math.max(W * 0.5, s.band * 0.82);
+  const from = Math.min(Math.max(least, s.reach.at(s.geom.H * 0.2) + 60), Math.max(least, dock - 260));
   return dock - from > 170 ? [from, dock] : [from, W];
 }
 

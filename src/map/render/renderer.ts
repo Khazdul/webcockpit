@@ -76,6 +76,8 @@ export interface Renderer {
   setTokenSource?(src: TokenImageSource | null): void;
   /** A token picture arrived: build the scene again at the next render. */
   tokensChanged?(): void;
+  /** Draws over the finished map, under the path, marks and characters (the desktop app's fog); absent: the renderer has no place for it. */
+  shroud?: ((view: View) => void) | null;
   /**
    * What is lit over the rooms (null: nothing), for the map given last;
    * absent: the renderer has no layers. Said again after every `setMap`.

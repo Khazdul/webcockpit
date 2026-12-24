@@ -6,7 +6,7 @@ map's own thread; the window never waits for it. A style is one file that export
 **What a style does.** `setWorld(world)`: a new map. `prepare()`: some 5 ms of work at a time until true (the flat map shows meanwhile).
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
 own accord (`Infinity`: none, `0`: at once). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
-everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks and the player's ring are laid on it (hidden by hills, seen faintly
+everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
 through them). It takes a function that adds ribbons of your own. Tokens, names, arrows and the compass come on top by themselves.
 A style that throws is dropped for the flat map and says why.
 
@@ -19,9 +19,31 @@ Another ground (a flat board)? Give `height` and `top` in the style: the mouse, 
 **The camera** (`camera.ts`): `matrix` (uView), `eye`, `distance`, `scale` (CSS px a room), `bounds()` (what ground may be in the picture), `project`,
 `groundAt`. The view stays the worker's; `src/map/render/renderer.ts` `Projection` is the seam. Right button or Shift turns, the compass turns it back.
 
+**The way to a room, pins, the room pointed at** (`guide.ts`, for every style; data in the scene: `route`, `pins`, `spot`, notes/lab/search.md).
+A style does nothing for them but `frame.ground()`: the thread and the ring are draped over the ground (`Style.height`, else the world's; other layers a
+step up), faint behind what stands in front of them; pins and the goal are signs in the picture, over the land and under the characters.
+So what a style draws after `frame.ground()` lies over the thread, and what has written no depth before it does not hide it. `drape(rooms, height)` gives the
+triangles, for a style that wants a way of its own. To look: `"way": "Bag End"`, `"light": 0..1`, `"pins": 6`, `"spot": "Weapon Shop"` in look.mjs.
+
+**What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `core/map-guide.ts`): `rect` a room's square in the picture, `seen` the view that
+has a place at a point of the picture (`Camera.aim`), `fit` rooms in a part of it. The room under a point: `projection.roomAt`. All follow the style's ground.
+The right button: a drag turns, a click (under 4 px) is a room's card (`core/views/map.ts` `onTurn`).
+
 **The light** (`light.ts`): `setLight(program, light, eye, you, distance)` and `LIGHT_GLSL`: `lit`, `misty`, `shown`. By the game's hour, moon and weather
 (`core/map-light.ts`). `uOutside`: how much of the world under the sky is seen (1; less in a cave or house): fade rooms with `inside` 0 by it.
 `HEIGHT_GLSL` is `heightAt` in a shader (`cornerTexture`, `gridOf`).
+
+**Fog of war** (`frame.fog`, null when it is off; `core/fog/fog.ts` `FogNow`). A number a room, 0 nobody has been there, about 0.4 beside a seen room,
+1 seen, in one picture over the whole map (R8, a cell a dot, smooth between them): `tex`, `grid` (x0, y0, w, h), `lift` (1: the fog is
+gone, "Show all"; take the larger of the two), `look` (`mist`, `ink`). It is of the layer that is looked at. The number is eased: a room entered glides from 0.4 to 1 in about a
+second, so what follows the number needs no clock of its own. When it changed: `moments`, the rooms entered for the first time just now, `{x, y, age}` with
+age 0..1 over 1.3 s, the newest first, four at most. Frames come by themselves while anything glides; ask for none.
+- `misty` has it already: a style that uses `setLight` and `LIGHT_GLSL` is veiled with nothing to do.
+- In a shader of your own (also a vertex shader): `UNSEEN_GLSL` and `setFog(program, frame.fog)` of `core/fog/unseen.ts`, texture unit 7. `unseen(p)`: 1 in the
+  fog. `drawn(p, noise)`: for ink, 1 where it is drawn; give it the paper's fibres (0..1) and the ink runs out along them. Call `setFog` also when
+  the fog is null. On the core's side: `frame.fog?.at(x, y)`.
+- The parchment does so: ink, washes, caves and drawings by `drawn`, the bare sheet elsewhere; houses and trees rise with it.
+- Names, arrows and the map's layers hide by themselves; the way, marks and the group open their rooms.
 
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.

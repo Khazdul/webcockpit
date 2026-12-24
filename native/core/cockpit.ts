@@ -48,6 +48,8 @@ export interface Pane {
   onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift?: boolean): boolean;
   /** The right button went down here; true: its drag comes as `onMouse`'s. */
   onTurn?(x: number, y: number): boolean;
+  /** A click of the right button (where the pane takes it as a drag, it says itself whether it was one). */
+  onMenu?(x: number, y: number): void;
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
@@ -808,7 +810,10 @@ export class Cockpit {
         if (own) {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
           if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
-        } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
+        } else if (box) {
+          const c = this.contentOf(box);
+          this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, c.x * s.cell.w, c.y * s.cell.h, s.cell.dpr, -1000);
+        }
         if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, cell.w / 2, 0, cell.dpr, 8);
         else if (box) {
           const at = this.contentOf(box);
@@ -1036,10 +1041,14 @@ export class Cockpit {
     else if (title || grip) move();
   }
 
-  /** The right button went down: a pane that can be turned has the drag from there. */
-  turnFrom(win: string, x: number, y: number): void {
+  /** The right button went down: a pane that can be turned has the drag from there (and says itself when it was a click); any other has a click. */
+  right(win: string, x: number, y: number): void {
     const u = this.drag ? null : this.under(win, x, y);
-    if (!u || !this.panes.get(u.id)?.onTurn?.(u.x, u.y)) return;
+    if (!u || (u.box && !inside(this.contentOf(u.box), x, y))) return;
+    if (!this.panes.get(u.id)?.onTurn?.(u.x, u.y)) {
+      this.panes.get(u.id)?.onMenu?.(u.x, u.y);
+      return void this.dirty.add(u.id);
+    }
     this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
     this.setCursor('grabbing');
   }
