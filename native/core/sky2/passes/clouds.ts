@@ -242,7 +242,7 @@ export class Clouds implements Pass {
     const dayLit = s.day * lerp(0.60, 0.24, g) + (t ? t.glow * 0.62 * (1 - 0.5 * g) : 0);
     const nightLit = s.moon.show * (0.15 + 0.85 * s.moon.phase) * 0.30 * (1 - 0.4 * g);
     let shade = mix3(mix3([0.035, 0.043, 0.07], [0.075, 0.095, 0.15], s.moonlit * (0.25 + 0.75 * s.moon.phase)), mix3([0.38, 0.45, 0.57], [0.50, 0.54, 0.60], g), s.day);
-    if (t) shade = mix3(shade, mix3(t.kind === 'rise' ? [0.36, 0.24, 0.34] : [0.34, 0.18, 0.27], times(shade, 0.8), t.kind === 'rise' ? sst(0.55, 1, t.p) : sst(0.7, 1, t.p)), t.palette * 0.9);
+    if (t) shade = mix3(shade, mix3(t.kind === 'rise' ? [0.36, 0.24, 0.34] : [0.33, 0.22, 0.27], times(shade, 0.8), t.kind === 'rise' ? sst(0.55, 1, t.p) : sst(0.7, 1, t.p)), t.palette * 0.9);
     shade = mix3(shade, [0.13, 0.02, 0.03], s.spell * 0.7);
     // Bad weather is darker below.
     shade = times(shade, 1 - 0.38 * s.mix.heavy);

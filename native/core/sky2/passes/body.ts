@@ -169,8 +169,7 @@ export class Body implements Pass {
     for (let i = 0; i < 26; i++) {
       const [x, y] = [p.left + 14 + R() * (W - p.left - 28), 10 + R() * (p.fadeTop - 60)];
       const near = Math.min(x - p.left, W - x, y, (p.fadeTop - y) * 1.5);
-      // (On the left the game's lines begin: only what cannot be elsewhere.)
-      let k = (-near / Math.min(W, H)) * 3 + R() * 0.25 - (x < s.band * 0.62 ? 0.9 : 0);
+      let k = (-near / Math.min(W, H)) * 3 + R() * 0.25 - 3 * s.reach.k(x - size * 4, y);
       for (const b of this.blood) k -= Math.max(0, 1 - Math.hypot(b.x - x, b.y - y) / (size * 9)) * 2;
       if (k > best.k) best = { k, x, y };
     }

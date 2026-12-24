@@ -38,10 +38,10 @@ void main() {
     w = mix(w, uBands[2], smoothstep(0.16, 0.48, e));
     w = mix(w, uBands[3], smoothstep(0.42, 0.95, e));
     float warm = exp(-far * 1.9);
-    w = mix(mix(w, uBands[2], 0.45 * smoothstep(0.35, 1.1, far)), w * 1.15, warm);
+    w = mix(mix(w, uBands[2], 0.26 * smoothstep(0.35, 1.1, far)), w * 1.15, warm);
     // It fades out below the horizon, as the day's sky does.
     float down = 1.0 - smoothstep(0.62, 1.12, p.y / uTurn.y);
-    float wa = down * mix(0.55, 1.0, warm);
+    float wa = down * mix(0.74, 1.0, warm);
     c = mix(c, w, uTurn.x); a = mix(a, wa, uTurn.x);
     float red = uTurn.z * exp(-pow(length(to * vec2(0.8, 1.6)) / (0.42 * uSize.x), 2.0));
     c = mix(c, vec3(0.98, 0.33, 0.15), red * 0.55); a = max(a, red * 0.5);
@@ -187,10 +187,10 @@ const DAWN: Bands = [
 ];
 const DUSK: Bands = [
   [0, [c3(196, 188, 158), c3(160, 172, 176), c3(100, 142, 188), c3(48, 102, 172)]],
-  [0.3, [c3(246, 186, 96), c3(228, 144, 92), c3(142, 104, 132), c3(50, 80, 142)]],
-  [0.6, [c3(240, 112, 48), c3(206, 70, 66), c3(118, 54, 104), c3(36, 42, 96)]],
-  [0.85, [c3(168, 48, 54), c3(120, 38, 78), c3(66, 34, 86), c3(18, 24, 62)]],
-  [1, [c3(52, 26, 58), c3(34, 24, 58), c3(20, 20, 50), c3(8, 12, 32)]],
+  [0.3, [c3(250, 192, 88), c3(232, 158, 84), c3(148, 120, 120), c3(50, 86, 142)]],
+  [0.6, [c3(248, 142, 40), c3(222, 104, 44), c3(134, 76, 82), c3(38, 52, 100)]],
+  [0.85, [c3(196, 80, 30), c3(146, 56, 44), c3(76, 42, 70), c3(18, 28, 64)]],
+  [1, [c3(60, 32, 46), c3(40, 27, 48), c3(20, 21, 48), c3(8, 12, 32)]],
 ];
 const bandsAt = (B: Bands, p: number): Rgb[] => {
   for (let i = 1; i < B.length; i++) if (p <= B[i]![0]) return [0, 1, 2, 3].map((k) => mix3(B[i - 1]![1][k]!, B[i]![1][k]!, sst(0, 1, (p - B[i - 1]![0]) / (B[i]![0] - B[i - 1]![0]))));

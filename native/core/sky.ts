@@ -145,6 +145,7 @@ function beginFresh(m: Init): void {
   const own = {
     begin: (w: number, h: number, fw: number, fh: number) => host.skyBegin(w, h, fw, fh) as unknown as [WebGLFramebuffer, WebGLFramebuffer],
     mains: () => host.onMains(),
+    reach: () => host.textReach(),
     error: (where: string, e: unknown) => console.error('sky:', where, e instanceof Error ? e.message : e),
   };
   try {
