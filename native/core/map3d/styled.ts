@@ -98,13 +98,23 @@ export class StyledRenderer implements Renderer {
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
+  private readonly ask: () => void;
   /** With `still`: the second it stands at. */
   second = 7;
   frames = 0;
   /** The longest the thread was held while a look was made ready, ms, and how long it took in all. */
   readonly held = { longest: 0, all: 0 };
 
-  constructor(private readonly h: StyledHost) {
+  private readonly h: StyledHost;
+  /** The kept land (Stage.kept) is not as it would be drawn now. The air's own timer asks without this. */
+  private stale = true;
+  /** When the land wants to be drawn again, and what it was drawn with. */
+  private landAt = -Infinity;
+  private drawnWith = '';
+
+  constructor(host: StyledHost) {
+    const h = (this.h = { ...host, onChange: () => ((this.stale = true), host.onChange()) });
+    this.ask = host.onChange;
     this.assets = h.assets;
     this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
     const { fog } = h;
@@ -313,11 +323,13 @@ export class StyledRenderer implements Renderer {
   setScene(scene: Scene): void {
     if (scene.room !== this.scene.room) this.over = -1;
     this.scene = scene;
+    this.stale = true;
     this.h.fog?.setScene(scene);
     if (!this.on) this.flat.setScene(scene);
   }
   setLayers(layers: RoomLayers | null): void {
     this.lit = layers;
+    this.stale = true;
     this.flat.setLayers?.(layers);
     if (this.on) this.drapeOver(this.on);
   }
@@ -333,6 +345,7 @@ export class StyledRenderer implements Renderer {
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
     this.assets = assets;
+    this.stale = true;
     void this.on?.overlay.symbols.load(assets);
     if (this.work) this.begin();
   }
@@ -341,11 +354,13 @@ export class StyledRenderer implements Renderer {
   }
   setTokenSource(src: TokenImageSource | null): void {
     this.src = src;
+    this.stale = true;
     this.flat.setTokenSource?.(src);
     this.on?.overlay.setTokenSource(src);
     if (this.work) this.begin();
   }
   tokensChanged(): void {
+    this.stale = true;
     this.flat.tokensChanged?.();
   }
   get tokenCounts(): NonNullable<Renderer['tokenCounts']> | undefined {
@@ -412,14 +427,12 @@ export class StyledRenderer implements Renderer {
     light.now.fog = fog;
     if (light.now.live > 0.99 && !this.mains(now)) light.now.live = 0.6;
     const stage = this.stage!;
+    const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
+    // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
+    const airOnly = stage.kept && !on && !this.stale && now < this.landAt - 3 && drawnWith === this.drawnWith && this.fading === -Infinity;
+    this.stale = false;
+    this.drawnWith = drawnWith;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
-    stage.begin(sw, sh);
-    gl.disable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(true);
-    gl.depthFunc(gl.LEQUAL);
-    gl.clearColor(...mistShown(light.now), 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let laid = false;
     const frame: Frame = {
       gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
@@ -433,12 +446,27 @@ export class StyledRenderer implements Renderer {
         overlay.ground(cam, this.scene, light.now.time, others);
       },
     };
-    const want = style.draw(frame);
-    stage.end(w, h);
+    let air = Infinity;
+    if (!airOnly) {
+      stage.begin(sw, sh);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LEQUAL);
+      gl.clearColor(...mistShown(light.now), 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.landAt = now + style.draw(frame);
+      const keep = !on && !!style.airy;
+      if (style.airy && !keep) air = style.air!(frame, null);
+      stage.end(w, h, keep);
+    } else stage.again(w, h);
+    if (stage.kept) air = style.air!({ ...frame, w, h }, stage.depthKept);
+    const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
-    on = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog) || on;
+    const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
     if (on || want <= 0) this.h.onChange();
-    else if (Number.isFinite(want)) this.timer = setTimeout(this.h.onChange, want);
+    else if (top) this.ask();
+    else if (Number.isFinite(Math.min(want, air))) this.timer = setTimeout(this.ask, Math.min(want, air));
   }
 
   dispose(): void {

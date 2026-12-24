@@ -35,6 +35,8 @@ export interface FogNow {
   lift: number;
   /** How clear it is at a point, 0..1, with `lift`. */
   at(x: number, y: number): number;
+  /** Another number whenever it looks otherwise. */
+  turn: number;
 }
 
 /** How long the whole fog takes to come or go, s. */
@@ -218,6 +220,7 @@ export class Fog {
   // --------------------------------------------------------------- a picture
 
   /** Whether there is any fog to draw; the frame's part of the work, once a frame. `gl`: where it is drawn. */
+  private turn = 0;
   private begin(gl: GL, view: View, flat = false): boolean {
     const now = this.h.now();
     const dt = this.still ? 9 : Math.min(0.1, Math.max(0.001, (now - this.last) / 1000));
@@ -241,6 +244,7 @@ export class Fog {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, part.x, part.y, part.w, part.h, gl.RED, gl.UNSIGNED_BYTE, part.data);
       gl.generateMipmap(gl.TEXTURE_2D);
     }
+    if (part || gliding || this.lift !== to) this.turn++;
     if (gliding || this.lift !== to) this.h.redraw();
     return true;
   }
@@ -257,7 +261,7 @@ export class Fog {
     if (!this.begin(gl, view)) return null;
     const { lift } = this;
     const f = this.field!;
-    return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, at: (x, y) => Math.max(lift, f.at(x, y)) };
+    return { turn: this.turn, tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, at: (x, y) => Math.max(lift, f.at(x, y)) };
   }
   private free(): void {
     if (this.tex) this.gl?.deleteTexture(this.tex);

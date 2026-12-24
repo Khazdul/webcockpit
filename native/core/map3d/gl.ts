@@ -224,7 +224,9 @@ export class Stage {
   private fbo: WebGLFramebuffer | null = null;
   private color: WebGLRenderbuffer | null = null;
   private depth: WebGLRenderbuffer | null = null;
-  private flat: { fbo: WebGLFramebuffer; tex: WebGLTexture } | null = null;
+  private flat: { fbo: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLTexture | null } | null = null;
+  /** `flat` has the last picture, its depth too: `again` puts it back. */
+  kept = false;
   w = 0;
   h = 0;
   constructor(private readonly gl: GL, private readonly samples = 4) {}
@@ -247,12 +249,13 @@ export class Stage {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, w, h);
+    this.kept = false;
   }
-  /** On to the map's picture (`null`), dot for dot; it is bound after. */
-  end(w: number, h: number): void {
+  /** On to the map's picture (`null`), dot for dot; it is bound after. `keep`: it is kept, with its depth, for `again`. */
+  end(w: number, h: number, keep = false): void {
     const { gl } = this;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
-    if (w === this.w && h === this.h) {
+    if (!keep && w === this.w && h === this.h) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     } else {
@@ -262,17 +265,35 @@ export class Stage {
         const fbo = gl.createFramebuffer()!;
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-        this.flat = { fbo, tex };
+        this.flat = { fbo, tex, depth: null };
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
+      }
+      if (keep && !this.flat.depth) {
+        const depth = (this.flat.depth = texture(gl, { w: this.w, h: this.h, inner: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, data: null, filter: gl.NEAREST }));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.flat.fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.flat.fbo);
-      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.flat.fbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT | (keep ? gl.DEPTH_BUFFER_BIT : 0), gl.NEAREST);
+      this.kept = keep;
+      return this.again(w, h);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
+  }
+  /** The picture that was kept, on to the map's own; it is bound after. */
+  again(w: number, h: number): void {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.flat!.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, w === this.w && h === this.h ? gl.NEAREST : gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+  }
+  /** How far away what was kept is; null: nothing is. */
+  get depthKept(): WebGLTexture | null {
+    return this.kept ? this.flat!.depth : null;
   }
   private free(): void {
     const { gl } = this;
@@ -282,8 +303,10 @@ export class Stage {
     if (this.flat) {
       gl.deleteFramebuffer(this.flat.fbo);
       gl.deleteTexture(this.flat.tex);
+      if (this.flat.depth) gl.deleteTexture(this.flat.depth);
     }
     this.fbo = this.color = this.depth = this.flat = null;
+    this.kept = false;
   }
   dispose(): void {
     this.free();
