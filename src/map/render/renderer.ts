@@ -5,6 +5,7 @@
 
 import type { AssetResolver } from '../assets';
 import type { RoomTints } from '../protocol';
+import type { RoomHit } from '../hover';
 import type { MapData } from '../model';
 import type { Scene } from '../scene';
 import type { View } from '../view';
@@ -39,7 +40,17 @@ export interface RoomLayers {
   ground: Uint32Array | null;
 }
 
+/** A renderer that does not show the view as view.ts projects it (the desktop app's map in 3D) says here how its picture is read. Px are CSS px. */
+export interface Projection {
+  pan(v: View, dx: number, dy: number): View;
+  zoomAt(v: View, steps: number, px: number, py: number): View;
+  fitRooms(v: View, player: { x: number; y: number; z: number } | null, targets: readonly { x: number; y: number; z: number }[]): View;
+  roomAt(map: MapData, v: View, px: number, py: number): RoomHit | null;
+}
+
 export interface Renderer {
+  /** Absent: view.ts and hover.ts, the flat projection. */
+  readonly projection?: Projection | undefined;
   /** A new map (null: none); meshes are rebuilt here, not per frame. */
   setMap(map: MapData | null): void;
   /** The drawing buffer size in device px and the CSS→device ratio. */

@@ -14,6 +14,11 @@ pub fn open_link(address: &str) -> Result<(), String> {
 }
 
 /// (Two clocks with one beginning: only the first goes on while the computer sleeps.)
+/// Not asked yet (IOPSGetProvidingPowerSourceType): the weather is drawn as on mains.
+pub fn on_mains() -> bool {
+    true
+}
+
 pub fn slept() -> Duration {
     let clock = |id| {
         let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };

@@ -1,0 +1,41 @@
+// One layer of the sky, and what it draws with. How to write one:
+// notes/lab/ground-sky.md.
+
+import type { WeatherEvent } from '../../../src/weather/protocol';
+import type { Blend, Shared, Target } from './gl';
+import type { SkyState } from './state';
+
+/** There, but it stands still: drawn again only when the state has moved (`SkyState.still`). */
+export const STILL = 1;
+/** Slow drift, clouds and mist; what falls and flies. */
+export const SLOW = 20;
+export const FAST = 30;
+
+export type Name = WeatherEvent | 'position' | 'jump';
+
+export interface Draw extends Shared {
+  s: SkyState;
+  /** What a pass before this one left for the others (`clouds`, `rays` …); null: nothing now. */
+  left: Record<string, Target | null>;
+  /** A picture of one's own at `k` px a logical px (at most the window's), kept from frame to frame until the window's size changes. */
+  picture(name: string, k: number, h?: number): Target;
+  /** Draws in `t` from here on; `clear`: emptied first. */
+  into(t: Target, clear?: boolean): void;
+  blend(b: Blend): void;
+}
+
+export interface Pass {
+  readonly id: string;
+  /** Pictures a second it needs now; 0: it shows nothing, and is not drawn. Asked after `step`. */
+  wants(s: SkyState): number;
+  /** Once a frame, shown or not. */
+  step?(s: SkyState, dt: number): void;
+  event?(s: SkyState, name: Name, data?: unknown): void;
+  /** The window or the panes have changed (and once at the start). */
+  lay?(s: SkyState): void;
+  /** Into pictures of its own, before the first layer. */
+  before?(d: Draw): void;
+  /** Behind the text and the panes; and over them. False: nothing was drawn. */
+  back?(d: Draw): void;
+  front?(d: Draw): boolean | void;
+}

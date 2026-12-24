@@ -33,14 +33,18 @@ interface Host {
   inflate(b: Uint8Array, max: number): ArrayBuffer;
   /** SVG as premultiplied RGBA: width, height, pixels. */
   drawing(svg: string, w: number, h: number): [number, number, ArrayBuffer];
-  /** A texture of this size to draw in, and handing it to the window. */
-  glBegin(w: number, h: number): void;
+  /** A texture of this size to draw in (gives its framebuffer), and handing it to the window. */
+  glBegin(w: number, h: number): number;
   glPresent(): void;
   /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
   skyPlay(steps: Float32Array): void;
   skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array, premultiplied?: boolean): void;
   /** `sheet`: the balloons', so many px of it in use, and what lies where (balloons.ts `PLACE` numbers each). */
   skyPresent(back: number, front: number, page: boolean, sheet?: number, used?: number, places?: Float32Array): void;
+  /** For core/sky2: the framebuffers of the next picture, behind the text and over the panes, at these sizes; `skyPresent` with -1 for each hands them over (without it: the last picture again). */
+  skyBegin(w: number, h: number, frontW: number, frontH: number): [number, number];
+  /** The computer is on mains, or has no battery. */
+  onMains(): boolean;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
   skyArt(id: number, svg: string, scale: number): void;
   /** The core's: a packed message to the weather. */

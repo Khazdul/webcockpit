@@ -1,0 +1,302 @@
+// The names on the map in 3D: written once each into a sheet of pictures
+// (host.drawing in the app, in Cinzel and Hack), then set flat on the picture
+// where their places are. Those that matter less give way to those that
+// matter more, and come and go softly.
+
+import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
+import type { Camera } from './camera';
+import { type GL, Floats, Mesh, Program, texture } from './gl';
+import { type World, SIDE, heightAt } from './world';
+
+export interface Inked {
+  width: number;
+  height: number;
+  /** RGBA, premultiplied, from the top. */
+  data: Uint8Array;
+}
+/** Draws an SVG as a picture of w x h dots. */
+export type Drawing = (svg: string, w: number, h: number) => Inked;
+
+/** How a kind of name is written. */
+export interface Hand {
+  font: 'Cinzel' | 'Hack';
+  /** CSS px. */
+  size: number;
+  bold?: boolean;
+  /** Between the letters, in parts of the size. */
+  wide?: number;
+  ink: string;
+  halo: string;
+  /** How wide the halo is, CSS px. */
+  rim: number;
+}
+const GOLD = '#f3dfb4';
+const NIGHT = 'rgba(10,9,8,0.82)';
+export const HANDS = {
+  land: { font: 'Cinzel', size: 17, bold: true, wide: 0.3, ink: GOLD, halo: 'rgba(12,10,8,0.6)', rim: 3 },
+  town: { font: 'Cinzel', size: 14, bold: true, wide: 0.05, ink: GOLD, halo: NIGHT, rim: 2.6 },
+  river: { font: 'Cinzel', size: 12, wide: 0.14, ink: '#bfe2f2', halo: 'rgba(8,20,32,0.75)', rim: 2.4 },
+  note: { font: 'Hack', size: 10, ink: '#d9d2c2', halo: NIGHT, rim: 2.4 },
+  mob: { font: 'Hack', size: 10, ink: '#ff9d86', halo: NIGHT, rim: 2.4 },
+  door: { font: 'Hack', size: 10, ink: '#f0c784', halo: NIGHT, rim: 2.6 },
+  hidden: { font: 'Hack', size: 10, ink: '#ffb35c', halo: NIGHT, rim: 2.6 },
+  someone: { font: 'Hack', size: 11, bold: true, ink: '#ffffff', halo: NIGHT, rim: 3 },
+} as const satisfies Record<string, Hand>;
+export type HandName = keyof typeof HANDS;
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const SHEET = 2048;
+
+interface Written {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The sheet of written names. */
+class Sheet {
+  tex: WebGLTexture | null = null;
+  private readonly have = new Map<string, Written>();
+  private x = 0;
+  private y = 0;
+  private row = 0;
+  /** Full: it began again (what was asked for in this frame may have lost its place). */
+  turned = 0;
+  constructor(private readonly gl: GL, private readonly drawing: Drawing) {}
+  has(key: string): boolean {
+    return this.have.has(key);
+  }
+  get(key: string, text: string, hand: Hand, dpr: number): Written {
+    const had = this.have.get(key);
+    if (had) return had;
+    const { gl } = this;
+    if (!this.tex) this.tex = texture(gl, { w: SHEET, h: SHEET, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(SHEET * SHEET * 4) });
+    const size = hand.size * dpr;
+    const gap = (hand.wide ?? 0) * size;
+    const rim = hand.rim * dpr;
+    const w = Math.min(SHEET - 2, Math.ceil([...text].length * (size * 0.95 + gap) + rim * 4));
+    const h = Math.ceil(size * 1.5 + rim * 2);
+    const at = `x="${w / 2}" y="${(size * 1.06 + rim).toFixed(1)}" text-anchor="middle" font-family="${hand.font}" font-weight="${hand.bold ? 700 : 400}" font-size="${size}"${gap ? ` letter-spacing="${gap.toFixed(2)}"` : ''}`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} fill="none" stroke="${hand.halo}" stroke-width="${rim}" stroke-linejoin="round">${esc(text)}</text><text ${at} fill="${hand.ink}">${esc(text)}</text></svg>`;
+    const p = this.drawing(svg, w, h);
+    // Only what is written.
+    let [l, r] = [w, 0];
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        if (p.data[(j * w + i) * 4 + 3] === 0) continue;
+        if (i < l) l = i;
+        if (i > r) r = i;
+      }
+    }
+    const cw = Math.max(1, r - l + 1);
+    const cut = new Uint8Array(cw * h * 4);
+    for (let j = 0; j < h && r >= l; j++) cut.set(p.data.subarray((j * w + l) * 4, (j * w + r + 1) * 4), j * cw * 4);
+    if (this.x + cw + 1 > SHEET) {
+      this.x = 0;
+      this.y += this.row;
+      this.row = 0;
+    }
+    if (this.y + h + 1 > SHEET) {
+      this.have.clear();
+      this.x = this.y = this.row = 0;
+      this.turned++;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, this.x, this.y, cw, h, gl.RGBA, gl.UNSIGNED_BYTE, cut);
+    const got = { x: this.x, y: this.y, w: cw, h };
+    this.x += cw + 1;
+    this.row = Math.max(this.row, h + 1);
+    this.have.set(key, got);
+    return got;
+  }
+  dispose(): void {
+    if (this.tex) this.gl.deleteTexture(this.tex);
+  }
+}
+
+/** A name of the map's own. */
+interface Name {
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+  hand: HandName;
+  /** Seen from this many CSS px a room, to this many. */
+  from: number;
+  to: number;
+  /** The least matters most. */
+  rank: number;
+}
+/** A name of this frame: where in the picture (CSS px, its middle), already decided. */
+export interface Tag {
+  x: number;
+  y: number;
+  text: string;
+  hand: HandName;
+}
+
+/** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
+export function namesOf(o: World): Name[] {
+  const { map } = o;
+  const out: Name[] = [];
+  const areas = new Map<string, { n: number; x: number; y: number }>();
+  for (let r = 0; r < map.roomCount; r++) {
+    const a = map.areas[r];
+    if (!a || map.z[r] !== 0) continue;
+    const s = areas.get(a) ?? { n: 0, x: 0, y: 0 };
+    s.n++;
+    s.x += map.x[r]!;
+    s.y += map.y[r]!;
+    areas.set(a, s);
+  }
+  const place = (x: number, y: number): [number, number, number] => [x, y, heightAt(o, x, y)];
+  for (const [text, s] of areas) {
+    if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
+    const [x, y, z] = place(s.x / s.n + 0.5, s.y / s.n + 0.5);
+    out.push({ x, y, z, text: text.replace(/^the /, ''), hand: 'land', from: 0, to: 13, rank: -s.n });
+  }
+  const im = map.infomarks;
+  for (let i = 0; i < im.count; i++) {
+    if (im.type[i] !== INFOMARK_TYPE.TEXT || im.z1[i] !== 0) continue;
+    const text = im.text[i]!.trim();
+    if (!text) continue;
+    const cls = INFOMARK_CLASS[im.cls[i]!];
+    const [x, y, z] = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE);
+    const minor = /altar|maze|jail|^MAHAL|WAY$|AREA$|STAIR|zone|area/i.test(text);
+    if (cls === 'locality') out.push({ x, y, z, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
+    else if (cls === 'river') out.push({ x, y, z, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
+    else if (cls === 'mob') out.push({ x, y, z, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
+    else out.push({ x, y, z, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
+  }
+  const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
+  for (const [slot, text] of map.doorNames) {
+    const r = Math.floor(slot / DIR_COUNT);
+    const d = slot % DIR_COUNT;
+    if (d > 5 || map.z[r] !== 0) continue;
+    const hidden = d < 4 ? (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN : (map.doorFlags[slot]! & 1) !== 0;
+    const [x, y, z] = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1]);
+    out.push({ x, y, z: z + 0.25, text, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
+  }
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
+const LAYOUT = [[0, 2], [1, 2], [2, 1]] as const;
+/** How many new names are written in one frame. */
+const NEW = 5;
+
+export class Labels {
+  private readonly sheet: Sheet;
+  private readonly prog: Program;
+  private readonly mesh: Mesh;
+  private readonly verts = new Floats();
+  private names: Name[] = [];
+  private seen = new Map<Name, number>();
+
+  constructor(private readonly gl: GL, drawing: Drawing) {
+    this.sheet = new Sheet(gl, drawing);
+    this.prog = new Program(gl, 'names', /* glsl */ `#version 300 es
+layout(location = 0) in vec2 aPx;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in float aSeen;
+uniform vec2 uSize;
+out vec3 vUv;
+void main() {
+  vUv = vec3(aUv / ${SHEET}.0, aSeen);
+  gl_Position = vec4(aPx.x / uSize.x * 2.0 - 1.0, 1.0 - aPx.y / uSize.y * 2.0, 0.0, 1.0);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec3 vUv;
+out vec4 o;
+void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
+    this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
+  }
+  setWorld(o: World | null): void {
+    this.names = o ? namesOf(o) : [];
+    this.seen.clear();
+  }
+
+  /**
+   * Writes the names over the picture (premultiplied blending, no depth).
+   * `tags` come first; `hush` 0..1 dims the map's own. True: some are still
+   * coming or going.
+   */
+  draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0): boolean {
+    const { gl, sheet } = this;
+    const { dpr } = cam;
+    const taken: number[] = [];
+    const free = (l: number, t: number, r: number, b: number): boolean => {
+      for (let i = 0; i < taken.length; i += 4) if (l < taken[i + 2]! && r > taken[i]! && t < taken[i + 3]! && b > taken[i + 1]!) return false;
+      return true;
+    };
+    let on = false;
+    let made = 0;
+    const turned = sheet.turned;
+    this.verts.clear();
+    const put = (w: Written, x: number, y: number, a: number): void => {
+      // On whole dots, so that it is sharp.
+      const l = Math.round(x * dpr - w.w / 2);
+      const t = Math.round(y * dpr - w.h / 2);
+      const [r, b] = [l + w.w, t + w.h];
+      const [u, v, p, q] = [w.x, w.y, w.x + w.w, w.y + w.h];
+      this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
+    };
+    const write = (text: string, hand: HandName): Written | null => {
+      const key = `${hand}|${dpr}|${text}`;
+      if (!sheet.has(key) && ++made > NEW) {
+        on = true;
+        return null;
+      }
+      return sheet.get(key, text, HANDS[hand], dpr);
+    };
+    for (const t of tags) {
+      const w = write(t.text, t.hand);
+      if (!w) continue;
+      put(w, t.x, t.y, 1);
+      taken.push(t.x - w.w / dpr / 2, t.y - w.h / dpr / 2, t.x + w.w / dpr / 2, t.y + w.h / dpr / 2);
+    }
+    const s = cam.scale;
+    const box = cam.bounds(1200);
+    for (const n of this.names) {
+      let a = this.seen.get(n) ?? 0;
+      let want = 0;
+      let p: { x: number; y: number; d: number } | null = null;
+      let w: Written | null = null;
+      if (layer === 0 && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
+        p = cam.project(n.x, n.y, n.z + 0.1);
+        if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
+          w = write(n.text, n.hand);
+          if (w) {
+            const pad = n.hand === 'land' ? 10 : 2;
+            const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
+            if (free(p.x - hw, p.y - hh, p.x + hw, p.y + hh)) {
+              want = 1;
+              taken.push(p.x - hw, p.y - hh, p.x + hw, p.y + hh);
+            }
+          }
+        }
+      }
+      if (want === 0 && a === 0) continue;
+      a = want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
+      if (a !== want) on = true;
+      if (a === 0 || !p || !w) this.seen.delete(n);
+      else {
+        this.seen.set(n, a);
+        put(w, p.x, p.y, a * hush);
+      }
+    }
+    if (sheet.turned !== turned) return true;
+    if (!this.verts.n) return on;
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSize', cam.w * dpr, cam.h * dpr).tex('uTex', 0, sheet.tex);
+    this.mesh.put(this.verts.data).draw();
+    return on;
+  }
+  dispose(): void {
+    this.sheet.dispose();
+    this.prog.dispose();
+    this.mesh.dispose();
+  }
+}

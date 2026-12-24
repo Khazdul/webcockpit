@@ -153,7 +153,7 @@ const view = async (many = 3, at = 0) => {
   const { reel } = played[0]!;
   const out: PlayerWire[] = [];
   const settings = new SettingsStore({ factory: null, storage: null, win: null });
-  const map = { lend: () => {}, settle: () => {} } as unknown as MapView;
+  const map = { lend: () => {}, settle: () => {}, sync: () => {} } as unknown as MapView;
   const player = new Player({ out: (w) => out.push(w), settings, files: { store: { source: () => Promise.resolve(null) } } as unknown as MapFiles, map, events: () => false }, reel.chain, [], { character: '' }, {
     edits: { windows: reel.spots.map((s) => ({ fromUs: s.fromUs, toUs: s.toUs })), blankLines: 100 }, tweak: SPOTLIGHT_PALETTE_TWEAK, viewer: { font: 'default', theme: 'default' },
   });

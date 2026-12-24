@@ -216,6 +216,8 @@ struct App {
     in_pane: bool,
     /// A press the panes have until the button comes up.
     pane_drag: bool,
+    /// It is the right button that drags.
+    right: bool,
     /// The press began in a text field.
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
@@ -288,6 +290,8 @@ struct App {
     /// `--after` seconds (1) and leave.
     shot: Option<(String, Instant)>,
     shot_after: Duration,
+    /// It stays after the picture.
+    snap: bool,
 }
 
 /// `--size 1200x760@1`, for the scenes of `reference/`: the client's window in device px, and the scale
@@ -314,7 +318,8 @@ fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Pan
     }
     *told = text.hover;
     let address = text.hover.and_then(|l| text.address(l)).unwrap_or("");
-    panes.tip = (String::new(), x, y, address.to_string());
+    let says = address.strip_prefix(output::INPUT).map_or_else(|| address.to_string(), |t| format!("To the input line: {t}"));
+    panes.tip = (String::new(), x, y, says);
     window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
 }
 
@@ -373,6 +378,7 @@ impl App {
                     }
                 }
                 CoreEvent::Anchor(id) => self.text.out.anchor(id),
+                CoreEvent::Append(id, more, links) => self.text.append(id, more, links),
                 CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Modal(on) => {
                     self.modal = on;
@@ -786,7 +792,7 @@ impl App {
                 w.surface.swap().expect("swap");
             }
         }
-        if shot.is_some() {
+        if shot.is_some() && !std::mem::take(&mut self.snap) {
             // As a player's exit: everything is saved.
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
@@ -1291,7 +1297,26 @@ impl App {
         }
     }
 
+    /// The right button turns what can be turned (the map in 3D): a drag of the pane's own, as the left one's.
+    fn on_right(&mut self, el: &ActiveEventLoop, down: bool) {
+        if down {
+            if self.pane_drag || self.on_menu() || !self.on_pane() {
+                return;
+            }
+            self.pane_drag = true;
+            self.right = true;
+            self.tell_mouse("turn");
+        } else if std::mem::take(&mut self.right) {
+            self.pane_drag = false;
+            self.tell_mouse("up");
+        }
+        self.draw_soon(el);
+    }
+
     fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
+        if self.right {
+            return;
+        }
         let (x, y) = self.mouse;
         if down {
             self.count_click();
@@ -1367,7 +1392,12 @@ impl App {
                 self.copy(t.clone(), false);
                 self.copy(t, true);
             } else if let Some(address) = self.text.clicked(x, y) {
-                self.open(address);
+                match address.strip_prefix(output::INPUT) {
+                    Some(_) if self.modal || self.input.masked => {}
+                    // (Over what is marked, as if it were typed; the player sends it.)
+                    Some(t) => self.input.insert(t),
+                    None => self.open(address),
+                }
             } else if self.aside.is_some()
                 && let Some(at) = self.text.mark_at(y)
             {
@@ -1421,9 +1451,16 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
+            Right(down) => self.on_right(el, down),
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
+                self.shot_after = Duration::ZERO;
+                self.shot = Some((path, Instant::now()));
+                self.draw();
+            }
+            Snap(path) => {
+                self.snap = true;
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
                 self.draw();
@@ -1839,6 +1876,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => self.on_right(el, state == ElementState::Pressed),
             WindowEvent::Focused(false) => {
                 self.altgr.lost();
                 if self.modal {
@@ -2049,6 +2087,7 @@ fn main() {
         in_pane: false,
         rule_cursor: false,
         pane_drag: false,
+        right: false,
         in_field: false,
         game: [0.0; 4],
         line: [0.0; 4],
@@ -2094,6 +2133,7 @@ fn main() {
         still: Instant::now(),
         lit: true,
         focused: false,
+        snap: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };

@@ -157,6 +157,8 @@ export interface WorkerHost {
   ids?: LearnedIdStore;
   /** A one-shot timer (default `setTimeout`): a lingering mark's end (ADR 0057). */
   setTimer?(cb: () => void, ms: number): void;
+  /** What a located room's `roomNotes` says of its exits (the desktop app; default nothing). */
+  roomExits?(map: MapData, room: number): unknown;
 }
 
 export class MapWorkerCore {
@@ -264,11 +266,11 @@ export class MapWorkerCore {
         return;
       case 'pan':
         this.touch();
-        this.setView(pan(this.view, m.dx, m.dy));
+        this.setView((this.renderer?.projection?.pan ?? pan)(this.view, m.dx, m.dy));
         return;
       case 'zoom':
         this.touch();
-        this.setView(zoomAt(this.view, m.steps, m.x, m.y, this.css.w, this.css.h));
+        this.setView((this.renderer?.projection?.zoomAt ?? zoomAt)(this.view, m.steps, m.x, m.y, this.css.w, this.css.h));
         return;
       case 'zoomTo': {
         // The centre stays: the lens keeps the player in the middle.
@@ -302,7 +304,8 @@ export class MapWorkerCore {
         this.host.post({ t: 'answer', req: m.req, answer: this.answer(m.ask) });
         return;
       case 'roomAt': {
-        const hit = this.map ? roomAt(this.map, this.view, this.css.w, this.css.h, m.x, m.y) : null;
+        const slanted = this.renderer?.projection;
+        const hit = !this.map ? null : slanted ? slanted.roomAt(this.map, this.view, m.x, m.y) : roomAt(this.map, this.view, this.css.w, this.css.h, m.x, m.y);
         if (!hit || !this.map) this.host.post({ t: 'roomAt', req: m.req, room: null });
         else this.host.post({ t: 'roomAt', req: m.req, room: hit.room, rect: hit.rect, info: hoverInfo(this.map, hit.room, m.full) });
         return;
@@ -670,7 +673,12 @@ export class MapWorkerCore {
     if (draw) this.requestRender();
     this.postStatus();
     if (r.infos.length > 0) {
-      const notes = r.infos.map((i) => ({ seq: i.seq, note: map && i.room !== null ? (map.notes[i.room] ?? '') : '' }));
+      const exits = this.host.roomExits;
+      const notes = r.infos.map((i) => ({
+        seq: i.seq,
+        note: map && i.room !== null ? (map.notes[i.room] ?? '') : '',
+        ...(exits && map && i.room !== null ? { exits: exits(map, i.room) } : {}),
+      }));
       this.host.post({ t: 'roomNotes', notes });
     }
     if (r.learned.length > 0 && this.persistIds && this.host.ids && this.tracker.mapHash !== '') {
@@ -750,7 +758,7 @@ export class MapWorkerCore {
     const pos = (r: number) => ({ x: map.x[r]!, y: map.y[r]!, z: map.z[r]! });
     const you = this.tracker.current.room;
     const targets = (k.rooms.length <= 5 ? k.rooms : k.rooms.slice(0, 3)).map(pos);
-    return fitRooms(this.view, you !== null && you >= 0 && you < map.roomCount ? pos(you) : null, targets, this.css.w, this.css.h);
+    return (this.renderer?.projection?.fitRooms ?? fitRooms)(this.view, you !== null && you >= 0 && you < map.roomCount ? pos(you) : null, targets, this.css.w, this.css.h);
   }
 
   /** The player panned or zoomed: a focus stops fitting and does not restore (a `move` focus simply ends). */
