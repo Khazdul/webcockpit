@@ -148,12 +148,13 @@ export class MapView implements Pane {
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
+      say({ t: 'grid', on: lab.get().map.grid });
       say({ t: 'style', name: style });
       this.light.on(style !== 'flat');
     };
     this.style = styled;
     this.unlab = lab.subscribe((n, w) => {
-      if (n.map.style !== w.map.style && !this.idle) styled();
+      if ((n.map.style !== w.map.style || n.map.grid !== w.map.grid) && !this.idle) styled();
       if (n.map.layers === w.map.layers) return;
       if (!this.idle) this.layers();
       env.changed(this); // the legend

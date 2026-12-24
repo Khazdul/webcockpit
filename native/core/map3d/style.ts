@@ -30,6 +30,8 @@ export interface Frame {
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
+  /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
+  grid: boolean;
   /** The view is on its way: what is dear and hardly seen then may wait until it rests. */
   moving: boolean;
   /** Binds the picture again, after a style has drawn in one of its own (shadows). */

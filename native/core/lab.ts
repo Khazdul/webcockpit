@@ -14,6 +14,8 @@ export interface Lab {
     style: MapStyle;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
+    /** Thin lines between the rooms, on Landscape. */
+    grid: boolean;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
     /** The magnifying glass over the map (`#map` searches without it too). */
@@ -31,7 +33,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'land', fog: false, layers: [], search: true, pins: true },
+  map: { style: 'land', fog: false, grid: true, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };

@@ -89,7 +89,7 @@ function pageTabs(p: Pen, page: MapPage): void {
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
-  const { style, search, pins } = lab.get().map;
+  const { style, search, pins, grid } = lab.get().map;
   const left = at.x + e(1.077);
   cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
     const { value, label } = STYLES[i]!;
@@ -98,15 +98,16 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
-  const third = at.w / 3;
+  const part = at.w / 4;
   const row = p.y;
   const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {
     p.y = row;
-    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + i * third, wide: third });
+    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + i * part, wide: part });
   };
   toggle(0, 'Map pane', 'map', cockpit.isOn('map'), (on) => cockpit.setOn('map', on));
   toggle(1, 'Search', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
   toggle(2, 'My pins', 'map-pins', pins, (on) => (lab.update({ map: { pins: on } }), p.p.ui.changed()));
+  pale(p, style === 'land', () => toggle(3, 'Room grid', 'map-grid', grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())));
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
   p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));

@@ -344,6 +344,12 @@ export class StyledRenderer implements Renderer {
     this.h.fog?.setScene(scene);
     if (!this.on) this.flat.setScene(scene);
   }
+  /** The room grid (Frame.grid). */
+  setGrid(on: boolean): void {
+    this.grid = on;
+    if (this.on) this.h.onChange();
+  }
+  private grid = true;
   setLayers(layers: RoomLayers | null): void {
     this.lit = layers;
     this.stale = true;
@@ -464,7 +470,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);

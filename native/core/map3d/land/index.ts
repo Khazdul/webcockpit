@@ -12,8 +12,10 @@ import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
+import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
+import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
 import { StairThings } from './stairs';
@@ -83,6 +85,8 @@ ${BEHIND}
 ${WEATHER_GLSL}
 ${NIGHT_WATER_GLSL}
 ${HALL_GLSL}
+${LINE_GLSL}
+${GRID_GLSL}
 in vec3 vP;
 out vec4 o;
 
@@ -123,7 +127,6 @@ void main() {
   ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   float far = texture(uFar, uv).r * 32.0;
-  bool room = k.b > 0;
 
   // The small house one stands in has a floor of planks.
   if (k.b == 2 && k.a == 1 && uHouses > uOutside && floor(vP.xy) == floor(uLantern.xy)) a = vec3(0.26, 0.165, 0.09) * (0.7 + 0.6 * d3.b) * (0.7 + 0.3 * smoothstep(0.02, 0.09, abs(fract(at.x * 6.0) - 0.5)));
@@ -136,7 +139,6 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  float line = 0.0;
   if (k.b == 3 && uCave < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
@@ -221,14 +223,11 @@ void main() {
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
   }
 
-  // The map in the land: each room's edge, a fine line of shade; what is no room is a little dimmer.
-  vec2 e = abs(fract(vP.xy + (d2.rg - 0.5) * 0.03) - 0.5);
-  line = smoothstep(0.5 - max(0.022, 1.3 / uPx), 0.5, max(e.x, e.y));
-  float hereabouts = 1.0 - smoothstep(1.5, 5.0, distance(vP.xy, uLantern.xy));
-  if (room) col *= 1.0 - line * mix(k.b == 1 ? 0.045 : 0.16, 0.3, hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
+  // What is no room is a little dimmer.
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(veiled(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
+  float lost = max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
+  o = vec4(gridded(veiled(shown(mix(misty(inValley(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), lost))), vP.xy, d2.rg, lost), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -689,7 +688,7 @@ class Land implements Style {
     common(this.stairs.prog).set('uOpen', open);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
-    common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+    setGrid(setLines(common(this.ground), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(this.ground, sheetOf, seen);
 
     const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;

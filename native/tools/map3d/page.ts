@@ -139,6 +139,10 @@ interface Shot {
   seen?: number | string[];
   enter?: number;
   back?: [number, number, number];
+  /** The room grid; as in the app, on when nothing is said. */
+  grid?: boolean;
+  /** How much the grid's lines stand out from the ground (`contrast` below). */
+  lines?: boolean;
   /** The map's layers (core/map-layers.ts). */
   layers?: string[];
   /** Draws so many frames and says how long each took. */
@@ -211,6 +215,53 @@ function wandered(o: number | string[]): number[] {
   return [...been];
 }
 
+const GROUND = ['none', 'inside', 'city', 'field', 'forest', 'hills', 'mountains', 'shallow', 'water', 'rapids', 'under water', 'road', 'brush', 'tunnel', 'cave'];
+/** CIE lightness, 0 to 100, of every dot. */
+function lightness(): Float32Array {
+  const b = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  const lin = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return Float32Array.from({ length: b.length / 4 }, (_, i) => {
+    const y = 0.2126 * lin[b[i * 4]!]! + 0.7152 * lin[b[i * 4 + 1]!]! + 0.0722 * lin[b[i * 4 + 2]!]!;
+    return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+  });
+}
+/** Between rooms of the same ground: the line's lightness less that of the same dots without it: the middle, a tenth from either end, how light the ground is, and at how many points it was seen. */
+function contrast(view: Parameters<StyledRenderer['render']>[0]): Record<string, string> {
+  const on = lightness();
+  r.setGrid(false);
+  r.render(view);
+  const off = lightness();
+  r.setGrid(true);
+  r.render(view);
+  const at = new Map<string, number>();
+  for (let i = 0; i < map.roomCount; i++) if (map.z[i] === view.layer) at.set(`${map.x[i]},${map.y[i]}`, i);
+  const ground = r.cam.ground;
+  const by: Record<string, { d: number[]; l: number[] }> = {};
+  for (const [k, i] of at) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
+      const j = at.get(`${x + dx},${y + dy}`);
+      if (j === undefined || map.terrain[i] !== map.terrain[j]) continue;
+      for (let s = 0.15; s < 0.9; s += 0.1) {
+        const [u, v] = dx ? [x + 1, y + s] : [x + s, y + 1];
+        const p = r.cam.project(u, v, r.cam.lift * ground(u, v));
+        const [px, py] = p ? [Math.round((p.x / r.cam.w) * canvas.width), Math.round((1 - p.y / r.cam.h) * canvas.height)] : [-9, -9];
+        if (px < 9 || py < 9 || px > canvas.width - 9 || py > canvas.height - 9) continue;
+        let [best, l] = [0, 0];
+        for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+          const q = (py + b) * canvas.width + px + a;
+          const d = on[q]! - off[q]!;
+          if (Math.abs(d) > Math.abs(best)) [best, l] = [d, off[q]!];
+        }
+        if (Math.abs(best) > 0.4) { const e = (by[GROUND[map.terrain[i]!]!] ??= { d: [], l: [] }); e.d.push(best); e.l.push(l); }
+      }
+    }
+  }
+  const mid = (v: number[], q: number): string => v.sort((a, b) => a - b)[Math.floor((v.length - 1) * q)]!.toFixed(1);
+  return Object.fromEntries(Object.entries(by).filter(([, e]) => e.d.length > 30).map(([k, { d, l }]) => [k, `${mid(d, 0.5)} (${mid(d, 0.1)} to ${mid(d, 0.9)}) on ${mid(l, 0.5)}, ${d.length}`]));
+}
+
 Object.assign(window, {
   gpu: () => {
     const e = gl.getExtension('WEBGL_debug_renderer_info');
@@ -234,6 +285,7 @@ Object.assign(window, {
     r.choose(o.style ?? 'land');
     r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });
+    r.setGrid(o.grid ?? true);
     r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
     const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;
@@ -315,6 +367,7 @@ Object.assign(window, {
     }
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    const lines = o.lines ? contrast(view) : null;
     let rest = {};
     if (o.rest) {
       r.still = false;
@@ -349,7 +402,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;
