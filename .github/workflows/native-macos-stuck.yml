@@ -1,4 +1,4 @@
-# Temporary (native/macos): the scene `play` many times on several Macs, the released app with its ANGLE and with ours of today.
+# Temporary (native/macos): the lost tile forced, with the released app's ANGLE and with ours of today.
 name: native-macos-play
 on:
   push:
@@ -10,7 +10,7 @@ concurrency:
   group: native-macos-play
   cancel-in-progress: true
 jobs:
-  angle:
+  lost:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -29,39 +29,7 @@ jobs:
           mkdir app && ditto -x -k app.zip app
           rustup toolchain install stable --profile minimal && rustup default stable
           cargo build --release --manifest-path native/platforms/macos/tools/angle/Cargo.toml
-          for d in "/home/ole/proj/webcockpit-macos/app/MUME Cockpit.app/Contents/Frameworks" "/home/ole/proj/webcockpit-macos/angle-arm64"; do
-            echo "RESULT lost: "; ANGLE_DIR="" perl -e 'alarm 60; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial lost 2>&1 | sed 's/^/RESULT /' || true
+          for d in "$PWD/app/MUME Cockpit.app/Contents/Frameworks" "$PWD/angle-arm64"; do
+            echo "RESULT lost: $d"
+            ANGLE_DIR="$d" perl -e 'alarm 60; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial lost 2>&1 | sed 's/^/RESULT /' || true
           done
-      - uses: actions/upload-artifact@v7
-        with: { name: angle, path: angle-arm64, retention-days: 1 }
-  macos:
-    needs: angle
-    strategy:
-      fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5, 6] }
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 26 }
-      - uses: actions/download-artifact@v8
-        with: { name: angle, path: angle-arm64 }
-      - run: |
-          curl -fsSL -o app.zip https://github.com/Khazdul/webcockpit/releases/download/native-v0.1.0/MUME-Cockpit-macos-arm64.zip
-          mkdir app && ditto -x -k app.zip app
-          cp -R app new && cp angle-arm64/*.dylib "new/MUME Cockpit.app/Contents/Frameworks/"
-          codesign --force --deep --sign - "new/MUME Cockpit.app"
-          shasum {app,new}"/MUME Cockpit.app/Contents/Frameworks/libGLESv2.dylib"
-          swift native/platforms/macos/tools/big-screen.swift
-          cd native/reference
-          for i in $(seq 10 33); do cp scenes/play.txt "scenes/play$i.txt"; cp play.png "play$i.png"; done
-      - run: |
-          names=$(for i in $(seq 10 33); do echo "play$i"; done)
-          for k in app new; do
-            node native/tools/scenes.mjs --app "$k/MUME Cockpit.app/Contents/MacOS/mumecockpit" --out "out/$k" --jobs 2 $names > "$k.log" &
-          done
-          wait || true
-          for k in app new; do sed "s/^/RESULT $k /" "$k.log"; done
-      - uses: actions/upload-artifact@v7
-        with: { name: 'play-${{ matrix.n }}', path: out, retention-days: 3 }
