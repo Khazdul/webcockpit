@@ -435,7 +435,7 @@ export class StyledRenderer implements Renderer {
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);

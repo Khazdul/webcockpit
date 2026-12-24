@@ -56,6 +56,8 @@ export interface Light {
   fair: number;
   /** 0 still .. 1 a storm. */
   wind: number;
+  /** The game's fog: 0 none, 1 dense. */
+  foggy: number;
   /** How far the night has gone, 0..1. */
   late: number;
   /** `SkyNow.strikes`. */
@@ -115,6 +117,7 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     live: s.live === false ? 0 : 1,
     fair: (s.weather === ' ' || s.weather === null ? 1 : s.weather === '~' ? 0.6 : 0) * (1 - fog),
     wind: fog ? 0.1 : s.weather === '"' ? 1 : s.weather === "'" ? 0.7 : s.weather === '~' ? 0.55 : s.weather === '*' ? 0.4 : 0.3,
+    foggy: fog,
     late: s.late ?? 0,
     strikes: s.strikes ?? 0,
     time: 0,
@@ -130,7 +133,7 @@ export const mistShown = (l: Readonly<Light>): V3 =>
   }) as V3;
 
 const KEYS = ['dir', 'sun', 'sky', 'ground', 'mist'] as const;
-const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern', 'live', 'fair', 'wind', 'late'] as const;
+const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern', 'live', 'fair', 'wind', 'foggy', 'late'] as const;
 
 /** Glides from the light there was to the one there is. */
 export class LightNow {

@@ -24,6 +24,8 @@ export interface Frame {
   /** Seconds since the last frame, and since the style was chosen. */
   dt: number;
   time: number;
+  /** A still picture (checks): all is as it will be. */
+  still: boolean;
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
