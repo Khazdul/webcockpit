@@ -10,9 +10,13 @@ arrows, notes as pins; a room's card opens by the right button only.
   mouse is over the map. It opens a field on the map: names, own notes, map
   notes, contents, areas, flags and door names at once, every word in any of
   them, and descriptions last. Nearest first in steps (a weaker kind of match
-  counts as some steps farther), each with name, steps, way and the line it was
-  found by, the word lit. Pointing at a result, or the arrow keys, shows its room, and
-  the view comes back. Enter or a click shows the way and gives the keys back to the game.
+  counts as some steps farther), each with name, steps and the line it was
+  found by, the word lit; no directions (the owner, 2026-12-24). The steps stay: the list is in their order. Pointing at a
+  result, or the arrow keys, shows its room, and the view comes back.
+- **A choice after it.** A click or Enter chooses a result, and nothing more: its room is shown and two buttons stand under
+  it. "Set destination" (Enter) shows the way, "Mark" (Shift+Enter) marks that room alone. "Mark all 40" (Ctrl+Enter) stands once under
+  the list. Enter twice is the way. Each gives the keys back to the game. A room without a known way has only Mark, on Enter. While one is
+  chosen the map stays at it, whatever the pointer passes; the arrow keys go on to the next.
 - **Where to look.** One row under the field: All, Names, Notes, Herbs, Text
   (descriptions, and who and what is there), each with how many it has of the same
   words. Backspace in an empty field goes back to All. `note:sage` in the field, or
@@ -21,9 +25,10 @@ arrows, notes as pins; a room's card opens by the right button only.
 - **Every hit on the map.** All rooms that are found are marked at once, turquoise (the way and the
   pointed room are gold): near, the room's square; from afar a dot that never gets smaller. Weaker where
   only a description has the word. When one stops typing the view is drawn out to hold the player and the
-  nearest twelve or fewer. The marks stay when the list is closed, while one walks and while a way is shown; a small
-  plate with the words and the number stands where the glass was: press it for the list, its cross or Esc
-  (or `#map stop`) takes them away. Escape is first the text's, when that is scrolled or searched.
+  nearest twelve or fewer. That is a preview: when the search is closed only what was chosen with Mark or Mark all is marked,
+  while one walks and while a way is shown too. A small plate with the room's name, or the words and the number, stands where the glass was: press
+  it for the list, its cross or Esc (or `#map stop`) takes the marks away. A new Mark takes the place of the old; Set destination, or a search that
+  is only closed, leaves what was marked before. Escape is first the text's, when that is scrolled or searched.
 - **Doors and flags** as typed prefixes only: `exit:trapdoor` (or `door:`) looks at door names, `flag:climb hidden` at
   all of the map's flags, exits', doors' and ridability with them. The words stay in the field as written.
 - **Ctrl+F** opens the search with the keys in it, pressed again it closes; a macro of the player's own on the key goes
@@ -60,9 +65,9 @@ the one before; it matched inside words also when others begin so ("hound" in "w
 
 ## Try it
 
-0. `#map sage`; press Herbs; Esc; zoom out; walk; Esc.
+0. `#map sage`; press Herbs; Ctrl+Enter; zoom out; walk; Esc.
 
-1. Mouse over the map, press the glass, press Inn; point at the results; Enter.
+1. Mouse over the map, press the glass, press Inn; point at the results; press one, then Set destination. Again, then Mark; again, then Mark all.
 2. Walk a few steps along the line, then a wrong one, then to the end.
 3. `#map smith`, `#map trapdoor`, `#map herb`, `#map note:sage`, `#map stop`.
 4. Right-click a room: write, choose a pin. Or `#map note danger Trolls at night`,
@@ -87,7 +92,7 @@ of its own, also one that fills the screen, the same cards stand in the same pla
 - `pins: { room, pin, color }[]`: `pin` is a name of `PINS` (core/own-notes.ts),
   `color` 0xRRGGBB. `signSvg('star|15775823')`, `signSvg('goal')`, `'up'`, `'down'`
   (core/ui/pins.ts) give the pictures, for `host.drawing`.
-- `found: { rooms, weak }`: what a search found, the best first, from `weak` on only by a description; a new
+- `found: { rooms, weak }`: what a search found, or the one room that is marked, the best first, from `weak` on only by a description; a new
   array only when it has changed. At most 3000.
 - `spot: { room, grown }`: the room pointed at; `grown` 0…1 as it comes.
 

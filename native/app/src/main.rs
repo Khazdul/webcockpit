@@ -1238,6 +1238,8 @@ impl App {
         let Some(f) = &mut self.panes.focus else { return };
         let before = f.input.text();
         match key {
+            // (With Shift or Ctrl it may be another thing than to send.)
+            Key::Named(NamedKey::Enter) if name.as_ref().is_some_and(|n| more.contains(n)) => {}
             Key::Named(NamedKey::Enter) => return self.tell_field("submit", before),
             Key::Named(NamedKey::Escape) => return self.tell_field("cancel", String::new()),
             _ => {}
