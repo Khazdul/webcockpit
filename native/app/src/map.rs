@@ -119,7 +119,7 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         let wait = call(scope, &next, &[]);
         let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
         match got {
-            Ok(MapIn::Say(b)) => _ = call(scope, &message, &[Arg::Buffer(b)]),
+            Ok(MapIn::Say(b)) => crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)])),
             Err(RecvTimeoutError::Timeout) => {}
             Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
         }
