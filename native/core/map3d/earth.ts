@@ -5,7 +5,7 @@
 
 import { DIR_COUNT, type MapData } from '../../../src/map/model';
 import type { Slow } from './slow';
-import { DEEP_AREA, DWARVES, HALLS, SMIAL, smialSaid } from './halls';
+import { SMIAL, smialSaid } from './halls';
 
 /** `World.earth`: 0 for rock (and for a room that is in none), COVERED: the ground goes on over it, MOUND: a hobbit's hole. */
 export const COVERED = 1;
@@ -22,8 +22,8 @@ const LARGE = 60;
 const [REACH, ENOUGH] = [3, 4];
 const [INDOORS, CITY, HILLS, MOUNTAINS, TUNNEL, CAVERN] = [1, 2, 5, 6, 13, 14];
 
-/** `hall`, `cave`: by room; `room`: the room drawn at a place, or -1. */
-export function* earthOver(map: MapData, hall: (r: number) => boolean, cave: (r: number) => boolean, room: (x: number, y: number) => number): Slow<Uint8Array> {
+/** `hall`, `cave`, `deep` (its land lies under a mountain): by room; `room`: the room drawn at a place, or -1. */
+export function* earthOver(map: MapData, hall: (r: number) => boolean, cave: (r: number) => boolean, deep: (r: number) => boolean, room: (x: number, y: number) => number): Slow<Uint8Array> {
   const n = map.roomCount;
   const out = new Uint8Array(n);
   const inIt = (r: number): boolean => hall(r) || cave(r);
@@ -83,7 +83,7 @@ export function* earthOver(map: MapData, hall: (r: number) => boolean, cave: (r:
       // (Other caves close by are a sign of rock, but over what is dug and in the middle of a town.)
       if (!dug && rock / sum > ROUGH && !(town >= 3 && town / open > 0.5)) continue;
       // Under the mountains, however far off they are drawn.
-      if (all.length > LARGE || all.filter((r) => HALLS.test(map.names[r]!) || DEEP_AREA.test(map.names[r]!) || DEEP_AREA.test(map.areas[r]!) || DWARVES.test(map.descs[r]!)).length * 10 > all.length) continue;
+      if (all.length > LARGE || all.filter(deep).length * 2 > all.length) continue;
       const wild = all.every((r) => NATURAL.test(map.names[r]!) && (map.terrain[r] === TUNNEL || map.terrain[r] === CAVERN));
       if (dug || (town / open > 0.4 && !wild)) for (const r of all) out[r] = COVERED;
     }
