@@ -92,6 +92,15 @@ describe('the camera', () => {
     while (cam.step(at, 0.016));
     expect(cam.yaw).toBe(0);
   });
+  it('finds the ground where it is drawn when the land stands up from afar', () => {
+    const cam = made();
+    cam.lift = 2.5;
+    cam.step({ ...at, zoom: 0.06 }, 0, true);
+    const q = cam.project(402, -40, 2.5 * heightAt(o, 402, -40))!;
+    const g = cam.groundAt(q.x, q.y)!;
+    expect(Math.abs(cam.project(g.x, g.y, g.z)!.y - q.y)).toBeLessThan(0.5);
+    expect(g.z).toBeCloseTo(2.5 * heightAt(o, g.x, g.y), 1);
+  });
   it('drags the ground with the hand and keeps what is under the wheel', () => {
     const cam = made();
     cam.setGround(() => 0, 0);
