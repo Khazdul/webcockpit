@@ -45,7 +45,9 @@ export interface Pane {
   /** Wheel in rows (positive down), and where; true when it must be drawn again. */
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
-  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
+  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift?: boolean): boolean;
+  /** The right button went down here; true: its drag comes as `onMouse`'s. */
+  onTurn?(x: number, y: number): boolean;
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
@@ -123,6 +125,12 @@ export class Cockpit {
   private rows = 0;
   private readonly panes = new Map<PaneId, Pane>();
   private readonly bare = new Set<PaneId>();
+  /**
+   * Panes of the app's own: a script pane to the shared settings (the web
+   * client keeps its place), but off, and not in them, until it is first
+   * turned on; then it gets this place.
+   */
+  readonly ofApp = new Map<PaneId, ScriptPanePlace>();
   private readonly temps = new Map<PaneId, Temp>();
   private readonly groups = new Map<string, TempGroup>();
   private seq = 0;
@@ -190,10 +198,11 @@ export class Cockpit {
 
   // ----------------------------------------------------------------- panes
 
-  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec } = {}): void {
+  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec; app?: ScriptPanePlace } = {}): void {
     if (this.panes.has(pane.id)) throw new Error(`pane ${pane.id} is already shown`);
     this.panes.set(pane.id, pane);
     if (o.bare) this.bare.add(pane.id);
+    if (o.app) this.ofApp.set(pane.id, o.app);
     if (o.temp) {
       const { group: g, at = 'center' } = o.temp;
       if (g && !this.groups.has(g.key)) {
@@ -271,11 +280,15 @@ export class Cockpit {
   }
 
   isOn(id: PaneId): boolean {
-    return this.temps.get(id)?.on ?? paneSettingsOf(this.settings.get().panes, id).on;
+    const { panes } = this.settings.get();
+    if (this.ofApp.has(id) && !(id in panes)) return false;
+    return this.temps.get(id)?.on ?? paneSettingsOf(panes, id).on;
   }
 
   setOn(id: PaneId, on: boolean): void {
     const t = this.temps.get(id);
+    const first = on ? this.ofApp.get(id) : undefined;
+    if (first) this.place(id as ScriptPaneId, first);
     if (t) {
       if (t.on === on) return;
       t.on = on;
@@ -796,6 +809,11 @@ export class Cockpit {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
           if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
         } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
+        if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, cell.w / 2, 0, cell.dpr, 8);
+        else if (box) {
+          const at = this.contentOf(box);
+          this.sheets.put(`above/${id}`, `top/${id}/`, s.above, at.x * s.cell.w, at.y * s.cell.h, s.cell.dpr, -600);
+        }
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
         this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
@@ -1008,7 +1026,7 @@ export class Cockpit {
       });
     }
     if (hot?.go && !edges) return hot.go();
-    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y)) {
+    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y, shift)) {
       this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
       this.setCursor(this.panes.get(u.id)?.cursorAt?.(u.x, u.y) ?? 'grabbing');
       return;
@@ -1016,6 +1034,14 @@ export class Cockpit {
     if (!u.box) return;
     if (edges) this.drag = { kind: 'edge', id: u.id, edges, x, y, from: u.box.rect };
     else if (title || grip) move();
+  }
+
+  /** The right button went down: a pane that can be turned has the drag from there. */
+  turnFrom(win: string, x: number, y: number): void {
+    const u = this.drag ? null : this.under(win, x, y);
+    if (!u || !this.panes.get(u.id)?.onTurn?.(u.x, u.y)) return;
+    this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
+    this.setCursor('grabbing');
   }
 
   /** Buttons come and go with the pointer: only the chrome is made again. */

@@ -58,6 +58,8 @@ pub enum CoreEvent {
     ServerEcho(bool),
     /// A command was sent: show it.
     Echo(String),
+    /// A word for the input line (the Room pane).
+    Fill(String),
     /// The keys that are bound, by their names (src/script/keys.ts).
     Macros(Vec<String>),
     /// The connection's state (`ConnState`), and why it closed.
@@ -66,6 +68,8 @@ pub enum CoreEvent {
     Panel(crate::scene::Panel),
     /// The line just said may get lines after it later.
     Anchor(u32),
+    /// More at the end of that line (what the map knows of a room's exits), its links as in `Links`.
+    Append(u32, Line, Vec<(u32, u32, String)>),
     /// A line of ours after that one (a room's note).
     After(u32, Line),
     /// The live part's share of a split game window.

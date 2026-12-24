@@ -1,7 +1,7 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
-//! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `frame picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
 use std::time::Duration;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -12,6 +12,7 @@ pub enum Step {
     Press { name: String, mods: ModifiersState, key: Key },
     Move(f32, f32),
     Button(bool),
+    Right(bool),
     Wheel(f32),
     Shift(bool),
     /// The next keys and mouse go to this window of the menus' ('': the client's).
@@ -20,8 +21,8 @@ pub enum Step {
     /// The app has the keys, or another program (a check's window never gets them).
     Keys(bool),
     Shot(String),
-    /// A picture on the way.
-    Frame(String),
+    /// The same, and stay.
+    Snap(String),
     Dump,
     /// The mouse and keys are in that pane's own window from here on.
     Over(String),
@@ -42,6 +43,7 @@ pub fn parse(text: &str) -> Vec<Step> {
             "move" => out.push(Step::Move(n[0], n[1])),
             "click" => out.extend([Step::Move(n[0], n[1]), Step::Button(true), Step::Button(false)]),
             "drag" => out.extend([Step::Move(n[0], n[1]), Step::Button(true), Step::Move(n[2], n[3]), Step::Button(false)]),
+            "turn" => out.extend([Step::Move(n[0], n[1]), Step::Right(true), Step::Move(n[2], n[3]), Step::Right(false)]),
             // A drag that is not let go of.
             "hold" => out.extend([Step::Move(n[0], n[1]), Step::Button(true), Step::Move(n[2], n[3])]),
             "drop" => out.push(Step::Button(false)),
@@ -54,7 +56,7 @@ pub fn parse(text: &str) -> Vec<Step> {
             "close" => out.push(Step::Close),
             "woke" => out.push(Step::Woke),
             "dump" => out.push(Step::Dump),
-            "frame" => out.push(Step::Frame(rest.into())),
+            "snap" => out.push(Step::Snap(rest.into())),
             "shot" => out.push(Step::Shot(rest.into())),
             _ => panic!("--play: {l}"),
         }

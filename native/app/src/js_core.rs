@@ -511,6 +511,7 @@ enum Wire {
     Cells(tag::Cells, String, String, Option<Cells>),
     Tool(tag::Tool, String, Option<String>, f32, f32),
     Copy(tag::Copy, String, bool),
+    Fill(tag::Fill, String),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
     Browse(tag::Browse, String),
@@ -529,6 +530,7 @@ enum Wire {
     Edit(tag::Edit, String, String, String, bool, Option<f64>),
     EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
+    Append(tag::Append, u32, String, Vec<(u32, u32, i64, i64, u8)>, Vec<(u32, u32, String)>),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
     Player(tag::Player, Option<([f32; 4], u32)>),
     At(tag::At, f64),
@@ -541,8 +543,8 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" Fill "fill" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after" Append "append"
         Player "player" At "at" Clear "clear" Mark "mark" Behind "behind"
         Notice "notice" Unnotice "unnotice" Full "full");
 }
@@ -576,6 +578,7 @@ impl From<Wire> for CoreEvent {
             Wire::Edit(_, key, title, text, ro, most) => CoreEvent::Edit { key, title, text, read_only: ro, most: most.map(|m| m as usize) },
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
+            Wire::Append(_, id, t, r, l) => CoreEvent::Append(id, line(t, r), l),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Player(_, p) => CoreEvent::Player(p),
             Wire::At(_, us) => CoreEvent::At(us),
@@ -591,6 +594,7 @@ impl From<Wire> for CoreEvent {
             Wire::Cells(_, win, id, cells) => CoreEvent::Cells { win, id, cells },
             Wire::Tool(_, id, title, w, h) => CoreEvent::Tool { id, title, size: [w, h] },
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
+            Wire::Fill(_, s) => CoreEvent::Fill(s),
             Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Browse(_, address) => CoreEvent::Browse(address),

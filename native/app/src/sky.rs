@@ -10,6 +10,7 @@ use glow::HasContext;
 use resvg::tiny_skia as sk;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -212,7 +213,9 @@ struct Uniforms {
 
 /// Plays core/gl-canvas.ts's lists.
 struct Player {
-    gl: glow::Context,
+    gl: Rc<glow::Context>,
+    /// What core/sky2 leaves otherwise, for it draws in the same context.
+    own: (glow::NativeProgram, glow::NativeVertexArray, glow::NativeBuffer),
     u: Uniforms,
     canvases: HashMap<u32, Cv>,
     mask: glow::NativeTexture,
@@ -256,7 +259,7 @@ fn wipe(gl: &glow::Context, [l, t, r, b]: [i32; 4]) {
 }
 
 impl Player {
-    fn new(gl: glow::Context) -> Player {
+    fn new(gl: Rc<glow::Context>) -> Player {
         unsafe {
             let prog = gl.create_program().unwrap();
             for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
@@ -269,8 +272,9 @@ impl Player {
             gl.link_program(prog);
             assert!(gl.get_program_link_status(prog), "{}", gl.get_program_info_log(prog));
             gl.use_program(Some(prog));
-            gl.bind_vertex_array(Some(gl.create_vertex_array().unwrap()));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(gl.create_buffer().unwrap()));
+            let (vao, buffer) = (gl.create_vertex_array().unwrap(), gl.create_buffer().unwrap());
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
             let mut at = 0;
             for (i, n) in [2, 4, 4, 4].into_iter().enumerate() {
                 gl.enable_vertex_attrib_array(i as u32);
@@ -306,12 +310,27 @@ impl Player {
             for k in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, k, glow::NEAREST as i32);
             }
-            Player { gl, u, canvases: HashMap::new(), mask, spare: None, target: 0, blend: 0, clip: [0; 4], source: Source::Solid, quads: vec![], made: 0 }
+            Player { gl, own: (prog, vao, buffer), u, canvases: HashMap::new(), mask, spare: None, target: 0, blend: 0, clip: [0; 4], source: Source::Solid, quads: vec![], made: 0 }
+        }
+    }
+
+    /// Its own program and state again.
+    fn enter(&self) {
+        let (prog, vao, buffer) = self.own;
+        unsafe {
+            self.gl.use_program(Some(prog));
+            self.gl.bind_vertex_array(Some(vao));
+            self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+            self.gl.enable(glow::BLEND);
+            self.gl.enable(glow::SCISSOR_TEST);
+            self.gl.active_texture(glow::TEXTURE1);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.mask));
         }
     }
 
     /// The steps of a list. What does not read ends it.
     fn play(&mut self, l: &[f32]) -> Option<()> {
+        self.enter();
         let mut i = 0;
         let mut take = |n: usize| {
             let s = l.get(i..i + n);
@@ -694,6 +713,9 @@ struct Host {
     player: Player,
     /// For the window, the balloons' sheet last: two may be with it, one is drawn in.
     slots: [[Option<Cv>; 3]; 3],
+    /// The slot core/sky2 draws in now, and the one that went to the window last.
+    begun: Option<usize>,
+    given: usize,
     shared: Shared<Layers>,
     /// Paints SVG for the balloons, on a thread that begins with the first.
     artist: Option<Sender<(u32, String, f32)>>,
@@ -741,36 +763,66 @@ fn art(scope: &mut Scope, a: Args, _: Ret) {
         let _ = artist.send((id, text, scale));
     });
 }
-/// `skyPresent(back, front, page, sheet, used, places)`: copied, for the engine draws on in its canvases. Done by the card too before the window hears of it.
+impl Host {
+    /// A slot the window has not.
+    fn free_slot(&self) -> usize {
+        let taken = self.shared.lock().unwrap().taken();
+        (0..3).find(|n| !taken.iter().flatten().any(|l| l.slot == Some(*n))).expect("one of three is free")
+    }
+    /// One of a slot's canvases at a size.
+    fn sized(&mut self, n: usize, i: usize, w: i32, h: i32) -> &Cv {
+        if self.slots[n][i].as_ref().is_none_or(|s| (s.w, s.h) != (w, h)) {
+            if let Some(old) = self.slots[n][i].replace(canvas(&self.player.gl, w, h)) {
+                self.player.free(old);
+            }
+        }
+        self.slots[n][i].as_ref().expect("just made")
+    }
+}
+/// `skyBegin(w, h, front w, front h)`: core/sky2 draws right into the next picture; gives the two framebuffers, the back's first.
+fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
+    let v = [0, 1, 2, 3].map(|i| a.get(i).int32_value(scope).unwrap_or(1).max(1));
+    let ids = host(|h| {
+        let n = h.free_slot();
+        h.begun = Some(n);
+        [h.sized(n, 0, v[0], v[1]).fbo.0.get(), h.sized(n, 1, v[2], v[3]).fbo.0.get()]
+    });
+    let ids = ids.map(|n| v8::Number::new(scope, n.into()).into());
+    r.set(v8::Array::new_with_elements(scope, &ids).into());
+}
+/// `skyPresent(back, front, page, sheet, used, places)`: copied, for the engine draws on in its canvases. Back or front -1: what `skyBegin`
+/// gave, or without one the last picture's again. Done by the card too before the window hears of it.
 fn present(scope: &mut Scope, a: Args, _: Ret) {
     let page = a.get(2).is_true();
-    let [back, front, sheet, used] = [0, 1, 3, 4].map(|i| a.get(i).uint32_value(scope).unwrap_or(0));
+    let [back, front, sheet, used] = [0, 1, 3, 4].map(|i| a.get(i).int32_value(scope).unwrap_or(0));
     let places: Vec<f32> = bytes(&a, 5).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     host(|h| {
-        let taken = h.shared.lock().unwrap().taken();
-        let n = (0..3).find(|n| !taken.iter().flatten().any(|l| l.slot == Some(*n))).expect("one of three is free");
-        let gl = &h.player.gl;
+        let begun = h.begun.take();
+        let n = begun.unwrap_or_else(|| h.free_slot());
         let mut out = [None; 3];
         let mut size = (1.0, 1.0);
         for (i, id) in [back, front, sheet].into_iter().enumerate() {
-            let slot = &mut h.slots[n][i];
-            let Some(c) = h.player.canvases.get(&id) else {
+            if id == -1 && begun.is_some() {
+                out[i] = h.slots[n][i].as_ref().map(|c| c.tex);
+                continue;
+            }
+            let from = if id == -1 { h.slots[h.given][i].as_ref() } else { h.player.canvases.get(&(id as u32)) };
+            let Some((fbo, w, hh)) = from.map(|c| (c.fbo, c.w, c.h)) else {
                 // (The sheet's picture is kept for the next balloon only while one flies.)
-                if let Some(old) = slot.take_if(|_| i == 2) {
+                if let Some(old) = h.slots[n][i].take_if(|_| i == 2) {
                     h.player.free(old);
                 }
                 continue;
             };
-            if slot.as_ref().is_none_or(|s| (s.w, s.h) != (c.w, c.h)) {
-                if let Some(old) = slot.replace(canvas(gl, c.w, c.h)) {
-                    h.player.free(old);
-                }
-            }
-            let to = slot.as_ref().expect("just made");
-            copy(gl, c.fbo, to.fbo, if i == 2 { c.w.min(used as i32) } else { c.w }, c.h);
-            out[i] = Some(to.tex);
-            size = (c.w as f32, c.h as f32);
+            let to = h.sized(n, i, w, hh);
+            let (to_fbo, tex) = (to.fbo, to.tex);
+            unsafe { h.player.gl.enable(glow::SCISSOR_TEST) };
+            copy(&h.player.gl, fbo, to_fbo, if i == 2 { w.min(used) } else { w }, hh);
+            out[i] = Some(tex);
+            size = (w as f32, hh as f32);
         }
+        h.given = n;
+        let gl = &h.player.gl;
         let mut balloons = [Balloon::default(); BALLOONS];
         for (b, p) in balloons.iter_mut().zip(places.chunks_exact(10)) {
             let from = [p[0] / size.0, p[1] / size.1, p[2] / size.0, p[3] / size.1];
@@ -780,6 +832,11 @@ fn present(scope: &mut Scope, a: Args, _: Ret) {
         h.shared.lock().unwrap().give(Layers { back: out[0], front: out[1], page, sheet: out[2], balloons, slot: Some(n) });
         (h.ready)();
     });
+}
+
+/// `onMains()`: the computer is on mains, or has no battery.
+fn on_mains(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(crate::system::on_mains());
 }
 
 /// Runs the weather on this thread until told to stop. `gl` makes the context
@@ -795,7 +852,8 @@ pub fn run(ear: Sender<SkyIn>, rx: Receiver<SkyIn>, shared: Shared<Layers>, spee
             _ => return,
         }
     };
-    HOST.set(Some(Host { player: Player::new(gl()), slots: Default::default(), shared, artist: None, ear, ready: Box::new(ready) }));
+    let gl = Rc::new(gl());
+    HOST.set(Some(Host { player: Player::new(gl.clone()), slots: Default::default(), begun: None, given: 0, shared, artist: None, ear, ready: Box::new(ready) }));
     boot();
     set_speed(speed);
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
@@ -809,7 +867,11 @@ pub fn run(ear: Sender<SkyIn>, rx: Receiver<SkyIn>, shared: Shared<Layers>, spee
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("skyPlay" play "skyPixels" pixels "skyPresent" present "skyArt" art "measure" text_width);
+    give!("skyPlay" play "skyPixels" pixels "skyBegin" begin "skyPresent" present "onMains" on_mains "skyArt" art "measure" text_width);
+    let funcs = v8::Object::new(scope);
+    crate::map::gl_functions(scope, funcs, gl);
+    let k = v8::String::new(scope, "gl").unwrap();
+    obj.set(scope, k.into(), funcs.into());
     let k = v8::String::new(scope, "host").unwrap();
     context.global(scope).set(scope, k.into(), obj.into());
     load(scope, SKY_JS);

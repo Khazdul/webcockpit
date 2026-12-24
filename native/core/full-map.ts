@@ -44,7 +44,10 @@ export interface FullHost {
   /** The map is so big from now on, whatever its pane is; null: its pane's. */
   size(size: { w: number; h: number } | null): void;
   /** The map's own mouse, in cells from the picture's corner. */
-  mouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
+  mouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift: boolean): boolean;
+  /** The right button went down on it; true: the drag turns it. */
+  turn(x: number, y: number): boolean;
+  cursor(x: number, y: number): string | null;
   wheel(dy: number, x: number, y: number): void;
   /** The map fills the window, or is on its way in or out. */
   turned(): void;
@@ -74,7 +77,7 @@ export function plan(look: MapFull, v: FullView): FullPlan {
   const { w: cw, h: ch } = v.cell;
   const m = Math.round(Math.min(1.5 * ch, v.w * 0.03));
   const side = Math.min(36 * cw, v.w * 0.34);
-  const cols = Math.floor(Math.min(look === 'band' ? v.w - side - 4 * m : v.w * 0.64, 100 * cw) / cw);
+  const cols = Math.floor(Math.min(look === 'band' ? v.w - side - 4 * m - 2.2 * ch : v.w * 0.64, 100 * cw) / cw);
   const rows = Math.max(3, Math.min(look === 'band' ? 8 : 10, Math.floor((v.h * 0.34) / ch)));
   const line = { x: m, y: v.h - m - ch, w: cols * cw, h: ch };
   const text = { x: m, y: line.y - 0.6 * ch - rows * ch, w: cols * cw, h: rows * ch };
@@ -84,7 +87,8 @@ export function plan(look: MapFull, v: FullView): FullPlan {
   const leave = { x: v.w - m - d, y: m, w: d, h: d };
   const clock = { x: leave.x - 0.6 * ch - d, y: m, w: d, h: d };
   if (look === 'band') {
-    const x = v.w - m - side;
+    // (The compass of the map in 3D is in the corner.)
+    const x = v.w - m - side - 2.2 * ch;
     const top = v.h - m - 9.2 * ch;
     return { own: { ...own, x, y: top }, group: { x, y: top + 3.8 * ch, w: side, h: 5.4 * ch }, clock, leave, text, line, tall, shade: { x: -v.pad, y: text.y - 3 * ch, w: v.w + 2 * v.pad, h: v.h + v.pad - text.y + 3 * ch } };
   }
@@ -322,11 +326,11 @@ export class FullMap {
   // -------------------------------------------------------------- the mouse
 
   /** In cells from inside the padding, as the panes have it. */
-  mouse(what: 'move' | 'down' | 'up' | 'leave', cx: number, cy: number): void {
+  mouse(what: 'move' | 'down' | 'up' | 'leave', cx: number, cy: number, shift = false): void {
     const v = this.h.view(this.at!);
     if (!v) return;
     const [x, y] = [cx * v.cell.w, cy * v.cell.h];
-    const map = (w: 'move' | 'down' | 'drag' | 'up' | 'leave'): boolean => this.h.mouse(w, (x + v.pad) / v.cell.w, (y + v.pad) / v.cell.h);
+    const map = (w: 'move' | 'down' | 'drag' | 'up' | 'leave'): boolean => this.h.mouse(w, (x + v.pad) / v.cell.w, (y + v.pad) / v.cell.h, shift);
     this.pointer = { x, y };
     if (this.held && what !== 'leave') {
       map(what === 'up' ? 'up' : 'drag');
@@ -354,7 +358,14 @@ export class FullMap {
       return this.point(this.held ? 'grabbing' : 'default');
     }
     map(what);
-    this.point('default');
+    this.point(this.h.cursor((x + v.pad) / v.cell.w, (y + v.pad) / v.cell.h) ?? 'default');
+  }
+  /** The right button went down: the map in 3D turns with the drag. */
+  turn(cx: number, cy: number): void {
+    const v = this.h.view(this.at!);
+    if (!v || this.held || !this.h.turn(cx + v.pad / v.cell.w, cy + v.pad / v.cell.h)) return;
+    this.held = true;
+    this.point('grabbing');
   }
   private point(c: string): void {
     if (c === this.cursor) return;

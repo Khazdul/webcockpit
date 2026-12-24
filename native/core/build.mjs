@@ -68,4 +68,4 @@ const shim = (f) => fs.readFileSync(path.join(here, f), 'utf8');
 const [core, map, sky] = await Promise.all([bundle('main.ts'), bundle('map.ts'), bundle('sky.ts')]);
 fs.writeFileSync(path.join(out, 'core.js'), `${shim('shim.js')}\n${shim('cloud-shim.js')}\n${core.outputFiles[0].text}`);
 fs.writeFileSync(path.join(out, 'map.js'), `${shim('shim.js')}\n${shim('gl-shim.js')}\n${map.outputFiles[0].text}`);
-fs.writeFileSync(path.join(out, 'sky.js'), `${shim('shim.js')}\n${sky.outputFiles[0].text}`);
+fs.writeFileSync(path.join(out, 'sky.js'), `${shim('shim.js')}\n${shim('gl-shim.js')}\n${sky.outputFiles[0].text}`);

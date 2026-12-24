@@ -38,6 +38,7 @@ import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
 import { RecordingPaneSurface } from '../../src/panes/script-surface';
 import type { PaneEnv } from './views/builtin';
+import { RoomPane } from './views/room';
 import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
 import { GroupView } from './views/group';
@@ -49,6 +50,7 @@ import { FullMap, type FullWire } from './full-map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
+import { ExitsLine } from './exits-line';
 import { lab } from './lab-now';
 import { PlaceWatch } from './place';
 import { NoticeBoard, NoticeWatch, type NoticeWire } from './notices';
@@ -80,6 +82,7 @@ type Wire =
   | PlayerWire
   | ['player', [inset: [number, number, number, number], band: number] | null] // a run is played on this part of the window
   | ['mask', boolean]
+  | ['fill', string] // a word for the input line
   | ['macros', string[]]
   | ['state', string, string]
   | ['quit']
@@ -259,7 +262,7 @@ const paneEnv: PaneEnv = {
 };
 const looks = new Looks(game, store, openDb);
 looks.subscribe(() => {
-  for (const id of ['character', 'group'] as const) cockpit.changed(id);
+  for (const id of ['character', 'group', room.id] as const) cockpit.changed(id);
 });
 const character = new CharacterView(paneEnv, looks, (who) => menus.openLook(who));
 const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
@@ -271,16 +274,20 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
-const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)) });
+const place = new PlaceWatch(bus);
+const exits = new ExitsLine(() => lab.get().text);
+const map = new MapView({ ...paneEnv, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)) });
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
   ...paneEnv, ...liveRuns,
   tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
 });
 for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
+const room = new RoomPane({ ...paneEnv, bus, fill: (text) => out(['fill', text]) }, looks);
+cockpit.add(room, { app: { dock: 'float', rows: 20, cols: 46 } });
 game.subscribe((part) => {
   if (part === 'char') (character.settle(), statistics.settle());
-  if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
+  if (part !== 'clock') for (const id of ['character', 'group', 'timers', room.id] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
 /** The map in all of its window (`#map full`). */
@@ -294,7 +301,9 @@ const full = new FullMap({
   },
   hole: () => cockpit.holeOf('map'),
   size: (size) => map.wholly(size),
-  mouse: (what, x, y) => map.onMouse(what, x, y),
+  mouse: (what, x, y, shift) => map.onMouse(what, x, y, shift),
+  turn: (x, y) => map.onTurn(x, y),
+  cursor: (x, y) => map.cursorAt(x, y),
   wheel: (dy, x, y) => void map.onWheel(0, dy, x, y),
   turned: () => {
     if (full.on) cockpit.mouse('', 'leave', 0, 0);
@@ -313,8 +322,7 @@ const full = new FullMap({
 let clientPx = { w: 0, h: 0 };
 for (const s of [game, looks, store, lab]) s.subscribe(() => full.changed());
 cockpit.onLayout(() => full.changed());
-const place = new PlaceWatch(bus);
-lab.subscribe(() => weather.sync());
+lab.subscribe(() => (weather.sync(), map.sync()));
 const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
@@ -581,7 +589,7 @@ const menus = new Menus({
   play: (chain, events, info, reel) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info, reel);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events, said: () => lab.get().text }, chain, events, info, reel);
     played = player;
     return {
       player,
@@ -663,7 +671,7 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-text.attach(bus, notes);
+text.attach(bus, notes, exits);
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
 let charName = '';
 bus.on('gmcp', (m) => {
@@ -804,12 +812,14 @@ Object.assign(globalThis, {
   coreMarked: (us: number): void => menus.runLog?.marked(us),
   coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number, shift: boolean): void => {
-    if (played) return what === 'press' ? undefined : played.mouse(what, x, y, shift);
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
+    if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
+    if (what === 'turn' && full.on && full.covers(win)) return full.turn(x, y);
+    if (what === 'turn') return cockpit.turnFrom(win, x, y);
     if (what === 'down') poll.activity();
-    if (full.on && full.covers(win)) return gate.as('hand', () => full.mouse(what, x, y));
+    if (full.on && full.covers(win)) return gate.as('hand', () => full.mouse(what, x, y, shift));
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
     gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));

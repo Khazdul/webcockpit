@@ -76,6 +76,16 @@ impl Input {
             self.caret += 1;
         }
     }
+    /// A word from a pane, as if it were typed: with a space before it where one is missing.
+    /// Never in a password.
+    pub fn put_word(&mut self, s: &str) {
+        if self.masked {
+            return;
+        }
+        self.insert("");
+        let bare = self.caret == 0 || self.text[self.caret - 1].is_whitespace();
+        self.insert(&if bare { s.to_owned() } else { format!(" {s}") });
+    }
     pub fn backspace(&mut self, word: bool) {
         self.own();
         if !self.cut() && self.caret > 0 {
@@ -266,6 +276,21 @@ mod tests {
         assert_eq!(i.submit(), ("look".into(), false));
         i.insert("n");
         assert_eq!(i.text(), "n");
+    }
+
+    #[test]
+    fn a_word_from_a_pane_stands_by_itself() {
+        let mut i = Input::default();
+        i.insert("kill");
+        i.put_word("troll");
+        assert_eq!(i.text(), "kill troll");
+        i.submit();
+        i.put_word("orc"); // (the line that was sent is marked)
+        assert_eq!(i.text(), "orc");
+        i.set_masked(true);
+        let was = i.text();
+        i.put_word("warg");
+        assert_eq!(i.text(), was);
     }
 
     #[test]

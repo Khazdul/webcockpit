@@ -27,6 +27,7 @@ map editing); no Qt types; data kept in typed arrays.
 | `src/map/mm2-write.ts` | inverse of the `.mm2` format above | Writer for tests and replay subsets |
 | `src/map/view.ts` | `display/ProjectionUtils.cpp`, `display/MapCanvasData.cpp` (2D camera) | Pan, zoom and layer only |
 | `src/map/search.ts` | `mapdata/roomfilter.cpp`, `mapdata/shortestpath.cpp`, `parser/abstractparser.cpp` (`compressDirections`), `parser/AbstractParser-Commands.cpp` (flag names) | Script map search, paths and room details; one Dijkstra over the whole map (2026-10-05) |
+| `native/core/exits-line.ts` | `map/Map.cpp` (`getExitKeywords`, `enhanceExits`) | What the map knows of a room's exits, for the desktop app's game text; two switches, own colours (2026-12-24) |
 | `src/map/path.ts` | `parser/AbstractParser-Commands.cpp`, `parser/Abbrev.cpp`, `parser/abstractparser.cpp`, `parser/mumexmlparser.cpp`, `parser/AbstractParser-Actions.cpp` | Prespam queue and path walk only |
 | `src/map/group.ts` | `group/mmapper2group.cpp`, `group/CGroupChar.cpp`, `group/ColorGenerator.cpp` | GMCP group table and colours only |
 | `src/map/render/rooms.ts` | `display/MapCanvasRoomDrawer.cpp` | Instanced quads per layer |

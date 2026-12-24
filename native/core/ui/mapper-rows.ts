@@ -12,6 +12,7 @@ import type { Cockpit } from '../cockpit';
 import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
+import { layersButton, layersPage } from './layer-rows';
 import { type Option, type Pen, alpha } from './popup';
 import { type Rect, Svg, wrap } from './svg';
 
@@ -39,14 +40,23 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
 ];
 
 export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles): void {
+  if (layersPage(p)) return;
   const { e, sf, s, at } = p;
   const m = store.get().mapper;
   const l = lab.get().map;
   p.setting('Map', (x, y) => p.segmented('map-style', x, y, STYLES, l.style, (style) => (lab.update({ map: { style } }), p.p.ui.changed())), { help: 'Flat, or one of three in 3D' });
-  const row = p.y;
+  layersButton(p);
+  let row = p.y;
   p.setting('Show map pane', (x, y) => p.toggle('map', x, y, cockpit.isOn('map'), (on) => cockpit.setOn('map', on)), { wide: at.w / 2 });
   p.y = row;
   p.setting('Room notes', (x, y) => p.toggle('notes', x, y, m.notes, (notes) => store.update({ mapper: { notes } })), { from: at.x + at.w / 2, wide: at.w / 2 });
+  // What the exits line in the game text says more than MUME.
+  row = p.y;
+  const said = lab.get().text;
+  const say = (text: Partial<typeof said>): void => (lab.update({ text }), p.p.ui.changed());
+  p.setting('Hidden exits in text', (x, y) => p.toggle('hidden-exits', x, y, said.hiddenExits, (hiddenExits) => say({ hiddenExits })), { wide: at.w / 2 });
+  p.y = row;
+  p.setting('Exit warnings', (x, y) => p.toggle('exit-warnings', x, y, said.exitWarnings, (exitWarnings) => say({ exitWarnings })), { from: at.x + at.w / 2, wide: at.w / 2 });
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
   p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));

@@ -8,15 +8,26 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import { litRooms } from './map-layers';
+import type { MapStyle } from './lab';
+import { appDrawing } from './map3d/drawing';
+import { STYLES } from './map3d/index';
+import { NOON, type SkyNow } from './map3d/light';
+import { StyledRenderer } from './map3d/styled';
+import { exitHints } from './exits-line';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
 /** A file to look at before it becomes the map. */
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
-export type ToMap = MainToWorker | TokenArt | Check | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+/** The layers to light over the map, by id (map-layers.ts). */
+type Layers = { t: 'layers'; ids: string[] };
+/** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
+type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
+export type ToMap = MainToWorker | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
-declare const mapGl: WebGL2RenderingContext;
+declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
 
 /** Least time between two pictures, ms. */
@@ -46,6 +57,10 @@ const shared = async (id: string): Promise<Response> => {
 
 const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(host.inflate(z, max ?? 0));
 
+let styled: StyledRenderer | null = null;
+let look: MapStyle = 'flat';
+let sky: SkyNow = NOON;
+
 const core = new MapWorkerCore({
   post: (m) => {
     if (m.t !== 'frame') post(m);
@@ -55,14 +70,27 @@ const core = new MapWorkerCore({
     void setTimeout(() => {
       last = host.now();
       const c = (core as unknown as { canvas: OffscreenCanvas | null }).canvas;
-      if (c) host.glBegin(c.width, c.height);
+      if (c) mapGl.screen = host.glBegin(c.width, c.height);
       cb();
     }, last + FRAME_MS - host.now()),
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
   inflate,
   now: () => host.now(),
+  roomExits: exitHints,
   ids,
+  createRenderer: (gl, assets, onChange, tiles) => {
+    styled = new StyledRenderer({
+      gl, assets, onChange, style: tiles, styles: STYLES, drawing: appDrawing,
+      turned: (on) => post({ t: 'turned', on }),
+      now: () => host.now(),
+      failed: (why) => post({ t: 'error', stage: 'render', message: why }),
+    });
+    styled.setSky(sky);
+    styled.choose(look);
+    return styled;
+  },
 });
+
 
 const bitmap = (svg: string): ImageBitmap => {
   const [width, height, data] = host.drawing(svg, 128, 128);
@@ -84,10 +112,15 @@ Object.assign(globalThis, {
       return void pictures.delete(m.id);
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
+    if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
+    if (m.t === 'style') return styled ? styled.choose((look = m.name)) : void (look = m.name);
+    if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
+    if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
+    if (m.t === 'north') return styled?.north();
     if (m.t !== 'ids') return core.handle(m);
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

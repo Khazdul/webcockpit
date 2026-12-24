@@ -35,12 +35,15 @@ import { LEGACY_INPUT_COLOR } from '../../src/theme/presets';
 import { Cockpit, type CockpitWire } from './cockpit';
 import { type Look, lookOf } from './look';
 import { Looks } from './looks';
+import { ExitsLine } from './exits-line';
+import type { Lab } from './lab';
 import type { MapFiles } from './map-files';
 import { GameText, type TextWire } from './text';
 import type { PaneEnv } from './views/builtin';
 import { CharacterView } from './views/character';
 import { CommView } from './views/comm';
 import { GroupView } from './views/group';
+import { PlaceWatch } from './place';
 import { MapView } from './views/map';
 import { ScriptView } from './views/script';
 import { TimersView } from './views/timers';
@@ -64,6 +67,8 @@ export interface PlayerHost {
   map: MapView;
   /** Spells, kills and what scripts report, in the text. */
   events(): boolean;
+  /** What the exits line gets from the map (exits-line.ts); absent: nothing. */
+  said?(): Lab['text'];
 }
 
 /** A reel of moments, not a session (ui/spotlight-viewer.ts): the text alone. */
@@ -251,9 +256,10 @@ export class Player {
       for (const id of ['character', 'group'] as const) cockpit.changed(id);
     });
     const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
+    const exits = new ExitsLine(() => (!this.reel && h.said?.()) || { hiddenExits: false, exitWarnings: false });
     const character = new CharacterView(env, looks, null);
     const comm = new CommView({ ...env, tip: (t) => cockpit.say('comm', t), copy: (t) => (h.out(['copy', t, false]), h.out(['copy', t, true])), focus: () => {} }, looks, bus, lazyDb(null));
-    const map = new MapView({ ...env, bus, files: h.files, marks: new MapMarkHub(), notes, looks, cell: () => this.cell, tell: (draw) => cockpit.tell('map', draw) }, h.map);
+    const map = new MapView({ ...env, bus, place: new PlaceWatch(bus), files: h.files, marks: new MapMarkHub(), notes, exits, looks, cell: () => this.cell, tell: (draw) => cockpit.tell('map', draw) }, h.map);
     this.map = map;
     for (const p of [character, new GroupView(env, looks, null), new TimersView(env), comm, map]) cockpit.add(p);
     game.subscribe((part) => {
@@ -292,7 +298,7 @@ export class Player {
     game.installRules(engine.system);
     game.timers.installRules(engine.system);
     deriver.installRules(engine.system);
-    text.attach(bus, notes);
+    text.attach(bus, notes, exits);
     let name = '';
     bus.on('gmcp', (m) => {
       game.take(m);

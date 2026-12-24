@@ -27,10 +27,10 @@ one plays on in the client. It takes the map's picture as it is, so any style of
 
 `tests/notices.test.ts`, `tests/full-map.test.ts`, the tests in `app/src/full.rs`;
 `platforms/linux/tools/notices.sh` (a stand-in service), `notices-seen.sh` (swaync) and `full-seen.sh` (two outputs), each in a
-session bus or compositor of its own. `--play` has a new step, `frame x.ppm`: a picture on the way.
+session bus or compositor of its own.
 
 Of the reference scenes `settings` differs by the Notices tab and `play` by the season of the map's tiles;
-neither picture was updated. `bar.test.ts`, `gear.test.ts` and `balloon-notices.test.ts` fail on the lab's ground (`fcbe107c`) too.
+neither picture was updated.
 
 ## What it costs
 
