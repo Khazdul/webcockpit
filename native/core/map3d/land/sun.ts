@@ -1,0 +1,93 @@
+// The sun's shadows: the land seen from the sun, as depths. Made for a part of
+// the land larger than the picture and kept until the camera leaves it or the
+// sun has moved, so that a still picture and most steps cost nothing.
+
+import type { Camera } from '../camera';
+import { type GL } from '../gl';
+
+const SIZE = 2048;
+
+export const SHADOW_GLSL = /* glsl */ `
+uniform highp sampler2DShadow uShadow;
+uniform mat4 uSun;
+uniform float uShade; // a dot of the shadow, in rooms
+float sunAt(vec3 p, vec3 n) {
+  vec4 s = uSun * vec4(p + n * (0.02 + uShade * 1.5), 1.0);
+  vec3 q = s.xyz * 0.5 + 0.5;
+  if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
+  q.z -= 0.0006;
+  const float e = 0.85 / ${SIZE}.0;
+  return (texture(uShadow, q + vec3(-e, -e * 0.4, 0.0)) + texture(uShadow, q + vec3(e * 0.4, -e, 0.0))
+    + texture(uShadow, q + vec3(e, e * 0.4, 0.0)) + texture(uShadow, q + vec3(-e * 0.4, e, 0.0))) * 0.25;
+}
+`;
+
+export interface Box {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export class Sun {
+  readonly matrix = new Float32Array(16);
+  readonly tex: WebGLTexture;
+  private readonly fbo: WebGLFramebuffer;
+  private has: (Box & { dir: readonly number[]; key: string }) | null = null;
+  /** A dot of the shadow, in rooms. */
+  dot = 0.01;
+  box: Box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+  constructor(private readonly gl: GL) {
+    this.tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SIZE, SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    this.fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0);
+    gl.drawBuffers([gl.NONE]);
+  }
+
+  /** The shadow is to cover `b`; true: it must be drawn anew, and is bound for it. */
+  begin(cam: Camera, b: Box, dir: readonly [number, number, number], top: number, key: string): boolean {
+    const o = this.has;
+    if (o && o.key === key && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
+    const grow = 0.16 * Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    const box = (this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow });
+    this.has = { ...box, dir: [...dir], key };
+    // The picture seen along the light: `u` across, `v` up.
+    const l = Math.hypot(dir[0], dir[1]) || 1;
+    const u = [-dir[1] / l, dir[0] / l, 0];
+    const v = [-dir[2] * (dir[0] / l), -dir[2] * (dir[1] / l), l];
+    const lim = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+    for (const x of [box.minX, box.maxX]) for (const y of [box.minY, box.maxY]) for (const z of [-1, top]) {
+      const p = [x * u[0]! + y * u[1]!, x * v[0]! + y * v[1]! + z * v[2]!, -(x * dir[0] + y * dir[1] + z * dir[2])];
+      for (let i = 0; i < 3; i++) [lim[i * 2], lim[i * 2 + 1]] = [Math.min(lim[i * 2]!, p[i]!), Math.max(lim[i * 2 + 1]!, p[i]!)];
+    }
+    const m = this.matrix;
+    [u, v, dir.map((d) => -d)].forEach((a, i) => {
+      const [lo, hi] = [lim[i * 2]!, lim[i * 2 + 1]!];
+      for (let k = 0; k < 3; k++) m[k * 4 + i] = (2 * a[k]!) / (hi - lo);
+      m[12 + i] = -(hi + lo) / (hi - lo);
+      m[i * 4 + 3] = 0;
+    });
+    m[15] = 1;
+    this.dot = Math.max(lim[1]! - lim[0]!, lim[3]! - lim[2]!) / SIZE;
+    void cam;
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, SIZE, SIZE);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    return true;
+  }
+  dispose(): void {
+    this.gl.deleteTexture(this.tex);
+    this.gl.deleteFramebuffer(this.fbo);
+  }
+}

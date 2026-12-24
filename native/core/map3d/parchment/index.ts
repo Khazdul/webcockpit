@@ -25,6 +25,7 @@ const TABLE = 160;
 const NOISE = 256;
 
 const HANDS: Record<HandName, Hand> = {
+  realm: { font: 'Cinzel', size: 25, bold: true, wide: 0.34, ink: '#2b1610', halo: 'rgba(192,156,106,0.78)', rim: 4 },
   land: { font: 'Cinzel', size: 17, bold: true, wide: 0.34, ink: '#2b1610', halo: 'rgba(192,156,106,0.78)', rim: 4 },
   town: { font: 'Cinzel', size: 14, bold: true, wide: 0.06, ink: '#64150f', halo: 'rgba(196,160,110,0.72)', rim: 4 },
   river: { font: 'Cormorant Garamond', size: 16, bold: true, italic: true, wide: 0.1, ink: '#152a3c', halo: 'rgba(176,152,112,0.75)', rim: 4 },
@@ -41,7 +42,7 @@ const PALE: Partial<Record<HandName, Hand>> = {
   land: pale('land', '#ecd3a2'), town: pale('town', '#f0a27a'), river: pale('river', '#a9cbd8'), note: pale('note', '#e6cc9c'),
   mob: pale('mob', '#f2936f'), door: pale('door', '#dcb67c'), hidden: pale('hidden', '#ff9468'),
 };
-const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true };
+const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true, signs: true };
 
 /** The sheet: its form and its paper, the same in all that lies or stands on it. */
 const SHEET_GLSL = /* glsl */ `

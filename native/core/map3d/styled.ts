@@ -25,6 +25,9 @@ import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
 import { type World, LAYER_STEP, heightAt, roomOn, worldOf } from './world';
 
+/** So many dots at most are drawn in 3D. */
+const FULL = 4.4e6;
+
 export interface StyledHost {
   gl: GL;
   assets: AssetResolver;
@@ -62,16 +65,20 @@ export class StyledRenderer implements Renderer {
   private src: TokenImageSource | null = null;
   private last = -Infinity;
   private born = 0;
+  private assets: AssetResolver;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
-  /** Dots of the 3D picture to one of the screen's: less on a very large picture (`settle`). */
-  sharp = 1;
+  /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
+  private get sharp(): number {
+    return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+  }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
   frames = 0;
 
   constructor(private readonly h: StyledHost) {
+    this.assets = h.assets;
     this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
     const { fog } = h;
     // (The way, the pins and the room pointed at are seen through the fog.)
@@ -88,7 +95,10 @@ export class StyledRenderer implements Renderer {
     this.name = name;
     this.leave();
     if (name !== 'flat') {
-      this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
+      if (!this.overlay) {
+        this.overlay = new Overlay(this.h.gl, this.h.drawing, this.h.onChange);
+        void this.overlay.symbols.load(this.assets);
+      }
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
       this.style = this.h.styles[name](this.h);
@@ -121,7 +131,7 @@ export class StyledRenderer implements Renderer {
     const w = (this.world = worldOf(this.map));
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
-    this.cam.setGround(height, this.style.top ?? w.top);
+    this.cam.setGround(height, this.style.top ?? w.top, this.style.tilt);
     this.overlay!.setWorld(w, this.style.height, this.style.look);
     this.ground = height;
     this.step = this.style.height ? 0 : LAYER_STEP;
@@ -170,10 +180,18 @@ export class StyledRenderer implements Renderer {
     zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
+      const under = (room: number): void => {
+        const s = this.overlay?.symbols;
+        if (!s || s.hover === room) return;
+        s.hover = room;
+        this.h.onChange();
+      };
+      under(-1);
       const up = v.layer * this.step;
       const p = this.cam.groundAt(x, y, up);
       if (!p || !this.world || this.world.map !== map) return null;
       const room = roomOn(this.world, p.x, p.y, v.layer);
+      under(room);
       const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
       if (rect && room !== this.over) {
         this.over = room;
@@ -188,7 +206,7 @@ export class StyledRenderer implements Renderer {
   }
   private readonly slantedLens: Lens = {
     rect: (x, y, z) => this.cam.roomRect(x, y, z * this.step) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
-    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.ground(v.x, v.y) + v.layer * this.step, px, py),
+    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * (this.ground(v.x, v.y) + v.layer * this.step), px, py),
     fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, 40),
   };
 
@@ -230,6 +248,8 @@ export class StyledRenderer implements Renderer {
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
+    this.assets = assets;
+    void this.overlay?.symbols.load(assets);
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
@@ -283,8 +303,9 @@ export class StyledRenderer implements Renderer {
     const dt = now - this.last > 200 ? 1 / 60 : Math.max(0.001, (now - this.last) / 1000);
     this.last = now;
     this.frames++;
+    cam.lift = this.style!.lift?.(cam.scale) ?? 1;
     let on = cam.step(view, dt, this.still);
-    on = overlay.walk(this.scene, this.still ? 1 : dt) || on;
+    on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? 7 : (now - this.born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
@@ -300,6 +321,7 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
       gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, fog,
+      back: () => stage.begin(sw, sh),
       ground: (others) => {
         this.drape?.draw(cam, view.layer, fog);
         overlay.ground(cam, this.scene, light.now.time, others);
