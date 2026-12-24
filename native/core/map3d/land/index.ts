@@ -6,15 +6,20 @@
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
-import { BUILDING, type World, heightAt, isWet } from '../world';
+import type { Way } from '../stairs';
+import { BUILDING, T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
+import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
+import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
+import { Connections } from '../connections';
+import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { Dusk, type View } from './dusk';
 import { FILM_GLSL } from './dusk/glsl';
@@ -149,6 +154,21 @@ void main() {
   ${CUT}
 }`;
 
+/** The end of every shader of what stands: haze, valley mist, the sea of mist where the land ends, the film's tone, clouds between. */
+const ENDED = /* glsl */ `
+vec3 ended(vec3 col, vec3 p) {
+  float far = texture(uFar, (p.xy - uGrid.xy) / uGrid.zw).r * 32.0;
+  col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
+  // (The sea of mist and its drift are five looks at a texture: only where there is some of it.)
+  float gone = unseen(p.xy);
+  if (far > 5.0) {
+    float drift = tiled(p.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(p.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
+    gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, p.z / uLift + (drift - 0.5) * 1.2)));
+  }
+  col = misty(aired(inValley(col, p), p), p, 0.0);
+  if (gone > 0.0) col = mix(col, behind(p, 0.95 * uLift), gone);
+  return veiled(film(col));
+}`;
 const THING_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx, uHouses;
@@ -179,6 +199,7 @@ const vec3 TONE[26] = vec3[26](
   vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
+${ENDED}
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
@@ -253,18 +274,26 @@ void main() {
     bool house = part == 2 && tone >= 11 && tone <= 13;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, house ? uHouses : uOutside);
   }
-  float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
-  col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
-  // (The sea of mist and its drift are five looks at a texture: only where there is some of it.)
-  float gone = unseen(vP.xy);
-  if (far > 5.0) {
-    float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-    gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
-  }
-  col = misty(aired(inValley(col, vP), vP), vP, 0.0);
-  if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
-  o = vec4(veiled(film(col)), 1.0);
+  o = vec4(ended(col, vP), 1.0);
 }`;
+/** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
+const STANDS = {
+  vs: GRID,
+  fs: /* glsl */ `
+uniform float uPx;
+uniform sampler2D uFar;
+uniform vec4 uGrid;
+uniform float uLift;
+${LIGHT_GLSL}
+${SHADOW_GLSL}
+${TILED}
+${CLOUD_GLSL}
+${SEA}
+${BEHIND}
+${WEATHER_GLSL}
+${FILM_GLSL}
+${ENDED}`,
+};
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
 const MIST_VS = /* glsl */ `#version 300 es
@@ -392,6 +421,8 @@ class Land implements Style {
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
+  private readonly stairs: StairThings;
+  private readonly connections: Connections;
   private readonly mist: Program;
   private readonly plane: Mesh;
   private readonly sheets: Mesh[];
@@ -414,7 +445,7 @@ class Land implements Style {
     const gl = (this.gl = h.gl);
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
-    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: NIGHT_WATER_GLSL }, LAND_VS);
+    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
@@ -428,6 +459,8 @@ class Land implements Style {
       const s = sheet(n);
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
+    this.stairs = new StairThings(gl, STANDS);
+    this.connections = new Connections(gl);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
@@ -440,6 +473,15 @@ class Land implements Style {
     const o = this.world;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
+  };
+  private open = -1;
+  private dug = 0;
+  /** Under a roof, in the rock one is not in, among trees. */
+  readonly covers = (w: Way): boolean => {
+    const o = this.world;
+    if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
+    if (inRock(o.inside[w.room]!)) return this.dug < 0.5;
+    return this.grown.small(w.room) ? this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
   };
   setWorld(o: World): void {
     this.clear();
@@ -468,6 +510,10 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
+    this.stairs.make(o, (w) => (grown.small(w.room) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
+    yield;
+    this.connections.make(o);
+    yield;
     yield* this.dusk.finish(o);
     yield* this.weather.setWorld(o);
     yield* this.life.setWorld(o, grown, this.dusk.smoke);
@@ -503,6 +549,7 @@ class Land implements Style {
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
+    [this.open, this.dug] = [open, light.cave];
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
@@ -524,6 +571,8 @@ class Land implements Style {
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
       this.dusk.shadows({ ...what, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCave', light.cave).tex('uGround', 0, b.ground));
+      this.stairs.dark.use().mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+      this.stairs.draw(all, PLAIN);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
     }
@@ -564,9 +613,11 @@ class Land implements Style {
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
+    this.dusk.dress(common(this.stairs.prog), light).set('uOpen', open);
+    this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const ground = px > 26 ? this.dusk.ground : this.dusk.plain;
-    this.dusk.dress(common(ground), light).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+    setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
     const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;
@@ -581,32 +632,9 @@ class Land implements Style {
     gl.disable(gl.BLEND);
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
-    f.ground(px < 22 ? undefined : (r, height) => {
-      // Ways that lead elsewhere than to the room beside.
-      const { links } = o;
-      const { map } = o;
-      for (let i = 0; i < links.count; i++) {
-        const [p, q] = [links.from[i]!, links.to[i]!];
-        if (links.dir[i]! > 3 || map.z[p] !== f.layer || map.z[q] !== f.layer) continue;
-        const [ax, ay, bx, by] = [map.x[p]! + 0.5, map.y[p]! + 0.5, map.x[q]! + 0.5, map.y[q]! + 0.5];
-        if (Math.max(ax, bx) < box.minX || Math.min(ax, bx) > box.maxX || Math.max(ay, by) < box.minY || Math.min(ay, by) > box.maxY) continue;
-        const l = Math.hypot(bx - ax, by - ay);
-        // (Long ones only from where one stands.)
-        if (l > (p === f.scene.room || q === f.scene.room ? 40 : 5)) continue;
-        if (f.fog && (f.fog.at(ax, ay) <= 0.55 || f.fog.at(bx, by) <= 0.55)) continue;
-        const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][links.dir[i]!]!;
-        const pts: number[] = [];
-        const n = Math.min(24, Math.ceil(l * 4));
-        const [sx, sy] = [ax + dx! * 0.42, ay + dy! * 0.42];
-        for (let k = 0; k <= n; k++) {
-          const t = k / n;
-          const out = Math.sin(Math.PI * t) * 0.35 * (1 - t);
-          const [x, y] = [sx + (bx - sx) * t + dx! * out, sy + (by - sy) * t + dy! * out];
-          pts.push(x, y, height(p, x, y));
-        }
-        r.line(pts, [0.93, 0.78, 0.5], 0.34, 0.03, 1);
-      }
-    });
+    f.cloth();
+    this.connections.draw(f);
+    f.ground();
     this.airy = this.weather.airy(f);
     return Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
@@ -633,6 +661,7 @@ class Land implements Style {
 
   private clear(): void {
     this.baked?.dispose();
+    this.stairs.clear();
     this.life.clear();
     this.dusk.clear();
     this.weather.clear();
@@ -646,6 +675,8 @@ class Land implements Style {
     for (const p of [...this.painters, this.mist, this.first, this.leaves, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
+    this.stairs.dispose();
+    this.connections.dispose();
     this.life.dispose();
     this.dusk.dispose();
     this.weather.dispose();

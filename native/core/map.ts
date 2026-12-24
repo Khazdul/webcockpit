@@ -11,7 +11,8 @@ import { MapWorkerCore } from '../../src/map/worker/core';
 import { roomAt } from '../../src/map/hover';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
 import { litRooms } from './map-layers';
-import type { MapStyle } from './lab';
+import { LAB, type MapStyle } from './lab';
+import type { Ties } from './map3d/ties';
 import { Fog, type FromFog, type ToFog } from './fog/fog';
 import { appDrawing } from './map3d/drawing';
 import { STYLES } from './map3d/index';
@@ -26,11 +27,15 @@ type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'dr
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 /** The layers to light over the map, by id (map-layers.ts). */
 type Layers = { t: 'layers'; ids: string[] };
+/** Lines between the rooms on the landscape. */
+type Grid = { t: 'grid'; on: boolean };
+/** Which connections each kind of map shows; the mouse has left the map. */
+type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
   /** Where the character has come to, settled (core/weather.ts). */
   | { t: 'under'; kind: PlaceKind; lamp: number };
-export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | { t: 'fell'; why: string } | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
@@ -72,6 +77,8 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
+let grid = true;
+let ties: Record<MapStyle, Ties> = LAB.map.connections;
 /** Under what roof the character is. */
 let under: PlaceKind = 'unknown';
 let lamp = 1;
@@ -79,9 +86,10 @@ const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.reque
 
 const core = new MapWorkerCore({
   post: (m) => {
-    if (m.t === 'frame') return;
+    if (m.t === 'frame') return guide.looked();
     // (A room nobody has seen does not say its name.)
     post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
+    if (m.t === 'roomAt') styled?.point(m.room !== null && !fog.hides(m.room) ? m.room : -1);
     guide.said(m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => (host.glPresent(), styled?.took(host.now() - last)) }) as unknown as OffscreenCanvas,
@@ -107,6 +115,8 @@ const core = new MapWorkerCore({
       failed: (why) => post({ t: 'fell', why }),
     });
     styled.setSky(sky);
+    styled.setGrid(grid);
+    styled.setTies(ties);
     styled.setUnder(under, lamp);
     styled.choose(look);
     return styled;
@@ -144,11 +154,14 @@ Object.assign(globalThis, {
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
     if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
+    if (m.t === 'ties') return (ties = m.modes), styled?.setTies(ties);
+    if (m.t === 'away') return styled?.point(-1);
+    if (m.t === 'grid') return (grid = m.on), styled?.setGrid(grid);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
     if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {

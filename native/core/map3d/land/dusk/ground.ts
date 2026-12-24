@@ -5,7 +5,7 @@
 import { DUSK_GLSL } from './glsl';
 import { STUFF } from './matter';
 
-export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string; WEATHER: string; NIGHT_WATER: string }
+export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
 export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
 precision highp float;
@@ -24,6 +24,7 @@ ${DUSK_GLSL}
 ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
+${glsl.LINES}
 in vec3 vP;
 out vec4 o;
 
@@ -107,7 +108,6 @@ void main() {
   }
 
   float far = texture(uFar, uv).r * 32.0;
-  bool room = k.b > 0;
 
   // From afar roads are drawn a little stronger than they are.
   if (k.r == 11) {
@@ -117,7 +117,6 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  float line = 0.0;
   if (k.b == 3 && uCave < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
@@ -234,11 +233,7 @@ void main() {
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
   }
 
-  // The map in the land: each room's edge, a fine line of shade; what is no room is a little dimmer.
-  vec2 e = abs(fract(vP.xy + (d2.rg - 0.5) * 0.03) - 0.5);
-  line = smoothstep(0.5 - max(0.022, 1.3 / uPx), 0.5, max(e.x, e.y));
-  float hereabouts = 1.0 - smoothstep(1.5, 5.0, distance(vP.xy, uLantern.xy));
-  if (room && k.b != 2) col *= 1.0 - line * mix(k.b == 1 ? 0.06 : 0.16, 0.26, hereabouts) * smoothstep(0.30, 0.62, d2.b + 0.3 * hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
+  // What is no room is a little dimmer.
   col *= mix(1.0, 0.78, smoothstep(0.0, 1.4, far));
   // (The sea of mist and its drift are five looks at a texture: only where there is some of it.)
   float gone = unseen(vP.xy);
@@ -248,6 +243,6 @@ void main() {
   }
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
-  o = vec4(veiled(film(col)), 1.0);
+  o = vec4(gridded(veiled(film(col)), vP.xy, d2.rg, gone), 1.0);
 }`;
 

@@ -54,6 +54,37 @@ second, so what follows the number needs no clock of its own. Frames come by the
 - The parchment does so: ink, washes, caves and drawings by `drawn`, the bare sheet elsewhere; houses and trees rise with it.
 - Names, arrows and the map's layers hide by themselves; the way, marks and the group open their rooms.
 
+**Connections** (ways to other rooms than the one beside; Settings > Mapper): `off`, `near`, `all`, a choice for each kind of map (`lab.json`, `map.connections`; Flat and
+Board begin with all, as they always were, Parchment and Landscape with near). `ties.ts` says which, the same for all: `Frame.ties`, where `share(a, b)` is how much of a
+connection is drawn and `whole(a, b)` how much of it clearly from end to end (the character stands there, or the mouse rests on a room of it). Near is `NEAR_STEPS` = 5 by walking (a long way
+is one step), fainter with each, and fainter still where there are more than some 20. They come and go over a third of a second.
+- A landscape takes them in with `new Connections(gl, dress?)`, `make(world)` in getting ready, and between `f.cloth()` and `f.ground()` in the frame `draw(f)` (`connections.ts`). All of a map's
+  (4 100) are made once and the card bends them; near ones are given anew only when `ties.turn` changes. A `Dress` is the colours; a pale thread in a dark one is seen by day, night, snow, rain, fog and in the
+  rock (half of a line stands out by 3 to 5 of CIE lightness, a quarter of it by 5 to 10, like the grid's 7 to 9.5), so the ground's colour need not be known.
+- Clear at both ends, the middle fainter the longer it is; a tip where it is one way; a short end that runs out where it goes to another layer; violet when hidden. In a crowd (the Old Forest) all are fainter.
+  In the fog of war only when both rooms have been seen. None below 12 px a room.
+- The board keeps its cords (`Board.strings`), the flat map MMapper's lines (`setConnections` in `../src/map/render/webgl.ts`; the web never calls it).
+- How many near a character: half the rooms of Bree have 3 or fewer (at most 11), Moria 3 (14), Lórien 7 (40), the Old Forest 9 to 11, and 130 to 173 in its maze.
+- Cost in that maze, the worst place (1400 x 900 at 2, charging): near 1.0 ms a frame, all 1.8, on 14.4; at 13 px a room all 2.0 on 15.9.
+
+**Up and down** (`stairs.ts`, pure, for every style): `stairsOf(world)`: `all` and `at(room, 0 up | 1 down)`, each a `Way`: `what` (up: stair, ladder, cliff, bank,
+tree; down: well, hatch, steps, pit, drop, mouth, trail; null on water), `made` (wood, stone, rock, earth), where (`x`, `y` 0..1 in the room, `size` x `HALF`), `hidden`,
+`climb`, `sky`. Up is always the north-east corner and down the north-west one: leave them free (`onStairs`). It goes by `inside`, the terrain, the
+land (atlas.ts), names, doors and the climb flag. 4810 ways in 4398 of the map's rooms, 669 hidden.
+- `land/stairs.ts` has them as things: `new StairThings(gl, glsl)`, `make(world, under, skip)`, `draw(seen)`; a landscape of another kind gives its own light and mist in `glsl`
+  (`STANDS` in `land/index.ts`). A hole is a lid whose shader works out what one would see through it: the ground is not cut. Three shapes each, at most 400, 90 and 30 triangles.
+- `stair-signs.ts`: the marks (an arrow up on a light round, down on a dark one, a ladder where one climbs, violet when hidden; the flat map has its own dot and cross), by themselves over every style from 21 px a room, until the stairs are seen
+  themselves (84 to 104 px); where a roof, rock or trees lie over them also nearer: `Style.covers(way)`. `look.stairs: true`: the style shows them itself (Board, the parchment).
+- Cost: not settled. Near 21.6 and 24.2 ms with them, 21.6 without; in Moria 17.2 and 18.5, 17.1 without (1716 x 1056; on battery, the second run beside tests and a build).
+
+**The room grid** (`land/grid.ts`, `Frame.grid`, the switch "Room grid", on from the start). A ground takes it in like this:
+- in its shader, after `LIGHT_GLSL`, `uCells` and `uGrid`: `${LINE_GLSL}` and `${GRID_GLSL}`; and as the very last thing, on the colour as the screen has it:
+  `o = vec4(gridded(colour, vP.xy, d2.rg, lost), 1.0)`. `d2.rg`: noise that lies still on the ground; `lost`: how much of the ground is hidden there (`unseen`, the map's end).
+- when it is drawn: `setGrid(setLines(program, light), f)`, with the light the program was given. Take away lines of its own.
+- It goes last because that is what keeps it seen: `lined` (`land/line.ts`) makes the line so much darker than the finished colour, or lighter where the ground is dark, whatever
+  made it so. Another tone map in the ground changes nothing. `line.ts` is for any other line that shall be as faint and as clear everywhere.
+- Is it seen? `look.mjs` with `"lines": true` in a shot says how far the lines are from the ground, by kind of ground (CIE lightness): 7 to 9.5 is right.
+
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
 

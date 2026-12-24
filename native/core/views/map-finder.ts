@@ -17,7 +17,6 @@ import * as ui from '../ui/map-card';
 import { paneInk } from '../ui/pane';
 import type { Rect, Svg } from '../ui/svg';
 
-const ADVANCE = 0.60205;
 const FIND = 1;
 const NOTE = 2;
 /** The glass comes and goes in so many steps. */
@@ -65,6 +64,11 @@ const SISTER_KEYS = ['Shift+Enter', 'Ctrl+Enter', 'Shift+NumpadEnter', 'Ctrl+Num
 /** There is a way to it, and one is not there already. */
 const leads = (h: Hit): boolean => !!h.steps;
 
+/** The ink of what lies on the map, in letters of `size`. */
+export function cardInkOf(s: Scene, st: Readonly<Settings>, t: PaneTheme, size: number): ui.CardInk {
+  const look = paneLook(st, 'map', s.place === 'dock');
+  return ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), paneEffectiveBg(look.color, st.appearance.bg), s.cell, size));
+}
 export const stepsText = (n: number): string => (n === 1 ? '1 step' : `${n} steps`);
 const inBox = (r: Rect | null, x: number, y: number): boolean => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 /** How a quick choice may be written after `#map`. */
@@ -108,6 +112,8 @@ export class MapFinder {
   private card: Rect | null = null;
   /** So much of the map's lower edge the way's card takes, logical px. */
   foot = 0;
+  /** The way's card, when it is there. */
+  wayBox: Rect | null = null;
   /** Of the map, what the way's card leaves. */
   private whole: Rect | undefined;
 
@@ -136,7 +142,7 @@ export class MapFinder {
     if (this.open) this.seek(false);
     this.env.changed();
   }
-  take(m: FromGuide): void {
+  take(m: Exclude<FromGuide, { t: 'away' }>): void {
     const { env } = this;
     if (m.t === 'owned') return env.own.placed(m.rooms);
     if (m.t === 'unmarked') {
@@ -486,6 +492,10 @@ export class MapFinder {
         if (!this.way && !this.marked) return env.sys('No way is shown.');
         this.unmark();
         return this.stop();
+      case 'center':
+      case 'centre':
+        if (!rest) return env.say({ t: 'home' });
+        return this.look(args);
       case 'note':
         return this.ask('here', (a) => {
           if (!a) return env.sys('The map does not know where you are.');
@@ -523,10 +533,10 @@ export class MapFinder {
     const { env } = this;
     const { w: cw, h: ch, dpr } = s.cell;
     // (A little smaller than the pane's own letters: it is a guest on the map.)
-    const em = Math.min((0.88 * cw) / ADVANCE, W / 20);
+    const em = Math.min((0.88 * cw) / ui.ADVANCE, W / 20);
     const look = paneLook(st, 'map', s.place === 'dock');
     const fill = paneEffectiveBg(look.color, st.appearance.bg);
-    const inkOf = (size: number): ui.CardInk => ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), fill, s.cell, size));
+    const inkOf = (size: number): ui.CardInk => cardInkOf(s, st, t, size);
     const k = inkOf(em);
     const stamp = `${cw}|${ch}|${dpr}|${em}|${t.light}|${fill}|${k.self}|${k.dim}|${k.c.ink}`;
     const put = (key: string, state: string, to: { x: number; y: number }, make: (p: { x: number; y: number }) => Svg, cut?: Rect): void => {
@@ -543,6 +553,7 @@ export class MapFinder {
     const seen = { x: 0, y: 0, w: W, h: H };
     this.whole = { ...seen, h: H - 3.2 * em };
     this.foot = 0;
+    this.wayBox = null;
     if (this.open) this.search(s, k, put, box, seen);
     else {
       this.card = null;
@@ -552,6 +563,7 @@ export class MapFinder {
         const at = { x: box.x, y: H - gap - ui.WAY_HEIGHT * em, w: box.w };
         this.wayCard(s, k, put, at);
         this.foot = H - at.y;
+        this.wayBox = { ...at, w: Math.min(at.w, 27 * em), h: ui.WAY_HEIGHT * em };
       }
     }
     if (this.about) {

@@ -12,7 +12,7 @@ import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { Fog, FogNow } from '../fog/fog';
-import type { MapStyle } from '../lab';
+import { LAB, type MapStyle } from '../lab';
 import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
 import { Camera } from './camera';
@@ -25,6 +25,7 @@ import { Overlay } from './overlay';
 import { type Slow, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
+import { type Ties, TiesNow } from './ties';
 import { type World, LAYER_STEP, heightAt, inRock, roomOn, worldSlowly } from './world';
 
 /** So many dots at most are drawn in 3D. */
@@ -215,7 +216,7 @@ export class StyledRenderer implements Renderer {
     const to = this.work?.made ?? null;
     if (!this.still) {
       if (this.on) this.draw(view);
-      else this.flat.render(view);
+      else this.renderFlat(view);
       this.fade?.take(this.size.w, this.size.h);
       this.fading = this.h.now();
     }
@@ -344,6 +345,37 @@ export class StyledRenderer implements Renderer {
     this.h.fog?.setScene(scene);
     if (!this.on) this.flat.setScene(scene);
   }
+  /** The room grid (Frame.grid). */
+  setGrid(on: boolean): void {
+    this.grid = on;
+    if (this.on) this.h.onChange();
+  }
+  private grid = true;
+  private readonly ties = new TiesNow();
+  private modes: Readonly<Record<MapStyle, Ties>> = LAB.map.connections;
+  /** The connections (Frame.ties) of each kind of map. */
+  setTies(modes: Readonly<Record<MapStyle, Ties>>): void {
+    this.modes = modes;
+    this.h.onChange();
+  }
+  /** The room the mouse rests on; -1: none. */
+  point(room: number): void {
+    if (room === this.over) return;
+    this.over = room;
+    this.h.onChange();
+  }
+  /** True while they come or go. */
+  private tie(name: MapStyle, dt: number): boolean {
+    this.ties.mode = this.modes[name];
+    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still, name === 'flat');
+  }
+  private renderFlat(view: View): void {
+    const now = this.h.now();
+    if (this.tie('flat', Math.min(0.05, Math.max(0.001, (now - this.last) / 1000)))) this.h.onChange();
+    this.last = now;
+    this.flat.setTies(this.ties, view.layer);
+    this.flat.render(view);
+  }
   setLayers(layers: RoomLayers | null): void {
     this.lit = layers;
     this.stale = true;
@@ -401,7 +433,7 @@ export class StyledRenderer implements Renderer {
         if (!this.still) return this.h.onChange();
       }
       if (this.on) this.draw(view);
-      else this.flat.render(view);
+      else this.renderFlat(view);
       const gone = (this.h.now() - this.fading) / FADE_MS;
       if (gone < 1) {
         this.fade?.draw((1 - gone) ** 2 * (1 + 2 * gone));
@@ -412,7 +444,7 @@ export class StyledRenderer implements Renderer {
       }
     } catch (e) {
       this.fail(e);
-      this.flat.render(view);
+      this.renderFlat(view);
     }
   }
 
@@ -441,6 +473,7 @@ export class StyledRenderer implements Renderer {
     this.moving = !this.still && (on || held < REST);
     const { moving } = this;
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
+    on = this.tie(this.on!.name, dt) || on;
     const at = this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!);
     if (rock !== this.rock) {
@@ -464,7 +497,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);

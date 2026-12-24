@@ -5,6 +5,8 @@
 // A track adds its fields to `Lab` and `LAB`, and rows where the player
 // looks for them. A field missing in the file has its default.
 
+import type { Ties } from './map3d/ties';
+
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
 /** What may tell the player something while they do something else. */
 export type NoticeKind = 'comm' | 'character' | 'group' | 'timers' | 'client';
@@ -14,6 +16,10 @@ export interface Lab {
     style: MapStyle;
     /** Rooms the character has not seen lie in fog. */
     fog: boolean;
+    /** Thin lines between the rooms, on Landscape. */
+    grid: boolean;
+    /** Lines between rooms that are joined but not beside each other, for each kind of map. */
+    connections: Record<MapStyle, Ties>;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
     /** The magnifying glass over the map (`#map` searches without it too). */
@@ -31,7 +37,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'land', fog: false, layers: [], search: true, pins: true },
+  map: { style: 'land', fog: false, grid: true, connections: { flat: 'all', board: 'all', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };

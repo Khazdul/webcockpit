@@ -77,6 +77,22 @@ The map's weather (20:44): rain and clouds right as they are; fog thinner about 
 path in the water a little weaker. The houses' style: they want to see more before they choose. The app is not locked to one map file: `map3d/atlas.ts` says which land a room is in.
 The lands (pictures place/19, 20): "looks right, but we need to look closer later": take it up again when the houses' style is chosen.
 
+From a quick try of the build, 2026-12-24, 21:40: ways up and down do not show on Parchment and Landscape: a cave's opening, stairs or the like (track `place`); an icon that
+brings the map back to the character after the view has been dragged away (track `search`).
+
+Later the same evening: the faint grid lines between rooms that Landscape once had are wanted back, they showed where one can go; a setting to toggle, and when on
+as visible as in the owner's example in every weather and at every hour (track `land`).
+
+Ways up and down (pictures place/21-28): good as they are; the marks from afar and on roofs are arrows up and down, not the flat map's dot and cross.
+
+A second switch beside the grid: subtle lines between rooms whose connection is not to the room beside, so that one sees what leads where, spoiling the 3D feeling as
+little as possible (track `place`).
+Refined: three modes, Off / Near (at least 5 steps, to start with) / All, and for every kind of map, not Landscape alone. My addition, told to the owner: remembered for each kind
+of map, and pointing at a room shows its connections whole.
+
+**The landscape is chosen** (2026-12-24): C, "the film at dusk", best in general. From A the hobbit holes: inside one sees the hill's edges as outer walls, not walls, and
+flower beds outside. From B the cobbles with grass edges. Room grid and connections: just right as they are.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,

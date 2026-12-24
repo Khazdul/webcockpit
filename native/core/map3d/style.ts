@@ -10,6 +10,8 @@ import { type GL, texture } from './gl';
 import type { Drawing, Hand, HandName } from './labels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
+import type { Way } from './stairs';
+import type { TiesNow } from './ties';
 import type { World } from './world';
 
 /** A frame to draw, made by styled.ts. */
@@ -29,6 +31,10 @@ export interface Frame {
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
+  /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
+  grid: boolean;
+  /** Which connections to other rooms than those beside are drawn, and how much of each. */
+  ties: TiesNow;
   /** The view is on its way: what is dear and hardly seen then may wait until it rests. */
   moving: boolean;
   /** Binds the picture again, after a style has drawn in one of its own (shadows). */
@@ -62,6 +68,8 @@ export interface Look {
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */
   signs?: boolean;
+  /** It shows the ways up and down (stairs.ts) from every distance itself: their shared marks (stair-signs.ts) stay away. */
+  stairs?: boolean;
 }
 
 export interface Style {
@@ -78,6 +86,8 @@ export interface Style {
   readonly heightOf?: (room: number, x: number, y: number) => number;
   /** How much higher than the ground one walks in a room (a bridge). */
   readonly rise?: (room: number, x: number, y: number) => number;
+  /** The way up or down that it draws there cannot be seen now, for a roof or the rock: its mark is shown from near by too. Without this: none is drawn. */
+  readonly covers?: (way: Way) => boolean;
   /** Its highest point, with `height`. */
   readonly top?: number;
   /** A part of the work of getting ready, some 4 ms, never more than 8; true: done. The map there was shows meanwhile, and goes on living. Programs (gl.ts) are built on the side: those used here are waited for with `done`. */

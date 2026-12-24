@@ -13,7 +13,7 @@
 // order: normal triangles, red triangles, normal quads, red quads.
 
 import { DIR, DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData, OPPOSITE } from '../model';
-import { ColorTris, isCrossingZ, lineQuad, orthogonalNormal, perpendicularNormal, type Vec3, vec, zeroLengthSquare } from './geometry';
+import { COLOR_STRIDE, ColorTris, isCrossingZ, lineQuad, orthogonalNormal, perpendicularNormal, type Vec3, vec, zeroLengthSquare } from './geometry';
 import { BLACK, RED, type RGBA, WHITE, withAlpha } from './palette';
 
 export const CONNECTION_LINE_WIDTH = 0.045;
@@ -169,7 +169,7 @@ export function connectionTriangles(
 }
 
 /** ConnectionFakeGL::drawLineStrip: quads with extended ends, faint cross-layer and long middles. */
-export function lineStrip(out: ColorTris, points: readonly Vec3[], base: RGBA): void {
+export function lineStrip(out: ColorTris, points: readonly Vec3[], base: RGBA, middle = FAINT_CONNECTION_ALPHA): void {
   const ext = CONNECTION_LINE_WIDTH * 0.5;
   const quad = (p1: Vec3, p2: Vec3, c: RGBA) => {
     const seg = vec.sub(p2, p1);
@@ -206,7 +206,7 @@ export function lineStrip(out: ColorTris, points: readonly Vec3[], base: RGBA): 
     const m1 = mix(f);
     const m2 = mix(1 - f);
     quad(qa, m1, color);
-    quad(m1, m2, withAlpha(color, FAINT_CONNECTION_ALPHA));
+    quad(m1, m2, withAlpha(color, middle));
     quad(m2, qb, color);
   }
 }
@@ -227,6 +227,9 @@ function doorPostfix(flags: number): string {
 const DOOR_Y_OFFSET = [0.85, 0.35, 0.55, 0.7, 1.05, 0.2];
 const DOOR_NAME_BG = withAlpha(BLACK, 0.4);
 
+/** How much of a connection between two rooms is drawn, and how much of the faint middle of a long one (0..1 each). */
+export type ConnectionShare = (a: number, b: number) => { alpha: number; middle: number };
+
 class ConnectionDrawer {
   readonly buf = new Buffers();
   readonly names: MapText[] = [];
@@ -234,6 +237,7 @@ class ConnectionDrawer {
   constructor(
     private readonly map: MapData,
     private readonly layer: number,
+    private readonly share: ConnectionShare | null = null,
   ) {}
 
   private doorName(room: number, dir: number): string {
@@ -331,12 +335,17 @@ class ConnectionDrawer {
         neighbours = true;
       }
     }
+    const how = this.share?.(left, right);
+    if (how && how.alpha <= 0) return;
     const color = normal ? WHITE : RED;
     const off = (p: Vec3): Vec3 => [p[0] + lx, p[1] + ly, p[2]];
     const pts = connectionLine(startDir, endDir, oneway, neighbours, dX, dY, lz, rz).map(off);
-    lineStrip(normal ? this.buf.normalQuads : this.buf.redQuads, pts, color);
+    const quads = normal ? this.buf.normalQuads : this.buf.redQuads;
     const tris = normal ? this.buf.normalTris : this.buf.redTris;
+    const from = [quads.data.length, tris.data.length] as const;
+    lineStrip(quads, pts, color, how && FAINT_CONNECTION_ALPHA + (1 - FAINT_CONNECTION_ALPHA) * how.middle);
     for (const t of connectionTriangles(startDir, endDir, oneway, dX, dY, lz, rz)) tris.tri(off(t[0]), off(t[1]), off(t[2]), color);
+    if (how && how.alpha < 1) for (const [k, { data }] of [quads, tris].entries()) for (let i = from[k]! + COLOR_STRIDE - 1; i < data.length; i += COLOR_STRIDE) data[i]! *= how.alpha;
   }
 }
 
@@ -349,4 +358,18 @@ export function buildConnections(map: MapData, layers: Map<number, number[]>): C
     out.push({ z, tris: d.buf.merged(), doorNames: d.names });
   }
   return out;
+}
+
+/** The connections of some rooms on a layer, each as much as `share` says (the desktop app: those near by, or of the room under the mouse). */
+export function buildConnectionsOf(map: MapData, z: number, rooms: Iterable<number>, share: ConnectionShare): Float32Array {
+  // (A connection is drawn from one of its rooms: those at the other ends are gone through too.)
+  const all = new Set<number>();
+  for (const r of rooms) {
+    all.add(r);
+    for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[(r + 1) * DIR_COUNT]!; k++) all.add(map.outTo[k]!);
+    for (let k = map.inStart[r * DIR_COUNT]!; k < map.inStart[(r + 1) * DIR_COUNT]!; k++) all.add(map.inFrom[k]!);
+  }
+  const d = new ConnectionDrawer(map, z, share);
+  for (const r of all) if (map.z[r] === z) d.drawRoom(r);
+  return d.buf.merged();
 }

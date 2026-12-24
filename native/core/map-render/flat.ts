@@ -10,6 +10,8 @@ import type { RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
 import type { View } from '../../../src/map/view';
 import { type Scene } from '../../../src/map/scene';
+import { buildConnectionsOf } from '../../../src/map/render/connections';
+import type { TiesNow } from '../map3d/ties';
 import type { PlaceKind } from '../place';
 import { Under } from './under';
 import { whole } from './light-grid';
@@ -54,6 +56,18 @@ export class FlatMap extends WebGLMapRenderer {
     this.you = scene.room;
   }
 
+  private tied = '';
+  /** Which connections are drawn (map3d/ties.ts): as MMapper has them, those near by, or none; the room's one points at clearly. */
+  setTies(ties: TiesNow, layer: number): void {
+    const { data } = this;
+    const now = `${ties.mode}|${ties.turn}|${layer}`;
+    if (!data || now === this.tied) return;
+    this.tied = now;
+    const all = ties.mode === 'all';
+    const rooms = [...ties.own.keys(), ...ties.near.keys()];
+    this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, (a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.4 * ties.whole(a, b) })) : null);
+  }
+
   constructor(gl: GL, assets: AssetResolver, onChange: () => void = () => {}, style?: TileStyle) {
     super(gl, assets, onChange, style);
     this.again = onChange;
@@ -73,6 +87,7 @@ export class FlatMap extends WebGLMapRenderer {
   override setMap(map: MapData | null): void {
     super.setMap(map);
     this.data = map;
+    this.tied = '';
     this.under.setMap(map);
     this.setLayers(null);
   }

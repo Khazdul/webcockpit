@@ -10,6 +10,8 @@ import { cinzel, hack, line, mixSrgb, sign, thin } from './pane';
 import { TICK, pinMark, signMark } from './pins';
 import { type Rect, type Shadow, Svg, width } from './svg';
 
+/** Hack's letters, em. */
+export const ADVANCE = 0.60205;
 /** The colours besides Comm's. */
 export interface CardInk extends CommInk {
   paper: string;
@@ -51,6 +53,17 @@ export function eye(k: CardInk, p: Corner, d: number, all: boolean, over: boolea
   const lid = '<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500-9.500-6.500-9.500-6.500z"/><circle cx="12" cy="12" r="2.800"/>';
   s.drawing(p.x + (d - z) / 2, p.y + (d - z) / 2, z, 24, lid + (all ? '' : '<path d="M4 20L20 4"/>'), over || all ? k.gold : k.c.ink, 1.8);
   return s;
+}
+/** Back to the character: a sight on its coin. (Where they are the arrow at the map's edge says.) */
+export function home(k: CardInk, p: Corner, d: number, show: number, over: boolean): Svg {
+  const s = sheet(k, { ...p, w: d, h: d }, 10);
+  return s.group(`opacity="${show}"`, () => {
+    const [cx, cy] = [p.x + d / 2, p.y + d / 2];
+    coin(s, k, p, d, over);
+    const z = 1.3 * k.em;
+    s.drawing(cx - z / 2, cy - z / 2, z, 24, '<circle cx="12" cy="12" r="6.500"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/>', over ? k.gold : k.c.ink, 2);
+    s.raw(`<circle cx="${cx}" cy="${cy}" r="${z * 0.105}" fill="${over ? k.gold : k.c.ink}"/>`);
+  });
 }
 /** The magnifying glass alone; `show`: 0…1. */
 export function glass(k: CardInk, p: Corner, d: number, show: number, over: boolean): Svg {

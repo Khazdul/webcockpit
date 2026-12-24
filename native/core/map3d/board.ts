@@ -146,7 +146,7 @@ class Board implements Style {
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
   /** The tiles have the rooms' signs on them. */
-  readonly look = { signs: true };
+  readonly look = { signs: true, stairs: true };
   top = 1.2;
 
   constructor(h: StyleHost) {
@@ -291,7 +291,7 @@ class Board implements Style {
       s.set(q, p.length);
       return s;
     };
-    this.cords = { z, all: { cords: join(a.cords, b.cords), ends: join(a.ends, b.ends), rooms: a.rooms } };
+    this.cords = { z, all: { cords: join(a.cords, b.cords), ends: join(a.ends, b.ends), rooms: a.rooms, endOf: a.endOf } };
   }
   private drop(): void {
     for (const s of this.stock.values()) for (const m of Object.values(s.meshes)) m.dispose();
@@ -417,8 +417,11 @@ class Board implements Style {
   /** Cords to rooms further away, their shadows and their ends. */
   private strings(f: Frame, use: (name: string, here?: number, seen?: number) => Program, inView: (x0: number, y0: number, x1: number, y1: number) => boolean): void {
     const { gl } = this;
-    const { cords, ends, rooms } = this.cords!.all;
-    const own = f.scene.room ?? -1;
+    const { cords, ends, rooms, endOf } = this.cords!.all;
+    const { ties } = f;
+    // (The map's own lines are not connections.)
+    const share = (k: number): number => (k * 2 < rooms.length ? ties.share(rooms[k * 2]!, rooms[k * 2 + 1]!) : 1);
+    const shareOf = (end: number): number => (end < endOf.length ? share(endOf[end]!) : 1);
     const pick = (all: Float32Array, size: number, seen: (i: number) => boolean): Float32Array => {
       const at: number[] = [];
       for (let i = 0; i < all.length; i += size) if (seen(i)) at.push(i);
@@ -426,14 +429,22 @@ class Board implements Style {
       at.forEach((i, n) => out.set(all.subarray(i, i + size), n * size));
       return out;
     };
-    const seenCord = (i: number): boolean => inView(Math.min(cords[i]!, cords[i + 4]!) - 1, Math.min(cords[i + 1]!, cords[i + 5]!) - 1, Math.max(cords[i]!, cords[i + 4]!) + 1, Math.max(cords[i + 1]!, cords[i + 5]!) + 1);
+    const seenCord = (i: number): boolean => share(i / CORD) > 0 && inView(Math.min(cords[i]!, cords[i + 4]!) - 1, Math.min(cords[i + 1]!, cords[i + 5]!) - 1, Math.max(cords[i]!, cords[i + 4]!) + 1, Math.max(cords[i + 1]!, cords[i + 5]!) + 1);
     const c = pick(cords, CORD, seenCord);
-    const e = pick(ends, END, (i) => inView(ends[i]! - 0.2, ends[i + 1]! - 0.2, ends[i]! + 0.2, ends[i + 1]! + 0.2));
-    // (4 and 3: as 0 and 1, from the room one stands in.)
+    const seenEnd = (i: number): boolean => shareOf(i / END) > 0 && inView(ends[i]! - 0.2, ends[i + 1]! - 0.2, ends[i]! + 0.2, ends[i + 1]! + 0.2);
+    const e = pick(ends, END, seenEnd);
+    // (4 and 3: as 0 and 1, from the room one stands in or points at. What is after the point: how much of it is not there.)
+    const less = (n: number): number => 0.4 * (1 - n);
+    for (let i = 0, n = 0; i < ends.length; i += END) {
+      if (!seenEnd(i)) continue;
+      e[n + 4] = e[n + 4]! + less(shareOf(i / END));
+      n += END;
+    }
     for (let i = 0, n = 0; i < cords.length; i += CORD) {
       if (!seenCord(i)) continue;
       const k = i / CORD;
-      if (own >= 0 && (rooms[k * 2] === own || rooms[k * 2 + 1] === own)) c[n + 12] = c[n + 12] === 1 ? 3 : 4;
+      if (k * 2 < rooms.length && ties.whole(rooms[k * 2]!, rooms[k * 2 + 1]!) > 0.5) c[n + 12] = c[n + 12] === 1 ? 3 : 4;
+      c[n + 12] = c[n + 12]! + less(share(k));
       n += CORD;
     }
     this.cordMesh.give(c);

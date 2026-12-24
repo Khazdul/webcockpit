@@ -7,6 +7,7 @@ import { Camera } from '../core/map3d/camera';
 import { CHUNK, Grown, KINDS } from '../core/map3d/land/grow';
 import { Blocks, FAR, FULL, PLAIN, STEPS, Seen, joined, rankAt } from '../core/map3d/land/rank';
 import { shapes } from '../core/map3d/land/shapes';
+import { stairLists, stairShapes } from '../core/map3d/land/stairs';
 import { whole } from '../core/map3d/slow';
 import { type World, heightAt, worldOf } from '../core/map3d/world';
 
@@ -71,10 +72,12 @@ describe('what a thing is drawn with', () => {
     whole(g.grow());
     const [of, start] = [shapes(), KINDS.map((k) => g.of(k).start)];
     const step = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'small', rock: 'small', house: 'house', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
+    const [ways, way] = [stairLists(o, () => 0, () => false), stairShapes()];
     const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
       const seen = blocks.seen(look(n));
       let t = 0;
       KINDS.forEach((k, i) => k !== 'slab' && seen.each(start[i]!, STEPS[step[k] ?? 'wall'], 1, (rank, _, m) => (t += (m * of[k][rank].length) / 21)));
+      for (const [k, l] of ways) seen.each(l.start, STEPS.inside, 1, (rank, _, m) => (t += (m * way[k][rank].length) / 21));
       return Math.round(t / 1000);
     });
     expect(Math.max(...most)).toBeLessThan(1000);
