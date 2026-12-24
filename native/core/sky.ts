@@ -11,13 +11,12 @@ import { Balloons, type SendUp } from './balloons';
 import { drawn as artDrawn } from './page-paint';
 import { type StartPage, StartSky } from './sky-start';
 import { GlCanvas, drawn, drop, install, play, wrote } from './gl-canvas';
-import { Sky2, type ToLife } from './sky2/engine';
+import { type PlaceSaid, Sky2, type ToLife } from './sky2/engine';
 import type { World } from './sky2/life/world';
-import type { PlaceKind } from './place';
 
 /** `fresh`: the app's own sky, at `scale` device px a logical px; `place`: where the character stands. */
-type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceKind; world?: World };
-export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | { t: 'place'; kind: PlaceKind } | ToLife | { t: 'off' };
+type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceSaid; world?: World };
+export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | PlaceSaid | ToLife | { t: 'off' };
 
 install();
 

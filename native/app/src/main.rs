@@ -339,7 +339,7 @@ fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Pan
 }
 
 /// The game's last lines and the input line over a map that they are only shown on.
-fn over_map(g: &mut Gfx, f: &full::Full, text: &TextPane, ages: &mut full::Ages, input: &Input, find: &Option<(Input, (usize, usize))>, lit: bool) {
+fn over_map(g: &mut Gfx, f: &full::Full, text: &TextPane, ages: &mut full::Ages, input: &Input, find: &Option<(Input, (usize, usize))>, typing: bool, lit: bool) {
     let k = g.cell.scale;
     let [x, y, w, h] = full::edges(f.spec.text.map(|v| v * k));
     let mut some = text.last_rows((h / g.cell.h).ceil() as usize + 1);
@@ -347,7 +347,7 @@ fn over_map(g: &mut Gfx, f: &full::Full, text: &TextPane, ages: &mut full::Ages,
     some.draw(g, x, y, w, h);
     *ages = some.veil.take().unwrap_or_default();
     let l = f.spec.line.map(|v| (v * k).round());
-    draw_line(g, [l[0], l[1], l[2], g.cell.h], input, find, true, lit);
+    draw_line(g, [l[0], l[1], l[2], g.cell.h], input, find, typing, lit);
 }
 
 /// The input line: `> `, then the text; what is selected is inverse. `typing`: the keys are its. The first character in view.
@@ -853,15 +853,16 @@ impl App {
             let k = g.cell.scale;
             full::picture(g, f.place(t, k, [-origin.0, -origin.1, grid.w + 2.0 * origin.0, grid.h + 2.0 * origin.1]), true);
             g.fade = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
-            g.lay(|p| p.id.starts_with("full/"));
+            g.lay(|p| p.id.strip_prefix("full/").is_some_and(|r| !r.starts_with("over-")));
             if f.on() {
                 text.veil.get_or_insert_default();
                 let (y, h) = if text.scrolled() { ((f.spec.tall * k).round(), gy + gh - (f.spec.tall * k).round()) } else { (gy, gh) };
                 text.draw(g, gx, y, gw, h);
                 self.input_first = draw_line(g, self.line, &self.input, &self.find, typing, self.lit);
             } else {
-                over_map(g, f, text, &mut full::Ages::default(), &self.input, &self.find, self.lit);
+                over_map(g, f, text, &mut full::Ages::default(), &self.input, &self.find, typing, self.lit);
             }
+            self.panes.draw_full(g, "full/", grid);
             g.fade = 1.0;
             self.panes.draw_tip(g, "", grid);
         }
@@ -915,10 +916,11 @@ impl App {
                     let g = &mut own.gfx;
                     full::picture(g, [0.0, 0.0, grid.w, grid.h], false);
                     g.fade = f.shown();
-                    g.lay(|p| p.id.strip_prefix("own/").and_then(|r| r.strip_prefix(id.as_str())).is_some_and(|r| r.starts_with("/full/")));
+                    g.lay(|p| p.id.strip_prefix("own/").and_then(|r| r.strip_prefix(id.as_str())).and_then(|r| r.strip_prefix("/full/")).is_some_and(|r| !r.starts_with("over-")));
                     let mut ages = std::mem::take(&mut f.ages);
-                    over_map(g, f, &self.text, &mut ages, &self.input, &self.find, self.lit);
+                    over_map(g, f, &self.text, &mut ages, &self.input, &self.find, typing, self.lit);
                     f.ages = ages;
+                    self.panes.draw_full(g, &format!("own/{id}/full/"), grid);
                     g.fade = 1.0;
                     self.panes.draw_tip(g, id, grid);
                 }
@@ -1283,6 +1285,10 @@ impl App {
         let (cx, cy) = self.cell();
         if self.over.is_empty() && self.on_map() {
             let ((x, y), [ix, iy, iw, ih]) = (self.mouse, self.line);
+            // (A card is over the text where they meet.)
+            if self.on_card() {
+                return true;
+            }
             return !(self.text.takes(x, y) && y < iy || x >= ix && x < ix + iw && y >= iy && y < iy + ih);
         }
         if !self.over.is_empty() || self.panes.at("", cx, cy).is_some() {
@@ -1293,6 +1299,14 @@ impl App {
         let [ix, iy, iw, ih] = self.line;
         // (Below the input line there is less than a row left: it is the line's too.)
         !(x >= gx && x < gx + gw && y >= gy && y < gy + gh || x >= ix && x < ix + iw && y >= iy && (y < iy + ih || iy + 2.0 * ih > self.height()))
+    }
+
+    /// The mouse is on a card over the map in all of the client's window.
+    fn on_card(&self) -> bool {
+        let Some(win) = self.win.as_ref() else { return false };
+        let k = win.gfx.cell.scale;
+        let (x, y) = (self.mouse.0 / k, self.mouse.1 / k);
+        win.gfx.sheets.iter().any(|(p, _)| p.cut.is_none() && p.id.starts_with("full/over-") && p.id != "full/over-tell" && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
     }
 
     fn height(&self) -> f32 {
@@ -1507,7 +1521,8 @@ impl App {
             }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
-            self.in_field = self.aside.is_none() && !self.on_map() && (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
+            let filled = self.full.as_ref().is_some_and(|f| f.spec.win == self.over && f.on());
+            self.in_field = self.aside.is_none() && (self.menu_pane.is_empty() || self.menu_pane != self.over) && if filled { self.panes.press_full(cx, cy) } else { self.panes.press(&self.over, cx, cy) };
             // The field it was in hears that it lost the keys.
             if let Some((pane, id, text)) = was
                 && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
@@ -1718,7 +1733,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && !(name == "Escape" && self.on_map() && (self.find.is_some() || self.text.scrolled()))
+            && !(name == "Escape" && self.on_map() && !self.panes.card() && (self.find.is_some() || self.text.scrolled()))
             && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.

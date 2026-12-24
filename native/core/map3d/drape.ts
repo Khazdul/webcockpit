@@ -31,6 +31,10 @@ ${HEIGHT_GLSL}
 out vec2 vAt;
 float own(vec2 p) {
   vec2 u = clamp(p - uGrid.xy, vec2(0.0), uGrid.zw);
+  if (uOwn > 1.5) { // in steps, a number a cell: over the highest that touches
+    vec2 a = u - 0.02, b = u + 0.02;
+    return max(max(cornerAt(ivec2(floor(a))), cornerAt(ivec2(floor(b)))), max(cornerAt(ivec2(floor(vec2(a.x, b.y)))), cornerAt(ivec2(floor(vec2(b.x, a.y))))));
+  }
   ivec2 c = ivec2(floor(u));
   vec2 f = u - vec2(c);
   return mix(mix(cornerAt(c), cornerAt(c + ivec2(1, 0)), f.x), mix(cornerAt(c + ivec2(0, 1)), cornerAt(c + ivec2(1)), f.x), f.y);
@@ -64,7 +68,10 @@ export class Drape {
   private readonly sheets: Mesh[];
   private corner: WebGLTexture | null = null;
   private world: World | null = null;
-  private own = false;
+  private height: ((x: number, y: number) => number) | undefined;
+  private made: number | null = null;
+  /** As uOwn: 0 the world's heights, 1 the style's, 2 the style's, in steps. */
+  private own: 0 | 1 | 2 = 0;
 
   /** `ready`: there is something new to draw. */
   constructor(private readonly gl: GL, ready: () => void) {
@@ -75,17 +82,28 @@ export class Drape {
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
   }
-  /** `height`: the style's own, when it has one. */
-  set(world: World, lit: RoomLayers, height: ((x: number, y: number) => number) | undefined): void {
+  /** `height`: the style's own, when it has one; `stepped`: flat within a room. */
+  set(world: World, lit: RoomLayers, height: ((x: number, y: number) => number) | undefined, stepped = false): void {
     this.field.set(world.map, lit);
     if (this.world === world) return;
     this.free();
     this.world = world;
-    this.own = !!height;
+    this.own = !height ? 0 : stepped ? 2 : 1;
+    this.height = height;
+    this.made = null;
+  }
+  /** The heights, when they are first needed; those in steps are another floor's when the player goes there. */
+  private heights(layer: number): void {
+    const { height, made } = this;
+    if (made !== null && (this.own !== 2 || made === layer)) return;
+    this.made = layer;
+    if (this.corner) this.gl.deleteTexture(this.corner);
+    const world = this.world!;
+    const inside = this.own === 2 ? 0.5 : 0;
     let o = world;
     if (height) {
       const corner = new Float32Array(world.corner.length);
-      for (let j = 0, k = 0; j <= world.h; j++) for (let i = 0; i <= world.w; i++) corner[k++] = height(world.x0 + i, world.y0 + j);
+      for (let j = 0, k = 0; j <= world.h; j++) for (let i = 0; i <= world.w; i++) corner[k++] = height(world.x0 + i + inside, world.y0 + j + inside);
       o = { ...world, corner };
     }
     this.corner = cornerTexture(this.gl, o);
@@ -105,6 +123,7 @@ export class Drape {
     const { gl, field, veil } = this;
     const o = this.world;
     if (!o || !field.want(layer)) return;
+    this.heights(field.floor);
     const near = nearness(cam.scale);
     const view = cam.matrix.map((v, i) => (i > 7 && i < 12 ? v * cam.lift : v)); // (as high as the land is drawn)
     const box = squares(o.map);
@@ -112,17 +131,18 @@ export class Drape {
     const at: number[] = [];
     for (let y = box.y; y < box.y + box.h; y += CHUNK) for (let x = box.x; x < box.x + box.w; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
     const mesh = this.sheets[cam.scale * cam.dpr > 14 ? 0 : 1]!.give(new Float32Array(at));
-    const up = field.floor * LAYER_STEP;
+    // (On a style's own ground all layers lie in one plane.)
+    const up = this.own ? 0 : field.floor * LAYER_STEP;
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthFunc(gl.LEQUAL);
     if (field.layers) {
-      veil.use().mat4('uView', view).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own ? 1 : 0);
+      veil.use().mat4('uView', view).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own);
       veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, field.texture, gl.TEXTURE_2D_ARRAY).set('uAt', field.roomsAt).set('uShare', 0.42 + 0.08 * near);
-      // (A look may have hillocks and houses of its own on the ground: they step back too.)
-      veil.set('uOver', cam.eye.x, cam.eye.y, cam.eye.z / cam.lift, 9);
+      // (A look may have hillocks and houses of its own on the ground: they step back too. Walls and doors on steps stay clear.)
+      veil.set('uOver', cam.eye.x, cam.eye.y, cam.eye.z / cam.lift, this.own === 2 ? 0 : 9);
       setFog(veil, fog);
       mesh.draw();
     }
@@ -141,7 +161,7 @@ export class Drape {
     gl.uniform4f(u.uFogGrid!, ...(fog?.grid ?? [0, 0, 0, 0]));
     gl.uniform1f(u.uFogLift!, fog?.lift ?? 1);
     gl.uniform1f(u.uUp!, up);
-    gl.uniform1f(u.uOwn!, this.own ? 1 : 0);
+    gl.uniform1f(u.uOwn!, this.own);
     const both = (level: number, share: number): void => {
       if (share <= 0) return;
       gl.depthFunc(gl.GREATER);

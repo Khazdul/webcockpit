@@ -181,12 +181,13 @@ export interface WayCard {
   word?: string;
   fine?: boolean;
 }
-export const wayHeight = (k: CardInk, c: WayCard): number => 2.95 * k.em;
+/** Its height, em. */
+export const WAY_HEIGHT = 2.95;
 /** Its buttons: from the right. */
 export const WAY_BUTTON = 1.7;
 export function way(k: CardInk, p: Corner, c: WayCard, w: number, over: string | null): Svg {
   const { em } = k;
-  const h = wayHeight(k, c);
+  const h = WAY_HEIGHT * em;
   const s = sheet(k, { ...p, w, h }, 14);
   s.box({ ...p, w, h }, { r: 0.55 * em, fill: [k.paper], shadow: lift(k) });
   const right = p.x + w - 0.7 * em;

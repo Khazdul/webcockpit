@@ -28,6 +28,14 @@ const TOLD_MS = 6000;
 const CARD_EM = 9.8;
 const PICK_IDS = Object.keys(PICKS) as Pick[];
 
+/** Where its cards may stand on the map, logical px; the map in all of a window has more on it (core/full-map.ts). */
+export interface Stand {
+  /** The cards keep inside it. */
+  cards: Rect;
+  /** What is seen of the map besides what always lies there. */
+  seen: Rect;
+}
+
 export interface FinderEnv {
   own: OwnNotes;
   /** The switches (core/lab.ts). */
@@ -348,7 +356,7 @@ export class MapFinder {
   // ------------------------------------------------------------ drawing
 
   /** Over the map, `W` × `H` logical px. */
-  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>): void {
+  render(s: Scene, W: number, H: number, t: PaneTheme, st: Readonly<Settings>, stand?: Stand): void {
     const { env } = this;
     const { w: cw, h: ch, dpr } = s.cell;
     // (A little smaller than the pane's own letters: it is a guest on the map.)
@@ -368,20 +376,29 @@ export class MapFinder {
     const topY = gap + (s.framed ? 0.75 * em : s.titled ? 0 : ch);
     const px = s.pointer ? { x: s.pointer.x * cw, y: s.pointer.y * ch } : null;
 
-    this.whole = { x: 0, y: 0, w: W, h: H - 3.2 * em };
+    const box = stand ? { ...stand.cards } : { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap };
+    const seen = stand?.seen ?? { x: 0, y: 0, w: W, h: H };
+    const foot = 3.2 * em;
+    // (The way's card is at the pane's foot; over a whole window, where the game's text has that, at the top.)
+    this.whole = { ...seen, y: seen.y + (stand ? box.y - seen.y + foot : 0), h: seen.h - (stand ? box.y - seen.y : 0) - foot };
     this.foot = 0;
-    if (this.open) this.search(s, k, put, { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap }, W, H);
+    if (this.open) this.search(s, k, put, box, seen);
     else {
       this.card = null;
-      this.button(s, k, put, { x: gap, y: topY }, px !== null && env.button());
-      if (this.way || this.told) this.wayCard(s, k, put, W, H, gap);
+      this.button(s, k, put, box, px !== null && env.button());
+      if (this.way || this.told) {
+        const at = stand ? { x: box.x + 1.9 * em + gap, y: box.y, w: box.w - 1.9 * em - gap } : { x: box.x, y: H - gap - ui.WAY_HEIGHT * em, w: box.w };
+        this.wayCard(s, k, put, at);
+        if (stand) (box.y += foot), (box.h -= foot);
+        else this.foot = H - at.y;
+      }
     }
     if (this.about) {
       // Whole in a small pane too: smaller, and then without its pins.
-      const [aw, ah] = [(W - 2 * gap) / ui.ROOM_CARD.w, H - topY - gap];
+      const [aw, ah] = [box.w / ui.ROOM_CARD.w, box.h];
       const tight = Math.min(aw, ah / ui.roomHeight(false)) < CARD_EM;
       const size = Math.min(em, Math.max(CARD_EM - 0.6, Math.min(aw, ah / ui.roomHeight(tight))));
-      this.room(s, size === em ? k : inkOf(size), put, W, H, gap, topY, tight);
+      this.room(s, size === em ? k : inkOf(size), put, box, seen, gap, tight);
     }
     if (inBox(this.card, px?.x ?? -1, px?.y ?? -1)) env.hush();
     this.overWas = s.over;
@@ -401,7 +418,7 @@ export class MapFinder {
     s.spot(at.x, at.y, d, d, 'over-find', 'Search the map', () => this.start());
   }
 
-  private search(s: Scene, k: ui.CardInk, put: Put, box: Rect, W: number, H: number): void {
+  private search(s: Scene, k: ui.CardInk, put: Put, box: Rect, seen: Rect): void {
     const { em } = k;
     // The pointer is on another: it is the chosen one.
     if (s.over !== this.overWas) {
@@ -412,7 +429,8 @@ export class MapFinder {
       } else if (/^over-r/.test(this.overWas ?? '')) this.point(null);
     }
     const w = Math.min(box.w, 28 * em);
-    const beside = W - w - box.x >= 11 * em;
+    const [right, foot] = [seen.x + seen.w, seen.y + seen.h];
+    const beside = right - w - box.x >= 11 * em;
     const { x, y } = box;
     const headH = 2.2 * em;
     const inner = { x: x + 0.35 * em, w: w - 0.7 * em };
@@ -443,7 +461,7 @@ export class MapFinder {
     this.top = Math.max(0, Math.min(this.top, all - h));
     const card = { x, y, w, h: headH + (h ? h + 2 * lead : 0) };
     this.card = card;
-    this.free = beside ? { x: x + w, y: 0, w: W - x - w, h: H } : { x: 0, y: y + card.h, w: W, h: H - y - card.h };
+    this.free = beside ? { ...seen, x: x + w, w: right - x - w } : { ...seen, y: y + card.h, h: foot - y - card.h };
     put('ground', `${w}|${card.h}`, card, (p) => ui.ground(k, p, w, card.h));
     // (What is under it has no part in the mouse.)
     s.spot(card.x, card.y, card.w, card.h, 'over-card', '');
@@ -503,16 +521,14 @@ export class MapFinder {
     }
   }
 
-  private wayCard(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number): void {
+  private wayCard(s: Scene, k: ui.CardInk, put: Put, at: { x: number; y: number; w: number }): void {
     const { em } = k;
     const { way, told } = this;
     const c: ui.WayCard = told
       ? { steps: [], name: told.name, count: '', deadly: false, word: told.word, fine: told.fine }
       : { steps: way!.steps, name: way!.name, count: stepsText(way!.steps.length), deadly: way!.deadly };
-    const w = Math.min(W - 2 * gap, 27 * em);
-    const h = ui.wayHeight(k, c);
-    const at = { x: gap, y: H - gap - h };
-    this.foot = h + gap;
+    const w = Math.min(at.w, 27 * em);
+    const h = ui.WAY_HEIGHT * em;
     put('way', `${JSON.stringify([c.word, c.fine, c.name, c.count, c.deadly, c.steps.slice(0, 40)])}|${w}|${s.over === 'over-end' || s.over === 'over-copy' ? s.over : ''}`, at, (p) => ui.way(k, p, c, w, s.over));
     s.spot(at.x, at.y, w, h, 'over-way', c.word ? '' : `${c.name}, ${c.count}\n${way!.dirs}`);
     const b = ui.WAY_BUTTON * em;
@@ -520,7 +536,7 @@ export class MapFinder {
     if (!told) s.spot(at.x + w - 0.3 * em - 2 * b, at.y + 0.3 * em, b, b, 'over-copy', 'Copy the whole way', () => this.env.copy(way!.dirs));
   }
 
-  private room(s: Scene, k: ui.CardInk, put: Put, W: number, H: number, gap: number, topY: number, tight: boolean): void {
+  private room(s: Scene, k: ui.CardInk, put: Put, box: Rect, seen: Rect, gap: number, tight: boolean): void {
     const { em } = k;
     const { env } = this;
     const a = this.about!;
@@ -536,16 +552,18 @@ export class MapFinder {
     const r = a.rect;
     if (this.placed?.for !== a) {
       const off = 0.6 * em;
-      const across = Math.max(gap, Math.min(W - gap - w, r.x + r.w / 2 - w / 2));
-      const down = Math.max(topY, Math.min(H - gap - h, r.y + r.h / 2 - 2.5 * em));
+      const [end, foot] = [box.x + box.w - w, box.y + box.h - h];
+      const [mx, my] = [r.x + r.w / 2, r.y + r.h / 2];
+      const across = Math.max(box.x, Math.min(end, mx - w / 2));
+      const down = Math.max(box.y, Math.min(foot, my - 2.5 * em));
       const places = [[r.x + r.w + off, down], [r.x - off - w, down], [across, r.y + r.h + off], [across, r.y - off - h]] as const;
-      const seen = !a.moving && r.x + r.w / 2 > 0 && r.x + r.w / 2 < W && r.y + r.h / 2 > 0 && r.y + r.h / 2 < H;
-      const fits = places.find(([px, py]) => px >= gap && px + w <= W - gap && py >= topY && py + h <= H - gap && seen);
-      const left = !seen || r.x + r.w / 2 >= W / 2;
-      const [x, y] = fits ?? [left ? gap : W - gap - w, down];
+      const there = !a.moving && inBox(seen, mx, my);
+      const fits = places.find(([px, py]) => px >= box.x && px <= end && py >= box.y && py <= foot && there);
+      const left = !there || mx >= seen.x + seen.w / 2;
+      const [x, y] = fits ?? [left ? box.x : end, down];
       this.placed = { x, y, for: a };
       // Without room for both the map gives way: its room is seen beside the card.
-      env.say({ t: 'spot', room: a.room, ...(fits ? { still: true } : { free: { x: left ? w + gap : 0, y: 0, w: W - w - gap, h: H } }) });
+      env.say({ t: 'spot', room: a.room, ...(fits ? { still: true } : { free: left ? { ...seen, x: x + w, w: seen.x + seen.w - x - w } : { ...seen, w: x - seen.x } }) });
     }
     const { x, y } = this.placed;
     const at = { x, y };

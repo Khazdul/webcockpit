@@ -13,6 +13,7 @@ import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { Fog, FogNow } from '../fog/fog';
 import type { MapStyle } from '../lab';
+import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
 import { Camera } from './camera';
 import { Drape } from './drape';
@@ -157,7 +158,7 @@ export class StyledRenderer implements Renderer {
     const { h } = this;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name](h);
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -171,7 +172,7 @@ export class StyledRenderer implements Renderer {
     yield;
     style.setWorld(world);
     while (!style.prepare()) yield true;
-    yield* overlay.setWorld(world, style.height, style.look);
+    yield* overlay.setWorld(world, style);
     const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), step: style.height ? 0 : LAYER_STEP, born: h.now() };
     free.push(() => side.drape?.dispose());
     if (this.lit) this.drapeOver(side);
@@ -225,6 +226,10 @@ export class StyledRenderer implements Renderer {
   setSky(s: Readonly<SkyNow>): void {
     this.light.set(s);
     if (this.on) this.h.onChange();
+  }
+  /** The character has come under a roof, or out from under it (settled); null: the weather is off. */
+  setUnder(kind: PlaceKind | null, lamp: number): void {
+    this.flat.setUnder(kind, lamp, () => !this.on && this.h.onChange());
   }
   turn(dx: number, dy: number): void {
     if (!this.on) return;
@@ -318,7 +323,7 @@ export class StyledRenderer implements Renderer {
   }
   /** The cloth is made when something is lit in 3D, and empty when nothing is. */
   private drapeOver(s: Side): void {
-    if (this.lit) (s.drape ??= new Drape(this.h.gl, this.h.onChange)).set(s.world, this.lit, s.style.height);
+    if (this.lit) (s.drape ??= new Drape(this.h.gl, this.h.onChange)).set(s.world, this.lit, s.style.height, s.style.stepped);
     else s.drape?.clear();
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
@@ -404,11 +409,16 @@ export class StyledRenderer implements Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh),
+      cloth: () => {
+        if (!laid) drape?.draw(cam, view.layer, fog);
+        laid = true;
+      },
       ground: (others) => {
-        drape?.draw(cam, view.layer, fog);
+        frame.cloth();
         overlay.ground(cam, this.scene, light.now.time, others);
       },
     };

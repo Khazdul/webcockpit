@@ -54,7 +54,7 @@ import {
 import { buildRoomMeshes, type Category, CATEGORY_TEX, roomsByLayer, type RoomLayerMesh } from './rooms';
 import * as S from './shaders';
 import { ARRAY_FILES, arraySize, CHAR_ARROWS_FILE, dottedWallImages, mipLevels, TEX } from './textures';
-import type { Renderer, TileStyle } from './renderer';
+import type { LoadedTiles, Renderer, TileStyle } from './renderer';
 import { uploadLayer } from './upload';
 import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from './tokens';
 
@@ -221,6 +221,12 @@ export class WebGLMapRenderer implements Renderer {
   private streamsAsIs = false;
   /** The style of the newest tile source, applied when its tiles are swapped in. */
   private style: TileStyle;
+  /** What is loaded, for another renderer in the same context. */
+  get tiles(): LoadedTiles | null {
+    const [a128, a64] = [this.arrays[TEX.A128], this.arrays[TEX.A64]];
+    return a128 && a64 ? { a128, a64, streamsAsIs: this.streamsAsIs, dark: this.tints[0], noSundeath: this.tints[1] } : null;
+  }
+  private tints: readonly [RGBA, RGBA] = [NAMED_COLORS[NC.ROOM_DARK]!, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!];
   /** Every tile array of the newest tile source and the current font are loaded (or the font failed). */
   get complete(): boolean {
     return this.texturesLoaded && this.tileGenLoaded === this.tileGen && (this.fontTex !== null || this.fontFailed);
@@ -339,10 +345,10 @@ export class WebGLMapRenderer implements Renderer {
     const gl = this.gl;
     const named = new Float32Array(S.MAX_NAMED_COLORS * 4);
     NAMED_COLORS.forEach((c, i) => named.set(c, i * 4));
-    if (tints) {
-      named.set(hexRgba(tints.dark, NAMED_COLORS[NC.ROOM_DARK]!), NC.ROOM_DARK * 4);
-      named.set(hexRgba(tints.noSundeath, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!), NC.ROOM_NO_SUNDEATH * 4);
-    }
+    const [dark, noSundeath] = [NAMED_COLORS[NC.ROOM_DARK]!, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!];
+    this.tints = tints ? [hexRgba(tints.dark, dark), hexRgba(tints.noSundeath, noSundeath)] : [dark, noSundeath];
+    named.set(this.tints[0], NC.ROOM_DARK * 4);
+    named.set(this.tints[1], NC.ROOM_NO_SUNDEATH * 4);
     gl.useProgram(this.room.p);
     gl.uniform4fv(this.room.u.uNamed!, named);
   }

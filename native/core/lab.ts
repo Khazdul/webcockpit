@@ -5,8 +5,6 @@
 // A track adds its fields to `Lab` and `LAB`, and rows where the player
 // looks for them. A field missing in the file has its default.
 
-/** What lies over the map in full screen, and where (full-map.ts `plan`). */
-export type MapFull = 'corners' | 'band';
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
 /** How the fog of war looks: banks of mist, or what is not drawn yet. */
 export type FogLook = 'mist' | 'ink';
@@ -25,7 +23,6 @@ export interface Lab {
     search: boolean;
     /** The player's own pins are drawn on it. */
     pins: boolean;
-    full: MapFull;
   };
   text: {
     /** Hidden doors after the exits line. */
@@ -41,7 +38,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', fog: false, fogLook: 'mist', layers: [], search: true, pins: true, full: 'corners' },
+  map: { style: 'flat', fog: false, fogLook: 'mist', layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
