@@ -12,7 +12,7 @@ import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
 import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
-import { CAVE, NEXT, SIDE, T, type World, heightAt, isWet } from '../world';
+import { NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
@@ -796,7 +796,7 @@ void main() {
         if (d > 3 || map.z[from] !== f.layer || x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
         const [dx, dy] = D[d]!;
         const [tx, ty] = [map.x[to]! + 0.5, map.y[to]! + 0.5];
-        const pale = o.inside[from] === CAVE;
+        const pale = inRock(o.inside[from]!);
         const c = pale ? ([0.6, 0.47, 0.31] as const) : ([0.2, 0.1, 0.07] as const);
         let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
         if (a < 0.05) continue;

@@ -19,12 +19,12 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
-import { LightNow, type SkyNow, mistShown } from './light';
+import { LightNow, NOON, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
 import { type Slow, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
-import { type World, LAYER_STEP, heightAt, roomOn, worldSlowly } from './world';
+import { type World, LAYER_STEP, heightAt, inRock, roomOn, worldSlowly } from './world';
 
 /** So many dots at most are drawn in 3D. */
 const FULL = 4.4e6;
@@ -227,8 +227,12 @@ export class StyledRenderer implements Renderer {
     this.h.onChange();
   }
 
+  private sky: Readonly<SkyNow> = NOON;
+  /** The character is in the rock: the map knows it of a hall that MUME calls a building. */
+  private rock = false;
   setSky(s: Readonly<SkyNow>): void {
-    this.light.set(s);
+    this.sky = s;
+    this.light.set(this.rock ? { ...s, place: 'cave' } : s);
     if (this.on) this.h.onChange();
   }
   /** The character has come under a roof, or out from under it (settled). */
@@ -406,6 +410,12 @@ export class StyledRenderer implements Renderer {
     let on = cam.step(view, dt, this.still || this.fresh);
     this.fresh = false;
     on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
+    const at = this.scene.room;
+    const rock = at !== null && at >= 0 && inRock(world.inside[at]!);
+    if (rock !== this.rock) {
+      this.rock = rock;
+      light.set(rock ? { ...this.sky, place: 'cave' } : this.sky);
+    }
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;

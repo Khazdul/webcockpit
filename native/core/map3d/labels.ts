@@ -8,7 +8,7 @@ import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';
 import type { Look } from './style';
-import { CAVE, type World, LAYER_STEP, SIDE, heightAt } from './world';
+import { type World, LAYER_STEP, SIDE, heightAt, inRock } from './world';
 
 export interface Inked {
   width: number;
@@ -180,7 +180,7 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     const at: number[] = [];
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 4096 === 0) yield;
-      if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
+      if (map.z[r] === 0 && !inRock(o.inside[r]!) && of.test(map.names[r]!)) at.push(r);
     }
     if (at.length < 4) continue;
     const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
