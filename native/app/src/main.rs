@@ -170,7 +170,7 @@ enum AppEvent {
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
-    Play(play::Step),
+    Play(play::Step, Instant),
 }
 
 struct App {
@@ -229,6 +229,7 @@ struct App {
     map_start: Option<Box<dyn FnOnce(&Screen, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
     map_threads: Vec<std::thread::JoinHandle<()>>,
     pictures: map::Shared<map::Picture>,
+    map_shown: Option<map::Picture>,
     /// The weather's, and its thread.
     layers: map::Shared<sky::Layers>,
     to_sky: std::sync::mpsc::Sender<sky::SkyIn>,
@@ -795,6 +796,10 @@ impl App {
             win.window.pre_present_notify();
         }
         win.surface.swap().expect("swap");
+        if picture != self.map_shown {
+            self.map_shown = picture;
+            trace::lag(picture.and_then(|p| p.of));
+        }
         // (Not after game text: what waits for this is what the next picture would have waited for.)
         if !text {
             win.surface.next_buffer();
@@ -1536,7 +1541,7 @@ impl App {
             }
             To(win) => self.to = win,
             Keys(on) => (self.to_core)(UiEvent::Keys(on)),
-            Wait(_) => {}
+            Wait(_) | Pace(_) => {}
         }
     }
 
@@ -1851,7 +1856,11 @@ impl ApplicationHandler<AppEvent> for App {
                     win.gfx.sheet(s);
                 }
             }
-            AppEvent::Play(step) => return self.play(el, step),
+            AppEvent::Play(step, at) => {
+                trace::moved(Some(at));
+                self.play(el, step);
+                return trace::moved(None);
+            }
         }
         if self.quit {
             return el.exit();
@@ -2107,7 +2116,7 @@ fn main() {
     }
     if let Some(steps) = play {
         let proxy = proxy.clone();
-        play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
+        play::run(steps, move |s, at| _ = proxy.send_event(AppEvent::Play(s, at)));
     }
     if cloud.as_ref().is_some_and(|c| c.beats) {
         let proxy = proxy.clone();
@@ -2148,7 +2157,7 @@ fn main() {
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
-        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
+        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e, trace::moved_at())))
     };
     let mut app = App {
         dir: at.clone(),
@@ -2185,6 +2194,7 @@ fn main() {
         map_start,
         map_threads: vec![],
         pictures,
+        map_shown: None,
         layers,
         to_sky: to_sky.clone(),
         sky_new: false,
