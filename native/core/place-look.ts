@@ -25,6 +25,15 @@ export function lookFor(kind: PlaceKind, traits: Partial<Record<Trait, number>> 
   return { kind, ...(Object.fromEntries(TRAITS.map((t) => [t, traits[t] ?? 0])) as Record<Trait, number>) };
 }
 
+export const UNKNOWN_LOOK: Readonly<Look> = lookFor('unknown', { flame: 0.7 });
+
+/** The same number for the same area: its caves have the same rock. */
+export function seedOf(area: string): number {
+  let h = 0;
+  for (let i = 0; i < area.length; i++) h = (Math.imul(h, 31) + area.charCodeAt(i)) >>> 0;
+  return h % 3;
+}
+
 const MORIA = /\b(moria|khazad|durin|mahal|azaghal|barakun|balin)/i;
 const HEWN = /\b(hewn|carved|hall|avenue|dwar\w+|stairs?|stairway|staircase|stairwell|corridor|hallway|crypt|tombs?|chamber|vault\w*|armoury|guard\w*|cell|cellar|gate|throne)\b/i;
 const HOT = /\b(lava|magma|molten|scorch\w*|smoulder\w*|volcan\w*|burning|fiery|sulph\w*|blackened)\b/i;
@@ -48,6 +57,7 @@ const MIRK = /\b(mirkwood|dol guldur|old forest|dark|gloomy|black|twisted|shadow
 const SHIRE = /\b(shire|hobbit\w*|orchard|garden|glade|grove|sunny|birch\w*|lothl[oó]rien|golden|beech\w*|rivendell)\b/i;
 
 /** Rooms that the map calls indoors and that are caves for all who stand in them. */
+const HOUSE = /\b(house|cottage|inn|tavern|tower|barn|stables?|shop|cabin|shack)\b/i;
 const CAVE_INSIDE = /\b(tunnel|cave|cavern|chasm|mines?|mineshaft|fissure)\b/i;
 
 export interface Seen extends Readonly<Place> {
@@ -62,7 +72,7 @@ export function lookOf(p: Seen, light = ''): Look {
   const is = (r: RegExp, inName = 1, inText = 0): number => (r.test(said) ? inName : inText && p.desc && r.test(p.desc) ? inText : 0);
   // (Not told: a small light, so that a cave is not only a black page.)
   const flame = light === 'o' || light === ')' ? 0 : light === '!' ? 1 : 0.7;
-  const kind: PlaceKind = p.kind === 'building' && CAVE_INSIDE.test(p.name) ? 'cave' : p.kind;
+  const kind: PlaceKind = p.kind === 'building' && (CAVE_INSIDE.test(p.name) || (FOUL.test(said) && !HOUSE.test(p.name))) ? 'cave' : p.kind;
   const foul = is(FOUL);
   if (kind === 'cave') {
     const moria = is(MORIA);
@@ -94,6 +104,33 @@ export function lookOf(p: Seen, light = ''): Look {
   if (kind === 'city') return lookFor(kind, { flame, elven: is(ELVEN), foul, shire: is(SMIAL) });
   return lookFor(kind, { flame });
 }
+
+const flamed = (kind: PlaceKind, t: Partial<Record<Trait, number>> = {}): (() => Look) => () => lookFor(kind, { flame: 1, ...t });
+/** What `#weather` can put the character in. */
+export const TRY_PLACES: Readonly<Record<string, () => Look>> = {
+  cave: flamed('cave', { damp: 0.4, pool: 1 }),
+  tunnel: flamed('cave', { narrow: 1 }),
+  moria: flamed('cave', { hewn: 1, cold: 1 }),
+  lava: flamed('cave', { hot: 1, flame: 0.4 }),
+  webs: flamed('cave', { narrow: 1, damp: 0.8, web: 1 }),
+  crystal: flamed('cave', { crystal: 1, cold: 0.6, flame: 0.5 }),
+  den: flamed('cave', { narrow: 1, foul: 1 }),
+  inn: flamed('building', { hearth: 1, window: 1 }),
+  smithy: flamed('building', { forge: 1, window: 1 }),
+  tower: flamed('building', { stone: 1, window: 1 }),
+  elven: flamed('building', { elven: 1, window: 1 }),
+  smial: flamed('building', { smial: 1, hearth: 1, window: 1 }),
+  town: flamed('city'),
+  forest: flamed('forest'),
+  mirkwood: flamed('forest', { mirk: 1, web: 1 }),
+  shire: flamed('forest', { shire: 1 }),
+  mountains: flamed('heights'),
+  river: flamed('water'),
+  underwater: flamed('water', { under: 1 }),
+  field: flamed('open'),
+};
+/** Nobody carries a light: `#weather moria unlit`. */
+export const UNLIT = 'unlit';
 
 /** Indoors for the sky and for the map. */
 export const isInside = (k: PlaceKind): boolean => k === 'cave' || k === 'building';

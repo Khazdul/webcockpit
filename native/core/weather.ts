@@ -20,7 +20,9 @@ import type { WeatherRuns } from '../../src/weather/hook';
 import type { RunEvent } from '../../src/runs/events';
 import { KillRater } from '../../src/runs/kill-rating';
 import type { Cockpit } from './cockpit';
-import type { PlaceWatch } from './place';
+import { NOWHERE, type PlaceWatch } from './place';
+import { type Look, TRY_PLACES, UNLIT, isInside, lookOf, seedOf } from './place-look';
+import { PlaceSettle, type Told } from './place-settle';
 import type { ToSky } from './sky';
 import { lab } from './lab-now';
 
@@ -34,6 +36,8 @@ export interface WeatherHost {
   /** The game view is there, not the start page. */
   playing(): boolean;
   post(m: ToSky): void;
+  /** The place the character has come to (settled), for the map's light; null: the weather is off. */
+  placed?(look: Readonly<Look> | null): void;
   /** A line for the player, later than the command's answer (the demo's). */
   sys(text: string): void;
   /** The run's kills, for the balloons. */
@@ -62,6 +66,22 @@ const TRY: Readonly<Record<string, () => Partial<WeatherState>>> = {
   dying: () => ({ position: 'dying' }),
   standing: () => ({ position: 'standing' }),
 };
+/** The places of the demo: where, in what weather, what it is and what to look at. */
+const PLACE_S = 11;
+const PLACES_SHOWN: readonly (readonly [string, readonly (keyof typeof TRY)[], string, string])[] = [
+  ['town', ['night', 'clear'], 'Town', 'lamps in the windows, smoke from the chimneys'],
+  ['inn', ['night'], 'Inn', 'a fire to the right, a candle, the moon in the window'],
+  ['smial', ['day'], "A hobbit's hole", 'round, warm and dry'],
+  ['shire', ['day', 'clear'], 'A light wood', 'shafts of light between the trees'],
+  ['mirkwood', ['day', 'clear'], 'Mirkwood', 'something looks back'],
+  ['cave', ['day'], 'Into a cave', 'the daylight closes behind you; drops fall in the pool'],
+  ['webs', ['day'], 'A tunnel', 'green and damp, with webs in the corners'],
+  ['moria', ['day'], 'Moria', 'the halls of the Dwarves, cold and far'],
+  ['lava', ['day'], 'Fire under the mountain', 'rock that runs'],
+  ['mountains', ['day', 'clear'], 'Out again', 'the light dazzles, and settles'],
+  ['elven', ['night'], 'Rivendell', 'moonlight through the arches'],
+  ['underwater', ['day', 'clear'], 'Under water', 'the net of light, bubbles'],
+];
 /** And what it can let happen once. */
 const EVENTS: readonly WeatherEvent[] = ['strike', 'gust', 'birds', 'glimpse', 'shoot', 'insect', 'darkness.start', 'darkness.end'];
 
@@ -97,7 +117,8 @@ export class Weather {
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: h.place.get().kind });
+      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', ...this.told() } });
+      h.placed?.(this.told().look);
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
       if (kinds !== this.cats) h.post({ t: 'cats', cats });
@@ -114,7 +135,7 @@ export class Weather {
     const shown = this.demoOff();
     if (/^stop$/i.test(args.trim())) return shown ? "The demo is over; the weather is the game's again." : 'No demo is on.';
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
-    const known = ['off', ...Object.keys(TRY), ...EVENTS];
+    const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(TRY_PLACES), UNLIT];
     const odd = words.find((w) => !known.includes(w));
     if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. All of it in three minutes: #weather demo.`;
     this.held = words[0] === 'off';
@@ -124,23 +145,94 @@ export class Weather {
     if (!words.length) {
       this.signals.pin(null, true);
       this.tried = {};
+      this.goTo(null);
       return "The weather is the game's again.";
+    }
+    const place = words.filter((w) => w in TRY_PLACES).at(-1);
+    if (place || words.includes(UNLIT)) {
+      const look = place ? TRY_PLACES[place]!() : this.told().look;
+      this.tryPlace(words.includes(UNLIT) ? { ...look, flame: 0 } : look);
+      if (!words.some((w) => w in TRY)) this.signals.pin(this.tried, true);
     }
     const pins = words.filter((w) => w in TRY);
     this.tried = Object.assign(this.tried, ...pins.map((w) => TRY[w]!()));
     if (pins.length) this.signals.pin(this.tried, false);
-    for (const w of words) if (!(w in TRY)) this.h.post({ t: 'event', name: w as WeatherEvent });
+    for (const w of words) if ((EVENTS as readonly string[]).includes(w)) this.h.post({ t: 'event', name: w as WeatherEvent });
     return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
   }
   private tried: Partial<WeatherState> = {};
+
+  // Where the character is. The game's rooms go through `settle`; a try or the demo stands over it.
+  private readonly settle = new PlaceSettle();
+  private triedPlace: Told | null = null;
+  private placeTimer: ReturnType<typeof setTimeout> | undefined;
+  private told(): Told {
+    return this.triedPlace ?? this.settle.get();
+  }
+  /** The room, the light or what the character can see has changed. */
+  private heed(atOnce = false): void {
+    const { place, game } = this.h;
+    const p = place.get();
+    const vit = vitalsState((k) => game.char.vitals.get(k));
+    const told: Told = { look: lookOf(p, vit.light), seed: seedOf(p.area) };
+    const at = Date.now();
+    if (atOnce) this.settle.jump(told, at);
+    else this.settle.say(told, { weather: vit.weather !== null, blind: ['sleeping', 'stunned', 'incapacitated', 'dying'].includes(vit.position) }, at);
+    this.stepPlace();
+  }
+  private stepPlace(): void {
+    clearTimeout(this.placeTimer);
+    const { to, again } = this.settle.step(Date.now());
+    if (to && !this.triedPlace) this.sendPlace();
+    if (again) this.placeTimer = setTimeout(() => this.stepPlace(), again + 5);
+  }
+  private wasInside = false;
+  private sendPlace(): void {
+    if (!this.signals) return;
+    const told = this.told();
+    this.h.post({ t: 'place', ...told });
+    this.h.placed?.(told.look);
+    const inside = isInside(told.look.kind);
+    // In at a door or out of it the sky goes along at once: it has waited for the place already.
+    if (inside !== this.wasInside) {
+      const { weather, fog, light } = this.signals.state();
+      if ((weather === null) === inside) this.h.post({ t: 'state', s: { weather, fog, light }, instant: false, settle: true });
+    }
+    this.wasInside = inside;
+  }
+  private goTo(told: Told | null): void {
+    if (!told && !this.triedPlace) return;
+    this.triedPlace = told;
+    this.sendPlace();
+  }
+  /** A place of `#weather`'s or the demo's, with no weather under a roof and some out of doors. */
+  private tryPlace(look: Look, over: Partial<WeatherState> = {}): void {
+    const under = isInside(look.kind);
+    const now = this.signals?.state().weather ?? null;
+    this.tried = { ...this.tried, ...(under ? { weather: null, fog: '' } : now === null ? { weather: ' ' } : {}), ...over };
+    this.goTo({ look, seed: 0 });
+  }
   /** `#weather demo [sunrise|sunset|snow|birds|rain]`: the web's script (src/weather/demo.ts), its captions as lines. */
   private play(args: string): string {
+    if (/^demo\s+places$/i.test(args.trim())) {
+      this.demoOff();
+      this.held = false;
+      this.demo = { pins: {}, pace: 1, timer: undefined };
+      this.sync();
+      if (!this.signals || !this.fresh) {
+        this.demo = null;
+        return '#weather: the places need the new sky (Settings, Weather effects).';
+      }
+      this.playPlaces(this.demo);
+      return `The places: about ${clockText(PLACES_SHOWN.length * PLACE_S * 1000)}. #weather stop ends it.`;
+    }
     const c = parseWeatherCommand(args);
     if (c.kind === 'stop') return this.command('stop');
-    if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}], or #weather stop.`;
+    if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}|places], or #weather stop.`;
     this.demoOff();
     this.held = false;
     this.tried = {};
+    this.goTo(null);
     const plan = demoPlan({ pace: c.pace }, DEMO_SCRIPTS[c.scene]);
     const d = (this.demo = { pins: {} as Partial<WeatherState>, pace: plan.pace, timer: undefined as ReturnType<typeof setTimeout> | undefined });
     this.sync();
@@ -154,13 +246,30 @@ export class Weather {
       for (let e = plan.events[next]; e && e.t <= Date.now() - t0; e = plan.events[++next]) {
         if ('act' in e) this.act(d, e.act);
         else if ('step' in e) this.h.sys(`${e.step + 1}/${plan.script.length} ${plan.script[e.step]!.title}: ${plan.script[e.step]!.look}`);
+        else if (c.scene === 'all') return void this.playPlaces(d);
         else return void (this.demoOff() && this.h.sys("The demo is over; the weather is the game's again."));
       }
       d.timer = setTimeout(run, plan.events[next]!.t - (Date.now() - t0));
     };
     // (After the answer below.)
     d.timer = setTimeout(run, 0);
-    return `Weather demo: about ${clockText(plan.total)}. #weather stop ends it.`;
+    return `Weather demo: about ${clockText(plan.total + (c.scene === 'all' ? (PLACES_SHOWN.length * PLACE_S * 1000) / plan.pace : 0))}. #weather stop ends it.`;
+  }
+  /** `#weather demo places`, and the last part of the whole demo: from one place to the next. */
+  private playPlaces(d: NonNullable<Weather['demo']>): void {
+    let next = 0;
+    const run = (): void => {
+      const step = PLACES_SHOWN[next++];
+      if (!step) return void (this.demoOff() && this.h.sys("The demo is over; the weather is the game's again."));
+      const [place, weather, title, look] = step;
+      this.h.sys(`${next}/${PLACES_SHOWN.length} ${title}: ${look}`);
+      this.tried = Object.assign({}, ...weather.map((w) => TRY[w]!()));
+      this.tryPlace(TRY_PLACES[place]!());
+      this.signals?.pin((d.pins = this.tried), true);
+      d.timer = setTimeout(run, (PLACE_S * 1000) / d.pace);
+    };
+    // (After the answer to the command.)
+    d.timer = setTimeout(run, 0);
   }
   private demo: { pins: Partial<WeatherState>; pace: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
   private act(d: NonNullable<Weather['demo']>, a: DemoAction): void {
@@ -181,6 +290,8 @@ export class Weather {
     if (!d) return false;
     clearTimeout(d.timer);
     this.demo = null;
+    this.tried = {};
+    this.goTo(null);
     if (this.signals) {
       // (Also lifts the engine's guard against a second turn in one dawn.)
       this.h.post({ t: 'speed', speed: 1 });
@@ -256,12 +367,14 @@ export class Weather {
     );
     signals.character(game.char.name);
     signals.bashed(game.group.selfBashed);
+    this.heed(true);
     // (What it said so far is in its state, which the start of the engine takes along.)
     told = true;
     const timer = setInterval(() => signals.almanac(game.clock.state, Date.now()), ALMANAC_MS);
     this.stop = [
       () => clearInterval(timer),
-      this.h.place.subscribe(({ kind }) => post({ t: 'place', kind })),
+      this.h.place.subscribe((now) => this.heed(now === NOWHERE || this.settle.get().look.kind === 'unknown')),
+      () => clearTimeout(this.placeTimer),
       bus.on('gmcp', (m) => {
         const c = m.pkg.charCodeAt(0);
         if (c === 69 || c === 101) signals.gmcp(gmcpKey(m), m.data);
@@ -271,6 +384,7 @@ export class Weather {
         if (part === 'char') {
           signals.character(game.char.name);
           signals.vitals(vitals());
+          this.heed();
         } else if (part === 'group') signals.bashed(game.group.selfBashed);
         else if (part === 'clock') signals.almanac(game.clock.state, Date.now(), true);
       }),
@@ -289,6 +403,8 @@ export class Weather {
     if (this.demoOff()) this.h.sys('The demo is over: the weather is not shown now.');
     this.leave();
     this.tried = {};
+    this.triedPlace = null;
+    this.h.placed?.(null);
     this.h.post({ t: 'off' });
   }
 
