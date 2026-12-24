@@ -19,7 +19,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 5. Other systems (`notes/platforms.md`): steps 1 and 2 are built (2026-12-23), a
    session and a worktree each, started in `platforms/<system>/`; each has its
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
-   package are built; **0.1.0 is published for all three (2026-12-23)**, by `.github/workflows/native-release.yml`. Next is step 3's page on the site. The signing key is made (2026-12-23) and in `KEYS`.
+   package are built; **published for all three: 0.1.0 (2026-12-23), 0.1.1 (2026-12-24)**, by `.github/workflows/native-release.yml`. Next is step 3's page on the site. The signing key is made (2026-12-23) and in `KEYS`.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release).

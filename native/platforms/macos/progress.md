@@ -10,7 +10,7 @@ looked right. Next:
    of an app that lies in Applications (macOS may ask whether the app may change apps). At the next loan, or by the first players.
 2. Intel Macs: ANGLE builds for x64 (tried once); the app has not been built, nor is there a Mac with a graphics card to try it on.
    `update.rs` has no name for it in `tools/release.mjs`.
-3. Released: 0.1.0 (2026-12-23). The next: the version in `../../app/Cargo.toml`, a rehearsal, the tag, on the owner's word.
+3. Released: 0.1.1 (2026-12-24). The next: the version in `../../app/Cargo.toml`, a rehearsal, the tag, on the owner's word.
 
 The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 
@@ -45,7 +45,8 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
   can meet it. Mended in ANGLE's build, `CLAUDE.md` has how. `play` 24 times on each of six Macs with each ANGLE, four apps at a time: the walls
   missing in 11 of 136 before, 0 of 135 after; 8 and 9 more were taken before the map had come, under that load, and say nothing.
   Forced in a small program: 20 of 20 before, 0 of 20 after. The text's pace is the same (0.16-0.17 ms with a busy map).
-- Next: into `main`, and a 0.1.1, both on the owner's word. Until then `main`'s checks are red whenever it is not summer in MUME.
+- **0.1.1 is published** (20:44, on the owner's word), all three systems, with what is above and four mends from the lab. Fetched again from the public
+  addresses: sums, the list's signature and the site's fixed names are right. It is the first version an app can update itself to from the real list.
 - Ruled out on the way, each tried on the Macs: room edges on pixel centres (a nudge in `src/map/render/webgl.ts`, taken back), and the pictures'
   memory written over on its way to the card.
 - From about 12 UTC `play` (81 of 1000) and `settings` were red everywhere: MUME's autumn had come, and the map's tiles follow it. `tools/scenes.mjs` now
