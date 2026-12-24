@@ -16,14 +16,14 @@ cd angle
 git init -q
 git fetch -q --depth 1 https://chromium.googlesource.com/angle/angle.git "$REVISION"
 git checkout -q FETCH_HEAD
-# Ours (../CLAUDE.md): ANGLE took a context's work for done when a later begun one of another context was. So memory on its way to
-# the card was written over, and the map lost a picture for good, a wall or a terrain. Each command buffer is now its own; and
-# a wait for a picture to be read back is for that picture's work only, not for what another thread has begun and cannot send
-# off. Google's newest had both, 2026-12-23.
+# Ours (../CLAUDE.md): ANGLE took a context's work for sent, and for done, when a later begun one of another context was. So
+# the map's smaller pictures were made of a tile not drawn yet, and it was missing for good. Each command buffer now speaks for
+# itself; and a wait for a picture to be read back is for that picture's work only, not for what another thread has begun and
+# cannot send off. Google's newest had both, 2026-12-23. tools/angle tries the first, tools/update.mjs meets the second.
 git checkout -q -- . && git apply <<'PATCH'
 --- a/src/libANGLE/renderer/metal/mtl_command_buffer.h
 +++ b/src/libANGLE/renderer/metal/mtl_command_buffer.h
-@@ -141,8 +141,11 @@
+@@ -141,11 +141,14 @@
      {
          angle::ObjCPtr<id<MTLCommandBuffer>> buffer;
          uint64_t serial;
@@ -32,9 +32,13 @@ git checkout -q -- . && git apply <<'PATCH'
 +    // Those not completed yet, in the order they were begun.
      std::deque<CmdBufferQueueEntry> mMetalCmdBuffers;
 +    const CmdBufferQueueEntry *findUnfinished(uint64_t serial) const;
++    bool isSerialUncommitted(uint64_t serial) const;
  
      uint64_t mQueueSerialCounter = 1;
-     AtomicSerial mCommittedBufferSerial;
+-    AtomicSerial mCommittedBufferSerial;
+     AtomicSerial mScheduledBufferSerial;
+     AtomicSerial mCompletedBufferSerial;
+     uint64_t mRenderEncoderCounter = 1;
 --- a/src/libANGLE/renderer/metal/mtl_command_buffer.mm
 +++ b/src/libANGLE/renderer/metal/mtl_command_buffer.mm
 @@ -535,25 +535,19 @@
@@ -73,7 +77,29 @@ git checkout -q -- . && git apply <<'PATCH'
  }
  
  bool CommandQueue::isResourceBeingUsedByGPU(const Resource *resource) const
-@@ -588,20 +582,40 @@
+@@ -573,7 +567,7 @@
+         return false;
+     }
+ 
+-    return mCommittedBufferSerial.load() < resource->getCommandBufferQueueSerial();
++    return isSerialUncommitted(resource->getCommandBufferQueueSerial());
+ }
+ 
+ bool CommandQueue::resourceHasPendingRenderWorks(const Resource *resource) const
+@@ -583,25 +577,52 @@
+         return false;
+     }
+ 
+-    return mCommittedBufferSerial.load() < resource->getLastRenderEncoderSerial();
++    return isSerialUncommitted(resource->getLastRenderEncoderSerial());
++}
++
++bool CommandQueue::isSerialUncommitted(uint64_t serial) const
++{
++    std::lock_guard<std::mutex> lg(mLock);
++    const CmdBufferQueueEntry *entry = findUnfinished(serial);
++    return entry && !entry->committed;
+ }
  
  bool CommandQueue::isSerialCompleted(uint64_t serial) const
  {
@@ -117,7 +143,7 @@ git checkout -q -- . && git apply <<'PATCH'
      {
          return false;
      }
-@@ -640,7 +654,7 @@
+@@ -640,7 +661,7 @@
          uint64_t serial           = mQueueSerialCounter++;
          uint64_t timeElapsedEntry = mActiveTimeElapsedId;
  
@@ -126,11 +152,11 @@ git checkout -q -- . && git apply <<'PATCH'
  
          ANGLE_MTL_LOG("Created MTLCommandBuffer %llu:%p", serial, metalCmdBuffer.get());
  
-@@ -670,6 +684,15 @@
+@@ -669,7 +690,14 @@
+ {
      ANGLE_MTL_LOG("Committed MTLCommandBuffer %llu:%p", serial, buf);
  
-     mCommittedBufferSerial.storeMaxValue(serial);
-+
+-    mCommittedBufferSerial.storeMaxValue(serial);
 +    std::lock_guard<std::mutex> lg(mLock);
 +    for (CmdBufferQueueEntry &entry : mMetalCmdBuffers)
 +    {
@@ -142,20 +168,20 @@ git checkout -q -- . && git apply <<'PATCH'
  }
  
  void CommandQueue::onCommandBufferScheduled(uint64_t serial)
-@@ -713,23 +736,19 @@
+@@ -713,23 +741,19 @@
          recordCommandBufferTimeElapsed(lg, timeElapsedEntry, [buf GPUEndTime] - [buf GPUStartTime]);
      }
  
 -    if (mCompletedBufferSerial.load() >= serial)
-+    // This one only: those begun before it may be other contexts', and not even committed.
-+    for (auto it = mMetalCmdBuffers.begin(); it != mMetalCmdBuffers.end(); ++it)
-     {
+-    {
 -        // Already handled.
 -        return;
 -    }
 -
 -    while (!mMetalCmdBuffers.empty() && mMetalCmdBuffers.front().serial <= serial)
--    {
++    // This one only: those begun before it may be other contexts', and not even committed.
++    for (auto it = mMetalCmdBuffers.begin(); it != mMetalCmdBuffers.end(); ++it)
+     {
 -        CmdBufferQueueEntry metalBufferEntry = mMetalCmdBuffers.front();
 -        ANGLE_UNUSED_VARIABLE(metalBufferEntry);
 -        ANGLE_MTL_LOG("Popped MTLCommandBuffer %llu:%p", metalBufferEntry.serial,
