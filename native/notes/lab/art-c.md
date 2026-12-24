@@ -36,7 +36,7 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 ## What it costs
 
 Milliseconds a frame with the view moving, 3456 x 2160, Iris Xe. The land of `native/lab` (669524ba) and this one take turns, frame by frame, in one page
-(`bench` in `look.mjs`; best eighth). On battery, both alike; a busy card gives larger numbers for both.
+(`bench` in `look.mjs`; best eighth). The land's own coarser ground from 10 px down (ebbe6435) came after: at 8 and 9.5 px the old land may be some ms quicker than here. On battery, both alike; a busy card gives larger numbers for both.
 
 | px a room | where | before | now | more |
 |---|---|---|---|---|
