@@ -38,9 +38,14 @@ const level = (up: boolean): string =>
   '<circle cx="32" cy="33" r="25" fill="#000" opacity=".4"/><circle cx="32" cy="32" r="23.500" fill="#1d1309" stroke="#f0b84f" stroke-width="3.400"/>' +
   `<path d="${up ? 'M32 17l12.500 17.500h-8V46h-9V34.500h-8z' : 'M32 47l12.500-17.500h-8V18h-9v11.500h-8z'}" fill="#ffd98a"/>`;
 
-/** `goal`, `up`, `down`, or a pin as `kind|colour`. */
+/** A room that a search found (map-over.ts draws the same on the flat map). */
+export const FOUND_INK = 0x46ecd2;
+const FOUND = `<circle cx="32" cy="32" r="31" fill="#46ecd2" opacity="0.16"/><circle cx="32" cy="32" r="25" fill="#46ecd2" opacity="0.2"/><circle cx="32" cy="32" r="20" fill="#021613" opacity="0.85"/><circle cx="32" cy="32" r="14.5" fill="#46ecd2"/><circle cx="32" cy="32" r="7" fill="#f2fffb"/>`;
+
+/** `goal`, `up`, `down`, `found`, or a pin as `kind|colour`. */
 export function signMark(name: string): string {
   if (name === 'goal') return GOAL;
+  if (name === 'found') return FOUND;
   if (name === 'up' || name === 'down') return level(name === 'up');
   const [kind, color] = name.split('|');
   return pinMark(kind!, Number(color));

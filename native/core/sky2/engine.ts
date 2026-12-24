@@ -293,7 +293,7 @@ void main() {
     d.no++;
     d.left = {};
     d.values = {
-      uSize: [W, H], uTime: s.T % 7200, uBand: s.band, uText: [s.geom.out.x + (s.geom.noBand ? -0.1 * W : 82 * s.geom.cell.w), s.geom.out.x + s.geom.out.w],
+      uSize: [W, H], uTime: s.T % 7200, uBand: s.band, uText: [s.geom.out.x + 82 * s.geom.cell.w, s.geom.out.x + s.geom.out.w],
       uLight: [s.light.x, s.light.y, s.light.k], uLightCol: s.light.color, uAmbient: s.ambient,
       uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], 'uReach[0]': s.reach.now, uDark: s.spell,
     };

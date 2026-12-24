@@ -70,6 +70,14 @@ export interface SceneSpot {
   grown: number;
 }
 
+/** Rooms that a search found, all marked at once (the desktop app). */
+export interface SceneFound {
+  /** Room indices, the best first; a new array only when they have changed. */
+  rooms: readonly number[];
+  /** From here on in `rooms` the marks are weaker. */
+  weak: number;
+}
+
 export interface Scene {
   /** The player's room, or null before the first match. */
   room: number | null;
@@ -85,9 +93,10 @@ export interface Scene {
   marks?: readonly SceneMark[];
   /** Tokens (absent: today's boxes). */
   tokens?: SceneTokens;
-  /** The desktop app's own (absent on the web): the route, the player's pins, the room pointed at. */
+  /** The desktop app's own (absent on the web): the route, the player's pins, what a search found, the room pointed at. */
   route?: SceneRoute;
   pins?: readonly ScenePin[];
+  found?: SceneFound;
   spot?: SceneSpot;
 }
 

@@ -9,11 +9,21 @@ arrows, notes as pins; a room's card opens by the right button only.
 - **Search.** A magnifying glass comes softly at the map's top left when the
   mouse is over the map. It opens a field on the map: names, own notes, map
   notes, contents, areas, flags and door names at once, every word in any of
-  them; descriptions only when nothing else has it. Nearest first in steps (a
-  weaker kind of match counts as some steps farther), each with name, steps, way
-  and why it was found. Thirteen quick choices, which can be combined with words.
-  Pointing at a result, or the arrow keys, shows its room, and the view comes
-  back. Enter or a click shows the way and gives the keys back to the game.
+  them, and descriptions last. Nearest first in steps (a weaker kind of match
+  counts as some steps farther), each with name, steps, way and the line it was
+  found by, the word lit. Pointing at a result, or the arrow keys, shows its room, and
+  the view comes back. Enter or a click shows the way and gives the keys back to the game.
+- **Where to look.** One row under the field: All, Names, Notes, Herbs, Text
+  (descriptions, and who and what is there), each with how many it has of the same
+  words. Backspace in an empty field goes back to All. `note:sage` in the field, or
+  `#map note:sage`, does the same (name, note, herb, text). Herbs without a word has every
+  herb, Notes the player's own. Under All, with nothing written, eleven places in two rows of words (Inn, Shop …).
+- **Every hit on the map.** All rooms that are found are marked at once, turquoise (the way and the
+  pointed room are gold): near, the room's square; from afar a dot that never gets smaller. Weaker where
+  only a description has the word. When one stops typing the view is drawn out to hold the player and the
+  nearest twelve or fewer. The marks stay when the list is closed, while one walks and while a way is shown; a small
+  plate with the words and the number stands where the glass was: press it for the list, its cross or Esc
+  (or `#map stop`) takes them away. Escape is first the text's, when that is scrolled or searched.
 - **The way.** A line from the player to the room, lit once along its length. The
   box has the next step (doors by name, hidden ones said, climbs, water), what
   comes after, the steps left, copy and end. It shortens as one walks, is worked
@@ -22,11 +32,25 @@ arrows, notes as pins; a room's card opens by the right button only.
   map, in the box about a room, in the game text ("My note:", while Room notes
   is on) and in the search. In `map-notes.json` in the data folder, not synced.
 
+## Why "sage" failed (2026-12-24)
+
+The owner looked for sage and did not see the rooms with that note. On the real map from Bree the search gave
+470 rooms: a word was also found inside others, and every "Pas**sage**" went before the 27 notes. The first herb came
+third, no map showed more than one room, and the note's line was grey. Now a word must begin a word (whole ones go
+first, "bat" before "battlefield"); the middle of a word is looked for only when nothing begins so.
+"Herb: sage" is worth as much as a name. Looked at in the same way: thyme, athelas, hemlock, trainer, key, troll, smith, bat,
+old man, oak, fennel (in descriptions only).
+
+MMapper's Find Rooms and `search` (its behaviour, read in its source): one kind at a time or all, a phrase inside any
+word, every hit marked till `-clear`. Its regular expressions, exits and flags as kinds of their own are not taken over: flags and door names are found under All.
+
 ## Try it
+
+0. `#map sage`; press Herbs; Esc; zoom out; walk; Esc.
 
 1. Mouse over the map, press the glass, press Inn; point at the results; Enter.
 2. Walk a few steps along the line, then a wrong one, then to the end.
-3. `#map smith`, `#map trapdoor`, `#map herb`, `#map stop`.
+3. `#map smith`, `#map trapdoor`, `#map herb`, `#map note:sage`, `#map stop`.
 4. Right-click a room: write, choose a pin. Or `#map note danger Trolls at night`,
    `#map note remove` where you stand.
 5. The Map pane's Gear: "Search button" and "My pins" turn them off.
@@ -35,8 +59,8 @@ arrows, notes as pins; a room's card opens by the right button only.
 
 All of it works on every look of the map. A click of the right button opens the card at the room, a drag
 turns the map (and closes the card). In a small pane the card is made smaller, down to letters of some 9 px; lower than
-that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In all of
-a window (`#map full`) the same cards stand where `core/full-map.ts` gives them room, the way's box at the top.
+that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In a window
+of its own, also one that fills the screen, the same cards stand in the same places.
 
 ## For the other renderers
 
@@ -49,6 +73,8 @@ a window (`#map full`) the same cards stand where `core/full-map.ts` gives them 
 - `pins: { room, pin, color }[]`: `pin` is a name of `PINS` (core/own-notes.ts),
   `color` 0xRRGGBB. `signSvg('star|15775823')`, `signSvg('goal')`, `'up'`, `'down'`
   (core/ui/pins.ts) give the pictures, for `host.drawing`.
+- `found: { rooms, weak }`: what a search found, the best first, from `weak` on only by a description; a new
+  array only when it has changed. At most 3000.
 - `spot: { room, grown }`: the room pointed at; `grown` 0…1 as it comes.
 
 The flat map draws them in `core/map-over.ts`: `OverMap`, the flat map with its layers, whose
@@ -66,8 +92,8 @@ track chose so); the card of an unseen room that is clicked says "Not seen yet".
 
 ## Cost
 
-On the map's thread, in Node on this machine: a search 5–25 ms, the first
-56 ms (it makes the index), the first in descriptions 170 ms; a new way 4 ms; 200
+On the map's thread, in Node on this machine: a search 10–45 ms with the descriptions, the first
+80 ms (it makes the index); a new way 4 ms; 200
 notes found again in a new map 0.4 ms. The game's text does not wait for that thread.
 The line, pins and mark are drawn only when the map is drawn anyway.
 

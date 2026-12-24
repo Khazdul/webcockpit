@@ -1,6 +1,6 @@
-// The way to a room, the player's pins and the room that is pointed at, on
+// The way to a room, the player's pins, the rooms that a search found and the one that is pointed at, on
 // the map in 3D (../map-over.ts has them on the flat one). They are in the
-// scene as data (src/map/scene.ts `route`, `pins`, `spot`); overlay.ts, which
+// scene as data (src/map/scene.ts `route`, `pins`, `found`, `spot`); overlay.ts, which
 // every style shares, draws them with this: `ground` what lies on the ground,
 // `top` the signs, which stand up in the picture and are always seen.
 //
@@ -8,8 +8,8 @@
 // ring and the signs at every frame (a few places to work out).
 
 import type { Scene } from '../../../src/map/scene';
-import { threadOf } from '../map-over';
-import { signSvg } from '../ui/pins';
+import { WEAK, inkOf, threadOf } from '../map-over';
+import { FOUND_INK, signSvg } from '../ui/pins';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Drawing } from './labels';
@@ -137,28 +137,33 @@ void main() {
 const RING_VS = /* glsl */ `#version 300 es
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec2 aP; // from the room's middle, CSS px
+layout(location = 2) in vec2 aOf; // half the square, px, and how strong
 uniform mat4 uView;
 out vec2 vP;
+out vec2 vOf;
 void main() {
   gl_Position = uView * vec4(aAt, 1.0);
   gl_Position.z -= 0.0013 * gl_Position.w;
   vP = aP;
+  vOf = aOf;
 }`;
 const RING_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vP;
-uniform float uHalf, uGrown, uSeen;
+in vec2 vOf;
+uniform float uOut, uSeen, uWash; // how far outside the square the line is; the square itself lit
 uniform vec3 uInk;
 out vec4 o;
 float box(vec2 p, float h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
-  float d = box(vP, uHalf + 3.0 + (1.0 - uGrown) * 26.0, 6.0);
+  float d = box(vP, vOf.x + uOut, 6.0);
   float soft = clamp(fwidth(d), 0.8, 3.0);
   float line = 1.0 - smoothstep(1.2 - soft * 0.4, 1.2 + soft * 0.8, abs(d));
   float dark = (1.0 - smoothstep(2.0, 4.2, abs(d))) * 0.6 * (1.0 - line);
-  float g = (exp(-abs(d) / 9.0) * 0.55 * step(0.0, d) + exp(-abs(d) / 5.0) * 0.3 * step(d, 0.0)) * (1.0 - line - dark);
+  float g = (exp(-abs(d) / 9.0) * 0.55 * step(0.0, d) + exp(-abs(d) / 5.0) * 0.3 * step(d, 0.0)) * (1.0 - line - dark) * (uWash > 0.0 ? 1.0 - smoothstep(3.0, 11.0, d) : 1.0);
   vec3 c = mix(uInk, vec3(1.0, 0.97, 0.88), 0.35) * line + vec3(0.05, 0.03, 0.01) * dark + uInk * g;
-  o = vec4(c, line + dark + g) * uGrown * uSeen;
+  float w = uWash * (1.0 - smoothstep(-0.6, 0.6, d)) * (1.0 - line - dark - g);
+  o = vec4(c + uInk * w, line + dark + g + w) * vOf.y * uSeen;
 }`;
 const SIGN_VS = /* glsl */ `#version 300 es
 layout(location = 0) in vec4 aBox; // px and part of the picture
@@ -178,6 +183,12 @@ void main() { o = texture(uTex, vTc.xy) * vTc.z; }`;
 
 /** Cells of the ring's piece of ground, a side. */
 const RING = 10;
+/** The same for a room that was found; so many at the most lie on the ground. */
+const CELLS = 3;
+const GROUND = 500;
+/** A room of so many px has its square lit; a smaller one a dot, and between them both. */
+const SQUARE_PX = 15;
+const DOT_PX = 24;
 
 export class Guide3d {
   private readonly thread: Program;
@@ -186,6 +197,10 @@ export class Guide3d {
   private readonly threadMesh: Mesh;
   private readonly ringMesh: Mesh;
   private readonly signMesh: Mesh;
+  private readonly foundMesh: Mesh;
+  private lit = false;
+  /** Of what was found, what is in this frame's picture. */
+  private inView: { x: number; y: number; d: number; px: number; a: number }[] = [];
   private readonly v = new Floats();
   private readonly signs = new Map<string, WebGLTexture>();
   private made: { rooms: readonly number[]; long: number } | null = null;
@@ -197,7 +212,8 @@ export class Guide3d {
     this.ring = new Program(gl, 'ring', RING_VS, RING_FS);
     this.sign = new Program(gl, 'pins', SIGN_VS, SIGN_FS);
     this.threadMesh = new Mesh(gl, [[0, 3], [1, 3], [2, 3]], new Float32Array(0));
-    this.ringMesh = new Mesh(gl, [[0, 3], [1, 2]], new Float32Array(0));
+    this.ringMesh = new Mesh(gl, [[0, 3], [1, 2], [2, 2]], new Float32Array(0));
+    this.foundMesh = new Mesh(gl, [[0, 3], [1, 2], [2, 2]], new Float32Array(0));
     this.signMesh = new Mesh(gl, [[0, 4], [1, 1]], new Float32Array(0));
   }
   setWorld(world: World | null, height: HeightOf): void {
@@ -215,7 +231,9 @@ export class Guide3d {
 
   /** What there is of it for this frame; false: nothing. Before `ground`, which may be called more than once. */
   ready(cam: Camera, scene: Scene): boolean {
-    const { route, spot } = scene;
+    const { route, found, spot } = scene;
+    this.lit = false;
+    this.inView = [];
     if (!this.world) return false;
     if (route && this.made?.rooms !== route.rooms) {
       this.made = null;
@@ -225,28 +243,53 @@ export class Guide3d {
         this.made = { rooms: route.rooms, long };
       }
     }
-    if (spot && this.has(spot.room)) this.lay(cam, spot.room);
-    return !!(route && this.made) || !!spot;
-  }
-  /** The piece of ground the ring is on. */
-  private lay(cam: Camera, room: number): void {
-    const [x, y, z] = this.at(room);
-    const px = this.pxOf(cam, room);
-    const far = this.half(px) + 58;
     const { v } = this;
-    v.clear();
+    if (spot && this.has(spot.room)) {
+      v.clear();
+      const px = this.pxOf(cam, spot.room);
+      this.lay(cam, spot.room, px, this.half(px), RING, 58, spot.grown);
+      this.ringMesh.put(v.data);
+    }
+    if (found) {
+      v.clear();
+      let n = 0;
+      found.rooms.forEach((r, i) => {
+        const p = this.has(r) ? this.seenAt(cam, r) : null;
+        if (!p) return;
+        const a = i < found.weak ? 1 : WEAK;
+        this.inView.push({ ...p, a });
+        if (p.px < SQUARE_PX || n >= GROUND) return;
+        this.lay(cam, r, p.px, p.px / 2, CELLS, 12, a * Math.min(1, (p.px - SQUARE_PX) / 6));
+        n++;
+      });
+      if (n) this.foundMesh.put(v.data);
+      this.lit = n > 0;
+    }
+    return !!(route && this.made) || !!spot || this.lit;
+  }
+  /** Where a room is in the picture, and its px there; null: not in it. */
+  private seenAt(cam: Camera, room: number): { x: number; y: number; d: number; px: number } | null {
+    const [x, y, z] = this.at(room);
+    const p = cam.project(x, y, cam.lift * this.height(x, y, z));
+    if (!p || p.x < -40 || p.y < -10 || p.x > cam.w + 40 || p.y > cam.h + 50) return null;
+    return { ...p, px: cam.scaleAt(p.d) };
+  }
+  /** The piece of ground a square is on: `half` of it in px, and `more` round it. */
+  private lay(cam: Camera, room: number, px: number, half: number, cells: number, more: number, strong: number): void {
+    const [x, y, z] = this.at(room);
+    const far = half + more;
+    const { v } = this;
     const at = (i: number, j: number): number[] => {
-      const [a, b] = [(i / RING) * 2 - 1, (j / RING) * 2 - 1];
+      const [a, b] = [(i / cells) * 2 - 1, (j / cells) * 2 - 1];
       const [u, w] = [x + (a * far) / px, y + (b * far) / px];
-      return [u, w, cam.lift * this.height(u, w, z) + LIFT, a * far, b * far];
+      return [u, w, cam.lift * this.height(u, w, z) + LIFT, a * far, b * far, half, strong];
     };
-    for (let j = 0; j < RING; j++) {
-      for (let i = 0; i < RING; i++) {
+    for (let j = 0; j < cells; j++) {
+      for (let i = 0; i < cells; i++) {
         const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
         for (const q of [a, b, c, a, c, d]) v.push(...q);
       }
     }
-    this.ringMesh.put(v.data);
   }
   /** CSS px a room is there. */
   private pxOf(cam: Camera, room: number): number {
@@ -259,6 +302,10 @@ export class Guide3d {
   /** The thread and the ring, on the ground; `seen`: how strong. Blending and depth are the caller's. */
   ground(cam: Camera, scene: Scene, seen: number): void {
     const { route, spot } = scene;
+    if (this.lit) {
+      this.ring.use().mat4('uView', cam.matrix).set('uOut', -2).set('uWash', 0.2).set('uSeen', seen).set('uInk', ...inkOf(FOUND_INK));
+      this.foundMesh.draw();
+    }
     if (route && this.made) {
       const core = Math.max(1.5, Math.min(3, cam.scale * 0.06));
       this.thread.use().mat4('uView', cam.matrix).set('uLift', cam.lift).set('uPx', cam.scale * cam.distance).set('uWide', core * 4 + 7).set('uCore', core).set('uSeen', seen)
@@ -266,27 +313,30 @@ export class Guide3d {
       this.threadMesh.draw();
     }
     if (spot && this.has(spot.room)) {
-      this.ring.use().mat4('uView', cam.matrix).set('uHalf', this.half(this.pxOf(cam, spot.room))).set('uGrown', spot.grown).set('uSeen', seen).set('uInk', ...GOLD);
+      this.ring.use().mat4('uView', cam.matrix).set('uOut', 3 + (1 - spot.grown) * 26).set('uWash', 0).set('uSeen', seen).set('uInk', ...GOLD);
       this.ringMesh.draw();
     }
   }
 
   /** The signs: pins, the end of the way, its stairs. In front of the land, behind the characters; premultiplied blending is set. `token`: how large a character is in a room of so many px. */
   top(cam: Camera, scene: Scene, token: (px: number) => number): void {
-    const { route, pins } = scene;
-    if (!this.world || (!route && !pins?.length)) return;
+    const { route, pins, found } = scene;
+    if (!this.world || (!route && !pins?.length && !found)) return;
     const { map } = this.world;
     const list: { name: string; d: number; box: [number, number, number, number]; a: number }[] = [];
     /** `size` of the room's px there; `foot`: what of it stands over the place; `aside`: where the player stands. */
     const put = (name: string, room: number, size: (px: number) => number, foot: number, a = 1): void => {
-      const [x, y, z] = this.at(room);
-      const p = cam.project(x, y, cam.lift * this.height(x, y, z));
-      if (!p || p.x < -40 || p.y < -10 || p.x > cam.w + 40 || p.y > cam.h + 50) return;
-      const px = cam.scaleAt(p.d);
+      const p = this.seenAt(cam, room);
+      if (!p) return;
+      const { px } = p;
       const s = size(px);
       const off = room === scene.room ? token(px) * 0.52 : 0;
       list.push({ name, d: p.d, box: [p.x - s / 2 + off, p.y - s * foot, s, s], a });
     };
+    for (const p of this.inView) {
+      const a = p.a * Math.min(1, (DOT_PX - p.px) / 6);
+      if (a > 0) list.push({ name: 'found', d: p.d, box: [p.x - 10, p.y - 10, 20, 20], a });
+    }
     for (const q of pins ?? []) if (this.has(q.room)) put(`${q.pin}|${q.color}`, q.room, (px) => Math.max(15, Math.min(36, px * 0.62)), 0.94);
     if (route && this.made) {
       const { rooms } = route;
@@ -325,7 +375,7 @@ export class Guide3d {
   }
   dispose(): void {
     for (const p of [this.thread, this.ring, this.sign]) p.dispose();
-    for (const m of [this.threadMesh, this.ringMesh, this.signMesh]) m.dispose();
+    for (const m of [this.threadMesh, this.ringMesh, this.signMesh, this.foundMesh]) m.dispose();
     for (const t of this.signs.values()) this.gl.deleteTexture(t);
   }
 }

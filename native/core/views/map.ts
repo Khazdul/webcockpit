@@ -36,7 +36,7 @@ import { legend } from '../ui/legend';
 import { roomBox } from '../ui/room-box';
 import { type OwnNotes, ownRows } from '../own-notes';
 import type { Rect } from '../ui/svg';
-import { MapFinder, type Stand } from './map-finder';
+import { MapFinder } from './map-finder';
 import type { PaneEnv } from './builtin';
 import type { FieldEvent } from '../../../src/panes/script-pane';
 
@@ -56,7 +56,7 @@ export interface MapEnv extends PaneEnv {
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
   /** The search, the way to a room and the player's own notes; none in a played run. */
-  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void };
+  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; eye?(): { all: boolean; turn(): void } | null };
 }
 
 /** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
@@ -167,7 +167,7 @@ export class MapView implements Pane {
       mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
       unmark: (id) => say({ t: 'unmark', id }),
       ask: (req, ask) => say({ t: 'ask', req, ask }),
-      shown: () => thread.state === 'ready' && (this.size.cols > 0 || !!this.whole),
+      shown: () => thread.state === 'ready' && this.size.cols > 0,
     });
   }
   /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
@@ -211,19 +211,9 @@ export class MapView implements Pane {
     this.sync();
   }
 
-  /** For a while it is so big, logical px, whatever its pane is (full-map.ts). The view's middle stays. */
-  private whole: { w: number; h: number } | null = null;
-  wholly(size: { w: number; h: number } | null): void {
-    this.whole = size;
-    this.leave();
-    this.sync();
-    this.env.changed(this);
-  }
-
-  /** The map's size; `pane`: its pane's, also while it fills the window. */
-  private css(pane = false): { width: number; height: number; dpr: number } {
+  /** The map's size. */
+  private css(): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
-    if (this.whole && !pane) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
     if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
@@ -238,7 +228,7 @@ export class MapView implements Pane {
   sync(): void {
     if (thread.by !== this) return;
     const { cols, rows } = this.size;
-    const shown = (!!this.whole || (cols > 0 && rows > 0)) && this.env.cell().w > 0;
+    const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
@@ -477,44 +467,32 @@ export class MapView implements Pane {
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
-    // (In all of a window what lies on it is there: `renderWhole`.)
-    if (this.whole) return;
     if (thread.state === 'ready' && thread.by === this) {
-      const { width, height } = this.css(true);
+      const { width, height } = this.css();
       this.finder?.render(s, width, height, t, this.env.settings.get());
     }
     // (Over the way's card, and not with a card open: they are at the same place.)
     if (!this.game && !this.finder?.listOpen) this.legend(s, this.finder?.foot ?? 0);
   }
-  /** What lies on the map in all of a window, in logical px of it: the search and the cards in `at`, the legend in the lower right corner of `keys`. */
-  renderWhole(s: Scene, t: PaneTheme, at: Stand, keys: Rect): void {
-    if (!this.whole || thread.state !== 'ready' || thread.by !== this) return;
-    this.over = s.over;
-    this.finder?.render(s, this.whole.w, this.whole.h, t, this.env.settings.get(), at);
-    if (!this.finder?.listOpen) this.legend(s, 0, keys);
-  }
   private sentBg = '';
 
   private readonly parts = new Parts();
   /** The colours of what is lit; a press on one puts it out. */
-  private legend(s: Scene, foot: number, box?: Rect): void {
+  private legend(s: Scene, foot: number): void {
     const ids = lab.get().map.layers;
     if (!ids.length) return;
     const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
     if (over !== null) this.unhover();
     const sf = surfaceColors(this.env.settings.get().appearance.bg);
-    const { width: W, height: H, dpr } = this.css(true);
-    // (It takes at most so much of the map that it has to itself.)
-    const [width, height] = box ? [box.w / 0.62, box.h / 0.62] : [W, H - foot];
+    const { width, height: H, dpr } = this.css();
+    const height = H - foot;
     const px = s.cell.w / 0.60205;
     const l = legend(ids, sf, width, height, px, dpr, over);
     if (!l) return;
-    const [plate] = l.parts;
-    const at = box ? { x: Math.round(box.x + box.w - plate!.rect.w), y: Math.round(box.y + box.h - plate!.rect.h) } : l.at;
-    (box ? s.sheets : s.above).push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), ...(box ? { key: 'over-legend' } : {}), at });
+    s.above.push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), at: l.at });
     for (const p of l.parts) {
       const go = p.id === null ? null : () => lab.update({ map: { layers: p.id === 'all' ? [] : ids.filter((x) => x !== p.id) } });
-      s.spot(at.x + p.rect.x, at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
+      s.spot(l.at.x + p.rect.x, l.at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
     }
   }
 

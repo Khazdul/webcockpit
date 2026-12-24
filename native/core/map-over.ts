@@ -8,7 +8,7 @@
 // The flat map with what is the app's own drawn on it, over the rooms and
 // under the characters: the way to a room as a thread of light, the
 // player's pins, and the room that is pointed at in the search. The data
-// is the scene's (../../src/map/scene.ts `route`, `pins`, `spot`).
+// is the scene's (../../src/map/scene.ts `route`, `pins`, `found`, `spot`).
 //
 // Everything stands on the layer it is of, in the map's own projection;
 // what is of another layer than the one in view is faint. Nothing here
@@ -16,10 +16,10 @@
 // rests.
 
 import type { MapData } from '../../src/map/model';
-import type { Scene } from '../../src/map/scene';
+import type { Scene, SceneFound } from '../../src/map/scene';
 import { type View, pxPerRoom } from '../../src/map/view';
 import { FlatMap } from './map-render/flat';
-import { signSvg } from './ui/pins';
+import { FOUND_INK, signSvg } from './ui/pins';
 
 type GL = WebGL2RenderingContext;
 
@@ -137,6 +137,49 @@ void main() {
   o = vec4(a > 0.0 ? c / a : vec3(0.0), a * grow);
 }`;
 
+// Every room that a search found: near, its square lit; from afar a dot that never gets too small to see.
+const FOUND_VS = `${PROJ}
+layout(location = 0) in vec4 aAt; // and how strong
+uniform float uHalf; // of a room, px
+out vec2 vPx;
+out float vA;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  vec4 p = proj(aAt.xyz);
+  vPx = c * (max(uHalf, 5.0) + 12.0);
+  p.xy += vPx * 2.0 / uPx.xy * p.w;
+  gl_Position = p;
+  vA = mix(0.4, 1.0, here(aAt.z)) * aAt.w;
+}`;
+const FOUND_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vPx;
+in float vA;
+uniform float uHalf;
+uniform vec3 uInk;
+out vec4 o;
+float box(vec2 p, float h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void main() {
+  float near = smoothstep(6.0, 11.0, uHalf);
+  float h = mix(4.4, max(uHalf - 1.5, 4.4), near);
+  float d = box(vPx, h, min(h, 5.0));
+  float body = 1.0 - smoothstep(-0.6, 0.6, d);
+  float edge = 1.0 - smoothstep(0.5, 1.6, abs(d + 0.9));
+  float a = mix(body, max(edge * 0.95, body * 0.2), near);
+  vec3 c = mix(uInk, vec3(0.95, 1.0, 0.98), mix(1.0 - smoothstep(0.6, 3.0, length(vPx)), edge * 0.25, near)) * a;
+  float rim = (1.0 - smoothstep(1.2, 2.6, d)) * smoothstep(-0.6, 0.6, d) * 0.75 * (1.0 - a);
+  c += vec3(0.01, 0.06, 0.05) * rim;
+  a += rim;
+  float g = exp(-max(d, 0.0) / 4.0) * 0.45 * step(0.0, d) * (1.0 - a);
+  c += uInk * g;
+  a += g;
+  o = vec4(a > 0.0 ? c / a : vec3(0.0), a * vA);
+}`;
+
+/** The colour of 0xRRGGBB, 0 to 1. */
+export const inkOf = (c: number): [number, number, number] => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+/** What a mark is worth where only a description has the word. */
+export const WEAK = 0.5;
 const GOLD: readonly [number, number, number] = [0.98, 0.74, 0.31];
 
 interface Prog {
@@ -229,13 +272,15 @@ const SIGN = 128;
 export class OverMap extends FlatMap {
   private readonly g: GL;
   private rooms: MapData | null = null;
-  private own: Pick<Scene, 'route' | 'pins' | 'spot' | 'room'> = { room: null };
+  private own: Pick<Scene, 'route' | 'pins' | 'found' | 'spot' | 'room'> = { room: null };
   private line: Prog | null = null;
   private sign: Prog | null = null;
   private ring: Prog | null = null;
   private vao: WebGLVertexArrayObject | null = null;
   private vbo: WebGLBuffer | null = null;
   private none: WebGLVertexArrayObject | null = null;
+  private dots: Prog | null = null;
+  private marks: { vao: WebGLVertexArrayObject; vbo: WebGLBuffer; of: readonly number[] | null; count: number } | null = null;
   private madeWay: { rooms: readonly number[]; count: number; long: number } | null = null;
   private readonly signs = new Map<string, WebGLTexture>();
   private px = { w: 1, h: 1 };
@@ -248,6 +293,7 @@ export class OverMap extends FlatMap {
     super.setMap(map);
     this.rooms = map;
     this.madeWay = null;
+    if (this.marks) this.marks.of = null;
     this.own = { room: null };
   }
   override resize(width: number, height: number, dpr: number): void {
@@ -262,8 +308,9 @@ export class OverMap extends FlatMap {
     const { g } = this;
     for (const t of this.signs.values()) g.deleteTexture(t);
     if (this.vbo) g.deleteBuffer(this.vbo);
-    for (const v of [this.vao, this.none]) if (v) g.deleteVertexArray(v);
-    for (const p of [this.line, this.sign, this.ring]) if (p) g.deleteProgram(p.p);
+    if (this.marks) g.deleteBuffer(this.marks.vbo);
+    for (const v of [this.vao, this.none, this.marks?.vao]) if (v) g.deleteVertexArray(v);
+    for (const p of [this.line, this.sign, this.ring, this.dots]) if (p) g.deleteProgram(p.p);
     super.dispose();
   }
 
@@ -282,12 +329,13 @@ export class OverMap extends FlatMap {
   /** Over the finished map (and its fog), under the characters: called by map3d/styled.ts. */
   drawOver(v: View): void {
     const m = this.rooms;
-    const { route, pins, spot } = this.own;
-    if (!m || (!route && !pins && !spot)) return;
+    const { route, pins, found, spot } = this.own;
+    if (!m || (!route && !pins && !found && !spot)) return;
     const { g } = this;
     g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA);
     const s = pxPerRoom(v.zoom, v.layer);
     this.none ??= g.createVertexArray()!;
+    if (found) this.mark(v, found, s);
     if (route) this.route(v, route.rooms, route.light, s);
     if (spot && spot.room < m.roomCount) {
       this.ring ??= program(g, SPOT_VS, SPOT_FS);
@@ -310,6 +358,35 @@ export class OverMap extends FlatMap {
       this.put(v, `${q.pin}|${q.color}`, at, [-size / 2 + off, -size * 0.94 - off, size, size]);
     }
     g.bindVertexArray(null);
+  }
+
+  private mark(v: View, { rooms, weak }: SceneFound, s: number): void {
+    const { g } = this;
+    const m = this.rooms!;
+    if (!this.marks) {
+      this.marks = { vao: g.createVertexArray()!, vbo: g.createBuffer()!, of: null, count: 0 };
+      g.bindVertexArray(this.marks.vao);
+      g.bindBuffer(g.ARRAY_BUFFER, this.marks.vbo);
+      g.enableVertexAttribArray(0);
+      g.vertexAttribPointer(0, 4, g.FLOAT, false, 16, 0);
+      g.vertexAttribDivisor(0, 1);
+    }
+    const { marks } = this;
+    if (marks.of !== rooms) {
+      // (The weaker first: the best lie on top.)
+      const at = rooms.flatMap((r, i) => (r >= 0 && r < m.roomCount ? [[...this.at(r), i < weak ? 1 : WEAK]] : [])).reverse();
+      g.bindBuffer(g.ARRAY_BUFFER, marks.vbo);
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array(at.flat()), g.STATIC_DRAW);
+      marks.of = rooms;
+      marks.count = at.length;
+    }
+    this.dots ??= program(g, FOUND_VS, FOUND_FS);
+    const p = this.dots;
+    this.use(p, v);
+    g.uniform1f(p.u('uHalf')!, s / 2);
+    g.uniform3f(p.u('uInk')!, ...inkOf(FOUND_INK));
+    g.bindVertexArray(marks.vao);
+    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, marks.count);
   }
 
   private route(v: View, rooms: readonly number[], light: number | undefined, s: number): void {

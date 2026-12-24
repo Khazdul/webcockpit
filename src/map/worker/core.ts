@@ -220,7 +220,7 @@ export class MapWorkerCore {
   /** The scene `debugScene` set, drawn until the tracker's scene changes. */
   private debugBase: Scene | null = null;
   /** What the desktop app adds to every scene (`setOver`); null on the web. */
-  private over: Pick<Scene, 'route' | 'pins' | 'spot'> | null = null;
+  private over: Pick<Scene, 'route' | 'pins' | 'found' | 'spot'> | null = null;
   /** The token pictures (ADR 0171). */
   readonly tokenImages: TokenImages;
 
@@ -483,7 +483,7 @@ export class MapWorkerCore {
   }
 
   /** The desktop app's own parts of the scene, over the tracker's: they stay until it sets others. */
-  setOver(over: Pick<Scene, 'route' | 'pins' | 'spot'> | null): void {
+  setOver(over: Pick<Scene, 'route' | 'pins' | 'found' | 'spot'> | null): void {
     this.over = over;
     this.pushScene();
     this.requestRender();

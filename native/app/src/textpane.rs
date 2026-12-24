@@ -2,7 +2,6 @@
 //! (ADR 0117: scrolled back, the live tail stays below a divider) and a mouse
 //! selection that is copied when the button comes up.
 
-use crate::full::Ages;
 use crate::gfx::{Cell, Gfx, rgb};
 use crate::look;
 use crate::model::*;
@@ -65,10 +64,6 @@ pub struct TextPane {
     pad: f32,
     /// Of a played run: it scrolls whole, and has a cursor line in this colour.
     pub band: Option<u32>,
-    /// It lies over the map (full.rs): its lines are shaded, and go when they have been read.
-    pub veil: Option<Ages>,
-    /// So many of the drawn rows have gone.
-    gone: usize,
     mark: Option<u64>,
 }
 
@@ -231,21 +226,9 @@ impl TextPane {
         self.top = Some(to);
     }
 
-    /// Over the map only the letters are the text's, and all of it while it is scrolled back.
-    pub fn takes(&self, x: f32, y: f32) -> bool {
-        if self.top.is_some() {
-            return y >= self.y && x >= self.pad - self.cell.0 && x < self.pad + (self.cols + 1) as f32 * self.cell.0;
-        }
-        let row = self.drawn.iter().skip(self.gone).find(|r| y >= r.0 && y < r.0 + self.cell.1);
-        row.is_some_and(|(_, r, _)| x >= self.pad && x < self.pad + (r.end - r.start) as f32 * self.cell.0)
-    }
-
     /// The end of it, for a picture.
     pub fn last_of_it(&self) -> TextPane {
-        self.last_rows(self.rows.max(1) + 1)
-    }
-    pub fn last_rows(&self, n: usize) -> TextPane {
-        TextPane { out: self.out.last(n), band: self.band, ..TextPane::default() }
+        TextPane { out: self.out.last(self.rows.max(1) + 1), band: self.band, ..TextPane::default() }
     }
 
     // ------------------------------------------ the cursor line of a played run
@@ -429,10 +412,6 @@ impl TextPane {
         self.drawn.clear();
         let mut live = self.rows;
         if let Some(top) = self.top {
-            if self.veil.is_some() {
-                let [red, green, blue, _] = rgb(look::BG, 0);
-                g.rect(x - cw, y - ch * 0.4, w + 2.0 * cw, h + ch * 0.8, [red, green, blue, 0.86]);
-            }
             let (above, tail) = self.split();
             live = tail;
             let top = self.out.clamp(top);
@@ -456,24 +435,7 @@ impl TextPane {
             self.point(self.mouse); // the text moves under it
         }
         let sel = self.range();
-        let whole = g.fade;
-        let shares = self.veil.as_mut().map(|v| {
-            let lines: Vec<u64> = self.drawn.iter().map(|r| r.1.line).collect();
-            v.of(&lines, 4, self.top.is_some() || self.drag.is_some())
-        });
-        self.gone = shares.as_ref().map_or(0, |s| s.iter().take_while(|s| **s <= 0.01).count());
-        for (i, (y, r, _)) in self.drawn.iter().enumerate() {
-            if let Some(s) = &shares {
-                // (The upper ones are dimmer.)
-                let up = if self.top.is_some() { 0.0 } else { (self.drawn.len() - 1 - i) as f32 / self.rows as f32 };
-                g.fade = whole * s[i] * (1.0 - 0.55 * up * up);
-                if g.fade <= 0.01 {
-                    continue;
-                }
-                if let Some(line) = self.out.get(r.line).filter(|_| self.top.is_none()) {
-                    shadow(g, line, r, self.pad, *y);
-                }
-            }
+        for (y, r, _) in &self.drawn {
             if let Some(c) = self.band.filter(|_| self.mark == Some(r.line)) {
                 g.rect(x, *y, w, ch, rgb(TRUECOLOR | c, 0));
             }
@@ -513,7 +475,6 @@ impl TextPane {
                 }
             }
         }
-        g.fade = whole;
     }
 }
 
@@ -533,20 +494,6 @@ fn matches(text: &[char], find: &[char]) -> Vec<usize> {
         }
     }
     out
-}
-
-/// The dark round a row's letters, so that they are read on any map.
-fn shadow(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {
-    let page = rgb(look::BG, 0);
-    // (Dark letters, on a light page, stand on its light.)
-    let color = if page[0] + page[1] + page[2] > 1.5 { [page[0], page[1], page[2], 0.5] } else { [0.02, 0.015, 0.01, 0.5] };
-    let (cw, d) = (g.cell.w, (g.cell.scale * 1.1).round().max(1.0));
-    for i in r.start..r.end {
-        let (px, bold) = (x + (i - r.start) as f32 * cw, line.runs.iter().find(|q| i >= q.start as usize && i < q.end as usize).map_or(0, |q| q.flags));
-        for (dx, dy) in [(-d, 0.0), (d, 0.0), (0.0, -d), (0.0, d), (d, d)] {
-            g.char(px + dx, y + dy, line.text[i], bold, color);
-        }
-    }
 }
 
 fn draw_row(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {

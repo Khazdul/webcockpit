@@ -3,7 +3,7 @@
 // in one paper: the pane's ink on dark glass with a thread of lantern light
 // round it, as Comm's round buttons.
 
-import { type Pick, PICKS, type Step } from '../map-find';
+import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../map-find';
 import { PIN_COLORS, PIN_COLOR, PINS, type PinKind } from '../own-notes';
 import { type CommInk, type Corner, cut } from './comm';
 import { cinzel, hack, line, mixSrgb, sign, thin } from './pane';
@@ -39,11 +39,24 @@ export function ground(k: CardInk, p: Corner, w: number, h: number): Svg {
   const s = sheet(k, { ...p, w, h }, 14);
   return s.box({ ...p, w, h }, { r: 0.55 * k.em, fill: [k.paper], shadow: lift(k) });
 }
+/** The round plate of a button on the map. */
+function coin(s: Svg, k: CardInk, p: Corner, d: number, over: boolean): void {
+  s.box({ ...p, w: d, h: d }, { r: d / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
+}
+/** The fog of war's eye; `all`: nothing is hidden for the moment. */
+export function eye(k: CardInk, p: Corner, d: number, all: boolean, over: boolean): Svg {
+  const s = sheet(k, { ...p, w: d, h: d }, 8);
+  coin(s, k, p, d, over);
+  const z = 1.15 * k.em;
+  const lid = '<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500-9.500-6.500-9.500-6.500z"/><circle cx="12" cy="12" r="2.800"/>';
+  s.drawing(p.x + (d - z) / 2, p.y + (d - z) / 2, z, 24, lid + (all ? '' : '<path d="M4 20L20 4"/>'), over || all ? k.gold : k.c.ink, 1.8);
+  return s;
+}
 /** The magnifying glass alone; `show`: 0…1. */
 export function glass(k: CardInk, p: Corner, d: number, show: number, over: boolean): Svg {
   const s = sheet(k, { ...p, w: d, h: d }, 8);
   return s.group(`opacity="${show}"`, () => {
-    s.box({ ...p, w: d, h: d }, { r: d / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
+    coin(s, k, p, d, over);
     sign(s, Math.round(p.x + (d - 1.05 * k.em) / 2), Math.round(p.y + (d - 1.05 * k.em) / 2), 1.05 * k.em, 'search', over ? k.gold : k.c.ink, 2.1);
   });
 }
@@ -51,12 +64,11 @@ export function glass(k: CardInk, p: Corner, d: number, show: number, over: bool
 // ------------------------------------------------------------ quick choices
 
 /** A tile's picture, and the square of its 128 px that has the drawing. */
-const ART: Record<Exclude<Pick, 'mine'>, [string, number, number, number]> = {
+const ART: Record<Pick, [string, number, number, number]> = {
   inn: ['mob-rent', 36, 22, 91], shop: ['mob-shop', 36, 21, 91], food: ['mob-foodshop', 33, 16, 96], weapons: ['mob-weaponshop', 35, 17, 95], armour: ['mob-armourshop', 36, 21, 91], guild: ['mob-guild', 36, 21, 91],
-  water: ['load-water', 15, 12, 50], herb: ['load-herb', 3, 11, 53], stable: ['load-stable', 5, 5, 59], mail: ['load-mail', 4, 8, 59], ferry: ['load-ferry', 27, 27, 74], quest: ['mob-questmob', 10, 6, 107],
+  water: ['load-water', 15, 12, 50], stable: ['load-stable', 5, 5, 59], mail: ['load-mail', 4, 8, 59], ferry: ['load-ferry', 27, 27, 74], quest: ['mob-questmob', 10, 6, 107],
 };
 export function pickArt(s: Svg, id: Pick, x: number, y: number, size: number): void {
-  if (id === 'mine') return mark(s, 'note', PIN_COLOR.note, x, y, size);
   const [file, a, b, side] = ART[id];
   s.raw(`<g transform="translate(${x} ${y}) scale(${size / side}) translate(${-a} ${-b})"><image href="map/pixmaps/${file}.png" x="0" y="0" width="128" height="128"/></g>`);
 }
@@ -64,17 +76,82 @@ export function mark(s: Svg, kind: string, color: number, x: number, y: number, 
   s.raw(`<g transform="translate(${x} ${y}) scale(${size / 64})"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${pinMark(kind, color)}</g>`);
 }
 
-export const chipHeight = (k: CardInk): number => 2 * k.em;
+export const chipHeight = (k: CardInk): number => 1.6 * k.em;
 export function chip(k: CardInk, p: Corner, id: Pick, w: number, lit: boolean): Svg {
   const { em } = k;
   const h = chipHeight(k);
   const s = sheet(k, { ...p, w, h });
   if (lit) s.box({ ...p, w, h }, { r: 0.4 * em, fill: [k.sel], shadow: [{ spread: 1, color: thin(k.c.lamp, 0.3), inset: true }] });
-  const d = Math.round(1.45 * em);
-  pickArt(s, id, Math.round(p.x + 0.3 * em), Math.round(p.y + (h - d) / 2), d);
-  const x = p.x + 0.3 * em + d + 0.4 * em;
   const f = hack(0.92 * em);
-  line(s, x, p.y, h, cut(f, PICKS[id].label, p.x + w - x - 0.1 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
+  line(s, p.x + 0.6 * em, p.y, h, cut(f, PICKS[id].label, w - 0.6 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
+  return s;
+}
+
+// ------------------------------------------------------------ where to look
+
+export const placesHeight = (k: CardInk): number => 1.85 * k.em;
+export interface Place {
+  id: Scope;
+  /** From the row's left edge. */
+  x: number;
+  w: number;
+  count: string;
+}
+const PLACE_PAD = 0.5;
+/** The places in `w`, with how many each has where there is room for that. */
+export function placeBoxes(k: CardInk, w: number, by: Record<Scope, number> | null): Place[] {
+  const { em } = k;
+  const f = hack(0.88 * em);
+  const small = hack(0.76 * em);
+  const ids = Object.keys(SCOPES) as Scope[];
+  const lay = (counted: boolean, pad: number): Place[] => {
+    let x = 0;
+    return ids.map((id) => {
+      const count = counted && by ? String(by[id]) : '';
+      const at = { id, x, w: 2 * pad * em + width(f, SCOPES[id]) + (count ? 0.35 * em + width(small, count) : 0), count };
+      x += at.w + 0.1 * em;
+      return at;
+    });
+  };
+  const fits = (q: Place[]): boolean => q.at(-1)!.x + q.at(-1)!.w <= w;
+  return [lay(true, PLACE_PAD), lay(true, 0.32)].find(fits) ?? [lay(false, PLACE_PAD), lay(false, 0.32)].find(fits) ?? lay(false, 0.2);
+}
+export function places(k: CardInk, p: Corner, w: number, boxes: readonly Place[], on: Scope | null, over: string | null, by: Record<Scope, number> | null): Svg {
+  const { em } = k;
+  const h = placesHeight(k);
+  const s = sheet(k, { ...p, w, h });
+  const f = hack(0.88 * em);
+  const small = hack(0.76 * em);
+  for (const b of boxes) {
+    const at = { x: p.x + b.x, y: p.y + 0.15 * em, w: b.w, h: h - 0.4 * em };
+    const lit = b.id === on;
+    const hot = over === `over-in-${b.id}`;
+    if (lit) s.box(at, { r: 0.35 * em, fill: [thin(k.c.lamp, 0.17)], shadow: [{ spread: 1, color: thin(k.c.lamp, 0.35), inset: true }] });
+    else if (hot) s.box(at, { r: 0.35 * em, fill: [k.sel] });
+    const none = !!by && !by[b.id];
+    const words = width(f, SCOPES[b.id]);
+    const x = at.x + (at.w - words - (b.count ? 0.35 * em + width(small, b.count) : 0)) / 2;
+    line(s, x, at.y, at.h, SCOPES[b.id], f, { color: lit || hot ? k.hot : none ? thin(k.dim, 0.6) : k.c.ink }, k.dpr);
+    if (b.count) line(s, x + words + 0.35 * em, at.y, at.h, b.count, small, { color: none ? thin(k.dim, 0.6) : lit ? k.gold : k.dim }, k.dpr);
+  }
+  return s;
+}
+/** What is marked on the map while the search is closed: the words, how many, and the way to be rid of them. */
+export const markedWidth = (k: CardInk, text: string, count: string): number => 1.9 * k.em + width(hack(0.9 * k.em, true), text) + 0.5 * k.em + width(hack(0.85 * k.em), count) + 1.9 * k.em;
+export function marked(k: CardInk, p: Corner, w: number, text: string, count: string, over: string | null): Svg {
+  const { em } = k;
+  const h = 1.9 * em;
+  const s = sheet(k, { ...p, w, h }, 8);
+  s.box({ ...p, w, h }, { r: h / 2, fill: [k.paper], shadow: [...k.lit, { spread: 1, color: thin(k.c.light ? k.c.lo : k.c.lamp, over === 'over-find' ? 0.7 : 0.34), inset: true }, { y: 1, blur: 5, color: 'rgba(0,0,0,0.6)' }] });
+  // (As the marks on the map look.)
+  s.raw(`<g transform="translate(${p.x + 0.45 * em} ${p.y + (h - 1.25 * em) / 2}) scale(${(1.25 * em) / 64})">${signMark('found')}</g>`);
+  const f = hack(0.9 * em, true);
+  const small = hack(0.85 * em);
+  const right = p.x + w - 1.9 * em;
+  const t = cut(f, text, right - p.x - 1.9 * em - 0.5 * em - width(small, count));
+  line(s, p.x + 1.9 * em, p.y, h, t, f, { color: k.hot }, k.dpr);
+  line(s, right, p.y, h, count, small, { color: k.dim, anchor: 'end' }, k.dpr);
+  sign(s, Math.round(right + 0.5 * em), Math.round(p.y + (h - 0.75 * em) / 2), 0.75 * em, 'close', over === 'over-unmark' ? k.hot : k.dim, 2.1);
   return s;
 }
 /** The quick choice that is made, in the field. */
@@ -93,20 +170,21 @@ export function token(k: CardInk, p: Corner, id: Pick, over: boolean): Svg {
 // -------------------------------------------------------------- the search
 
 /** The search's head: the glass, what is counted, and the way out. */
-export function head(k: CardInk, p: Corner, w: number, h: number, count: string, over: string | null, rule: boolean): Svg {
+export function head(k: CardInk, p: Corner, w: number, h: number, count: string, over: string | null): Svg {
   const { em } = k;
   const s = sheet(k, { ...p, w, h });
   sign(s, Math.round(p.x + 0.55 * em), Math.round(p.y + (h - em) / 2), em, 'search', k.gold, 2.1);
   const x = p.x + w - 1.9 * em;
   sign(s, Math.round(x + 0.55 * em), Math.round(p.y + (h - 0.8 * em) / 2), 0.8 * em, 'close', over === 'over-shut' ? k.hot : k.dim, 2.1);
   if (count) line(s, x + 0.2 * em, p.y, h, count, hack(0.85 * em), { color: k.dim, anchor: 'end' }, k.dpr);
-  if (rule) s.box({ x: p.x + 0.5 * em, y: p.y + h - 1, w: w - em, h: 1 }, { fill: [k.line] });
   return s;
 }
 export interface Row {
   name: string;
   /** Under it: why it was found, or its area. */
   sub: string;
+  /** The word that was looked for, in `sub`. */
+  at?: [number, number];
   own?: boolean;
   steps: string;
   dirs: string;
@@ -137,8 +215,26 @@ export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean): Svg
     sx += 1.2 * em;
   }
   const sf = hack(0.85 * em);
-  if (r.sub) line(s, sx, b, 1.1 * em, cut(sf, r.sub, right - sx - dw - 0.8 * em), sf, { color: k.dim }, k.dpr);
+  if (r.sub) {
+    const t = cut(sf, r.sub, right - sx - dw - 0.8 * em);
+    const [from, to] = (r.at ?? [t.length, t.length]).map((i) => Math.min(i, t.length)) as [number, number];
+    for (const [i, j, f, color] of [[0, from, sf, k.dim], [from, to, hack(0.85 * em, true), k.gold], [to, t.length, sf, k.dim]] as const) {
+      if (j > i) line(s, sx + width(sf, t.slice(0, i)), b, 1.1 * em, t.slice(i, j), f, { color }, k.dpr);
+    }
+  }
   return s;
+}
+export const rule = (k: CardInk, p: Corner, w: number): Svg => sheet(k, { ...p, w, h: 1 }).box({ x: p.x + 0.5 * k.em, y: p.y, w: w - k.em, h: 1 }, { fill: [k.line] });
+/** A sentence in lines of `w`. */
+export function broken(k: CardInk, text: string, w: number): string[] {
+  const f = hack(0.9 * k.em);
+  const out: string[] = [];
+  for (const word of text.split(' ')) {
+    const l = out.length ? `${out.at(-1)} ${word}` : word;
+    if (out.length && width(f, l) <= w - 1.2 * k.em) out[out.length - 1] = l;
+    else out.push(word);
+  }
+  return out;
 }
 export function word(k: CardInk, p: Corner, text: string, w: number, h: number): Svg {
   const s = sheet(k, { ...p, w, h });

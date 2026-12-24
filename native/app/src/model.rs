@@ -104,6 +104,8 @@ pub enum CoreEvent {
     Pick,
     /// Fullscreen, or not any more.
     Fullscreen,
+    /// The same of that pane's own window.
+    FillOwn(String),
     /// An address for the desktop's browser.
     Browse(String),
     /// The settings of how it looks.
@@ -118,8 +120,6 @@ pub enum CoreEvent {
     Notice { key: String, title: String, body: String, urgent: bool, unread: u32 },
     /// That key's is no more true; '': the player is back, and all go.
     Unnotice(String),
-    /// The map in all of a window, or back in its pane.
-    Full(Option<crate::full::Spec>),
     /// `#exit`.
     Quit,
     /// The core asks about the window that is to close, or not any more.
@@ -158,9 +158,7 @@ pub enum UiEvent {
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
-    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2] },
-    /// The map covers its window now, or is back in its pane.
-    Full(bool),
+    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], full: bool },
     /// The map file that was chosen, or why there is none ('' when the player changed their mind).
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).

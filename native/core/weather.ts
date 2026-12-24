@@ -489,8 +489,6 @@ export class Weather {
     if (!at) return null;
     const { W, H, out, panes, cell } = at;
     const { size } = s.appearance;
-    return { W, H, dpr: 1, out, panes, protect: protectFor(W, out.y + out.h, cell.h, size), cell: { w: cell.w, h: cell.h, size, font: `${size}px Hack` },
-      // (No text begins at the left under the map in all of the window.)
-      ...(this.h.cockpit.covered ? { noBand: true } : {}) };
+    return { W, H, dpr: 1, out, panes, protect: protectFor(W, out.y + out.h, cell.h, size), cell: { w: cell.w, h: cell.h, size, font: `${size}px Hack` } };
   }
 }

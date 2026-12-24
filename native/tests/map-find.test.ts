@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { DIR_COUNT, type MapData } from '../../src/map/model';
 import { readMm2 } from '../../src/map/mm2';
-import { findRooms, stepOf, wayFrom, wayTo } from '../core/map-find';
+import { findRooms, placeOf, stepOf, wayFrom, wayTo } from '../core/map-find';
 import { ribbon, threadOf } from '../core/map-over';
 import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../core/own-notes';
 import { stepWords } from '../core/ui/map-card';
@@ -14,16 +14,41 @@ const find = (text: string, more: object = {}, own = none) => findRooms(map, { t
 
 it('finds names, notes, doors, contents and flags at once, the nearest first', () => {
   expect(find('smith').hits.slice(0, 2).map((h) => h.name)).toEqual(['Armour Shop', 'Weapon Shop']);
-  expect(find('athelas').hits.every((h) => h.why?.k === 'note' || h.why?.k === 'contents')).toBe(true);
   expect(find('trapdoor').hits[0]!.why).toMatchObject({ k: 'door' });
-  const steps = find('trapdoor').hits.map((h) => h.steps ?? Infinity);
+  const steps = find('trapdoor').hits.filter((h) => h.why?.k === 'door').map((h) => h.steps ?? Infinity);
   expect(steps).toEqual([...steps].sort((a, b) => a - b));
   // Every word, each in any of them.
   expect(find('bree inn').hits.map((h) => h.name)).toContain('Sign of the Prancing Pony Inn');
   expect(find('xyzzy')).toMatchObject({ hits: [], total: 0 });
   expect(find(' ')).toMatchObject({ hits: [], total: 0 });
 });
-it('looks in the descriptions only when nothing else has it', () => {
+it('finds the rooms where a herb grows, not every passage', () => {
+  const f = find('sage');
+  // (Seventeen steps nearer there is a "Stone Passage".)
+  expect(f.hits.slice(0, 10).every((h) => h.why?.k === 'note' && h.why.text === 'Herb: sage')).toBe(true);
+  expect(f.hits[0]!.why!.at).toEqual([6, 10]);
+  expect(f.hits.some((h) => /passage/i.test(h.name) && !h.why)).toBe(false);
+  expect(f.by).toMatchObject({ all: f.total, note: 27, name: 2 });
+  // Every one of them is given for the map, those of descriptions last and weaker.
+  expect(f.rooms).toHaveLength(f.total);
+  expect(f.weak).toBeLessThan(f.total);
+  expect(f.rooms.slice(f.weak).every((r) => /sage/i.test(map.descs[r]!))).toBe(true);
+  // The middle of a word is found when no word begins so.
+  expect(find('rancing').hits[0]!.name).toBe('Sign of the Prancing Pony Inn');
+});
+it('looks in one place when that is asked for', () => {
+  const all = find('sage').by!;
+  for (const scope of ['name', 'note', 'herb', 'text'] as const) expect(find('sage', { scope }).total).toBe(all[scope]);
+  expect(find('sage', { scope: 'name' }).hits.every((h) => /sage/i.test(h.name))).toBe(true);
+  expect(find('sage', { scope: 'text' }).hits.every((h) => h.why?.k === 'desc' || h.why?.k === 'contents')).toBe(true);
+  expect(find('', { scope: 'herb' }).total).toBeGreaterThan(900);
+  expect(find('', { scope: 'name' }).total).toBe(0);
+  expect(placeOf('note:sage')).toEqual({ scope: 'note', text: 'sage' });
+  expect(placeOf('Herbs: ')).toEqual({ scope: 'herb', text: '' });
+  expect(placeOf('sage')).toBe(null);
+  expect(placeOf('to:sage')).toBe(null);
+});
+it('has the descriptions last', () => {
   expect(find('magnificent scenery overwhelms').hits[0]!.why?.k).toBe('desc');
 });
 it('takes a quick choice with or without words', () => {
@@ -35,7 +60,9 @@ it("finds the player's own notes, and says that they are", () => {
   const n: OwnNote = { id: 1, text: 'Grim ale', pin: 'star', color: 1, ...roomKey(map, here) };
   const own = new Map([[here, n]]);
   expect(find('grim', {}, own).hits[0]).toMatchObject({ room: here, why: { k: 'own', text: 'Grim ale' } });
-  expect(find('', { pick: 'mine' }, own).total).toBe(1);
+  expect(find('', { scope: 'note' }, own).total).toBe(1);
+  expect(find('grim', { scope: 'note' }, own).hits[0]!.why).toEqual({ k: 'own', text: 'Grim ale', at: [0, 4] });
+  expect(find('sage', { scope: 'herb' }, new Map([[here, { ...n, text: 'Herb: sage' }]])).hits[0]!.room).toBe(here);
 });
 it('works without a place to stand', () => {
   const f = findRooms(map, { text: 'prancing' }, null, none);

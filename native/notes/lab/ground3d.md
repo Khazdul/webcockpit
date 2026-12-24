@@ -23,11 +23,14 @@ CLIMB; `& NEXT`: it leads to the room beside). `links`: exits that lead elsewher
 **The camera** (`camera.ts`): `matrix` (uView), `eye`, `distance`, `scale` (CSS px a room), `bounds()` (what ground may be in the picture), `project`,
 `groundAt`. The view stays the worker's; `src/map/render/renderer.ts` `Projection` is the seam. Right button or Shift turns, the compass turns it back.
 
-**The way to a room, pins, the room pointed at** (`guide.ts`, for every style; data in the scene: `route`, `pins`, `spot`, notes/lab/search.md).
+**The way to a room, pins, the room pointed at** (`guide.ts`, for every style; data in the scene: `route`, `pins`, `found`, `spot`, notes/lab/search.md).
 A style does nothing for them but `frame.ground()`: the thread and the ring are draped over the ground (`Style.height`, else the world's; other layers a
 step up), faint behind what stands in front of them; pins and the goal are signs in the picture, over the land and under the characters.
 So what a style draws after `frame.ground()` lies over the thread, and what has written no depth before it does not hide it. `drape(rooms, height)` gives the
-triangles, for a style that wants a way of its own. To look: `"way": "Bag End"`, `"light": 0..1`, `"pins": 6`, `"spot": "Weapon Shop"` in look.mjs.
+triangles, for a style that wants a way of its own. To look: `"way": "Bag End"`, `"light": 0..1`, `"pins": 6`, `"spot": "Weapon Shop"`, `"found": "herb:sage"` in look.mjs.
+
+What a search found: a room of 15 px or more has its square lit on the ground (3 x 3 pieces, worked out per frame for what is in view),
+a smaller one a dot that is always 20 px. All of 935 herbs, or 500 oaks near: 0 to 1 ms more a frame on Iris Xe.
 
 **What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `core/map-guide.ts`): `rect` a room's square in the picture, `seen` the view that
 has a place at a point of the picture (`Camera.aim`), `fit` rooms in a part of it. The room under a point: `projection.roomAt`. All follow the style's ground.

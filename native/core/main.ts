@@ -47,7 +47,6 @@ import { Looks } from './looks';
 import { CommView } from './views/comm';
 import { OwnNotes } from './own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
-import { FIELDS, FullMap, type FullWire } from './full-map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
@@ -102,7 +101,6 @@ type Wire =
   | RemoteWire
   | ['split', number]
   | NoticeWire
-  | FullWire // the map in all of a window
   | CockpitWire;
 
 /** A change of space loads the page again (src/core/space.ts): here the app starts again. */
@@ -247,7 +245,7 @@ let cols = 80;
 
 /** Holds back what nobody typed while MUME asks for a password. */
 const gate = new Gate({ hidden: () => session.passwordMode, playing: () => session.state === 'playing', say: (text) => sys(text) });
-const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook({ ...at, x: at.x + padding(), y: at.y + padding() }), GEAR_IDS, (id) => menus.gear(id), false, () => full.toggle());
+const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook({ ...at, x: at.x + padding(), y: at.y + padding() }), GEAR_IDS, (id) => menus.gear(id));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
@@ -288,7 +286,7 @@ const fog = new FogKeeper({
   connected: () => isConnected(),
   begin: () => map.sync(),
   ask: () => void (session.gmcp.registry.has(KNOWN) && session.gmcp.send(`${KNOWN}.List`)),
-  changed: () => (menus.ui.changed(), full.changed()),
+  changed: () => (menus.ui.changed(), cockpit.changed('map')),
 });
 theFog.it = fog;
 /** What MUME itself knows of where one has been: asked for while the fog is on (fog/keeper.ts `known`). */
@@ -298,13 +296,12 @@ bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
 const map: MapView = new MapView({ ...paneEnv, fog,
-  // (In all of a window its cards are drawn there.)
-  changed: (p) => (paneEnv.changed(p), full.changed()), wake: (p, at) => (full.on ? full.later(at) : paneEnv.wake(p, at)),
-  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)),
+  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    focus: (field) => (full.on ? full.focus(field) : field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
-    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => (full.on ? full.say(text) : cockpit.say('map', text)), sys: (text) => sys(text),
+    focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
+    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text),
+    eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
   },
 });
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
@@ -320,45 +317,6 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers', room.id] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-/** The map in all of its window (`#map full`). */
-let ownPx: { w: number; h: number } | null = null;
-const full = new FullMap({
-  out,
-  win: () => (cockpit.isOwn('map') ? 'map' : ''),
-  view: (win) => {
-    const [c, px] = win ? [mapCell, ownPx] : [cell, clientPx];
-    return c && px && c.w > 0 ? { ...px, pad: win ? 0 : padding(), cell: { w: c.w / c.dpr, h: c.h / c.dpr, dpr: c.dpr } } : null;
-  },
-  hole: () => cockpit.holeOf('map'),
-  size: (size) => map.wholly(size),
-  mouse: (what, x, y, shift) => map.onMouse(what, x, y, shift),
-  turn: (x, y) => map.onTurn(x, y),
-  menu: (x, y) => map.onMenu(x, y),
-  lay: (s, at, keys) => map.renderWhole(s, cockpit.theme('map'), at, keys),
-  field: (id, e) => map.onField(id, e),
-  keeps: () => map.keepsFocus,
-  card: () => map.listOpen,
-  closeCard: () => cockpit.closeLists(),
-  fog: () => (lab.get().map.fog ? fog.all : null),
-  showAll: (on) => fog.showAll(on),
-  cursor: (x, y) => map.cursorAt(x, y),
-  wheel: (dy, x, y) => void map.onWheel(0, dy, x, y),
-  turned: () => {
-    if (full.on) cockpit.mouse('', 'leave', 0, 0);
-    // (The panes stand again before the map has gone back.)
-    cockpit.covered = full.on && full.open && full.covers('');
-    menus.moved();
-    weather.sync();
-  },
-  may: () => menus.playing && !played,
-  theme: () => cockpit.theme('group'),
-  clock: () => game.clock.nextTransition(Date.now()),
-  env: paneEnv,
-  looks,
-});
-let clientPx = { w: 0, h: 0 };
-for (const s of [game, looks, store, lab]) s.subscribe(() => full.changed());
-cockpit.onLayout(() => full.changed());
 lab.subscribe(() => (weather.sync(), map.sync()));
 lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
 const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), placed: sayUnder,
@@ -402,20 +360,11 @@ const script: ScriptEngine = new ScriptEngine({
     if (!writeBack.typed(change)) sys('Not saved to the profile: no profile is loaded.');
   },
   report: (r) => text.print(messageRows(r, cols)),
-  ownCommand: (name, args) => name === 'map' && mapCommand(args),
   scriptCommand: (name, args) => {
     if (scripts) scripts.command(name, args);
     else sys(`#${name}: the scripts have not started.`);
   },
 });
-
-/** `#map full`, also of a macro. The rest of `#map` is the search when it is typed (`coreSubmit`); from a script it is tt++'s, and does nothing here. */
-function mapCommand(args: string): boolean {
-  const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off)?\s*\}?$/i.exec(args.trim());
-  const how = m?.[1]?.toLowerCase();
-  if (m) full.toggle(how ? how !== 'off' : undefined);
-  return !!m;
-}
 
 function client(name: string, args: string): void {
   switch (name) {
@@ -654,7 +603,7 @@ const menus = new Menus({
   // `draw_now`): one row of the cells from the window's top.
   inputRow: () => {
     const [r, { w, h, dpr }] = [cockpit.inputRow, cell];
-    if (!r || !h || full.covers('')) return null;
+    if (!r || !h) return null;
     const pad = padding() * dpr;
     const top = Math.round(r.y * h) + pad;
     const foot = top + h;
@@ -684,24 +633,20 @@ const notices = new NoticeWatch({
 let macrosAt = -1;
 let macros = '';
 let listKey = false;
-let fullKey = false;
-/** The map in all of the window, when no macro has it. */
-const FULL_KEY = 'Alt+M';
-let fullFree = false;
+/** Escape, when the window has no use of its own for it (app/src/main.rs): the marks of a search go from the map. */
+const FREE_ESC = 'Escape?';
+let marksKey = false;
 /** The window decides itself whether a key is a macro, so it must know them. */
 function tellMacros(): void {
   const stores = [script.user, script.scripts, script.system];
   const at = stores.reduce((n, s) => n + s.version, 0);
   // (Escape is the list's while one is open; everything else is still typed to the game.)
   const list = cockpit.listOpen;
-  if (at === macrosAt && list === listKey && full.on === fullKey) return;
+  if (at === macrosAt && list === listKey && map.finder!.marked === marksKey) return;
   macrosAt = at;
   listKey = list;
-  fullKey = full.on;
-  const names = [...(list || fullKey ? ['Escape'] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
-  // (A macro of the player's own on it goes first.)
-  fullFree = !names.includes(FULL_KEY);
-  if (fullFree) names.push(FULL_KEY);
+  marksKey = map.finder!.marked;
+  const names = [...(list ? ['Escape'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   const key = names.join('\n');
   if (key === macros) return;
   macros = key;
@@ -811,9 +756,7 @@ Object.assign(globalThis, {
     const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
     const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
     if (find) {
-      if (mapCommand(find[1]!)) return;
-      // (Over the map in all of a window the search and the cards are there.)
-      if (!full.on && !cockpit.isOn('map')) cockpit.setOn('map', true);
+      if (!cockpit.isOn('map')) cockpit.setOn('map', true);
       return map.finder!.command(find[1]!);
     }
     if (sky) return sys(weather.command(sky[1]!));
@@ -825,8 +768,7 @@ Object.assign(globalThis, {
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
-    if (name === 'Escape' && full.on) return full.toggle(false);
-    if (name === FULL_KEY && fullFree) return full.toggle();
+    if (name === FREE_ESC) return map.finder!.unmark();
     user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */
@@ -836,8 +778,6 @@ Object.assign(globalThis, {
     menus.ui.resize(ww / dpr, wh / dpr, dpr, { w: w / dpr, h: h / dpr });
     if (played) return played.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr }, { w, h, dpr });
     cell = { w, h, dpr };
-    clientPx = { w: pw / dpr, h: ph / dpr };
-    full.changed();
     cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
   },
@@ -863,17 +803,15 @@ Object.assign(globalThis, {
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
-    if (what === 'press') return full.on && full.covers(win) ? full.press(x, y) : cockpit.closeLists({ win, x, y });
-    if (what === 'turn') return full.on && full.covers(win) ? full.turn(x, y) : ownPopup(win) ? undefined : cockpit.right(win, x, y);
+    if (what === 'press') return cockpit.closeLists({ win, x, y });
+    if (what === 'turn') return ownPopup(win) ? undefined : cockpit.right(win, x, y);
     if (what === 'down') poll.activity();
-    if (full.on && full.covers(win)) return gate.as('hand', () => full.mouse(what, x, y, shift));
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
     gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number, shift: boolean): void => {
     if (played) return played.wheel(x, y, dx, dy, shift);
-    if (full.on && full.covers(win)) return gate.as('hand', () => full.wheel(dy, x, y));
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
     gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
@@ -881,19 +819,16 @@ Object.assign(globalThis, {
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     gate.as('hand', () => {
       const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent;
-      if (pane === FIELDS) full.field(id, e, seq);
-      else cockpit.field(pane, id, e, seq);
+      cockpit.field(pane, id, e, seq);
     }),
   /** A pane's own window: its size, or that it was closed. */
-  coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number): void {
+  coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, whole: boolean): void {
     if (!cockpit.has(pane)) return;
-    if (pane === 'map' && c > 0) (mapCell = { w, h, dpr }), (ownPx = { w: pw / dpr, h: ph / dpr }), full.changed();
-    if (c > 0) cockpit.resizeOwn(pane, c, r, { w: w / dpr, h: h / dpr, dpr });
+    if (pane === 'map' && c > 0) mapCell = { w, h, dpr };
+    if (c > 0) cockpit.resizeOwn(pane, c, r, { w: w / dpr, h: h / dpr, dpr }, { w: pw / dpr, h: ph / dpr, full: whole });
     else cockpit.close(pane);
     if (pane === 'map') map.sync();
   },
-  /** The map covers its window now, or is back in its pane. */
-  coreFull: (open: boolean): void => full.settled(open),
   /** The storage thread could not write, or now it could (''). */
   coreSaved: (why: string): void => unsaved.set('data', why || null),
   coreQuit(): void {
@@ -915,7 +850,7 @@ Object.assign(globalThis, {
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     notices.look();
     if (played) played.flush();
-    else (cockpit.flush(), full.flush());
+    else cockpit.flush();
     menus.flush();
     menus.tools.flush();
     flush();

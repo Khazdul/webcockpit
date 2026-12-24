@@ -111,9 +111,6 @@ impl Grid {
     }
 }
 
-/// The fields over the map in all of a window (core/full-map.ts), as if they were a pane's.
-const FULL: &str = "map/full";
-
 /// The field that has the keys.
 pub struct Focus {
     pub pane: String,
@@ -184,27 +181,10 @@ impl Panes {
         if win.is_empty() { self.layout.boxes.iter().rev().filter(|b| !b.win).find(inside) } else { self.own().find(|b| b.id == win) }
     }
 
-    /// Over the map in all of its window: a card is open (the search, a room's).
-    pub fn card(&self) -> bool {
-        self.fields.get(FULL).is_some_and(|l| !l.is_empty())
-    }
-    /// What the map in all of a window has over the text: its cards, and their fields.
-    pub fn draw_full(&mut self, g: &mut Gfx, prefix: &str, grid: Grid) {
-        g.lay(|p| p.id.strip_prefix(prefix).is_some_and(|r| r.starts_with("over-")));
-        self.draw_fields(g, FULL, [0.0; 4], grid);
-    }
-
     /// A press in a text field gives it the keys. The place in the text.
     pub fn press(&mut self, win: &str, x: f32, y: f32) -> bool {
         let Some(b) = self.at(win, x, y) else { return false };
         let (id, cx, cy) = (b.id.clone(), x - b.content[0], y - b.content[1]);
-        self.press_in(id, cx, cy)
-    }
-    /// The same, for the map in all of its window.
-    pub fn press_full(&mut self, x: f32, y: f32) -> bool {
-        self.press_in(FULL.into(), x, y)
-    }
-    fn press_in(&mut self, id: String, cx: f32, cy: f32) -> bool {
         let Some(f) = self.fields.get(&id).and_then(|l| l.iter().find(|f| cx >= f.1 && cx < f.1 + f.3 && cy >= f.2 && cy < f.2 + 1.0)) else { return false };
         if !self.focus.as_ref().is_some_and(|o| o.pane == id && o.id == f.0) {
             let mut input = Input::default();
@@ -245,7 +225,7 @@ impl Panes {
             }
             let mine = if b.win { "own/" } else { "pane/" };
             // (`over-…`: pictures over the pane's drawing, as the search on the map.)
-            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).filter(|r| !r.starts_with("full/")).map(|r| r.starts_with("over-"));
+            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).map(|r| r.starts_with("over-"));
             g.lay(|p| part(&p.id) == Some(false));
             if !b.win {
                 draw_ops(g, &b.ops, 0.0, 0.0, grid);
@@ -312,7 +292,7 @@ impl Panes {
         }
     }
 
-    pub fn draw_tip(&self, g: &mut Gfx, win: &str, grid: Grid) {
+    fn draw_tip(&self, g: &mut Gfx, win: &str, grid: Grid) {
         let (w, x, y, text) = &self.tip;
         if w != win || text.is_empty() {
             return;
@@ -374,10 +354,7 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
                 g.rect(x0, y0, (px(x + w) - x0).max(1.0), (py(y + h) - y0).max(1.0), shaded(*c));
             }
             Op::Icon(_, x, y, size, path, c) => g.icon(px(*x), py(*y), (size * grid.ch).round(), path, color(*c)),
-            Op::Map(_, x, y) => match (g.hole, g.map) {
-                (Some(r), Some(m)) if m.w as f32 > r[2] + 2.0 => crate::full::picture(g, r, false),
-                _ => g.picture(px(*x), py(*y)),
-            },
+            Op::Map(_, x, y) => g.picture(px(*x), py(*y)),
             Op::Sky(_, x, y, w, h) => {
                 let r = [px(*x), py(*y), px(x + w) - px(*x), py(y + h) - py(*y)];
                 g.rect(r[0], r[1], r[2], r[3], rgb(crate::look::BG, 0));
