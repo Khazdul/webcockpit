@@ -390,9 +390,9 @@ export type WorkerToMain =
   /**
    * Room notes (ADR 0077): one entry per Room.Info forwarded with a `seq`,
    * in order; `note` is the located room's map note, '' when the room was
-   * not located or has none.
+   * not located or has none; `room` its index, or null.
    */
-  | { t: 'roomNotes'; notes: { seq: number; note: string }[] }
+  | { t: 'roomNotes'; notes: { seq: number; note: string; room: number | null }[] }
   /**
    * A `roomAt` answered: the room (null: none there) with its square on the
    * canvas (CSS px) and the hover box content.

@@ -198,6 +198,8 @@ export class WebGLMapRenderer implements Renderer {
   private sceneMeshes: { roomSel: FloatMesh; tris: FloatMesh; arrows: FloatMesh; points: FloatMesh; path: FloatMesh; names: FloatMesh } | null = null;
   /** What the scene meshes were built for (compared field by field, ADR 0171). */
   private readonly sceneKey = { version: -1, font: 0, x: 0, y: 0, zoom: 0, layer: 0, w: 0, h: 0, dpr: 0 };
+  /** Drawn over the map and under the characters, blending as they do (the desktop app's route and pins). */
+  under: ((view: View) => void) | null = null;
   /** Draw calls in the last render (tests). */
   drawCalls = 0;
   /** What the last scene build drew as tokens (tests, `tokensDrawn`). */
@@ -588,6 +590,10 @@ export class WebGLMapRenderer implements Renderer {
       const l = this.layers.find((x) => x.z === cur);
       if (l?.marks) this.drawColor(l.marks, WHITE, ink);
       if (l?.markTextMesh) this.drawFont(l.markTextMesh, this.fontTex, false);
+    }
+    if (this.under) {
+      this.under(view);
+      blendOver(gl);
     }
     this.drawScene(view, cssW, cssH);
   }

@@ -39,8 +39,8 @@ export interface NoteSink {
 export interface MapNotesPort {
   /** Whether Room.Info should be stamped for notes (setting on, a sink attached). */
   wanted(): boolean;
-  /** The worker located Room.Info `info` (the bus payload) in a room with this note. */
-  note(info: object, text: string): void;
+  /** The worker located Room.Info `info` (the bus payload) in a room with this note; `more`: rows of the app's own after it. */
+  note(info: object, text: string, more?: readonly StyledRow[]): void;
 }
 
 /** How long an exits line and a Room.Info wait for each other, ms. */
@@ -54,6 +54,7 @@ interface Pair {
   info: object;
   anchor: Line | null;
   note: string | null;
+  more?: readonly StyledRow[] | undefined;
   done: boolean;
 }
 
@@ -132,10 +133,11 @@ export class RoomNotes implements MapNotesPort {
     return this.sink !== null && this.opts.enabled();
   }
 
-  note(info: object, text: string): void {
+  note(info: object, text: string, more?: readonly StyledRow[]): void {
     const p = this.pairs.find((x) => x.info === info);
     if (!p || p.done) return;
     p.note = text;
+    p.more = more;
     this.show(p);
   }
 
@@ -177,8 +179,8 @@ export class RoomNotes implements MapNotesPort {
   private show(p: Pair): void {
     if (p.done || p.anchor === null || p.note === null) return;
     p.done = true;
-    if (p.note === '' || !this.opts.enabled()) return;
-    const rows = noteRows(p.note);
+    if ((p.note === '' && !p.more?.length) || !this.opts.enabled()) return;
+    const rows = [...noteRows(p.note), ...(p.more ?? [])];
     const anchor = p.anchor;
     if (rows.length > 0) this.defer(() => void this.sink?.insertAfter(anchor, rows));
   }

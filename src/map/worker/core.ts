@@ -217,6 +217,8 @@ export class MapWorkerCore {
   private npcMode: MapNpcMode = 'all';
   /** The scene `debugScene` set, drawn until the tracker's scene changes. */
   private debugBase: Scene | null = null;
+  /** What the desktop app adds to every scene (`setOver`); null on the web. */
+  private over: Pick<Scene, 'route' | 'pins' | 'spot'> | null = null;
   /** The token pictures (ADR 0171). */
   readonly tokenImages: TokenImages;
 
@@ -465,6 +467,13 @@ export class MapWorkerCore {
     this.requestRender();
   }
 
+  /** The desktop app's own parts of the scene, over the tracker's: they stay until it sets others. */
+  setOver(over: Pick<Scene, 'route' | 'pins' | 'spot'> | null): void {
+    this.over = over;
+    this.pushScene();
+    this.requestRender();
+  }
+
   /** `base` without the NPCs `npcMode` hides, with the main thread's hues and, with tokens on, the faces. */
   private decorate(base: Scene): Scene {
     const mode = this.npcMode;
@@ -657,7 +666,7 @@ export class MapWorkerCore {
     if (draw) this.requestRender();
     this.postStatus();
     if (r.infos.length > 0) {
-      const notes = r.infos.map((i) => ({ seq: i.seq, note: map && i.room !== null ? (map.notes[i.room] ?? '') : '' }));
+      const notes = r.infos.map((i) => ({ seq: i.seq, note: map && i.room !== null ? (map.notes[i.room] ?? '') : '', room: i.room }));
       this.host.post({ t: 'roomNotes', notes });
     }
     if (r.learned.length > 0 && this.persistIds && this.host.ids && this.tracker.mapHash !== '') {
@@ -669,7 +678,8 @@ export class MapWorkerCore {
 
   /** The tracker's scene with the live marks (ADR 0057), the main thread's hues and the tokens (ADR 0171). */
   private scene(): Scene {
-    return this.decorate(this.markedScene());
+    const base = this.markedScene();
+    return this.decorate(this.over ? { ...base, ...this.over } : base);
   }
 
   private markedScene(): Scene {
