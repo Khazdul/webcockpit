@@ -198,6 +198,7 @@ Object.assign(window, {
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
     if (n) await new Promise((f) => setTimeout(f, 2500)); // (The symbols are loading.)
+    while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
       fog.still = false;
