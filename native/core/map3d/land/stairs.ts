@@ -359,7 +359,7 @@ void main() {
   if (hidden && part != ${Q.DARK} && part != ${Q.LEAF} && part != ${Q.TURF}) {
     float cloth = part == ${Q.MADE} && !down ? step(abs(vL.y), 0.046) * step(-0.01, vL.z) : part == ${Q.FLIGHT} ? step(abs(vL.y), 0.046) : 0.0;
     vec3 violet = vec3(0.200, 0.096, 0.275) * (0.5 + 1.0 * g2.b) * (part == ${Q.FLIGHT} ? 1.5 : 1.0);
-    a = mix(mix(a, vec3(0.30, 0.13, 0.44) * (0.35 + 2.0 * dot(a, vec3(0.33))), part == ${Q.WOOD} || part == ${Q.ROPE} || down ? 0.32 : 0.08), violet, cloth);
+    a = mix(mix(a, vec3(0.23, 0.12, 0.42) * (0.35 + 2.0 * dot(a, vec3(0.33))), part == ${Q.WOOD} || part == ${Q.ROPE} || down ? 0.24 : 0.05), violet, cloth);
   }
 
   vec3 col;
