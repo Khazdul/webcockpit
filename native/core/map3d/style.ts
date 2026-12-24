@@ -1,0 +1,86 @@
+// What a look of the map in 3D is (notes/lab/ground3d.md says how to write
+// one). styled.ts holds them, gives them the frame and puts the characters,
+// names and compass on top.
+
+import type { Scene } from '../../../src/map/scene';
+import type { Camera } from './camera';
+import { type GL, texture } from './gl';
+import type { Drawing, Hand, HandName } from './labels';
+import type { Light } from './light';
+import type { Overlay, Ribbons } from './overlay';
+import type { World } from './world';
+
+/** A frame to draw, made by styled.ts. */
+export interface Frame {
+  gl: GL;
+  world: World;
+  cam: Camera;
+  light: Readonly<Light>;
+  scene: Scene;
+  /** The layer (z) the player is on: 0 nearly always. */
+  layer: number;
+  /** Seconds since the last frame, and since the style was chosen. */
+  dt: number;
+  time: number;
+  /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
+  w: number;
+  h: number;
+  /** Where the player stands as drawn now (gliding between rooms), or null. */
+  you: readonly [number, number, number] | null;
+  /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
+  ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
+}
+
+/** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
+export interface Look {
+  hands?: Partial<Record<HandName, Hand>>;
+  /** The way: a dotted line of this colour; the ring one stands in. */
+  path?: readonly [number, number, number];
+  ring?: readonly [number, number, number];
+  /** The player's token is set in a seal of wax. */
+  seal?: boolean;
+}
+
+export interface Style {
+  readonly look?: Look;
+  /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
+  readonly height?: (x: number, y: number) => number;
+  /** Its highest point, with `height`. */
+  readonly top?: number;
+  /** A part of the work of getting ready, some 5 ms; true: done. Called before each frame until then, the flat map shows meanwhile. Also after a new map (`setWorld`). */
+  prepare(): boolean;
+  /** Another map; everything made of the old one goes. */
+  setWorld(world: World): void;
+  /** Draws; gives how many ms until it wants the next frame of itself: 0 at once, Infinity: when something changes. */
+  draw(f: Frame): number;
+  dispose(): void;
+}
+
+export interface StyleHost {
+  gl: GL;
+  drawing: Drawing;
+}
+export type MakeStyle = (h: StyleHost) => Style;
+
+/** The heights as a texture for HEIGHT_GLSL (light.ts), and its uGrid. */
+export function cornerTexture(gl: GL, o: World): WebGLTexture {
+  return texture(gl, { w: o.w + 1, h: o.h + 1, inner: gl.R32F, format: gl.RED, type: gl.FLOAT, data: o.corner, filter: gl.NEAREST });
+}
+export const gridOf = (o: World): [number, number, number, number] => [o.x0, o.y0, o.w, o.h];
+
+/**
+ * A square of n x n cells between 0 and 1 (vec2 at location 0), as triangles:
+ * for ground that is made in the vertex shader.
+ */
+export function sheet(n: number): { data: Float32Array; index: Uint16Array | Uint32Array } {
+  const data = new Float32Array((n + 1) * (n + 1) * 2);
+  for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++) [data[k++], data[k++]] = [i / n, j / n];
+  const index = new ((n + 1) * (n + 1) > 65535 ? Uint32Array : Uint16Array)(n * n * 6);
+  for (let j = 0, k = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      for (const v of [a, a + 1, a + n + 2, a, a + n + 2, a + n + 1]) index[k++] = v;
+    }
+  }
+  return { data, index };
+}

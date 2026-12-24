@@ -201,7 +201,7 @@ fn drawing(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 
 /// Binds a texture of this size that the window does not have.
-fn begin(scope: &mut Scope, a: Args, _: Ret) {
+fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
     let w = a.get(0).int32_value(scope).unwrap_or(1).max(1);
     let h = a.get(1).int32_value(scope).unwrap_or(1).max(1);
     host(|o| unsafe {
@@ -225,6 +225,7 @@ fn begin(scope: &mut Scope, a: Args, _: Ret) {
             }
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(s.pic.tex), 0);
         }
+        r.set_uint32(s.fbo.0.get());
     });
 }
 /// The picture is done: the graphics card too, before the window hears of it.
@@ -238,7 +239,7 @@ fn present(_: &mut Scope, _: Args, _: Ret) {
 
 thread_local!(static GL: RefCell<Option<Rc<glow::Context>>> = const { RefCell::new(None) });
 
-/// The WebGL2 calls src/map/render and core/sky2 make, into this thread's context; core/gl-shim.js fits the rest.
+/// The WebGL2 calls src/map/render, core/map3d and core/sky2 make, into this thread's context; core/gl-shim.js fits the rest.
 pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::Context>) {
     GL.set(Some(gl));
     /// One call's arguments.
@@ -261,7 +262,7 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             self.0.get(i).is_number().then(|| glow::NativeUniformLocation(self.u(i)))
         }
     }
-    use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
+    use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeRenderbuffer as Rbo, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
     macro_rules! gl { ($($name:ident |$g:pat_param, $a:pat_param, $s:pat_param, $r:pat_param| $body:expr;)*) => { $({
         fn $name(scope: &mut Scope, args: Args, mut ret: Ret) {
             GL.with_borrow(|gl| {
@@ -282,31 +283,46 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             attachShader |g, a, _, _| g.attach_shader(Prog(a.id(0).unwrap()), Shad(a.id(1).unwrap()));
             bindBuffer |g, a, _, _| g.bind_buffer(a.u(0), a.id(1).map(Buf));
             bindFramebuffer |g, a, _, _| g.bind_framebuffer(a.u(0), a.id(1).map(Fbo));
+            bindRenderbuffer |g, a, _, _| g.bind_renderbuffer(a.u(0), a.id(1).map(Rbo));
             bindTexture |g, a, _, _| g.bind_texture(a.u(0), a.id(1).map(Tex));
             bindVertexArray |g, a, _, _| g.bind_vertex_array(a.id(0).map(Vao));
             blendEquation |g, a, _, _| g.blend_equation(a.u(0));
+            blendFunc |g, a, _, _| g.blend_func(a.u(0), a.u(1));
             blendFuncSeparate |g, a, _, _| g.blend_func_separate(a.u(0), a.u(1), a.u(2), a.u(3));
             blitFramebuffer |g, a, _, _| g.blit_framebuffer(a.i(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9));
             bufferData |g, a, _, _| g.buffer_data_u8_slice(a.u(0), &bytes(a.0, 1), a.u(2));
+            bufferSubData |g, a, _, _| g.buffer_sub_data_u8_slice(a.u(0), a.i(1), &bytes(a.0, 2));
+            checkFramebufferStatus |g, a, _, r| r.set_uint32(g.check_framebuffer_status(a.u(0)));
             clear |g, a, _, _| g.clear(a.u(0));
             clearColor |g, a, _, _| g.clear_color(a.f(0), a.f(1), a.f(2), a.f(3));
+            colorMask |g, a, _, _| g.color_mask(a.0.get(0).is_true(), a.0.get(1).is_true(), a.0.get(2).is_true(), a.0.get(3).is_true());
             compileShader |g, a, _, _| g.compile_shader(Shad(a.id(0).unwrap()));
             createBuffer |g, _, _, r| r.set_uint32(g.create_buffer().unwrap().0.get());
             createFramebuffer |g, _, _, r| r.set_uint32(g.create_framebuffer().unwrap().0.get());
             createProgram |g, _, _, r| r.set_uint32(g.create_program().unwrap().0.get());
+            createRenderbuffer |g, _, _, r| r.set_uint32(g.create_renderbuffer().unwrap().0.get());
             createShader |g, a, _, r| r.set_uint32(g.create_shader(a.u(0)).unwrap().0.get());
             createTexture |g, _, _, r| r.set_uint32(g.create_texture().unwrap().0.get());
             createVertexArray |g, _, _, r| r.set_uint32(g.create_vertex_array().unwrap().0.get());
+            cullFace |g, a, _, _| g.cull_face(a.u(0));
             deleteBuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_buffer(Buf(n)) };
             deleteFramebuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_framebuffer(Fbo(n)) };
             deleteProgram |g, a, _, _| if let Some(n) = a.id(0) { g.delete_program(Prog(n)) };
+            deleteRenderbuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_renderbuffer(Rbo(n)) };
             deleteTexture |g, a, _, _| if let Some(n) = a.id(0) { g.delete_texture(Tex(n)) };
             deleteVertexArray |g, a, _, _| if let Some(n) = a.id(0) { g.delete_vertex_array(Vao(n)) };
+            depthFunc |g, a, _, _| g.depth_func(a.u(0));
+            depthMask |g, a, _, _| g.depth_mask(a.0.get(0).is_true());
             disable |g, a, _, _| g.disable(a.u(0));
             drawArrays |g, a, _, _| g.draw_arrays(a.u(0), a.i(1), a.i(2));
             drawArraysInstanced |g, a, _, _| g.draw_arrays_instanced(a.u(0), a.i(1), a.i(2), a.i(3));
+            drawBuffers |g, a, _, _| g.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1, glow::COLOR_ATTACHMENT2, glow::COLOR_ATTACHMENT3][..(a.i(0).clamp(0, 4) as usize)]);
+            drawElements |g, a, _, _| g.draw_elements(a.u(0), a.i(1), a.u(2), a.i(3));
+            drawElementsInstanced |g, a, _, _| g.draw_elements_instanced(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4));
             enable |g, a, _, _| g.enable(a.u(0));
             enableVertexAttribArray |g, a, _, _| g.enable_vertex_attrib_array(a.u(0));
+            finish |g, _, _, _| g.finish();
+            framebufferRenderbuffer |g, a, _, _| g.framebuffer_renderbuffer(a.u(0), a.u(1), a.u(2), a.id(3).map(Rbo));
             framebufferTexture2D |g, a, _, _| g.framebuffer_texture_2d(a.u(0), a.u(1), a.u(2), a.id(3).map(Tex), a.i(4));
             framebufferTextureLayer |g, a, _, _| g.framebuffer_texture_layer(a.u(0), a.u(1), a.id(2).map(Tex), a.i(3), a.i(4));
             generateMipmap |g, a, _, _| g.generate_mipmap(a.u(0));
@@ -317,11 +333,15 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             getUniformLocation |g, a, s, r| r.set_int32(g.get_uniform_location(Prog(a.id(0).unwrap()), &crate::js::s(s, a.0, 1)).map_or(-1, |u| u.0 as i32));
             linkProgram |g, a, _, _| g.link_program(Prog(a.id(0).unwrap()));
             pixelStorei |g, a, _, _| g.pixel_store_i32(a.u(0), a.i(1));
+            polygonOffset |g, a, _, _| g.polygon_offset(a.f(0), a.f(1));
+            renderbufferStorage |g, a, _, _| g.renderbuffer_storage(a.u(0), a.u(1), a.i(2), a.i(3));
+            renderbufferStorageMultisample |g, a, _, _| g.renderbuffer_storage_multisample(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4));
             scissor |g, a, _, _| g.scissor(a.i(0), a.i(1), a.i(2), a.i(3));
             shaderSource |g, a, s, _| g.shader_source(Shad(a.id(0).unwrap()), &crate::js::s(s, a.0, 1));
             texImage2D |g, a, _, _| g.tex_image_2d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), 0, a.u(5), a.u(6), glow::PixelUnpackData::Slice(a.0.get(7).is_array_buffer_view().then(|| bytes(a.0, 7)).as_deref()));
             texParameteri |g, a, _, _| g.tex_parameter_i32(a.u(0), a.u(1), a.i(2));
             texStorage3D |g, a, _, _| g.tex_storage_3d(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4), a.i(5));
+            texSubImage2D |g, a, _, _| g.tex_sub_image_2d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.u(6), a.u(7), glow::PixelUnpackData::Slice(Some(&bytes(a.0, 8))));
             texSubImage3D |g, a, _, _| g.tex_sub_image_3d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9), glow::PixelUnpackData::Slice(Some(&bytes(a.0, 10))));
             uniform1f |g, a, _, _| g.uniform_1_f32(a.at(0).as_ref(), a.f(1));
             uniform1i |g, a, _, _| g.uniform_1_i32(a.at(0).as_ref(), a.i(1));
@@ -332,6 +352,10 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
                 g.uniform_4_f32_slice(a.at(0).as_ref(), &v);
             } else {
                 g.uniform_4_f32(a.at(0).as_ref(), a.f(1), a.f(2), a.f(3), a.f(4));
+            };
+            uniformMatrix4fv |g, a, _, _| {
+                let v: Vec<f32> = bytes(a.0, 1).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                g.uniform_matrix_4_f32_slice(a.at(0).as_ref(), false, &v);
             };
             useProgram |g, a, _, _| g.use_program(a.id(0).map(Prog));
             vertexAttribDivisor |g, a, _, _| g.vertex_attrib_divisor(a.u(0), a.u(1));

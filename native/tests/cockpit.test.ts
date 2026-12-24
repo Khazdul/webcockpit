@@ -164,3 +164,20 @@ it('shows the hand on the top row of a floating pane without a border, also over
     expect(c['cursor']).toBe(id === 'comm' ? 'text' : 'default');
   }
 });
+
+it("a pane of the app's own is off and not in the settings until it is turned on", () => {
+  const id = scriptPaneId('desktop', 'room');
+  const before = JSON.stringify(store.get());
+  cockpit.add({ id, title: () => 'Room', render: () => void drawn.push(id) }, { app: { dock: 'float', rows: 10, cols: 30 } });
+  cockpit.flush();
+  expect(cockpit.isOn(id)).toBe(false);
+  cockpit.setOn(id, false);
+  expect(JSON.stringify(store.get())).toBe(before);
+  expect(drawn).not.toContain(id);
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  expect(drawn).toContain(id);
+  expect(box(id)).toMatchObject({ w: 32, h: 12 });
+  cockpit.setOn(id, false);
+  expect(cockpit.isOn(id)).toBe(false);
+});
