@@ -44,11 +44,18 @@ pub struct PaneBox {
     /// Glass: where all that is behind it is blurred.
     #[serde(default)]
     pub blur: Option<Rect>,
+    /// The sheets of its frame as they are to be: the painter is behind a frame that is dragged larger.
+    #[serde(default)]
+    pub frames: Vec<Awaited>,
     pub ops: Vec<Op>,
     /// Over its content, with the sheets `top/<id>/`.
     #[serde(default)]
     pub top: Vec<Op>,
 }
+
+/// A sheet's id, where it is to be, and its hood from its left side: logical px.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct Awaited(pub String, pub f32, pub f32, pub f32, pub f32, pub f32, pub f32);
 
 #[derive(Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct Layout {
@@ -223,6 +230,7 @@ impl Panes {
             if let Some([x, y, w, h]) = b.blur {
                 g.blur([x * grid.cw, grid.y0 + y * grid.ch, w * grid.cw, h * grid.ch]);
             }
+            g.awaited.clone_from(&b.frames);
             let mine = if b.win { "own/" } else { "pane/" };
             // (`over-…`: pictures over the pane's drawing, as the search on the map.)
             let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).map(|r| r.starts_with("over-"));
@@ -246,6 +254,7 @@ impl Panes {
                 g.lay(|p| p.id.strip_prefix("top/").and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             }
         }
+        g.awaited.clear();
         if win.is_empty() {
             draw_ops(g, &self.layout.over, 0.0, 0.0, grid);
         }
@@ -381,7 +390,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], blur: None, ops: vec![], top: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], blur: None, frames: vec![], ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![], None)]));
         p
