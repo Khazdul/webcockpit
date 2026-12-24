@@ -511,7 +511,7 @@ class Land implements Style {
         continue;
       }
       this.dusk.dress(common(pick(this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
-      this.drawThings(t, near, seen, t.how === 'tree' ? share : 1);
+      this.drawThings(t, near && (t.how !== 'tree' || px > 64), seen, t.how === 'tree' ? share : 1);
     }
     this.dusk.draw(view, common);
     // (Unit 7 is the fog's.)

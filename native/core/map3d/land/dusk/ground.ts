@@ -82,8 +82,7 @@ void main() {
       vec3 b = green > 0.5 ? a * mix(vec3(0.42, 0.48, 0.42), vec3(1.36, 1.33, 1.20), m.b) * (0.88 + 0.24 * m.a) : a * (0.62 + 0.72 * m.b) * mix(1.0, 1.10, step(0.94, m.a));
       if (green > 0.5) {
         // Tussocks, and small flowers here and there among them.
-        vec4 big = textureGrad(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), gx.yx * 0.62, gy.yx * 0.62);
-        b *= 0.66 + 0.72 * big.b;
+        if (uPx > 70.0) b *= 0.66 + 0.72 * textureGrad(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), gx.yx * 0.62, gy.yx * 0.62).b;
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
         float dot_ = step(0.90, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));

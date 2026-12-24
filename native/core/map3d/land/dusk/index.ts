@@ -180,7 +180,7 @@ export class Dusk {
   shadows(v: View, set: (p: Program) => Program): void {
     const p = set(this.dark.use()).set('uOpen', v.open);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) this.run(v.px > 60 ? t.near : t.far, t.start, v.seen);
+      if (!/:(floor|rug|flowers)$/.test(t.key)) this.run(v.px > 150 ? t.near : t.far, t.start, v.seen);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */
@@ -194,7 +194,7 @@ export class Dusk {
   }
   draw(v: View, common: (p: Program) => Program): void {
     const p = this.dress(common(this.prog), v.light).set('uOpen', v.open);
-    this.each(p, v, (t) => this.run(v.near ? t.near : t.far, t.start, v.seen));
+    this.each(p, v, (t) => this.run(v.px > 72 ? t.near : t.far, t.start, v.seen));
   }
   /** Last of all, over the land. */
   glows(v: View, common: (p: Program) => Program, right: readonly number[], up: readonly number[], eye: readonly number[]): void {
