@@ -276,12 +276,18 @@ export class MapView implements Pane {
     if (this.handed) this.forwarder.onConn({ state: 'connecting', prev: 'idle' });
     this.handed = false;
     this.forwarder.resync();
+    // The rooms gone through while the map loaded: their exits lines wait too.
+    for (const m of this.passed.splice(0)) this.forwarder.onGmcp(m);
     for (const m of this.last.values()) this.forwarder.onGmcp(m);
   }
+  /** Rooms left before the map had loaded, as many as the window has lines that may get more (app/src/output.rs `anchor`). */
+  private readonly passed: BusEvents['gmcp'][] = [];
   /** The last messages that say who and where the player is. */
   private readonly last = new Map<string, BusEvents['gmcp']>();
   keep(key: string, m: BusEvents['gmcp']): void {
     if (key !== 'room.info' && key !== 'char.statusvars') return;
+    const left = this.last.get(key);
+    if (left && key === 'room.info' && thread.state === 'loading' && this.passed.push(left) > 7) this.passed.shift();
     this.last.delete(key);
     this.last.set(key, m);
     if (key === 'room.info' && this.sent === '' && !this.forwarding.length) this.sync();
@@ -317,7 +323,8 @@ export class MapView implements Pane {
           if (!info) continue;
           // (First what is on the line itself.)
           if (n.exits) this.env.exits.hints(info, n.exits as ExitHint[]);
-          notes.note(info, n.note);
+          // (Room notes are the map pane's, as before: none while it is off.)
+          if (this.sent !== '') notes.note(info, n.note);
         }
         return;
       case 'status':
