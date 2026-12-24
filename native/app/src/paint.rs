@@ -329,7 +329,7 @@ fn tree(text: &str, scale: f32, held: &Held) -> Option<usvg::Tree> {
     let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
     usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
-        eprintln!("{text}"); // (what a sheet says may be private: not in the file)
+        crate::log::err(text); // (what a sheet says may be private: not in the file)
         crate::log::say(&format!("a sheet: {e}"));
     }).ok()
 }

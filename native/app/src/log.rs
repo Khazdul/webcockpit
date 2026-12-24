@@ -49,8 +49,12 @@ pub fn start(dir: &Path) {
 
 /// On stderr as it is, in the file cleaned.
 pub fn say(text: &str) {
-    eprintln!("{text}");
+    err(text);
     note(text);
+}
+/// Only on stderr. `eprintln!` ends the app when stderr cannot be written (a full disk under the file it goes to).
+pub fn err(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
 /// Only in the file.
 pub fn note(text: &str) {
@@ -60,7 +64,7 @@ pub fn note(text: &str) {
 }
 /// The app ends right after.
 pub fn last(text: &str) {
-    eprintln!("{text}");
+    err(text);
     put(&clean(text));
 }
 
