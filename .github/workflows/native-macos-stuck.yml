@@ -1,4 +1,4 @@
-# Temporary (native/macos): the scene `play` many times on several Macs, the released app and this one.
+# Temporary (native/macos): the scene `play` many times on several Macs, the released app with its ANGLE and with ours of today.
 name: native-macos-play
 on:
   push:
@@ -10,7 +10,24 @@ concurrency:
   group: native-macos-play
   cancel-in-progress: true
 jobs:
+  angle:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - id: angle
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - if: steps.angle.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          native/platforms/macos/angle/build.sh arm64 angle-arm64
+      - uses: actions/upload-artifact@v7
+        with: { name: angle, path: angle-arm64, retention-days: 1 }
   macos:
+    needs: angle
     strategy:
       fail-fast: false
       matrix: { n: [1, 2, 3, 4, 5, 6] }
@@ -20,28 +37,23 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 26 }
-      - run: npm ci
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            native/app/target
-          key: native-macos-${{ hashFiles('native/app/Cargo.lock') }}
+      - uses: actions/download-artifact@v8
+        with: { name: angle, path: angle-arm64 }
       - run: |
           curl -fsSL -o app.zip https://github.com/Khazdul/webcockpit/releases/download/native-v0.1.0/MUME-Cockpit-macos-arm64.zip
           mkdir app && ditto -x -k app.zip app
-          (cd native/app && cargo build --release --locked)
-          cp -R app new && cp native/app/target/release/mumecockpit "new/MUME Cockpit.app/Contents/MacOS/mumecockpit"
-          codesign --force --sign - "new/MUME Cockpit.app"
+          cp -R app new && cp angle-arm64/*.dylib "new/MUME Cockpit.app/Contents/Frameworks/"
+          codesign --force --deep --sign - "new/MUME Cockpit.app"
+          shasum {app,new}"/MUME Cockpit.app/Contents/Frameworks/libGLESv2.dylib"
           swift native/platforms/macos/tools/big-screen.swift
+          cd native/reference
+          for i in $(seq 10 33); do cp scenes/play.txt "scenes/play$i.txt"; cp play.png "play$i.png"; done
       - run: |
-          echo "RESULT mac: $(sysctl -n machdep.cpu.brand_string hw.model hw.cpufamily hw.optional.arm.FEAT_BF16 hw.optional.arm.FEAT_SME kern.osversion | tr '\n' ' ')"
-          names=$(printf 'play %.0s' $(seq 24))
+          names=$(for i in $(seq 10 33); do echo "play$i"; done)
           for k in app new; do
             node native/tools/scenes.mjs --app "$k/MUME Cockpit.app/Contents/MacOS/mumecockpit" --out "out/$k" --jobs 2 $names > "$k.log" &
           done
           wait || true
-          for k in app new; do sort "$k.log" | grep play | uniq -c | sed "s/^/RESULT $k /"; done
+          for k in app new; do sed "s/^/RESULT $k /" "$k.log"; done
       - uses: actions/upload-artifact@v7
         with: { name: 'play-${{ matrix.n }}', path: out, retention-days: 3 }
