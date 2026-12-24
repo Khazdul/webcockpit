@@ -90,6 +90,8 @@ export class SkyState {
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
+  /** The colour of what is in the air (drops, flakes, mist, dust): bright by day, silver by the moon, amber where there is a torch. */
+  air: Rgb = [0.7, 0.77, 0.85];
   /** How much of the sky is covered (0 to 1), and how grey it is. */
   cover = -1;
   grey = 0;
@@ -320,6 +322,10 @@ export class SkyState {
     this.ambient = mix3(night, dayAmb, this.day);
     if (turn) this.ambient = mix3(this.ambient, times(turn.kind === 'rise' ? [0.62, 0.42, 0.52] : [0.6, 0.34, 0.42], 0.75), turn.palette * 0.7);
     this.ambient = times(this.ambient, this.out * (1 - 0.6 * this.spell));
+    const lit = mix3(mix3([0.34, 0.41, 0.52], [0.56, 0.68, 0.9], this.moonlit * (0.35 + 0.65 * moon.phase)), [0.72, 0.79, 0.87], this.day);
+    this.air = mix3(lit, [0.88, 0.62, 0.36], this.mix.torch * (0.55 - 0.45 * this.day));
+    if (turn) this.air = mix3(this.air, mix3(this.ambient, sun.color, 0.6), turn.palette * 0.6);
+    this.air = mix3(this.air, [0.4, 0.1, 0.12], this.spell * 0.6);
   }
 
   private windStep(dt: number): void {

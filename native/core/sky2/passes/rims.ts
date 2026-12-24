@@ -45,15 +45,17 @@ void main() {
   // Round iron: brightest a third in from the outer edge.
   vec2 in_ = vec2(how.x > 0.0 ? pane.x + pane.z - p.x : p.x - pane.x, how.y > 0.0 ? pane.y + pane.w - p.y : p.y - pane.y);
   float x = (abs(how.x) > 0.5 ? in_.x : in_.y) / max(how.z, 1.0);
-  float body = glass ? 1.0 : 0.45 + 0.75 * exp(-pow((x - 0.32) / 0.22, 2.0));
+  float body = glass ? 1.0 : how.w == 1.0 ? 0.42 : 0.45 + 0.75 * exp(-pow((x - 0.32) / 0.22, 2.0));
   if (uRayK.a > 0.001) {
     float r = soft(uRays, p / uSize).r;
     l += uRayK.rgb * uRayK.a * (glass ? r * 0.055 : (pow(r, 1.25) * 1.15 + r * 0.12));
   }
   if (uMoonAt.w > 0.002 && !glass) l += vec3(0.66, 0.78, 1.0) * uMoonAt.w * band(p.x) * (0.55 * along(uMoonAt.xy, uMoonAt.z * 1.6) + 0.14 * along(uMoonAt.xy, uMoonAt.z * 6.0));
   if (uFlash.z > 0.003) {
-    float d = length((p - uFlash.xy) * vec2(1.0, 0.8)) / uSize.x;
-    l += vec3(0.78, 0.85, 1.0) * uFlash.z * band(p.x) * (glass ? 0.05 : 0.95) * exp(-d * 2.6);
+    vec2 v = (uFlash.xy - p) / uSize.x; float d = length(v * vec2(1.0, 0.8));
+    // The edges that face it most.
+    float face = how.w == 3.0 ? 0.8 : 0.35 + 0.65 * sat(0.35 + dot(normalize(v + 1e-4), how.xy));
+    l += vec3(0.78, 0.85, 1.0) * uFlash.z * band(p.x) * (glass ? 0.05 : 1.1 * face) * exp(-d * 5.5);
   }
   for (int i = 0; i < int(uSparks); i++) {
     vec4 s = uSpark[i];
@@ -91,7 +93,7 @@ export class Rims implements Pass {
         q.push(p.x, p.y + p.h - b, p.w, b, ...box(p), 0, 1, b, 0);
         q.push(p.x, p.y + b, b, p.h - 2 * b, ...box(p), -1, 0, b, 0);
         q.push(p.x + p.w - b, p.y + b, b, p.h - 2 * b, ...box(p), 1, 0, b, 0);
-        if (p.plate) q.push(p.plate.x, p.y + b, p.plate.w, p.plate.y1 - p.y - b, ...box(p), 0, -1, p.plate.y1 - p.y, 1);
+        if (p.plate) q.push(p.plate.x, p.y + b, p.plate.w, p.plate.y1 - p.y - b, p.plate.x, p.y, p.plate.w, p.plate.y1 - p.y, 0, -1, p.plate.y1 - p.y, 1);
       }
       if (!p.clear) q.push(p.x + b, p.y + b, p.w - 2 * b, p.h - 2 * b, ...box(p), 0, -1, b, 2);
     }

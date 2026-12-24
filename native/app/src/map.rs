@@ -284,6 +284,7 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             bindFramebuffer |g, a, _, _| g.bind_framebuffer(a.u(0), a.id(1).map(Fbo));
             bindTexture |g, a, _, _| g.bind_texture(a.u(0), a.id(1).map(Tex));
             bindVertexArray |g, a, _, _| g.bind_vertex_array(a.id(0).map(Vao));
+            blendEquation |g, a, _, _| g.blend_equation(a.u(0));
             blendFuncSeparate |g, a, _, _| g.blend_func_separate(a.u(0), a.u(1), a.u(2), a.u(3));
             blitFramebuffer |g, a, _, _| g.blit_framebuffer(a.i(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9));
             bufferData |g, a, _, _| g.buffer_data_u8_slice(a.u(0), &bytes(a.0, 1), a.u(2));

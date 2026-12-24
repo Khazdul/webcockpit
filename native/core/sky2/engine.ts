@@ -51,6 +51,9 @@ export class Sky2 {
   private readonly d: Draw;
   private readonly own = new Map<string, Target>();
   private readonly mask: Program;
+  private readonly whole: Program;
+  /** When each picture was last asked for (`Draw.no`). */
+  private readonly asked = new Map<string, number>();
   private wants = new Map<Pass, number>();
   private focused = true;
   private visible = true;
@@ -84,6 +87,7 @@ export class Sky2 {
         const { W, H } = this.s.geom;
         const [w, hh] = [Math.max(1, Math.ceil(W * k)), Math.max(1, Math.ceil(H * h * k))];
         const had = this.own.get(name);
+        this.asked.set(name, this.d.no);
         if (had && had.w === w && had.h === hh) return had;
         free(had ?? null);
         const t = target(w, hh, k);
@@ -100,9 +104,14 @@ export class Sky2 {
         g.clear(g.COLOR_BUFFER_BIT);
       },
       blend: (b: Blend) => blend(b),
+      show: (t, k) => {
+        this.whole.use(this.d, { uK: k }, [t.tex]);
+        full(this.d.to);
+      },
     };
     // The rows of the prompt and the input stay as they are (protocol `protect`).
     this.mask = new Program('mask', 'uniform vec2 uFade; void main() { float a = sat((P.y - uFade.x) / max(uFade.y - uFade.x, 1.0)); o = vec4(0.0, 0.0, 0.0, a); }');
+    this.whole = new Program('whole', 'uniform sampler2D uPic; uniform float uK; void main() { o = textureLod(uPic, P / uSize, 0.0) * uK; }', undefined, ['uPic']);
     this.list = list ?? passes();
   }
   private scale: number;
@@ -237,7 +246,9 @@ export class Sky2 {
       if (d.to !== front) d.into(front);
     });
     if (!this.frontEmpty) this.fade(front, protect);
+    d.blend('over');
     this.empty = fps === 0;
+    if (d.no % 200 === 0) for (const [name, no] of this.asked) if (d.no - no > 200) free(this.own.get(name) ?? null), this.own.delete(name), this.asked.delete(name);
   }
   private fade(to: Target, p: Geometry['protect']): void {
     const { d } = this;

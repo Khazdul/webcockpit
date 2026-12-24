@@ -33,7 +33,7 @@ float shape(vec3 p, float near) {
   // Where there are clouds at all: great patches with openings between, and smaller ones in them.
   vec2 w = p.xz * 0.060 + 0.13;
   float map = textureLod(uNoise, w, 0.0).r * 0.62 + textureLod(uNoise, w * 2.3 + 0.31, 0.0).g * 0.38;
-  float need = mix(0.70, 0.16, uCover.x);
+  float need = mix(0.70, 0.30, min(uCover.x / 0.88, 1.0)) - 0.55 * smoothstep(0.86, 1.0, uCover.x);
   float here = smoothstep(need - 0.06, need + 0.24, map);
   if (here <= 0.0) return 0.0;
   // Flat below, heaped above; the higher the thicker they are.
@@ -92,7 +92,7 @@ void main() {
   float a = 1.0 - through;
   if (a < 0.002) { o = vec4(0.0); return; }
   float far = smoothstep(uFar * 0.18, uFar, depth / max(seen, 1e-3));
-  a *= 1.0 - smoothstep(uFar * 0.7, uFar * 1.3, t0);
+  a *= 1.0 - smoothstep(uFar * 0.45, uFar * 1.25, t0);
   // (By the share that is hidden, and as roots: eight bits are enough so.)
   o = vec4(sqrt(sat(sun / seen / 2.4)) * a, sqrt(sat(sky / seen)) * a, far * a, a);
   o += (grain(gl_FragCoord.xy + 31.0) - 0.5) / 255.0;
@@ -124,7 +124,7 @@ void main() {
   if (uFlash.z > 0.0) {
     // The flash is inside: near it all of the cloud glows, further off only what sees it.
     vec2 g = (p - uFlash.xy) / uSize.x * vec2(1.0, 1.35); float r = dot(g, g);
-    c += vec3(0.74, 0.82, 1.0) * uFlash.z * (1.15 * exp(-r * 60.0) + 0.42 * exp(-r * 9.0)) * (0.10 + 1.25 * sky * sky);
+    c += vec3(0.74, 0.82, 1.0) * uFlash.z * (1.25 * exp(-r * 55.0) + 0.60 * exp(-r * 8.0) + 0.10) * (0.08 + 1.35 * sky * sky);
   }
   // Never above what the text can bear.
   float l = luma(c); c *= min(1.0, (l < uMost * 0.6 ? l : uMost * (1.0 - 0.4 * exp(-(l - uMost * 0.6) / (uMost * 0.4)))) / max(l, 1e-4));
@@ -158,7 +158,7 @@ const PART = 0.6;
 /** A key is made in so many strips, one a picture. */
 const STRIPS = 12;
 /** What of a cloud's brightest places is let through (linear to the eye, 0 to 1), by day. */
-const MOST = 0.62;
+const MOST = 0.58;
 
 interface Key {
   pic: Target;
@@ -239,9 +239,9 @@ export class Clouds implements Pass {
     d.into(pic, true);
     d.blend('none');
     // Under a grey sky less comes straight and more from all round.
-    const dayLit = s.day * lerp(0.62, 0.16, g) + (t ? t.glow * 0.62 * (1 - 0.5 * g) : 0);
+    const dayLit = s.day * lerp(0.60, 0.24, g) + (t ? t.glow * 0.62 * (1 - 0.5 * g) : 0);
     const nightLit = s.moon.show * (0.15 + 0.85 * s.moon.phase) * 0.30 * (1 - 0.4 * g);
-    let shade = mix3(mix3([0.035, 0.043, 0.07], [0.075, 0.095, 0.15], s.moonlit * (0.25 + 0.75 * s.moon.phase)), mix3([0.36, 0.43, 0.55], [0.40, 0.43, 0.48], g), s.day);
+    let shade = mix3(mix3([0.035, 0.043, 0.07], [0.075, 0.095, 0.15], s.moonlit * (0.25 + 0.75 * s.moon.phase)), mix3([0.38, 0.45, 0.57], [0.50, 0.54, 0.60], g), s.day);
     if (t) shade = mix3(shade, mix3(t.kind === 'rise' ? [0.36, 0.24, 0.34] : [0.34, 0.18, 0.27], times(shade, 0.8), t.kind === 'rise' ? sst(0.55, 1, t.p) : sst(0.7, 1, t.p)), t.palette * 0.9);
     shade = mix3(shade, [0.13, 0.02, 0.03], s.spell * 0.7);
     // Bad weather is darker below.
@@ -249,7 +249,7 @@ export class Clouds implements Pass {
     const air: Rgb = t ? mix3(times(s.ambient, 0.5), times(s.sun.color, 0.5), t.palette * 0.45) : times(s.ambient, 0.55);
     this.shown.use(d, {
       uHorizon: horizon, uGone: [this.far.x - was.x, this.far.z - was.z, this.far.x - now.x, this.far.z - now.z], uMix: sst(0, STRIPS, this.strip), uPart: PART,
-      uAll: s.out * (1 - 0.3 * s.mix.fog) * sst(0.01, 0.12, s.cover), uLit: times(s.light.color, Math.max(dayLit, nightLit)), uShade: shade, uAir: air, uMost: MOST,
+      uAll: s.out * (1 - 0.3 * s.mix.fog) * sst(0.01, 0.12, s.cover), uLit: times(t ? s.light.color : mix3(s.light.color, [1, 1, 1], 0.6 * s.day), Math.max(dayLit, nightLit)), uShade: shade, uAir: air, uMost: MOST,
     }, [was.pic.tex, now.pic.tex]);
     full(pic);
     d.left.clouds = pic;
