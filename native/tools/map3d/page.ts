@@ -11,13 +11,26 @@ import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
 import type { FogLook } from '../../core/lab';
 import type { Drawing } from '../../core/map3d/labels';
+import { wayTo } from '../../core/map-find';
+import { PINS, PIN_COLORS } from '../../core/own-notes';
+import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
 
 const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-/** Reads back the one kind of SVG labels.ts writes. */
+/** The signs of guide.ts, drawn beforehand (a page draws an SVG in its own time). */
+const signs = new Map<string, HTMLImageElement>();
+const readySigns = (names: readonly string[]): Promise<unknown> => Promise.all(names.map(signSvg).filter((s) => !signs.has(s)).map(async (s) => {
+  const i = new Image();
+  i.src = `data:image/svg+xml,${encodeURIComponent(s)}`;
+  await i.decode();
+  signs.set(s, i);
+}));
+/** Reads back the one kind of SVG labels.ts writes, and the signs. */
 const drawing: Drawing = (svg, w, h) => {
   pad.canvas.width = w;
   pad.canvas.height = h;
+  const sign = signs.get(svg);
+  if (sign) pad.drawImage(sign, 0, 0, w, h);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
@@ -43,6 +56,9 @@ const drawing: Drawing = (svg, w, h) => {
   return { width: w, height: h, data };
 };
 
+// (The flat map's signs ask the app's own way: map-over.ts.)
+Object.assign(globalThis, { host: { drawing: (svg: string, w: number, h: number) => { const p = drawing(svg, w, h); return [p.width, p.height, p.data]; } } });
+
 interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
@@ -58,6 +74,8 @@ interface Shot {
   sky?: Partial<typeof NOON>;
   you?: boolean;
   path?: number;
+  /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
+  way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
   /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
   fog?: FogLook;
@@ -154,7 +172,17 @@ Object.assign(window, {
       q = map.outTo[map.outStart[q * 7 + d]!]!;
       path.push(q);
     }
-    const scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    let scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
+    if (o.way) {
+      const w0 = performance.now();
+      const rooms = wayTo(map, room, find(o.way))?.rooms ?? [];
+      const wayMs = performance.now() - w0;
+      scene = { ...scene, route: { rooms, ...(o.light === undefined ? {} : { light: o.light }) } };
+      console.log(`way: ${rooms.length} rooms in ${wayMs.toFixed(1)} ms`);
+    }
+    if (o.pins) scene = { ...scene, pins: Array.from({ length: o.pins }, (_, i) => ({ room: (scene.route?.rooms ?? [room])[i * 5 + 3] ?? (room + i * 7) % map.roomCount, pin: PINS[i % PINS.length]!, color: PIN_COLORS[i % PIN_COLORS.length]! })) };
+    if (o.spot) scene = { ...scene, spot: { room: find(o.spot), grown: 1 } };
+    await readySigns(['goal', 'up', 'down', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
     if (o.fog) {
       clock = 1e6;
       const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
@@ -193,7 +221,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

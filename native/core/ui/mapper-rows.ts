@@ -63,6 +63,10 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
   p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));
   p.setting('Hover text size', (x, y) => p.segmented('hover-size', x, y, SIZES, m.hoverSize, (hoverSize) => store.update({ mapper: { hoverSize } })));
+  const next = p.y;
+  p.setting('Search button', (x, y) => p.toggle('map-search', x, y, l.search, (search) => (lab.update({ map: { search } }), p.p.ui.changed())), { wide: at.w / 2 });
+  p.y = next;
+  p.setting('My pins', (x, y) => p.toggle('map-pins', x, y, l.pins, (pins) => (lab.update({ map: { pins } }), p.p.ui.changed())), { from: at.x + at.w / 2, wide: at.w / 2 });
   p.setting('Background colour', (x, y) =>
     p.dropdown('mapbg', x, y, MAP_BACKGROUNDS.map((c) => ({ value: c.hex, label: c.name, swatch: c.hex })), mapBgChoice(m.background), (background) => store.update({ mapper: { background } })),
   );

@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { DIR_COUNT, type MapData } from '../../src/map/model';
+import { readMm2 } from '../../src/map/mm2';
+import { findRooms, stepOf, wayFrom, wayTo } from '../core/map-find';
+import { ribbon, threadOf } from '../core/map-over';
+import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../core/own-notes';
+import { stepWords } from '../core/ui/map-card';
+
+const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
+const here = map.names.indexOf('Sign of the Prancing Pony Inn');
+const none = new Map<number, OwnNote>();
+const find = (text: string, more: object = {}, own = none) => findRooms(map, { text, ...more }, here, own);
+
+it('finds names, notes, doors, contents and flags at once, the nearest first', () => {
+  expect(find('smith').hits.slice(0, 2).map((h) => h.name)).toEqual(['Armour Shop', 'Weapon Shop']);
+  expect(find('athelas').hits.every((h) => h.why?.k === 'note' || h.why?.k === 'contents')).toBe(true);
+  expect(find('trapdoor').hits[0]!.why).toMatchObject({ k: 'door' });
+  const steps = find('trapdoor').hits.map((h) => h.steps ?? Infinity);
+  expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  // Every word, each in any of them.
+  expect(find('bree inn').hits.map((h) => h.name)).toContain('Sign of the Prancing Pony Inn');
+  expect(find('xyzzy')).toMatchObject({ hits: [], total: 0 });
+  expect(find(' ')).toMatchObject({ hits: [], total: 0 });
+});
+it('looks in the descriptions only when nothing else has it', () => {
+  expect(find('magnificent scenery overwhelms').hits[0]!.why?.k).toBe('desc');
+});
+it('takes a quick choice with or without words', () => {
+  const inn = find('', { pick: 'inn' });
+  expect(inn.hits[0]).toMatchObject({ name: 'Lodging Foyer', steps: 2, dirs: '2n' });
+  expect(find('river', { pick: 'inn' }).total).toBeLessThan(inn.total);
+});
+it("finds the player's own notes, and says that they are", () => {
+  const n: OwnNote = { id: 1, text: 'Grim ale', pin: 'star', color: 1, ...roomKey(map, here) };
+  const own = new Map([[here, n]]);
+  expect(find('grim', {}, own).hits[0]).toMatchObject({ room: here, why: { k: 'own', text: 'Grim ale' } });
+  expect(find('', { pick: 'mine' }, own).total).toBe(1);
+});
+it('works without a place to stand', () => {
+  const f = findRooms(map, { text: 'prancing' }, null, none);
+  expect(f.total).toBeGreaterThan(0);
+  expect(f.hits[0]).toMatchObject({ steps: null, dirs: null });
+});
+
+it('gives a way whose every step is an exit, and follows it', () => {
+  const shop = find('weapon shop').hits[0]!;
+  const way = wayTo(map, here, shop.room)!;
+  expect(way.dirs).toBe('5s w');
+  expect(way.rooms).toHaveLength(way.steps.length + 1);
+  way.rooms.slice(1).forEach((r, i) => expect(stepOf(map, way.rooms[i]!, r)?.dir).toBe(way.steps[i]!.dir));
+  expect(wayFrom(map, way, here)).toBe(way);
+  expect(wayFrom(map, way, way.rooms[2]!)!.dirs).toBe('3s w');
+  // Beside it: a new one from there.
+  const off = [...Array(DIR_COUNT).keys()].flatMap((d) => Array.from(map.outTo.slice(map.outStart[way.rooms[2]! * DIR_COUNT + d]!, map.outStart[way.rooms[2]! * DIR_COUNT + d + 1]!))).find((r) => !way.rooms.includes(r))!;
+  const again = wayFrom(map, way, off)!;
+  expect([again.rooms[0], again.to]).toEqual([off, shop.room]);
+  expect(wayFrom(map, way, shop.room)!.steps).toEqual([]);
+});
+it('tells the next step', () => {
+  expect(stepWords([{ dir: 1 }, { dir: 1 }, { dir: 3 }])).toEqual({ main: 'South 2 times', on: '', then: 'then west' });
+  expect(stepWords([{ dir: 5, door: 'trapdoor', hidden: true }, { dir: 0 }, { dir: 0 }])).toEqual({ main: 'Down', on: 'hidden door: trapdoor', then: 'then 2 north' });
+  // A door in a run is a step of its own.
+  expect(stepWords([{ dir: 0 }, { dir: 0, door: '' }]).then).toBe('then north');
+  expect(stepWords([{ dir: 2 }]).then).toBe('then you are there');
+});
+it('draws a line through the rooms, its corners rounded', () => {
+  const line = threadOf([[0, 0, 0], [0, 1, 0], [1, 1, 0], [9, 1, 0]]);
+  expect(line[0]!.p).toEqual([0, 0, 0]);
+  expect(line.at(-1)).toEqual({ p: [9, 1, 0], s: 10 });
+  expect(line.some((q) => q.p[0] === 0 && q.p[1] === 1)).toBe(false);
+  const v = ribbon(line);
+  expect(v).toHaveLength((line.length - 1) * 6 * 8);
+  expect(v.every(Number.isFinite)).toBe(true);
+  // Straight up: no length on the map, and no holes in the numbers.
+  expect(ribbon(threadOf([[0, 0, 0], [0, 0, 1], [0, 1, 1]])).every(Number.isFinite)).toBe(true);
+});
+
+it('keeps notes in a file, and finds their rooms in another map', () => {
+  let file = '';
+  const own = new OwnNotes(null, (t) => (file = t));
+  own.set(here, roomKey(map, here, 77), { text: ' Two\n lines ', pin: 'danger' });
+  own.set(3, roomKey(map, 3), {});
+  own.remove(3);
+  const back = new OwnNotes(file, () => {});
+  expect(back.all()).toHaveLength(1);
+  const [n] = back.all();
+  expect(n).toMatchObject({ text: 'Two lines', pin: 'danger', server: map.serverId[here] || 77 });
+  expect(findRoom(map, n!)).toBe(here);
+  // Its id is not in the map: the name and the description find it, and of several alike the nearest.
+  expect(findRoom(map, { ...n!, server: 0 })).toBe(here);
+  expect(findRoom(map, { ...n!, server: 0, hash: 1 })).toBe(here);
+  expect(findRoom(map, { ...n!, server: 0, hash: 1, x: n!.x + 500 })).toBe(null);
+  back.placed([[n!.id, here]]);
+  // The colour follows the kind until one is chosen.
+  expect(back.set(here, roomKey(map, here), { pin: 'flag' }).color).toBe(0x57a6e8);
+  back.set(here, roomKey(map, here), { color: 0xefe6d2 });
+  expect(back.set(here, roomKey(map, here), { pin: 'star' }).color).toBe(0xefe6d2);
+  expect(ownRows(back.in(here))[0]!.segs.map((s) => s.text).join('')).toBe('My note: Two lines');
+  expect(ownRows({ text: '' })).toEqual([]);
+});
+it('does not lose a file it cannot read', () => {
+  expect(new OwnNotes('{ broken', () => {}).spoilt).toBe('{ broken');
+});
