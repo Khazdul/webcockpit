@@ -32,6 +32,9 @@ Chosen from the pictures, 2026-12-24:
 - Map layers: slanting bands where they overlap (A); no layer is missing.
 - The Room pane changes by itself between cards and rows; no weapons.
 - The route: a glowing thread with pins (A). A room's card opens by a right-click only.
+- Weather, the owner's rule: "Weather effects that come behind the text must not make the text too hard to read. Weather
+  effects shall complement the text." The rich is where no text is; under the lines only a suspicion.
+- The cave: only a hint (B).
 
 ## Rules for every track
 
@@ -79,7 +82,7 @@ Chosen from the pictures, 2026-12-24:
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
 | life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
 | place | cave, building, town, forest in the whole client; the map's fading outside | at work |
-| fog | fog of war | at work |
+| fog | fog of war | done on `native/lab-fog`, notes in `lab/fog.md` |
 
 ## Known
 

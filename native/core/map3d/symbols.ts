@@ -105,6 +105,7 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
+uniform float uInk;
 in vec2 vQ;
 in vec2 vUv;
 flat in float vSeen;
@@ -116,9 +117,15 @@ void main() {
   float disc = 1.0 - smoothstep(0.96 - w, 0.96, d), rim = disc * smoothstep(0.86 - w, 0.86, d);
   vec4 k = vec4(vGround * disc, disc) * 0.94;
   k = mix(k, vec4(mix(vGround, vec3(1.0, 0.93, 0.78), 0.62), 1.0), rim * 0.85);
+  if (uInk > 0.5) {
+    // Paper, a rim of the kind's colour, and the picture in ink.
+    k = vec4(vec3(0.80, 0.66, 0.44) * disc, disc) * 0.9;
+    k = mix(k, vec4(mix(vec3(0.16, 0.09, 0.05), vGround * 1.5, 0.6), 1.0), rim * 0.9);
+  }
   k = k * smoothstep(1.0, 1.0 - w, d);
   vec2 q = abs(vQ * 1.42);
   vec4 t = texture(uTex, vUv) * step(max(q.x, q.y), 1.0);
+  if (uInk > 0.5) t.rgb = mix(vec3(0.17, 0.10, 0.06) * t.a, t.rgb * 0.62, 0.45);
   o = (t + k * (1.0 - t.a)) * vSeen;
 }`);
     this.mesh = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4], [2, 3], [3, 3]]);
@@ -171,7 +178,10 @@ void main() {
     this.rooms = Int32Array.from(out);
   }
 
-  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number): void {
+  /** With ink on paper (style.ts `Look.ink`). */
+  ink = false;
+
+  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null = null): void {
     if (!this.tex || cam.scale < FROM) return;
     const { map } = o;
     const { rooms, v } = this;
@@ -189,6 +199,7 @@ void main() {
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
       const all = cam.scale >= ALL || r === this.hover;
       if (!all && rank(NAMES[rooms[i + 1]!]!) > MATTERS) continue;
+      if (fog && fog.at(x, y) <= 0.55) continue; // (Not told, as the names.)
       const s = all && cam.scale >= ALL ? Math.min(17, cam.scaleAt(p.d) * 0.17) : Math.min(13, Math.max(8, cam.scaleAt(p.d) * 0.25));
       const n = !all || rooms[i + 2]! < 0 ? 1 : rooms[i + 3]! < 0 ? 2 : 3;
       for (let k = 0; k < n; k++) {
@@ -199,7 +210,7 @@ void main() {
     if (!v.n) return;
     const { gl } = this;
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w, cam.h).tex('uTex', 0, this.tex);
+    this.prog.use().set('uSize', cam.w, cam.h).set('uInk', this.ink ? 1 : 0).tex('uTex', 0, this.tex);
     this.mesh.give(v.data).draw();
   }
   dispose(): void {

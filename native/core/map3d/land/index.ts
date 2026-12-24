@@ -569,7 +569,8 @@ class Land implements Style {
       common(pick(this.things, t)).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
       this.drawThings(t, near, seen, t.how === 'tree' ? share : 1);
     }
-    common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 7, b.sides);
+    // (Unit 7 is the fog's.)
+    common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(this.ground, sheetOf, seen);
 
     // (Under what is laid on the ground: a way through the mist is still seen.)

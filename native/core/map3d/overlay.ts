@@ -256,6 +256,7 @@ void main() {
     this.symbols.setWorld(o);
     this.own = height;
     this.look = look;
+    this.symbols.ink = look.ink === true;
     this.labels.setWorld(o, height, look.hands);
     this.walkers.clear();
     this.you = null;
@@ -404,7 +405,7 @@ void main() {
   }
 
   /** In front of all: tokens, names, arrows to what is outside, the compass. The map's own picture is bound. True: something moves. */
-  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number): boolean {
+  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number } | null = null): boolean {
     const o = this.world;
     const { gl } = this;
     const c = this.counts;
@@ -503,9 +504,9 @@ void main() {
       this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
       this.signs.give(v).draw();
     };
-    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y));
+    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog);
     draw(this.signV.data);
-    const on = this.labels.draw(cam, tags, dt, hush, layer);
+    const on = this.labels.draw(cam, tags, dt, hush, layer, fog);
     if (quads.length) {
       for (const k of quads) {
         if (k.plus > 0) c.plus++;

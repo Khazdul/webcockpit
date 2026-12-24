@@ -3,6 +3,7 @@
 // names and compass on top.
 
 import type { Scene } from '../../../src/map/scene';
+import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
 import type { Drawing, Hand, HandName } from './labels';
@@ -29,6 +30,8 @@ export interface Frame {
   back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
+  fog: FogNow | null;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }
@@ -41,6 +44,8 @@ export interface Look {
   ring?: readonly [number, number, number];
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
+  /** The rooms' symbols are drawn with ink, on small pieces of paper. */
+  ink?: boolean;
 }
 
 export interface Style {
