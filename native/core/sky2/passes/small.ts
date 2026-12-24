@@ -1,7 +1,6 @@
 // Small things that happen by themselves: a snail on the iron after rain, a
-// ladybird, a butterfly that rests, a dragonfly by water, a mouse indoors, a
-// bat asleep in a cave, eyes in the dark, smoke rings, a feather, fires on a
-// far hill, a light that goes round the irons. What comes when is life/plan.ts's;
+// ladybird, a butterfly that rests, a dragonfly by water, eyes in the
+// dark, a feather, fires on a far hill, a light that goes round the irons. What comes when is life/plan.ts's;
 // none stands before what is written or before the map (life/clear.ts), all
 // of them mind the text that comes, and all have the light of where they are.
 
@@ -32,15 +31,9 @@ export function lightAt(s: SkyState, x: number, y: number): { amb: Rgb; key: Rgb
   const amb: Rgb = [s.ambient[0] * 0.95 + 0.055, s.ambient[1] * 0.95 + 0.055, s.ambient[2] * 0.95 + 0.065];
   for (const p of s.sparks) {
     const d = Math.hypot(p.x - x, p.y - y) / p.r;
-    const own = p.k * (p.calm ? 1.7 : 1) * Math.exp(-d * d * 0.35) * (p.calm ? 1 : 0.8);
+    const own = p.k * Math.exp(-d * d * 0.35) * 0.8;
     for (let i = 0; i < 3; i++) amb[i]! += own * 0.16 * p.color[i]!;
     if (own > k) [k, to, color] = [own, dir(p.x - x, p.y - y), p.color];
-  }
-  // (Under a roof the flame's light is in all of the room, and mostly from the right: passes/house.ts, cave.ts.)
-  const room = Math.max(s.place.building, s.place.cave * 0.75) * (0.25 + 0.75 * s.look.flame);
-  if (room > 0.02) {
-    for (let i = 0; i < 3; i++) amb[i]! += 0.26 * room * [1, 0.72, 0.46][i]!;
-    if (k < 0.62 * room) [k, to, color] = [0.62 * room, dir(0.8, -0.6), [1, 0.70, 0.40]];
   }
   if (s.flash.k > 0.01) for (let i = 0; i < 3; i++) amb[i]! += s.flash.k * 0.7;
   return { amb, key: [color[0] * k, color[1] * k, color[2] * k], to };
@@ -356,182 +349,6 @@ class Winged implements Thing {
   private ink = 1;
 }
 
-/** Looks up from behind an edge, runs, sits up and washes, listens, and is down again at the first noise. */
-class Mouse implements Thing {
-  readonly what = 'mouse';
-  fps = FAST;
-  private t = 0;
-  private is: 'peeps' | 'up' | 'sits' | 'runs' | 'down' = 'peeps';
-  private left = R(2.2, 4.5);
-  private x: number;
-  private rise = 0;
-  private face: 1 | -1;
-  private sit = 0;
-  private head = 0;
-  private headTo = 0;
-  private run = 0;
-  private ph = 0;
-  private tail = 0;
-  private ear = 0;
-  private blink = 0;
-  private wash = 0;
-  private next = 0.8;
-  private to = 0;
-  private look = 0;
-  private trips = 2 + Math.floor(R(0, 3));
-  private hush = 0;
-  constructor(private readonly at: Seat) {
-    this.x = lerp(at.x0, at.x1, R(0.1, 0.9));
-    this.face = this.x < (at.x0 + at.x1) / 2 ? 1 : -1;
-  }
-  text(n: number): void {
-    this.ear = 1;
-    this.hush += n;
-    if (this.hush > 5) this.hide();
-    else [this.wash, this.next] = [0, 1];
-  }
-  private hide(): void {
-    if (this.is !== 'down') [this.is, this.left] = ['down', 1.2];
-  }
-  step(s: SkyState, dt: number): boolean {
-    const r = Math.random;
-    this.t += dt;
-    this.left -= dt;
-    this.next -= dt;
-    this.look -= dt;
-    this.hush *= Math.exp(-dt / 2);
-    if (this.look < 0) {
-      this.look = 0.5;
-      if (!seated(s, this.at, this.x, 16, 18) || s.placeTo !== 'building' && this.t > 40) this.hide();
-    }
-    const up = this.is === 'peeps' ? 0.62 : this.is === 'down' ? 0 : 1;
-    this.rise = ease(this.rise, up, dt, this.is === 'down' ? 0.07 : 0.16);
-    if (this.next < 0) {
-      // A look about in jerks, and still between.
-      [this.headTo, this.next] = [R(-0.35, 0.45), R(0.35, 1.8)];
-      if (r() < 0.4) this.ear = 1;
-      if (r() < 0.3) this.blink = 1;
-      if (this.is === 'peeps' && r() < 0.35) this.face = -this.face as 1 | -1;
-    }
-    if (this.is === 'peeps' && this.left < 0) [this.is, this.left] = ['up', R(0.5, 1.4)];
-    else if (this.is === 'up' && this.left < 0) {
-      if (this.trips-- <= 0) this.hide();
-      else if (r() < 0.45) [this.is, this.left, this.wash] = ['sits', R(2.5, 5.5), r() < 0.75 ? 1 : 0];
-      else {
-        const far = lerp(this.at.x0, this.at.x1, r());
-        if (Math.abs(far - this.x) > 18) [this.is, this.to, this.face] = ['runs', far, far > this.x ? 1 : -1];
-        else this.left = R(0.4, 1);
-      }
-    } else if (this.is === 'sits' && this.left < 0) [this.is, this.left, this.wash] = ['up', R(0.4, 1.2), 0];
-    else if (this.is === 'runs') {
-      this.x += this.face * 125 * this.run * dt;
-      if ((this.to - this.x) * this.face < 5) [this.is, this.left] = ['up', R(0.5, 1.8)];
-    }
-    this.run = ease(this.run, this.is === 'runs' ? 1 : 0, dt, 0.07);
-    this.ph += dt * 5.2 * this.run;
-    this.tail += dt * (0.8 + 7 * this.run);
-    this.sit = ease(this.sit, this.is === 'sits' ? 1 : 0, dt, 0.14);
-    this.head = ease(this.head, this.is === 'runs' ? 0 : this.headTo, dt, 0.05);
-    this.ear = ease(this.ear, 0, dt, 0.16);
-    this.blink = ease(this.blink, 0, dt, 0.07);
-    this.fps = this.is === 'peeps' && Math.abs(this.head - this.headTo) < 0.02 && this.rise > 0.6 ? 15 : FAST;
-    return this.is !== 'down' || this.left > 0;
-  }
-  front(d: Draw, pen: Pen): void {
-    const z = 17;
-    const y = this.at.y + 0.6 + (1 - this.rise) * z * 0.95;
-    // (The whiskers go all the time.)
-    pen.put(d, 'mouse', this.x, y, {
-      size: z, seen: 1, along: [this.face, 0], out: [0, -1], a: [this.sit, this.head + 0.02 * Math.sin(this.t * 17), this.ph, this.run], b: [this.ear, this.blink, this.wash * this.sit, this.tail], cut: this.rise < 0.995 ? [0, this.at.y, 0, 1] : [0, 0, 0, 0], box: [this.x - z * 1.75, y - z * 1.25, z * 3.5, z * 1.35],
-    });
-  }
-}
-
-/** Asleep under the roof, wrapped in its wings; it stirs, looks when something is said, and goes when it is too much. */
-class Roost implements Thing {
-  readonly what = 'roost';
-  fps = 10;
-  private t = 0;
-  private x: number;
-  private drop = 1;
-  private open = 0;
-  private openTo = 0;
-  private eyes = 0;
-  private eyesTo = 0;
-  private ears = 0;
-  private turn = 0;
-  private next = R(3, 6);
-  private off = 0;
-  private stir = 0;
-  private readonly life = R(60, 100);
-  private readonly own = R(0, 9);
-  private readonly bird: Bird = { p: [0, 0, 0], v: [0, 0, 0], up: [0, 1, 0], ph: 0, amp: 1, shut: 0, hz: 7, size: 1, beating: true, turn: 0, seed: 1, slot: [0, 0, 0] };
-  constructor(x: number) {
-    this.x = x;
-  }
-  text(n: number): void {
-    this.stir += n;
-    [this.eyesTo, this.next] = [1, R(1.5, 3.5)];
-    this.ears = 1;
-    if (this.stir > 14) this.off ||= this.t;
-  }
-  step(s: SkyState, dt: number): boolean {
-    this.t += dt;
-    this.stir *= Math.exp(-dt / 5);
-    this.next -= dt;
-    if (this.next < 0) {
-      const k = Math.random();
-      this.next = R(2.5, 7);
-      this.eyesTo = k < 0.25 ? 1 : 0;
-      if (k > 0.55) this.ears = 1;
-      // (Now and then it stretches a wing.)
-      if (k > 0.8) [this.openTo, this.next] = [R(0.4, 0.8), 1.3];
-      else this.openTo = 0;
-    }
-    if (this.t > this.life || s.placeTo !== 'cave' && this.t > 45) this.off ||= this.t;
-    this.drop = ease(this.drop, 0, dt, 0.8);
-    this.open = ease(this.open, this.off ? 1 : this.openTo, dt, this.off ? 0.12 : 0.35);
-    this.eyes = ease(this.eyes, this.off ? 1 : this.eyesTo, dt, 0.10);
-    this.ears = ease(this.ears, 0, dt, 0.25);
-    this.turn = 0.035 * sway(this.t * 0.6, this.own);
-    this.fps = this.off || this.t < 4 ? FAST : Math.abs(this.open - this.openTo) > 0.02 || this.ears > 0.05 ? 24 : 10;
-    if (!this.off) return true;
-    const u = this.t - this.off - 0.35;
-    if (u < 0) return true;
-    // It lets go, falls, and the air takes it.
-    const eye = eyeOf(s.geom.W, s.geom.H);
-    const z = (SPECIES.bat.span * eye.f) / 62;
-    const px = this.x + 210 * Math.max(0, u - 0.12) ** 1.4 + 9 * Math.sin(u * 9), py = 26 + 260 * u * Math.exp(-u * 2.6) - 70 * u * u + 6 * Math.sin(u * 12);
-    const p = at(eye, px, py, z);
-    const b = this.bird;
-    if (b.p[2]) b.v = [(p[0] - b.p[0]) / Math.max(dt, 1e-3), (p[1] - b.p[1]) / Math.max(dt, 1e-3) + 0.4, -1.2];
-    b.p = p;
-    b.ph += dt * Math.PI * 2 * 8;
-    b.up = [0, 1, -0.5];
-    return u < 1.9;
-  }
-  front(d: Draw, pen: Pen): void {
-    const z = 34;
-    const u = this.off ? this.t - this.off - 0.35 : -1;
-    if (u < 0) {
-      const y = -this.drop * z * 1.3;
-      pen.put(d, 'roost', this.x, y, { size: z, seen: 1, along: [Math.cos(this.turn), Math.sin(this.turn)], out: [Math.sin(this.turn), -Math.cos(this.turn)], a: [this.open, this.eyes, this.ears, this.own], b: [Math.sin(this.t * 1.5), 0, 0, 0], box: [this.x - z * 0.55, 0, z * 1.1, z * 1.35] });
-      return;
-    }
-    const air = pen.bird.get();
-    if (!air || !this.bird.v[0]) return;
-    const { s } = d;
-    const eye = eyeOf(s.geom.W, s.geom.H);
-    const q = (pen.air ??= birdQuads(1));
-    const l = lightAt(s, this.x, 60);
-    q.clear();
-    putBird(q, this.bird, { ...SPECIES.bat, color: [0.30 * (l.amb[0] + l.key[0]) / 0.5, 0.21 * (l.amb[1] + l.key[1]) / 0.5, 0.16 * (l.amb[2] + l.key[2]) / 0.5] }, 1 - sst(1.2, 1.9, u));
-    d.blend('over');
-    air.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [900, 999], uAir: [0, 0.5], uEdge: [0, 0, 0, 0] }, [d.noise]);
-    q.draw();
-  }
-}
-
 /** Something stands far off in the dark and looks this way. */
 class Eyes implements Thing {
   readonly what = 'eyes';
@@ -586,49 +403,6 @@ class Eyes implements Thing {
     const { s } = d;
     const near = (1 - s.reach.k(this.x, this.y)) * s.out;
     pen.put(d, 'eyes', this.x, this.y + (this.vx ? Math.sin(this.t * 9) * Math.min(0.8, Math.abs(this.vx) * 0.06) : 0), { size: 2.7, seen: near * 0.92, along: [1, 0], out: [0, -1], a: [this.turn, this.open * this.lids, this.cat ? 1 : 0, 0], more: { uCol: this.color }, box: round(this.x, this.y, 46) });
-  }
-}
-
-/** A pipe-smoker's: one after the other, and once a small one that goes through a great one. */
-class Rings implements Thing {
-  readonly what = 'rings';
-  fps = SLOW;
-  private t = 0;
-  private readonly list: { at: number; x: number; y: number; v: number; r: number; grow: number; life: number; own: number; tilt: number; thick: number }[] = [];
-  constructor(s: SkyState) {
-    const [from, to] = openSky(s);
-    const { H } = s.geom;
-    const [x, y] = [lerp(from, to, R(0.35, 0.65)), H * R(0.66, 0.74)];
-    let when = 0;
-    const n = 3 + Math.floor(R(0, 2.6));
-    for (let i = 0; i < n; i++) {
-      this.list.push({ at: when, x: x + R(-14, 14), y, v: R(24, 29), r: R(11, 14), grow: R(3.2, 4), life: R(11, 14), own: R(0, 9), tilt: R(0.24, 0.32), thick: R(3.6, 4.4) });
-      when += R(3, 5);
-    }
-    // The trick: slow and wide, then quick and small, and they meet.
-    const meet = when;
-    this.list.push({ at: meet, x, y, v: 19, r: 17, grow: 3.4, life: 14, own: R(0, 9), tilt: 0.30, thick: 4.6 });
-    this.list.push({ at: meet + 3.1, x, y: y + 4, v: 47, r: 6.5, grow: 1.3, life: 9, own: R(0, 9), tilt: 0.30, thick: 2.7 });
-  }
-  step(s: SkyState, dt: number): boolean {
-    this.t += dt;
-    if (s.placeTo !== 'building' && this.t > 60) return false;
-    return this.list.some((r) => this.t < r.at + r.life);
-  }
-  back(d: Draw, pen: Pen): void {
-    const { s } = d;
-    for (const r of this.list) {
-      const a = this.t - r.at;
-      if (a <= 0 || a >= r.life) continue;
-      const u = a / r.life;
-      // It is blown, and then only rises; the room's air takes it to one side.
-      const y = r.y - r.v * (a - 0.35 * a * u) - 7 * (1 - Math.exp(-a * 3));
-      const x = r.x + 9 * sway(this.t * 0.35, 1) * u + 16 * u * u;
-      const wide = r.r * sst(-0.35, 0.7, a) + r.grow * a;
-      const seen = 0.46 * sst(0, 0.5, a) * (1 - sst(0.45, 1, u)) ** 1.2 * (1 - 0.8 * s.reach.k(x, y));
-      const tilt = r.tilt * (1 + 0.16 * Math.sin(a * 0.9 + r.own));
-      pen.put(d, 'ring', x, y, { size: 1, seen, along: [1, 0], out: [0, -1], a: [wide, r.thick * (0.85 + 1.5 * u), tilt, u], b: [r.own, r.own * 0.37, 0, 0], box: [x - wide * 1.7 - 12, y - wide * tilt * 1.8 - 16, wide * 3.4 + 24, wide * tilt * 3.6 + 32] });
-    }
   }
 }
 
@@ -762,17 +536,7 @@ export class Small implements Pass {
         const on = seat(16, 22, 0);
         return on && new Winged(w, on, s);
       }
-      case 'mouse': {
-        const on = seat(17, 20, 20);
-        return on && new Mouse(on);
-      }
-      case 'roost': {
-        const [from, to] = openSky(s);
-        const x = Math.max(lerp(from, to, R(0.3, 0.8)), s.reach.at(20) + 60);
-        return x < to - 24 ? new Roost(x) : null;
-      }
       case 'eyes': return new Eyes(s);
-      case 'rings': return new Rings(s);
       case 'feather': return new Feather(s);
       case 'fires': return new Fires(s);
       case 'gleam': return new Gleam();

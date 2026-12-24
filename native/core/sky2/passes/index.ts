@@ -3,7 +3,6 @@
 
 import type { Pass } from '../pass';
 import { birdProgram } from '../life/birdgl';
-import { Cave } from './cave';
 import { Life } from '../life/life';
 import { Aurora } from './aurora';
 import { Birds } from './birds';
@@ -14,7 +13,6 @@ import { Fog } from './fog';
 import { Glass } from './glass';
 import { Ground } from './ground';
 import { Darkness, Heaven } from './heaven';
-import { House } from './house';
 import { Meteors } from './meteors';
 import { Night } from './night';
 import { Perch } from './perch';
@@ -33,7 +31,6 @@ export const passes = (): Pass[] => {
   return [
     life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life, bird), new Clouds(), new Storm(), rays, new Ground(), new Birds(life, bird),
     // (The spell first: rain and snow glow in its light.)
-    // (Rain and fog that are still on their way out stay outside a cave's mouth.)
-    new Darkness('out'), new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness('in'), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life, bird), new Small(life, bird), new Body(),
+    new Darkness(), new Fog(), new Rain(), new Snow(), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life, bird), new Small(life, bird), new Body(),
   ];
 };

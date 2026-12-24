@@ -131,6 +131,7 @@ interface Spatter {
 
 export class Body implements Pass {
   readonly id = 'body';
+  readonly inside = true;
   private readonly edge = new Program('body', EDGE);
   private readonly drop = new Program('blood', BLOOD, BLOOD_V);
   private readonly quads = new Quads([4, 3], 20);

@@ -3,7 +3,7 @@
 // spell that puts it all out.
 
 import { type Draw, type Pass, SLOW, STILL } from '../pass';
-import { Program, Quads, type Target, full } from '../gl';
+import { Program, Quads, type Target, free, full, target } from '../gl';
 import { SOFT } from '../glsl';
 import { type Rgb, type SkyState, mix3, times } from '../state';
 import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
@@ -123,9 +123,51 @@ void main() {
   o = vec4(c.rgb * s, c.a * s * 0.6);
 }`;
 
+// The moon's face, made once for a phase and a size and only laid in place after that: worked out anew at each step
+// of its way, craters of a pixel or two along the edge of the light went on and off.
+// r: what the sun lights, g: how bright the ground is (for the earth's light on the dark side).
+const FACE = `
+uniform vec2 uFace;   // the moon's radius (px), its phase
+vec2 face(vec2 p) {
+  float r = length(p); if (r > 0.995) { p *= 0.995 / r; r = 0.995; }
+  vec3 n = vec3(p, sqrt(1.0 - r * r));
+  float ca = 1.0 - 2.0 * uFace.y, sa = sqrt(max(0.0, 1.0 - ca * ca));
+  vec3 sun = vec3(sa, 0.0, -ca);
+  // The seas, the high lands, the craters with their rims.
+  vec2 m = mat2(0.8, 0.6, -0.6, 0.8) * p / (0.55 + 0.45 * n.z);
+  float warp = noise(m * 0.20 + 0.4).r - 0.5;
+  float sea = smoothstep(0.50, 0.64, noise(m * 0.115 + warp * 0.10 + vec2(0.18, 0.52)).r * 0.75 + noise(m * 0.3 + 0.7).g * 0.25);
+  float bump = 0.0, bright = 0.0;
+  vec2 to = mat2(0.8, 0.6, -0.6, 0.8) * vec2(-1.0, 0.0);
+  for (int i = 0; i < 3; i++) {
+    float f = 3.2 * pow(1.9, float(i)); vec2 g = m * f + float(i) * 7.3, id = floor(g);
+    for (int k = 0; k < 9; k++) {
+      vec2 cc = id + vec2(k % 3 - 1, k / 3 - 1), h = hash2(cc + 11.0); float rad = 0.12 + 0.30 * h.x * h.y;
+      vec2 e = g - cc - 0.2 - 0.6 * h; float q = length(e) / rad;
+      if (q > 1.4 || h.x < 0.45) continue;
+      // Down into the bowl, up over the rim and away: the slope there. A crater of a pixel or two has none, only its brightness.
+      float big = smoothstep(2.5, 7.0, rad / f * uFace.x), slope = smoothstep(0.35, 0.8, q) * smoothstep(1.02, 0.86, q) - 0.45 * smoothstep(0.96, 1.08, q) * smoothstep(1.4, 1.1, q);
+      bump += big * slope * dot(e / rad, to);
+      bright += (0.10 * smoothstep(0.75, 1.0, q) * smoothstep(1.4, 1.0, q) - 0.05 * (1.0 - smoothstep(0.6, 0.9, q))) * mix(0.5, 1.0, big) / (1.0 + float(i));
+    }
+  }
+  float ray = 0.12 * exp(-length(m - vec2(0.18, 0.62)) * 3.0) * (0.6 + 0.8 * noise(m * 0.9).b);
+  float albedo = 0.94 - 0.34 * sea + bright + ray + (noise(m * 1.7).r - 0.5) * 0.12;
+  // Near the edge of the light the ground's own ups and downs show; the edge is a soft one, for the sun is no point.
+  float d0 = dot(n, sun), rough = (noise(m * 1.5 + 0.2).r - 0.5) * 0.11;
+  float d = d0 + (bump * 0.34 * sa + rough) * smoothstep(0.62, 0.05, abs(d0));
+  float lit = smoothstep(-0.04, 0.17, d) * (0.55 + 0.45 * sqrt(sat(d))) * mix(0.72, 1.0, sqrt(n.z));
+  return vec2(albedo * lit, albedo) * 0.8;
+}
+void main() {
+  vec2 s = vec2(0.0);
+  for (int k = 0; k < 9; k++) s += face((P + (vec2(k % 3, k / 3) - 1.0) / 3.0 / uScale) / uFace.x - 1.04);
+  o = vec4(s / 9.0, 0.0, 1.0);
+}`;
 const MOON = `
 uniform vec4 uMoon;   // x, y, r, phase
 uniform vec4 uShow;   // by night, by day, the clouds' share
+uniform sampler2D uDisc;
 void main() {
   vec2 p = (P - uMoon.xy) / uMoon.z;
   float r = length(p);
@@ -133,35 +175,16 @@ void main() {
   float full_ = 0.22 + 0.78 * uMoon.w;
   float halo = 0.34 * exp(-max(r - 1.0, 0.0) * 1.7) + 0.13 * exp(-max(r - 1.0, 0.0) * 0.42) + 0.035 * exp(-max(r - 1.0, 0.0) * 0.12);
   float ring = 0.012 * exp(-pow((r - 6.2) / 0.55, 2.0));
-  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x * step(1.0, r + 0.02);
+  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x;
   float a = luma(rgb) * 0.5;
   float cover = sat((1.0 - r) * uMoon.z * uScale + 0.5);
   if (cover > 0.0) {
-    vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
-    float ca = 1.0 - 2.0 * uMoon.w, sa = sqrt(max(0.0, 1.0 - ca * ca));
-    vec3 sun = vec3(sa, 0.0, -ca);
-    // The seas, the high lands, the craters with their rims.
-    vec2 m = mat2(0.8, 0.6, -0.6, 0.8) * p / (0.55 + 0.45 * n.z);
-    float warp = noise(m * 0.20 + 0.4).r - 0.5;
-    float sea = smoothstep(0.50, 0.64, noise(m * 0.115 + warp * 0.10 + vec2(0.18, 0.52)).r * 0.75 + noise(m * 0.3 + 0.7).g * 0.25);
-    float bump = 0.0, bright = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float f = 3.2 * pow(1.9, float(i)); vec2 g = m * f + float(i) * 7.3, id = floor(g);
-      for (int k = 0; k < 9; k++) {
-        vec2 cc = id + vec2(k % 3 - 1, k / 3 - 1), h = hash2(cc + 11.0); float rad = 0.12 + 0.30 * h.x * h.y;
-        vec2 e = g - cc - 0.2 - 0.6 * h; float q = length(e) / rad;
-        if (q < 1.35 && h.x > 0.45) { float w = smoothstep(1.35, 1.0, q) * smoothstep(0.0, 0.9, q); bump += w * dot(e / rad, -sun.xy) * 0.55 / (1.0 + float(i) * 0.4); bright += (0.10 * smoothstep(0.8, 1.0, q) * smoothstep(1.35, 1.0, q) - 0.05 * (1.0 - smoothstep(0.6, 0.9, q))) / (1.0 + float(i)); }
-      }
-    }
-    float ray = 0.12 * exp(-length(m - vec2(0.18, 0.62)) * 3.0) * (0.6 + 0.8 * noise(m * 0.9).b);
-    float albedo = 0.94 - 0.34 * sea + bright + ray + (noise(m * 1.7).r - 0.5) * 0.12;
-    float d = dot(n, sun) + bump * smoothstep(0.75, 0.1, abs(dot(n, sun)));
-    float lit = smoothstep(-0.03, 0.16, d) * (0.55 + 0.45 * sqrt(sat(d))) * mix(0.72, 1.0, sqrt(n.z));
-    vec3 day_ = vec3(0.98, 0.965, 0.92) * albedo * lit;
+    vec2 f = texture(uDisc, (p + 1.04) / 2.08).rg / 0.8;
+    vec3 day_ = vec3(0.98, 0.965, 0.92) * f.r;
     // The dark side has the earth's light.
-    vec3 disc = max(day_, vec3(0.055, 0.066, 0.092) * albedo * (1.3 - uMoon.w));
+    vec3 disc = max(day_, vec3(0.055, 0.066, 0.092) * f.g * (1.3 - uMoon.w));
     vec4 night = vec4(disc, 1.0) * cover * uShow.x;
-    float pale = lit * albedo * cover * uShow.y;
+    float pale = f.r * cover * uShow.y;
     rgb = mix(rgb, night.rgb, cover) + vec3(0.92, 0.95, 1.0) * pale;
     a = mix(a, night.a, cover) + pale;
   }
@@ -209,7 +232,9 @@ export class Heaven implements Pass {
   private readonly milk = new Program('milky way', MILK);
   private readonly milkShow = new Program('milky way shown', MILK_SHOW, undefined, ['uMilk']);
   private readonly star = new Program('stars', STAR, STAR_V);
-  private readonly moonP = new Program('moon', MOON);
+  private readonly moonP = new Program('moon', MOON, undefined, ['uDisc']);
+  private readonly faceP = new Program('moon face', FACE);
+  private face: { of: Target; key: string } | null = null;
   private readonly stars = new Quads([4, 3], 1200);
   private size = '';
   private milky: { of: Target } | null = null;
@@ -287,30 +312,36 @@ export class Heaven implements Pass {
     }
     const m = s.moon;
     if (m.show + m.day > 0.004) {
+      const key = `${m.r} ${Math.round(m.phase * 200)}`;
+      if (this.face?.key !== key) {
+        const to = d.to;
+        const px = Math.ceil(m.r * 2.08 * 2);
+        if (this.face?.of.w !== px) free(this.face?.of ?? null);
+        this.face = { of: this.face?.of.w === px ? this.face.of : target(px, px, px / (m.r * 2.08)), key };
+        d.into(this.face.of, false);
+        d.blend('none');
+        this.faceP.use(d, { uFace: [m.r, m.phase] });
+        full(d.to);
+        d.into(to);
+      }
       d.blend('over');
-      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, 1, 0] });
+      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, 1, 0] }, [this.face.of.tex]);
       const r = m.r * 26;
       full(d.to, [m.x - r, m.y - r, 2 * r, 2 * r]);
     }
   }
 }
 
-/** A darkness spell: it puts out what is in the sky, and lets a grey light through when it goes. Under the open sky it lies over
- * the clouds and behind the rain and the snow; inside (`place`'s caves and houses) over all of the room. */
+/** A darkness spell: it puts out what is in the sky, and lets a grey light through when it goes. It lies over
+ * the clouds and behind the rain and the snow. */
 export class Darkness implements Pass {
-  readonly id: string;
+  readonly id = 'darkness';
   private readonly red = new Program('darkness', RED);
-  constructor(private readonly where: 'out' | 'in') {
-    this.id = `darkness ${where}`;
-  }
-  private share(s: SkyState): number {
-    return this.where === 'out' ? s.mix.outdoors : 1 - s.mix.outdoors;
-  }
   wants(s: SkyState): number {
-    return Math.max(s.spell, s.lift) * this.share(s) > 0.003 ? SLOW : 0;
+    return Math.max(s.spell, s.lift) * s.mix.outdoors > 0.003 ? SLOW : 0;
   }
   back(d: Draw): void {
-    const k = this.share(d.s);
+    const k = d.s.mix.outdoors;
     this.red.use(d, { uK: d.s.spell * k, uLift: d.s.lift * k });
     full(d.to);
   }
