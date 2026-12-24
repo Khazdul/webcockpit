@@ -10,7 +10,7 @@ import type { Yard } from './yards';
 const DEEP = -0.3;
 type Form = 'gable' | 'tent' | 'block' | 'mound';
 const FORM: Partial<Record<Home, readonly [Form, number, number]>> = {
-  smial: ['mound', 0, 0.44], barrow: ['mound', 0, 0.36], dugout: ['mound', 0, 0.3], burrowed: ['gable', 0.22, 0.66],
+  barrow: ['mound', 0, 0.36], dugout: ['mound', 0, 0.3], burrowed: ['gable', 0.22, 0.66],
   tent: ['tent', 0, 0.7], pavilion: ['tent', 0.42, 0.95], flet: ['tent', 0.62, 1.15], mill: ['tent', 0.6, 1.0], hovel: ['tent', 0.12, 0.45],
   tower: ['block', 0, 1.15], dwarven: ['block', 0, 0.62], ruin: ['block', 0, 0.36], barn: ['gable', 0.36, 0.86], hut: ['gable', 0.26, 0.6], cottage: ['gable', 0.26, 0.72], thatched: ['gable', 0.24, 0.74],
 };
