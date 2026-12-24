@@ -1,0 +1,301 @@
+// What of the near view stands where: houses by who lives there and what the
+// room is called, roofs over houses of several rooms, their insides, walls
+// and gates, and the small things of a yard. Pure; the same every time.
+//
+// The rule of the map comes first: a room's middle and its ways out are free.
+
+import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
+import { Floats } from '../../gl';
+import type { Slow } from '../../slow';
+import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../../world';
+import { DX, DY } from '../crossing';
+import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
+import { FOLK, type Home, type Lands, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
+import { pieceFor } from './halls';
+import { FURNISH, type Inner, instead } from './insides';
+import { SECRET } from './glsl';
+import { SPOT } from './touch';
+import type { Yard } from './yards';
+
+/** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
+export const EACH = 10;
+/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `in:table` (seen in the open house only), `on:table` (always), `yard:well`. */
+export type Key = string;
+
+const SKINS: Readonly<Record<Home, readonly number[]>> = {
+  timber: [0, 1, 2, 15], gabled: [15, 0, 1, 2], cottage: [3, 4], shop: [0, 2, 1, 15], barn: [14], smial: [5], burrowed: [5], elven: [6, 6, 7], pavilion: [6], flet: [6], dwarven: [8], thatched: [9], hut: [14, 3],
+  tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12],
+};
+const OTHERS: ReadonlySet<Home> = new Set<Home>(['timber', 'hut', 'tower', 'ruin', 'smial']);
+const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken'];
+const GATES: readonly Yard[] = ['gatePost', 'gateRound', 'gateArch', 'gateHewn', 'gatePost', 'gatePost', 'gatePost'];
+/** What a wall out of doors is of, by people. */
+const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10];
+/** As a house's front is turned (it looks to −y): N S E W. */
+const FACE = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
+/** A corner's way: NE, NW, SW, SE. */
+const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+
+export interface Placed {
+  lists: Map<Key, Map<number, Floats>>;
+  spots: Floats;
+  /** For live.ts, as a house of nothing: its smoke comes out where it is. */
+  smoke: Floats;
+}
+
+export class Placing {
+  readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats() };
+  constructor(private readonly o: World, private readonly grown: Grown, private readonly lands: Lands) {}
+
+  private add(key: Key, x: number, y: number, turn: number, size: number, high: number, skin: number, group: number, seed: number, ax = x, ay = y): void {
+    let of = this.out.lists.get(key);
+    if (!of) this.out.lists.set(key, (of = new Map()));
+    const c = Math.floor((y - this.o.y0) / CHUNK) * this.grown.cols + Math.floor((x - this.o.x0) / CHUNK);
+    let l = of.get(c);
+    if (!l) of.set(c, (l = new Floats()));
+    l.push(x, y, turn, size, high, skin, group, seed, ax, ay);
+  }
+  private spot(x: number, y: number, turn: number, a: number, b: number, what: number, much: number, whose = 0): void {
+    this.out.spots.push(x, y, turn, a, b, what, much, whose);
+  }
+  private beside(r: number, d: number): number {
+    const { o } = this;
+    const [i, j] = [o.map.x[r]! + DX[d]! - o.x0, o.map.y[r]! + DY[d]! - o.y0];
+    return i < 0 || j < 0 || i >= o.w || j >= o.h ? -1 : o.room[j * o.w + i]!;
+  }
+  /** What is between a room and the one beside (SIDE), seen from both. */
+  private side(r: number, d: number): number {
+    const { o } = this;
+    const to = this.beside(r, d);
+    const s = o.side[r * 4 + d]!;
+    const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
+    if ((s & 7) !== SIDE.WALL && (s & NEXT || to < 0)) return s & 7;
+    return back & NEXT ? back & 7 : SIDE.WALL;
+  }
+  private hidden(r: number, d: number): boolean {
+    const { o } = this;
+    return (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN || (o.map.doorFlags[r * DIR_COUNT + d]! & DOOR_FLAG.HIDDEN) !== 0;
+  }
+
+  *all(): Slow {
+    const { o, grown } = this;
+    const { map } = o;
+    const rooms = new Map<number, number[]>();
+    for (let r = 0; r < map.roomCount; r++) {
+      if (r % 512 === 0) yield;
+      if (map.z[r] !== 0) continue;
+      if (o.inside[r] === BUILDING) {
+        const g = grown.group[r]!;
+        const l = rooms.get(g);
+        if (l) l.push(r);
+        else rooms.set(g, [r]);
+      } else if (o.inside[r] === OUTSIDE) this.outside(r);
+    }
+    let n = 0;
+    for (const [g, l] of rooms) {
+      this.house(g, l);
+      if ((n += l.length) > 20) (n = 0), yield;
+    }
+  }
+
+  private house(g: number, l: readonly number[]): void {
+    const { o } = this;
+    const { map } = o;
+    const id = g + 1;
+    const v = chance(g, 3, 5);
+    const seed = Math.floor(chance(g, 9, 21) * 250) / 255;
+    let folk = 0;
+    {
+      const votes = [0, 0, 0, 0, 0, 0, 0];
+      for (const r of l) votes[folkAt(o, this.lands, map.x[r]!, map.y[r]!)]!++;
+      folk = votes.indexOf(Math.max(...votes));
+    }
+    const names = l.map((r) => map.names[r]!);
+    const inn = names.some((s) => /\b(inn|tavern|pony|pub)\b/i.test(s));
+    let roofed = true;
+    let skin = 0;
+    const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
+    if (l.length === 1) {
+      const r = l[0]!;
+      const [x, y] = [map.x[r]!, map.y[r]!];
+      const home = homeOf(names[0]!, folk, v);
+      const skins = SKINS[home];
+      skin = skins[Math.floor(chance(x, y, 8) * skins.length)]!;
+      let face = 1;
+      for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
+      const s = 0.98 + 0.08 * chance(x, y, 6);
+      const other = OTHERS.has(home) && chance(x, y, 12) < 0.45;
+      this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'smial' || home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
+    } else {
+      const roof = roofOf(names, folk);
+      skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? [0, 1, 2, 15][Math.floor(v * 4)]! : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? (v < 0.7 ? 6 : 7) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
+      roofed = roof !== null;
+      if (roof) {
+        const h = l.map((r) => heightAt(o, map.x[r]! + 0.5, map.y[r]! + 0.5));
+        const level = Math.max(...h) - Math.min(...h) < 0.4;
+        const in_ = new Set(l);
+        let stacks = 0;
+        let doors = 0;
+        l.forEach((r, i) => {
+          const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
+          const [ax, ay] = level ? [cx, cy] : [x, y];
+          const goes = [0, 2, 1, 3].map((d) => in_.has(this.beside(r, d)));
+          const p = pieceFor(goes);
+          if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
+          for (let d = 0; d < 4; d++) {
+            const to = this.beside(r, d);
+            if (in_.has(to)) continue;
+            if (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE)) {
+              this.add(`${inn && !doors++ ? 'inn' : 'porch'}:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
+            } else if (stacks < Math.ceil(l.length / 4) && chance(g, i * 4 + d, 31) < 0.5 && (to < 0 || o.inside[to] === OUTSIDE)) {
+              stacks++;
+              if (roof !== 'leafed') this.add(`stack:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
+            }
+          }
+        });
+      }
+    }
+    for (const r of l) this.inside(r, folk, skin, roofed ? -id : 0, seed);
+  }
+
+  private inside(r: number, folk: number, skin: number, group: number, seed: number): void {
+    const { o } = this;
+    const [x, y] = [o.map.x[r]!, o.map.y[r]!];
+    const at = group < 0 ? 'in' : 'on';
+    const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    put('floor', x + 0.5, y + 0.5, 0);
+    const free: number[] = [];
+    for (let d = 0; d < 4; d++) {
+      const to = this.beside(r, d);
+      const s = this.side(r, d);
+      if (s === SIDE.WALL) free.push(d);
+      if (to >= 0 && o.inside[to] === BUILDING && this.grown.group[to] === this.grown.group[r] && (d === 1 || d === 3)) continue;
+      const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
+      put(s === SIDE.WALL ? 'wallIn' : 'wallGap', mx, my, turn);
+      if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
+        const from = (o.side[r * 4 + d]! & 7) === s ? [r, d] : [to, d ^ 1];
+        this.add(`${at}:doorIn`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
+      }
+    }
+    // What the room is used for, along its walls and in its corners.
+    const use = useOf(o.map.names[r]!);
+    const corners = [0, 1, 2, 3].sort((a, b) => chance(x, y, 100 + a) - chance(x, y, 100 + b));
+    const walls = free.sort((a, b) => chance(x, y, 110 + a) - chance(x, y, 110 + b));
+    let left = use === 'plain' ? 1 : 6;
+    for (const [i, [was, where]] of FURNISH[use].entries()) {
+      const what = instead(was, folk);
+      if (!what || !left) continue;
+      if (where === 'm') {
+        put(what, x + 0.5, y + 0.5, chance(x, y, 120) < 0.5 ? 0 : Math.PI / 2);
+        continue;
+      }
+      left--;
+      if (where === 'w') {
+        const d = walls.pop();
+        if (d === undefined) continue;
+        const [px, py] = [x + 0.5 + DX[d]! * 0.405, y + 0.5 + DY[d]! * 0.405];
+        put(what, px, py, [0, Math.PI, -Math.PI / 2, Math.PI / 2][d]!);
+        if (what === 'hearth') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+      } else {
+        const q = corners.pop();
+        if (q === undefined) continue;
+        const [qx, qy] = QUARTER[q]!;
+        const out = what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325;
+        put(what, x + 0.5 + qx * (what === 'bed' && q % 2 === 0 ? 0.37 : out), y + 0.5 + qy * (what === 'bed' && q % 2 === 1 ? 0.37 : out), q * (Math.PI / 2) + (what === 'round' ? i : 0));
+      }
+    }
+  }
+
+  private outside(r: number): void {
+    const { o, grown } = this;
+    const { map } = o;
+    const [x, y] = [map.x[r]!, map.y[r]!];
+    const t = map.terrain[r]!;
+    if (isWet(t) || grown.bridges.has(r) || grown.ferries.has(r)) return;
+    const folk = folkAt(o, this.lands, x, y);
+    const name = map.names[r]!;
+    const skin = YARDS[folk]!;
+    const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+    if (t === T.CITY) this.spot(x + 0.5, y + 0.5, 0, 0.66, 0.66, SPOT.PAVED, folk === FOLK.ORC || folk === FOLK.HOBBIT ? 0.62 : folk === FOLK.RUIN ? 0.8 : 1, folk === FOLK.ELF || folk === FOLK.DWARF ? 1 : 0);
+    const shut: number[] = [];
+    for (let d = 0; d < 4; d++) {
+      const to = this.beside(r, d);
+      const s = this.side(r, d);
+      if (s === SIDE.WALL) shut.push(d);
+      const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
+      const both = to >= 0 && o.inside[to] === OUTSIDE;
+      if (both && (d === 1 || d === 3)) continue;
+      if (grown.bridges.has(to)) continue;
+      if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
+        const mine = (o.side[r * 4 + d]! & 7) === s;
+        const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
+        // (A house has its own door; a hidden one is always told of.)
+        if (to >= 0 && o.inside[to] === BUILDING && !secret) continue;
+        this.add(`yard:${GATES[folk]!}`, mx, my, turn, 1, 1, secret ? SECRET : skin, 0, seed);
+        continue;
+      }
+      if (!both || s !== SIDE.WALL) continue;
+      const b = map.terrain[to]!;
+      const hilly = t === T.MOUNTAINS || b === T.MOUNTAINS || (t === T.HILLS && b === T.HILLS);
+      if (isWet(b) || hilly) continue;
+      const town = t === T.CITY || b === T.CITY;
+      const wood = t === T.FOREST || b === T.FOREST;
+      const lane = t === T.ROAD || b === T.ROAD || chance(x >> 3, y >> 3, 7) < 0.4;
+      if (!town && (wood || !lane)) continue;
+      const w = !town && folk !== FOLK.ELF && folk !== FOLK.DWARF && folk !== FOLK.RUIN ? (folk === FOLK.HOBBIT ? 'hedge' : chance(x >> 2, y >> 2, 8) < 0.5 ? 'rail' : 'drystone') : !town && folk === FOLK.ELF ? 'hedge' : folk === FOLK.HOBBIT && chance(x >> 2, y >> 2, 9) < 0.35 ? 'drystone' : WALLS[folk]!;
+      this.add(`yard:${w}`, mx, my, turn, 1, 1, skin, 0, seed);
+      this.spot(mx, my, turn, 0.5, 0.03, SPOT.BOX, 0.62);
+    }
+
+    // The small things, in the corners between closed sides: nobody walks there.
+    const corner = (k: number): [number, number, number] | null => {
+      const q = QUARTER.map((_, i) => i).filter((i) => shut.includes(QUARTER[i]![0] > 0 ? 2 : 3) && shut.includes(QUARTER[i]![1] > 0 ? 0 : 1));
+      if (!q.length) return null;
+      const i = q[Math.floor(chance(x, y, 130 + k) * q.length)]!;
+      return [x + 0.5 + QUARTER[i]![0] * 0.33, y + 0.5 + QUARTER[i]![1] * 0.33, i * (Math.PI / 2)];
+    };
+    const any = (k: number): [number, number, number] => {
+      const i = Math.floor(chance(x, y, 140 + k) * 4);
+      return [x + 0.5 + QUARTER[i]![0] * 0.345, y + 0.5 + QUARTER[i]![1] * 0.345, i * (Math.PI / 2)];
+    };
+    const v = chance(x, y, 150);
+    const set = (what: Yard, p: [number, number, number] | null, shade = 0.12, sk = skin): void => {
+      if (!p) return;
+      this.add(`yard:${what}`, p[0], p[1], p[2], 1, 1, sk, 0, seed);
+      this.spot(p[0], p[1], 0, shade * 2.1, shade * 2.1, SPOT.ROUND, 0.7);
+    };
+    if (/\b(fountain)\b/i.test(name)) return set('fountain', any(1), 0.2);
+    if (/\b(well)\b/i.test(name)) return set('well', any(1), 0.14, folk === FOLK.MEN ? [0, 2, 15][Math.floor(v * 3)]! : skin);
+    if (/\b(statue|monument|memorial)\b/i.test(name)) return set('statue', any(1), 0.1);
+    if (/\b(market|bazaar|fair)\b/i.test(name) && t === T.CITY) { set('stall', any(1), 0.2, [0, 1, 2, 15][Math.floor(v * 4)]!); return; }
+    const nearHouse = [0, 1, 2, 3].some((d) => this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === BUILDING);
+    if (t === T.CITY) {
+      if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
+        const p = corner(2) ?? any(2);
+        const q = QUARTER[Math.round(p[2] / (Math.PI / 2))]!;
+        const [lx, ly] = [x + 0.5 + q[0] * 0.42, y + 0.5 + q[1] * 0.42];
+        const elf = folk === FOLK.ELF;
+        this.add(`yard:${elf ? 'lampElf' : folk === FOLK.DWARF ? 'lampHewn' : 'lamp'}`, lx, ly, p[2] + Math.PI * 1.25, 1, 1, skin, 0, 1);
+        this.spot(lx - q[0] * 0.07, ly - q[1] * 0.07, 0, elf ? 0.85 : 0.75, elf ? 0.85 : 0.75, SPOT.GLOW, 0.72, 1);
+      } else if (v < 0.62) {
+        const what: readonly Yard[] = folk === FOLK.HOBBIT ? ['flowers', 'bench', 'flowers', 'logs'] : folk === FOLK.ELF ? ['flowers', 'flowers', 'bench', 'statue'] : folk === FOLK.DWARF ? ['crates', 'statue', 'crates'] : folk === FOLK.ORC ? ['logs', 'crates'] : folk === FOLK.RUIN ? ['crates'] : ['crates', 'cart', 'logs', 'crates', 'bench', 'flowers', 'stall'];
+        set(what[Math.floor(chance(x, y, 151) * what.length)]!, corner(3), 0.13);
+      }
+    } else if (nearHouse && v < 0.42) {
+      const farm = /\b(farm|barn|field|mill|yard)\b/i.test(name);
+      const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench'];
+      set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
+    } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
+    else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12) set('bales', any(6), 0.14);
+  }
+
+  /** The shade under what `grown` has made. */
+  *shades(kind: string, data: Float32Array): Slow {
+    const wide = kind === 'rock' ? 1.6 : kind === 'bush' ? 1.7 : 1.35;
+    for (let i = 0; i < data.length; i += OLD) {
+      if (i % (OLD * 2048) === 0) yield;
+      const s = data[i + 3]! * wide;
+      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : 0.62);
+    }
+  }
+}

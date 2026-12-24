@@ -47,7 +47,7 @@ float ridges(vec2 p) {
 }
 `;
 
-const GROUND_GLSL = /* glsl */ `
+export const GROUND_GLSL = /* glsl */ `
 uniform sampler2D uCells, uSides, uFar;
 ${HEIGHT_GLSL}
 ${NOISE_GLSL}
@@ -332,7 +332,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
 }
 
 /** What paints the ground: its heights, then its colours. */
-export const painters = (gl: GL): readonly [Program, Program] => [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, PAINT)];
+export const painters = (gl: GL, paint = PAINT): readonly [Program, Program] => [new Program(gl, 'heights', QUAD, HEIGHTS), new Program(gl, 'paint', QUAD, paint)];
 
 export class Baked {
   corner!: WebGLTexture;

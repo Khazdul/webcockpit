@@ -1,0 +1,98 @@
+// The ground's colours for the near view: bake.ts's own painting, with a
+// town's stones and the houses' floors left to what is drawn on top.
+
+import { GROUND_GLSL } from '../bake';
+
+export const DUSK_PAINT = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vP;
+${GROUND_GLSL}
+uniform highp sampler2D uGround;
+out vec4 o;
+
+float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+
+void main() {
+  vec2 p = vP;
+  Land l = landAt(p);
+  vec4 g = texture(uGround, (p - uGrid.xy) / uGrid.zw);
+  float steep = length(g.yz);
+  float n1 = fbm(p * 0.35), n2 = fbm(p * 1.7 + 11.0), n3 = fbm(p * 6.0 + 3.0), n4 = noise(p * 26.0);
+  float d = farAt(p);
+
+  // Grass, from fresh in the lows to dry on the heights, with flowers in some places.
+  vec3 grass = mix(vec3(0.064, 0.104, 0.030), vec3(0.142, 0.158, 0.050), smoothstep(0.3, 0.72, n1 * 0.6 + n2 * 0.45));
+  grass = mix(grass, vec3(0.200, 0.170, 0.080), 0.6 * smoothstep(0.55, 0.8, n2));
+  grass *= 0.8 + 0.4 * n3;
+  vec3 brush = mix(vec3(0.115, 0.125, 0.045), vec3(0.195, 0.165, 0.07), n2) * (0.7 + 0.6 * n3);
+  vec3 floor_ = mix(vec3(0.035, 0.055, 0.018), vec3(0.085, 0.07, 0.032), smoothstep(0.35, 0.7, n2)) * (0.7 + 0.6 * n3);
+  vec3 heath = mix(vec3(0.165, 0.155, 0.055), vec3(0.235, 0.185, 0.095), n2) * (0.75 + 0.5 * n3);
+  // Rock with layers that lean.
+  float strata = noise(vec2(g.x * 7.0 + n2 * 3.0, n1 * 6.0));
+  vec3 rock = mix(vec3(0.105, 0.102, 0.105), vec3(0.235, 0.215, 0.195), strata * 0.65 + n3 * 0.35);
+  rock = mix(rock, vec3(0.17, 0.135, 0.1), 0.35 * smoothstep(0.5, 0.75, n1));
+  float bare = smoothstep(0.45, 1.0, steep + (n3 - 0.5) * 0.7);
+  vec3 c = grass * l.w[0] + brush * l.w[1] + floor_ * l.w[2] + mix(heath, rock, bare * 0.8) * l.w[3];
+  vec3 alp = mix(rock, heath * 0.85, 0.45 * (1.0 - bare) * smoothstep(0.35, 0.6, n2));
+  // Snow lies high and where it is not too steep.
+  float snow = smoothstep(3.9, 5.2, g.x + (n2 - 0.5) * 2.4) * smoothstep(1.5, 0.7, steep + (n3 - 0.5) * 0.5);
+  alp = mix(alp, vec3(0.62, 0.67, 0.74) * (0.9 + 0.2 * n3), snow);
+  c += alp * l.w[4];
+  c = mix(c, mix(rock, heath, 0.35 * n2) * 0.85, 0.9 * smoothstep(0.04, 0.3, l.rock + (n3 - 0.5) * 0.12));
+  // A town's ground: its stones are laid near by (ground.ts); here their colour, and the earth trodden over them.
+  vec3 paved = mix(vec3(0.150, 0.146, 0.142), vec3(0.235, 0.218, 0.190), n2 * 0.7 + n3 * 0.3);
+  paved = mix(paved, vec3(0.175, 0.145, 0.098), 0.55 * smoothstep(0.52, 0.72, n1 * 0.4 + n2 * 0.6));
+  c += paved * l.w[5];
+  c = mix(c, rock * 0.9, 0.7 * smoothstep(0.9, 1.6, steep) * (1.0 - l.w[4]));
+
+  // Roads and the paths between the rooms: from each room's own middle to its open sides.
+  vec2 u = p - uGrid.xy + (vec2(noise(p * 3.1), noise(p * 3.1 + 5.0)) - 0.5) * 0.10;
+  ivec2 ci = ivec2(floor(u));
+  ivec4 k = cellAt(ci);
+  float water = waterAt(l, p);
+  if (k.b == 1) {
+    vec2 f = u - vec2(ci);
+    vec2 mid = vec2(0.5) + (hash2(vec2(ci)) - 0.5) * 0.22;
+    ivec4 s = ivec4(texelFetch(uSides, ci, 0) * 255.0 + 0.5);
+    float road = 9.0, path = 9.0;
+    for (int i = 0; i < 4; i++) {
+      int v = s[i];
+      if ((v & 7) == 0) continue;
+      ivec2 q = ci + (i == 0 ? ivec2(0, 1) : i == 1 ? ivec2(0, -1) : i == 2 ? ivec2(1, 0) : ivec2(-1, 0));
+      // The two rooms meet at the same place on the side.
+      float j = 0.5 + (hash(vec2(min(ci, q)) + (i < 2 ? 17.0 : 53.0)) - 0.5) * 0.3;
+      vec2 e = i == 0 ? vec2(j, 1.0) : i == 1 ? vec2(j, 0.0) : i == 2 ? vec2(1.0, j) : vec2(0.0, j);
+      float dd = seg(f, mid, e);
+      if ((v & 32) != 0) road = smin(road, dd, 0.16);
+      else path = smin(path, dd, 0.1);
+    }
+    bvec4 way = notEqual(s & 7, ivec4(0));
+    float tread = k.r == 2 || all(way) ? 0.0 : k.r == 3 ? 0.75 : 1.0;
+    float pw = (1.0 - smoothstep(0.025, 0.085, path + (n3 - 0.5) * 0.05)) * 0.5 * tread * (1.0 - water);
+    c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3), pw);
+    float rd = 1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06);
+    float ruts = smoothstep(0.010, 0.032, abs(road - 0.066 + (n3 - 0.5) * 0.014));
+    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.74, 0.70, 0.66), min(1.0, l.w[5] * 1.4));
+    float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
+    c = mix(c, vec3(0.085, 0.075, 0.035), verge * (1.0 - water));
+    c = mix(c, dirt, rd * (1.0 - water * 0.6));
+  }
+  if (k.b == 2) {
+    // Under and round a house: trodden earth.
+    c = mix(c, vec3(0.165, 0.130, 0.085) * (0.75 + 0.5 * n3), 0.55);
+  } else if (k.b == 3) {
+    c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
+    if (k.r >= 7 && k.r <= 10) { c = vec3(0.03, 0.08, 0.1); water = 1.0; }
+  }
+  // Banks: wet sand and stones; the bed is what one sees through the water.
+  float wet = l.w[6] + l.w[7];
+  float bank = smoothstep(0.17, 0.33, wet + (n3 - 0.5) * 0.1) * (1.0 - water);
+  c = mix(c, mix(vec3(0.17, 0.145, 0.1), vec3(0.26, 0.23, 0.18), n4), bank * 0.75);
+  float shoal = l.w[7] / max(wet, 1e-4);
+  vec3 bed = mix(vec3(0.012, 0.036, 0.046), vec3(0.060, 0.085, 0.070), shoal);
+  bed = mix(bed, vec3(0.085, 0.10, 0.075), 0.6 * (1.0 - smoothstep(0.36, 0.62, wet)));
+  c = mix(c, bed * (0.85 + 0.3 * n3), water);
+  o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
+}`;
+

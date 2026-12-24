@@ -122,7 +122,7 @@ export class Grown {
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
 
-  constructor(private readonly o: World) {
+  constructor(private readonly o: World, private readonly built = true) {
     this.cols = Math.ceil(o.w / CHUNK);
     this.rows = Math.ceil(o.h / CHUNK);
     this.wet = new Uint8Array(this.cols * this.rows);
@@ -144,7 +144,9 @@ export class Grown {
   small(r: number): boolean {
     return this.group[r]! >= 0 && this.size[this.group[r]!]! <= ROOFED;
   }
+  /** `built` off: houses, walls and gates are made elsewhere (dusk/place.ts). */
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
+    if (!this.built && (kind === 'house' || kind === 'wall' || kind === 'door')) return;
     let of = this.lists.get(kind);
     if (!of) this.lists.set(kind, (of = new Map()));
     const c = Math.floor((y - this.o.y0) / CHUNK) * this.cols + Math.floor((x - this.o.x0) / CHUNK);

@@ -1,0 +1,177 @@
+// The ground as it is seen near by: grass with blades, cobbles that catch the
+// light, earth with stones in it, the shade round what stands on it and the
+// light that falls out of the windows. (The rest is the land's own, index.ts.)
+
+import { DUSK_GLSL } from './glsl';
+import { STUFF } from './matter';
+
+export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string }
+
+export const groundFs = (glsl: Glsl): string => /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
+uniform float uPx; // device px a room
+uniform float uHouses; // uOutside for what is in a house
+uniform float uGlint;
+${glsl.GRID}
+${glsl.LIGHT}
+${glsl.SHADOW}
+${glsl.TILED}
+${glsl.CLOUD}
+${glsl.SEA}
+${glsl.BEHIND}
+${DUSK_GLSL}
+in vec3 vP;
+out vec4 o;
+
+vec3 skyIn(vec3 r) { return mix(uMist.rgb * 1.1, uSkyCol * 0.95, clamp(r.z * 1.4, 0.0, 1.0)); }
+
+void main() {
+  vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
+  vec4 d1 = tiled(mat2(0.36, 0.1, -0.1, 0.36) * vP.xy), d2 = tiled(mat2(1.25, 0.83, -0.83, 1.25) * vP.xy), d3 = tiled(mat2(2.6, -4.4, 4.4, 2.6) * vP.xy);
+  float near = smoothstep(9.0, 40.0, uPx), close = smoothstep(50.0, 160.0, uPx);
+  // The paint's edges are broken by the grain, so that they are sharp near by.
+  vec2 off = ((d2.rg - 0.5) * 0.05 + (d3.rg - 0.5) * 0.035) * near;
+  vec4 c = texture(uPaint, uv + off / uGrid.zw);
+  vec3 a = c.rgb * c.rgb;
+  float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
+  float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
+  vec4 g = groundOf(vP.xy);
+  a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
+  vec4 t = texture(uTouch, uv);
+  // What lies on top, near by: stones, grass or earth, each let in where the other is low.
+  vec2 bump = (d2.rg - 0.5) * 0.35;
+  float gloss = 0.0, pave = 0.0;
+  if (near > 0.0) {
+    vec2 gx = dFdx(vP.xy), gy = dFdy(vP.xy);
+    float ratio = (a.g - a.r) / (a.g + a.r + 1e-3);
+    float green = smoothstep(-0.11, -0.01, ratio + (d3.b - 0.5) * 0.05) * (1.0 - water);
+    vec2 q = vP.xy + (d2.rg - 0.5) * 0.06;
+    float detail = near * (1.0 - water) * step(float(texelFetch(uCells, ivec2(clamp(floor(vP.xy - uGrid.xy), vec2(0.0), uGrid.zw - 1.0)), 0).b) * 255.0, 2.5);
+    if (t.a > 0.02) {
+      // (Up to a half: cobbles; over it: laid flags, paler.)
+      float fine_ = smoothstep(0.5, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;
+      float lay = fine_ > 0.5 ? ${STUFF.FLAG}.0 : ${STUFF.COBBLE}.0;
+      float s = fine_ > 0.5 ? TILE[${STUFF.FLAG}].x : TILE[${STUFF.COBBLE}].x;
+      vec4 m = textureGrad(uStuff, vec3(q * s, lay), gx * s, gy * s);
+      pave = smoothstep(0.40, 0.62, much + (m.b - 0.55) * 0.5 + (d3.b - 0.5) * 0.25) * detail;
+      vec3 stone = a * mix(vec3(1.0), vec3(1.75, 1.80, 1.72), fine_) * (0.34 + 1.05 * m.b) * (0.74 + 0.52 * m.a);
+      // Between the stones: earth, and moss where nobody walks.
+      stone = mix(stone, mix(a * vec3(0.42, 0.38, 0.30), vec3(0.060, 0.080, 0.026), smoothstep(0.45, 0.7, d1.a)), 0.75 * smoothstep(0.42, 0.10, m.b));
+      a = mix(a, stone, pave);
+      bump = mix(bump, (m.rg - 0.5) * 1.9, pave);
+      gloss = pave * m.b;
+    }
+    if (pave < 0.98 && detail > 0.0) {
+      float s1 = TILE[${STUFF.GRASS}].x, s2 = TILE[${STUFF.EARTH}].x;
+      vec4 m = green > 0.5 ? textureGrad(uStuff, vec3(q * s1, ${STUFF.GRASS}.0), gx * s1, gy * s1) : textureGrad(uStuff, vec3(q * s2, ${STUFF.EARTH}.0), gx * s2, gy * s2);
+      float in_ = smoothstep(0.0, 0.25, abs(green - 0.5)) * (1.0 - pave) * detail;
+      vec3 b = green > 0.5 ? a * mix(vec3(0.42, 0.48, 0.42), vec3(1.50, 1.42, 1.20), m.b) * (0.88 + 0.24 * m.a) : a * (0.62 + 0.72 * m.b) * mix(1.0, 1.3, step(0.94, m.a));
+      a = mix(a, b, in_);
+      bump = mix(bump, (m.rg - 0.5) * (green > 0.5 ? 1.5 : 1.2), in_);
+    }
+  }
+
+  // Steep sides: the paint, made from above, is stretched there; the rock's grain comes from the side.
+  float steep = smoothstep(0.9, 1.9, length(g.yz));
+  if (steep > 0.0) {
+    vec2 w = abs(g.yz) / (abs(g.y) + abs(g.z) + 1e-4);
+    float z = vP.z / uLift;
+    float s1 = tiled(vec2(vP.y * 0.31, z * 0.55)).b * w.x + tiled(vec2(vP.x * 0.31, z * 0.55)).b * w.y;
+    float s2 = tiled(vec2(vP.y * 1.1, z * 1.5)).b * w.x + tiled(vec2(vP.x * 1.1, z * 1.5)).b * w.y;
+    vec3 mean = textureLod(uPaint, uv, 4.0).rgb;
+    vec3 rock = mix(vec3(0.085, 0.086, 0.095), vec3(0.215, 0.200, 0.180), s1 * 0.6 + s2 * 0.4);
+    rock = mix(rock, vec3(0.5, 0.54, 0.6), smoothstep(0.52, 0.72, s1 * 0.5 + s2 * 0.5) * smoothstep(0.45, 0.62, mean.g));
+    a = mix(a, rock * (0.7 + 0.6 * s2), steep * (1.0 - water) * smoothstep(1.2, 2.4, z));
+  }
+
+  vec2 at = vP.xy - uGrid.xy;
+  ivec2 ci = ivec2(clamp(floor(at), vec2(0.0), uGrid.zw - 1.0));
+  ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
+  float far = texture(uFar, uv).r * 32.0;
+  bool room = k.b > 0;
+
+  // From afar roads are drawn a little stronger than they are.
+  if (k.r == 11) {
+    vec2 f = abs(fract(at) - 0.5);
+    a = mix(a, vec3(0.42, 0.33, 0.20), afar * 0.75 * (1.0 - smoothstep(0.3, 0.5, max(f.x, f.y))));
+  }
+  vec3 n = normalize(vec3(g.yz, 1.0));
+  vec3 v = normalize(uEye.xyz - vP);
+  vec3 col = vec3(0.0), low = vec3(0.0);
+  float line = 0.0;
+  if (k.b == 3 && uCave < 0.99) {
+    // Seen from under the sky: low rock, a dark mouth in each room.
+    vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
+    float hole = (0.35 + 0.4 * odd.x) * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
+    vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
+    low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
+  }
+  if (k.b == 3) {
+    // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
+    vec2 f = fract(at) - 0.5;
+    float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
+    float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
+    n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
+    float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
+    vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
+    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + lantern(vP, n)), uCave);
+  } else {
+    vec3 bare = n;
+    n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
+    // (The trees are low round the character, and so are their shadows.)
+    float sh = mix(1.0, softSun(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    float ao = g.a * (1.0 - 0.86 * t.r);
+    a *= mix(1.0, 0.62, uNow.y * (1.0 - water));
+    a = mix(a, vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * (1.0 - water) * smoothstep(0.5, 0.9, n.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
+    col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao);
+    // Stones worn smooth: the sky in them, and the low sun; more after rain.
+    float wetness = clamp(0.22 + uNow.y, 0.0, 1.0) * gloss + uNow.y * 0.35 * (1.0 - water);
+    if (wetness > 0.0) {
+      vec3 sheen = normalize(bare + vec3(bump * 0.45, 0.0));
+      float f0 = 0.05 + 0.8 * pow(1.0 - max(0.0, dot(sheen, v)), 3.5);
+      col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
+      col += WARM * (t.g * awake(t.b) * wetness * uLamp * 0.24 * pow(max(0.0, sheen.z), 4.0));
+    }
+    // The light of the windows on the street.
+    float up = t.g * awake(t.b) * uLamp;
+    col += (a + 0.015) * WARM * up * 3.1 * (0.6 + 0.4 * max(0.0, n.z));
+    if (water > 0.01) {
+      // It runs where the map says, in two turns that take over from each other.
+      vec3 fl = texture(uFlow, uv).rgb;
+      vec2 dir = (fl.rg * 2.0 - 1.0) * 0.5 + vec2(0.05, 0.03);
+      float t = uNow.w * 0.35;
+      float p1 = fract(t), p2 = fract(t + 0.5), w = abs(p1 * 2.0 - 1.0);
+      vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
+      vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
+      vec4 big = mix(w1, w2, w), fine = mix(r1, r2, w);
+      float calm = smoothstep(3.0, 26.0, uPx);
+      vec3 wn = normalize(vec3(((big.rg - 0.5) * 0.55 + (fine.rg - 0.5) * 0.4 * near) * calm * (1.0 + fl.b), 1.0));
+      float fres = 0.05 + 0.75 * pow(1.0 - max(0.0, dot(wn, v)), 4.0);
+      vec3 h = normalize(uSunDir + v);
+      // By the hour: a low sun strews its light over all of it.
+      float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
+      vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
+      float glint = smoothstep(0.66, 0.84, ripple.b * 0.5 + rip2.b * 0.5) * smoothstep(0.50, 0.78, big.b) * smoothstep(18.0, 44.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (ripple.rg - 0.5) * 0.9, 1.0)), h));
+      float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14;
+      vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
+      vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
+      float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
+      float foam = smoothstep(0.6, mix(0.78, 1.12, fl.b), fine.b * 0.6 + big.b * 0.4 + edge * 0.22 + fl.b * 0.24) * (edge * 0.8 + fl.b) * near;
+      wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.75, clamp(foam, 0.0, 0.8));
+      col = mix(col, wat, water);
+    }
+    // A cave's own land lies in its shade.
+    col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
+  }
+
+  // The map in the land: each room's edge, a fine line of shade; what is no room is a little dimmer.
+  vec2 e = abs(fract(vP.xy + (d2.rg - 0.5) * 0.03) - 0.5);
+  line = smoothstep(0.5 - max(0.022, 1.3 / uPx), 0.5, max(e.x, e.y));
+  float hereabouts = 1.0 - smoothstep(1.5, 5.0, distance(vP.xy, uLantern.xy));
+  if (room && k.b != 2) col *= 1.0 - line * mix(k.b == 1 ? 0.06 : 0.16, 0.26, hereabouts) * smoothstep(0.30, 0.62, d2.b + 0.3 * hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
+  col *= mix(1.0, 0.78, smoothstep(0.0, 1.4, far));
+  float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
+  o = vec4(film(mix(misty(aired(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2))))), 1.0);
+}`;
+

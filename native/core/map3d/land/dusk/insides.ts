@@ -1,0 +1,131 @@
+// What a house is within, when it is open from above: a floor, walls cut off
+// at breast height, doors, and what people have in their rooms. A room's
+// middle and its ways out stay free. Pure.
+
+import { FOLK, type Use } from './folk';
+import { Kit, M, type Model, type V } from './kit';
+
+export const INNER = ['floor', 'wallIn', 'wallGap', 'doorIn', 'table', 'round', 'bed', 'hearth', 'barrels', 'shelf', 'books', 'counter', 'rug', 'hay', 'anvil', 'pillar', 'chair', 'chest', 'plant'] as const;
+export type Inner = (typeof INNER)[number];
+const HIGH = 0.25;
+
+/** A piece of wall along x, `a` to `b`, in lengths, so that it follows the ground. */
+function wall(k: Kit, a: number, b: number, n: number): void {
+  const t = 0.036;
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
+    k.quad([p, -t, -0.2], [q, -t, -0.2], [q, -t, HIGH], [p, -t, HIGH], M.WALL, { nv: 2 }).quad([q, t, -0.2], [p, t, -0.2], [p, t, HIGH], [q, t, HIGH], M.WALL, { nv: 2 });
+    k.quad([p, -t, HIGH], [q, -t, HIGH], [q, t, HIGH], [p, t, HIGH], M.CUT);
+    k.quad([p, -t - 0.004, -0.02], [q, -t - 0.004, -0.02], [q, -t - 0.004, 0.035], [p, -t - 0.004, 0.035], M.BEAM).quad([q, t + 0.004, -0.02], [p, t + 0.004, -0.02], [p, t + 0.004, 0.035], [q, t + 0.004, 0.035], M.BEAM);
+  }
+  k.quad([a, t, -0.2], [a, -t, -0.2], [a, -t, HIGH], [a, t, HIGH], M.WALL).quad([b, -t, -0.2], [b, t, -0.2], [b, t, HIGH], [b, -t, HIGH], M.WALL);
+}
+const post = (k: Kit, x: number): Kit => k.box(x - 0.024, x + 0.024, -0.046, 0.046, -0.2, HIGH + 0.018, M.BEAM, 'b');
+const stool = (k: Kit, x: number, y: number): Kit => k.lathe(x, y, [[0.024, 0.05], [0.026, 0.06], [0, 0.06]], 7, M.PLANK, 1).beam([x - 0.012, y, 0], [x - 0.004, y, 0.05], 0.009).beam([x + 0.012, y, 0], [x + 0.004, y, 0.05], 0.009);
+const mug = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.009, z], [0.009, z + 0.02], [0, z + 0.017]], 5, M.IRON, 1);
+const candle = (k: Kit, x: number, y: number, z: number): Kit => k.lathe(x, y, [[0.006, z], [0.006, z + 0.022]], 5, M.PALE, 1).lathe(x, y, [[0.006, z + 0.022], [0.008, z + 0.032], [0, z + 0.05]], 5, M.LAMP, 1).gleam(x, y, z + 0.035, 0.05);
+const barrel = (k: Kit, x: number, y: number, r: number, h: number): Kit => k.lathe(x, y, [[r * 0.82, 0], [r, h * 0.5], [r * 0.82, h], [r * 0.7, h - 0.006], [0, h - 0.006]], 9, M.PLANK, 0.75).lathe(x, y, [[r * 0.93, h * 0.2], [r * 0.97, h * 0.27]], 9, M.IRON, 0.5).lathe(x, y, [[r * 0.98, h * 0.72], [r * 0.94, h * 0.79]], 9, M.IRON, 0.5);
+
+/** Those against a wall have it behind them, at +y; those of a corner have the corner at (+x, +y) of their middle. */
+export function innerModel(what: Inner): Model {
+  const k = new Kit();
+  k.foot = [0, 0];
+  switch (what) {
+    case 'floor': k.quad([-0.5, -0.5, 0.012], [0.5, -0.5, 0.012], [0.5, 0.5, 0.012], [-0.5, 0.5, 0.012], M.FLOOR, { nu: 4, nv: 4 }); return k.done(true);
+    case 'wallIn': wall(k, -0.5, 0.5, 4); post(post(k, -0.5), 0.5); break;
+    case 'wallGap': wall(k, -0.5, -0.18, 2); wall(k, 0.18, 0.5, 2); post(post(post(post(k, -0.5), -0.17), 0.17), 0.5); break;
+    case 'doorIn':
+      k.box(-0.19, 0.19, -0.03, 0.03, HIGH - 0.01, HIGH + 0.025, M.BEAM, '');
+      k.put(-0.15, 0, 0, 0.5, () => { k.box(0, 0.28, -0.011, 0.011, -0.02, HIGH - 0.015, M.DOOR, 'b').box(0.24, 0.255, -0.02, 0.02, 0.1, 0.118, M.GOLD, ''); });
+      break;
+    case 'table':
+      k.box(-0.2, 0.2, -0.062, 0.062, 0.08, 0.094, M.PLANK, '');
+      for (const x of [-0.17, 0.17]) k.box(x - 0.012, x + 0.012, -0.045, 0.045, 0, 0.08, M.BEAM, 'tb');
+      for (const y of [-0.115, 0.115]) { k.box(-0.19, 0.19, y - 0.022, y + 0.022, 0.044, 0.054, M.PLANK, ''); for (const x of [-0.16, 0.16]) k.box(x - 0.01, x + 0.01, y - 0.016, y + 0.016, 0, 0.044, M.BEAM, 'tb'); }
+      candle(k, 0.0, 0, 0.094); mug(k, -0.12, -0.025, 0.094); mug(k, 0.1, 0.025, 0.094); mug(k, 0.14, -0.02, 0.094);
+      k.lathe(-0.06, 0.02, [[0.03, 0.095], [0.034, 0.102], [0, 0.099]], 8, M.PALE, 1).lump([-0.06, 0.02, 0.106], [0.018, 0.015, 0.01], 0, 0.1, 3, M.HAY);
+      break;
+    case 'round':
+      k.lathe(0, 0, [[0.085, 0.078], [0.088, 0.09], [0, 0.09]], 12, M.PLANK, 0.9).lathe(0, 0, [[0.04, 0], [0.014, 0.02], [0.014, 0.078]], 6, M.BEAM, 0.5);
+      for (const [x, y] of [[-0.12, 0.04], [0.11, 0.06], [0.03, -0.125]] as const) stool(k, x, y);
+      candle(k, 0.01, 0.01, 0.09); mug(k, -0.045, 0.02, 0.09); mug(k, 0.045, -0.03, 0.09);
+      break;
+    case 'bed':
+      k.box(-0.072, 0.072, -0.13, 0.13, 0.02, 0.05, M.PLANK, 'b').box(-0.08, 0.08, 0.13, 0.145, 0, 0.13, M.BEAM, 'b').box(-0.08, 0.08, -0.145, -0.13, 0, 0.08, M.BEAM, 'b');
+      k.quad([-0.07, -0.128, 0.076], [0.07, -0.128, 0.076], [0.07, 0.05, 0.08], [-0.07, 0.05, 0.08], M.CLOTH, { nu: 3, nv: 3, soft: 0.2 }).quad([-0.074, 0.05, 0.03], [-0.074, -0.128, 0.03], [-0.07, -0.128, 0.076], [-0.07, 0.05, 0.08], M.CLOTH).quad([0.074, -0.128, 0.03], [0.074, 0.05, 0.03], [0.07, 0.05, 0.08], [0.07, -0.128, 0.076], M.CLOTH);
+      k.box(-0.07, 0.07, 0.05, 0.128, 0.05, 0.074, M.PALE, 'b').lump([0, 0.09, 0.082], [0.052, 0.028, 0.016], 1, 0.05, 2, M.PALE);
+      break;
+    case 'hearth':
+      // Its back to the wall; the fire looks into the room.
+      for (const x of [-1, 1]) k.box(x * 0.105 - 0.028, x * 0.105 + 0.028, -0.055, 0.05, 0, 0.17, M.STONE, 'b', 2);
+      k.box(-0.15, 0.15, -0.07, 0.05, 0.155, 0.19, M.STONE, '').box(-0.085, 0.085, -0.02, 0.05, 0.19, 0.36, M.STONE, 'b', 2).box(-0.07, 0.07, -0.01, 0.045, 0.355, 0.362, M.DARK, 'b');
+      k.quad([-0.08, 0.03, 0], [0.08, 0.03, 0], [0.08, 0.03, 0.155], [-0.08, 0.03, 0.155], M.EMBER);
+      k.box(-0.15, 0.15, -0.12, 0.05, -0.1, 0.014, M.STONE, 'b').quad([-0.07, -0.055, 0.017], [0.07, -0.055, 0.017], [0.07, 0.03, 0.017], [-0.07, 0.03, 0.017], M.EMBER);
+      k.beam([-0.06, -0.02, 0.024], [0.055, -0.005, 0.034], 0.02, M.BARK, 5).beam([-0.05, 0.005, 0.03], [0.06, -0.03, 0.03], 0.018, M.BARK, 5);
+      for (const [x, h] of [[-0.035, 0.075], [0.005, 0.11], [0.04, 0.07]] as const) k.lathe(x, -0.01, [[0.016, 0.03], [0.02, 0.05], [0, 0.03 + h]], 5, M.LAMP, 0.2);
+      k.gleam(0, -0.06, 0.07, 0.2);
+      break;
+    case 'barrels': barrel(k, 0.03, 0.03, 0.05, 0.12); barrel(k, -0.075, 0.045, 0.045, 0.105); barrel(k, 0.045, -0.075, 0.042, 0.1); k.box(-0.1, -0.03, -0.08, -0.02, 0, 0.055, M.PLANK, 'b'); break;
+    case 'shelf':
+      for (const x of [-0.15, 0.15]) k.box(x - 0.008, x + 0.008, -0.02, 0.05, 0, 0.23, M.BEAM, 'b');
+      for (const z of [0.045, 0.115, 0.185]) { k.box(-0.15, 0.15, -0.02, 0.05, z, z + 0.01, M.PLANK, ''); for (let i = 0; i < 5; i++) { const x = -0.12 + i * 0.058 + 0.01 * Math.sin(i * 7 + z * 90); if ((i + Math.round(z * 100)) % 4 === 0) continue; if (i % 2) k.lathe(x, 0.012, [[0.016, z + 0.01], [0.021, z + 0.03], [0.012, z + 0.045], [0, z + 0.043]], 6, i % 3 ? M.CLOTH : M.STONE, 0.4); else k.box(x - 0.02, x + 0.02, -0.008, 0.035, z + 0.01, z + 0.042, M.PLANK, 'b'); } }
+      break;
+    case 'books':
+      k.box(-0.15, 0.15, 0.028, 0.05, 0, 0.24, M.BEAM, 'b');
+      for (const x of [-0.15, 0.15]) k.box(x - 0.008, x + 0.008, -0.012, 0.05, 0, 0.24, M.BEAM, 'b');
+      for (const z of [0.01, 0.085, 0.16]) k.box(-0.15, 0.15, -0.012, 0.045, z - 0.008, z, M.BEAM, '').quad([-0.142, 0.0, z], [0.142, 0.0, z], [0.142, 0.0, z + 0.058], [-0.142, 0.0, z + 0.058], M.PAGES).quad([-0.142, 0, z + 0.058], [0.142, 0, z + 0.058], [0.142, 0.03, z + 0.058], [-0.142, 0.03, z + 0.058], M.PALE);
+      k.box(-0.15, 0.15, -0.014, 0.05, 0.236, 0.246, M.BEAM, '');
+      break;
+    case 'counter':
+      k.box(-0.18, 0.18, -0.035, 0.035, 0, 0.095, M.PLANK, 'b').box(-0.195, 0.195, -0.05, 0.05, 0.095, 0.107, M.BEAM, '');
+      candle(k, 0.14, 0.01, 0.107); mug(k, -0.05, -0.01, 0.107); mug(k, 0.02, 0.012, 0.107); k.lathe(-0.13, 0.0, [[0.026, 0.108], [0.032, 0.14], [0.018, 0.155], [0, 0.152]], 7, M.CLOTH, 0.4);
+      break;
+    case 'rug':
+      k.quad([-0.23, -0.16, 0.0165], [0.23, -0.16, 0.0165], [0.23, 0.16, 0.0165], [-0.23, 0.16, 0.0165], M.CLOTH, { nu: 2, nv: 2 }).quad([-0.2, -0.13, 0.018], [0.2, -0.13, 0.018], [0.2, 0.13, 0.018], [-0.2, 0.13, 0.018], M.PAGES);
+      for (const [a, b] of [[0.17, 0.1]] as const) k.quad([-a, -b, 0.0195], [a, -b, 0.0195], [a, b, 0.0195], [-a, b, 0.0195], M.CLOTH);
+      return k.done(true);
+    case 'hay':
+      k.lump([0.02, 0.02, 0.01], [0.11, 0.1, 0.09], 1, 0.2, 4, M.HAY).lump([-0.08, -0.05, 0.005], [0.06, 0.05, 0.035], 1, 0.3, 9, M.HAY);
+      for (const y of [-0.13]) { k.box(-0.13, 0.13, y - 0.008, y + 0.008, 0.045, 0.06, M.PLANK, '').box(-0.13, 0.13, y - 0.008, y + 0.008, 0.095, 0.11, M.PLANK, ''); for (const x of [-0.125, 0.125]) k.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, 0, 0.135, M.BEAM, 'b'); }
+      break;
+    case 'anvil':
+      k.lathe(0, 0, [[0.045, 0], [0.04, 0.05], [0, 0.05]], 8, M.BARK, 0.8).box(-0.016, 0.016, -0.02, 0.02, 0.05, 0.075, M.IRON, 'b').box(-0.04, 0.03, -0.02, 0.02, 0.075, 0.095, M.IRON, '').tri([0.03, -0.018, 0.094], [0.075, 0, 0.09], [0.03, 0.018, 0.094], M.IRON).tri([0.03, 0.018, 0.077], [0.075, 0, 0.09], [0.03, -0.018, 0.077], M.IRON);
+      barrel(k, 0.1, 0.08, 0.04, 0.085); k.beam([-0.09, 0.07, 0.01], [-0.02, 0.1, 0.13], 0.01).box(-0.035, -0.005, 0.085, 0.115, 0.125, 0.15, M.IRON, '');
+      break;
+    case 'pillar': k.box(-0.045, 0.045, -0.045, 0.045, 0, 0.035, M.STONE, 'b').lathe(0, 0, [[0.036, 0.035], [0.03, 0.05], [0.028, 0.28], [0.045, 0.32], [0.045, 0.335], [0, 0.335]], 8, M.WALL, 0.6); break;
+    case 'chair':
+      k.box(-0.045, 0.045, -0.04, 0.045, 0.02, 0.05, M.CLOTH, 'b').box(-0.05, 0.05, 0.035, 0.055, 0.02, 0.13, M.BEAM, 'b').quad([-0.042, 0.033, 0.055], [0.042, 0.033, 0.055], [0.042, 0.033, 0.122], [-0.042, 0.033, 0.122], M.CLOTH);
+      for (const x of [-1, 1]) k.box(x * 0.05 - 0.008, x * 0.05 + 0.008, -0.045, 0.045, 0, 0.075, M.BEAM, 'b');
+      break;
+    case 'chest':
+      k.box(-0.065, 0.065, -0.038, 0.038, 0, 0.05, M.PLANK, 'b');
+      for (let i = 0; i < 5; i++) { const at = (t: number): V => [0, Math.cos((t / 5) * Math.PI) * 0.04, 0.05 + Math.sin((t / 5) * Math.PI) * 0.03]; const [a, b] = [at(i), at(i + 1)]; k.quad([0.067, a[1], a[2]], [0.067, b[1], b[2]], [-0.067, b[1], b[2]], [-0.067, a[1], a[2]], M.PLANK, { soft: 0.4 }); }
+      k.box(-0.01, 0.01, -0.044, -0.036, 0.035, 0.06, M.GOLD, '');
+      break;
+    case 'plant': k.lathe(0, 0, [[0.03, 0], [0.042, 0.05], [0.045, 0.055], [0.036, 0.052], [0, 0.048]], 8, M.STONE, 0.5).lump([0, 0, 0.1], [0.055, 0.055, 0.06], 1, 0.25, 7, M.LEAF).lump([0.01, 0.01, 0.145], [0.03, 0.03, 0.025], 0, 0.3, 8, M.BLOOM); break;
+  }
+  return k.done();
+}
+
+/** What stands in a room: against a wall ('w'), in a corner ('c') or in the middle, the most needed first. */
+export const FURNISH: Readonly<Record<Use, readonly (readonly [Inner, 'w' | 'c' | 'm'])[]>> = {
+  plain: [['chest', 'c'], ['barrels', 'c']],
+  tavern: [['hearth', 'w'], ['rug', 'm'], ['round', 'c'], ['round', 'c'], ['round', 'c'], ['counter', 'w'], ['barrels', 'c']],
+  kitchen: [['hearth', 'w'], ['shelf', 'w'], ['barrels', 'c'], ['counter', 'w'], ['chest', 'c']],
+  bedroom: [['rug', 'm'], ['bed', 'c'], ['chest', 'c'], ['bed', 'c'], ['hearth', 'w'], ['shelf', 'w']],
+  barracks: [['bed', 'c'], ['bed', 'c'], ['bed', 'c'], ['chest', 'c']],
+  study: [['books', 'w'], ['rug', 'm'], ['books', 'w'], ['chair', 'c'], ['chest', 'c'], ['books', 'w']],
+  store: [['barrels', 'c'], ['shelf', 'w'], ['barrels', 'c'], ['chest', 'c'], ['shelf', 'w']],
+  hall: [['rug', 'm'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['hearth', 'w']],
+  stable: [['hay', 'c'], ['hay', 'c'], ['hay', 'c'], ['barrels', 'c']],
+  smithy: [['hearth', 'w'], ['anvil', 'c'], ['shelf', 'w'], ['barrels', 'c']],
+  parlour: [['hearth', 'w'], ['rug', 'm'], ['chair', 'c'], ['round', 'c'], ['books', 'w'], ['chest', 'c']],
+  shop: [['counter', 'w'], ['shelf', 'w'], ['shelf', 'w'], ['barrels', 'c'], ['chest', 'c']],
+};
+/** A people has not everything. */
+export function instead(what: Inner, folk: number): Inner | null {
+  if (folk === FOLK.ELF) return what === 'barrels' ? 'plant' : what === 'hay' ? 'plant' : what;
+  if (folk === FOLK.ORC) return what === 'books' || what === 'rug' || what === 'chair' || what === 'counter' ? 'barrels' : what === 'bed' ? 'hay' : what;
+  if (folk === FOLK.RUIN) return what === 'rug' || what === 'books' || what === 'chair' || what === 'hearth' ? null : what;
+  return what;
+}
