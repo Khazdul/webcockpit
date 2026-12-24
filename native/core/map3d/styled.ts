@@ -42,7 +42,7 @@ export class StyledRenderer implements Renderer {
   readonly cam = new Camera();
   readonly light = new LightNow();
   private name: MapStyle = 'flat';
-  private look = '';
+  private material = '';
   private style: Style | null = null;
   private ready = false;
   private overlay: Overlay | null = null;
@@ -71,10 +71,10 @@ export class StyledRenderer implements Renderer {
 
   // ----------------------------------------------------------------- the choice
 
-  /** `look`: what it is made of, for a style that has several. */
-  choose(name: MapStyle, look = this.look): void {
-    if (name === this.name && look === this.look) return;
-    this.look = look;
+  /** `material`: what it is made of, for a style that has several. */
+  choose(name: MapStyle, material = this.material): void {
+    if (name === this.name && material === this.material) return;
+    this.material = material;
     if (name === this.name && name === 'flat') return;
     this.name = name;
     this.leave();
@@ -82,7 +82,7 @@ export class StyledRenderer implements Renderer {
       this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
-      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null, look: this.look });
+      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null, material: this.material });
       this.born = this.h.now();
       this.enter();
     } else {
@@ -113,7 +113,7 @@ export class StyledRenderer implements Renderer {
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top);
-    this.overlay!.setWorld(w, this.style.heightOf);
+    this.overlay!.setWorld(w, this.style);
     this.drapeOver();
   }
   /** In 3D now. */

@@ -140,7 +140,7 @@ export class MapView implements Pane {
       mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
       unmark: (id) => say({ t: 'unmark', id }),
       ask: (req, ask) => say({ t: 'ask', req, ask }),
-      shown: () => thread.state === 'ready' && this.size.cols > 0,
+      shown: () => thread.state === 'ready' && (this.size.cols > 0 || !!this.whole),
     });
   }
   /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
@@ -184,8 +184,17 @@ export class MapView implements Pane {
     this.sync();
   }
 
+  /** For a while it is so big, logical px, whatever its pane is (full-map.ts). The view's middle stays. */
+  private whole: { w: number; h: number } | null = null;
+  wholly(size: { w: number; h: number } | null): void {
+    this.whole = size;
+    this.leave();
+    this.sync();
+  }
+
   private css(): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
+    if (this.whole) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
     if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
@@ -200,7 +209,7 @@ export class MapView implements Pane {
   sync(): void {
     if (thread.by !== this) return;
     const { cols, rows } = this.size;
-    const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
+    const shown = (!!this.whole || (cols > 0 && rows > 0)) && this.env.cell().w > 0;
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';

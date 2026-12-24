@@ -1544,6 +1544,8 @@ dependencies = [
  "pollster",
  "raw-window-handle",
  "smithay-clipboard",
+ "wayland-client",
+ "wayland-protocols",
  "winit",
  "zbus",
 ]

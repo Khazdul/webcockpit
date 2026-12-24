@@ -76,7 +76,7 @@ Chosen from the pictures, 2026-12-24:
 | sky | the new sky, rain, snow, fog, lightning, light on the panes | at work |
 | notices | desktop notices; the map in full screen | at work |
 | board | 3D: today's tiles raised | at work |
-| parchment | 3D: the drawn map | at work |
+| parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
 | life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
 | place | cave, building, town, forest in the whole client; the map's fading outside | at work |
 | fog | fog of war | at work |

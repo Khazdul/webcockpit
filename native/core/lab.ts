@@ -5,6 +5,8 @@
 // A track adds its fields to `Lab` and `LAB`, and rows where the player
 // looks for them. A field missing in the file has its default.
 
+/** What lies over the map in full screen, and where (full-map.ts `plan`). */
+export type MapFull = 'corners' | 'band';
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
 /** What the board is made of. */
 export type BoardLook = 'slate' | 'oak' | 'plain';
@@ -19,6 +21,7 @@ export interface Lab {
     fog: boolean;
     /** The layers drawn over the map (track 3 names them). */
     layers: string[];
+    full: MapFull;
   };
   text: {
     /** Hidden doors after the exits line. */
@@ -34,7 +37,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'flat', board: 'slate', fog: false, layers: [] },
+  map: { style: 'flat', board: 'slate', fog: false, layers: [], full: 'corners' },
   text: { hiddenExits: true, exitWarnings: true },
   weather: { fresh: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },

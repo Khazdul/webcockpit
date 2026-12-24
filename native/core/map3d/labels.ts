@@ -19,10 +19,11 @@ export type Drawing = (svg: string, w: number, h: number) => Inked;
 
 /** How a kind of name is written. */
 export interface Hand {
-  font: 'Cinzel' | 'Hack';
+  font: 'Cinzel' | 'Hack' | 'Cormorant Garamond';
   /** CSS px. */
   size: number;
   bold?: boolean;
+  italic?: boolean;
   /** Between the letters, in parts of the size. */
   wide?: number;
   ink: string;
@@ -77,7 +78,7 @@ class Sheet {
     const rim = hand.rim * dpr;
     const w = Math.min(SHEET - 2, Math.ceil([...text].length * (size * 0.95 + gap) + rim * 4));
     const h = Math.ceil(size * 1.5 + rim * 2);
-    const at = `x="${w / 2}" y="${(size * 1.06 + rim).toFixed(1)}" text-anchor="middle" font-family="${hand.font}" font-weight="${hand.bold ? 700 : 400}" font-size="${size}"${gap ? ` letter-spacing="${gap.toFixed(2)}"` : ''}`;
+    const at = `x="${w / 2}" y="${(size * 1.06 + rim).toFixed(1)}" text-anchor="middle" font-family="${hand.font}" font-weight="${hand.bold ? 700 : 400}"${hand.italic ? ' font-style="italic"' : ''} font-size="${size}"${gap ? ` letter-spacing="${gap.toFixed(2)}"` : ''}`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} fill="none" stroke="${hand.halo}" stroke-width="${rim}" stroke-linejoin="round">${esc(text)}</text><text ${at} fill="${hand.ink}">${esc(text)}</text></svg>`;
     const p = this.drawing(svg, w, h);
     // Only what is written.
@@ -200,6 +201,7 @@ export class Labels {
   private readonly verts = new Floats();
   private names: Name[] = [];
   private seen = new Map<Name, number>();
+  private hands: Record<HandName, Hand> = HANDS;
 
   constructor(private readonly gl: GL, drawing: Drawing) {
     this.sheet = new Sheet(gl, drawing);
@@ -220,8 +222,9 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null, height?: (x: number, y: number, floor: number) => number): void {
+  setWorld(o: World | null, height?: (x: number, y: number, floor: number) => number, hands: Partial<Record<HandName, Hand>> = {}): void {
     this.names = o ? namesOf(o, height) : [];
+    this.hands = { ...HANDS, ...hands };
     this.seen.clear();
   }
 
@@ -251,12 +254,13 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
     const write = (text: string, hand: HandName): Written | null => {
-      const key = `${hand}|${dpr}|${text}`;
+      const h = this.hands[hand];
+      const key = `${hand}|${h.ink}|${dpr}|${text}`;
       if (!sheet.has(key) && ++made > NEW) {
         on = true;
         return null;
       }
-      return sheet.get(key, text, HANDS[hand], dpr);
+      return sheet.get(key, text, h, dpr);
     };
     for (const t of tags) {
       const w = write(t.text, t.hand);
@@ -286,7 +290,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
         }
       }
       if (want === 0 && a === 0) continue;
-      a = want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
+      a = want === a ? a : want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {

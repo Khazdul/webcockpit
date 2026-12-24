@@ -144,7 +144,7 @@ interface Stock {
 
 class Board implements Style {
   private readonly gl: GL;
-  private readonly look: Look;
+  private readonly stuff: Look;
   private readonly tiles: () => LoadedTiles | null;
   private readonly progs: Map<string, Program>;
   private readonly ghosts: Mesh;
@@ -167,7 +167,7 @@ class Board implements Style {
 
   constructor(h: StyleHost, look: Look) {
     const gl = (this.gl = h.gl);
-    this.look = look;
+    this.stuff = look;
     this.tiles = h.tiles;
     this.ghosts = new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4]]);
     const strip: number[] = [];
@@ -221,7 +221,7 @@ class Board implements Style {
 
   /** The table's material, made once by the graphics card: a square that repeats, colour and how it leans. */
   private weave(): WebGLTexture {
-    const { gl, look } = this;
+    const { gl, stuff: look } = this;
     const S = 1024;
     const tex = texture(gl, { w: S, h: S, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null, repeat: true });
     const fbo = gl.createFramebuffer()!;
@@ -299,7 +299,7 @@ class Board implements Style {
   // ----------------------------------------------------------------- a frame
 
   draw(f: Frame): number {
-    const { gl, look } = this;
+    const { gl, stuff: look } = this;
     const o = this.world!;
     const { cam } = f;
     this.layer = f.layer;
@@ -434,12 +434,12 @@ class Board implements Style {
     this.cordMesh.give(c);
     gl.depthMask(false);
     for (const shade of [1, 0]) {
-      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(this.look.cord)).set('uShade', shade);
+      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(this.stuff.cord)).set('uShade', shade);
       p.set('uSunDir_', ...boardLight(f.light).dir);
       this.cordMesh.draw();
     }
     gl.depthMask(true);
-    use('end').set('uCord', ...srgb(this.look.cord));
+    use('end').set('uCord', ...srgb(this.stuff.cord));
     this.endMesh.give(e).draw();
   }
 
@@ -483,4 +483,4 @@ class Board implements Style {
     if (this.cloth) this.gl.deleteTexture(this.cloth);
   }
 }
-export const board: MakeStyle = (h) => new Board(h, LOOKS[h.look as BoardLook] ?? LOOKS.slate);
+export const board: MakeStyle = (h) => new Board(h, LOOKS[h.material as BoardLook] ?? LOOKS.slate);
