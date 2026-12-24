@@ -67,12 +67,14 @@ interface Phrase {
   /** Only a room's own name counts. */
   own: boolean;
 }
-/** The phrases by their first word. */
+/** The phrases by their first word, and whether any begins with these two letters (most words end there). */
 const WORDS = new Map<string, Phrase[]>();
+const BEGINS = new Uint8Array(128 * 128);
 LANDS.forEach((l, land) => {
   const heard = new Set(l.heard ?? []);
   for (const text of new Set([...(l.places ?? []), ...heard])) {
     const first = /^[A-Za-z'-]+/.exec(text)![0];
+    BEGINS[text.charCodeAt(0) * 128 + text.charCodeAt(1)] = 1;
     (WORDS.get(first) ?? WORDS.set(first, []).get(first)!).push({ text, land, own: !heard.has(text) });
   }
 });
@@ -95,7 +97,7 @@ export function saidIn(s: string, name: boolean): number {
     if (!letter(c)) continue;
     let e = i + 1;
     while (e < s.length && letter(s.charCodeAt(e))) e++;
-    if (c >= 65 && c <= 90) {
+    if (c >= 65 && c <= 90 && BEGINS[c * 128 + (s.charCodeAt(i + 1) & 127)]) {
       const word = s.slice(i, e);
       for (const p of WORDS.get(word) ?? WORDS.get(word.replace(/'s?$/, '')) ?? []) {
         if (!name && p.own) continue;
@@ -147,11 +149,11 @@ export function* atlasOf(map: MapData, room: Int32Array, x0: number, y0: number,
   }
   yield;
   // 3. Anchors (before the names: they are the surer of the two).
-  const anchored = anchorsIn(map);
+  const anchored = yield* anchorsIn(map);
   for (const [r, l] of anchored) if (!how[r]) (said[r] = l), (how[r] = HOW.ANCHOR);
   // 2. and 4. What the rooms say.
   for (let r = 0; r < n; r++) {
-    if (r % 512 === 511) yield;
+    if (r % 256 === 255) yield;
     if (how[r]) continue;
     let l = saidIn(map.names[r]!, true);
     if (l >= 0) (said[r] = l), (how[r] = HOW.SELF);
@@ -184,7 +186,7 @@ export function* atlasOf(map: MapData, room: Int32Array, x0: number, y0: number,
       if (a1[r] === l || a2[r] === l || a2[r] !== -1) continue;
       if (a1[r] === -1) (a1[r] = l), (d1[r] = d);
       else (a2[r] = l), (d2[r] = d);
-      if (++done % 2048 === 0) yield;
+      if (++done % 1024 === 0) yield;
       const mine = ground(r);
       const under = roofed(r);
       for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) {
@@ -221,10 +223,11 @@ export function* atlasOf(map: MapData, room: Int32Array, x0: number, y0: number,
 }
 
 /** The anchors that this map has. */
-function anchorsIn(map: MapData): Map<number, number> {
+function* anchorsIn(map: MapData): Slow<Map<number, number>> {
   const out = new Map<number, number>();
   for (const [id, list] of Object.entries(ANCHORS)) {
     const l = landNamed(id);
+    if (l % 8 === 0) yield;
     for (const one of list.split(' ')) {
       const [server, hash] = one.split(':');
       const r = server ? map.byServerId.get(parseInt(server, 36)) : undefined;
@@ -258,7 +261,7 @@ function marks(map: MapData, room: Int32Array, x0: number, y0: number, w: number
 function* weigh(map: MapData, said: Int16Array, how: Uint8Array): Slow {
   const drop: number[] = [];
   for (let s = 0; s < map.roomCount; s++) {
-    if (s % 2048 === 2047) yield;
+    if (s % 1024 === 1023) yield;
     if (how[s]! < HOW.SELF || how[s] === HOW.ANCHOR) continue;
     const met = [s];
     let [same, other] = [0, 0];
@@ -330,7 +333,7 @@ function* nearest(room: Int32Array, w: number): Slow<Int32Array> {
       take(c - way * w, 3);
       take(c - way * (w - 1), 4);
       take(c - way * (w + 1), 4);
-      if (c % 65536 === 0) yield;
+      if (c % 32768 === 0) yield;
     }
   }
   return near;

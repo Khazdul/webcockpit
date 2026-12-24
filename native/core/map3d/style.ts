@@ -24,6 +24,8 @@ export interface Frame {
   /** Seconds since the last frame, and since the style was chosen. */
   dt: number;
   time: number;
+  /** A still picture (checks): all is as it will be. */
+  still: boolean;
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
@@ -84,6 +86,15 @@ export interface Style {
   setWorld(world: World): void;
   /** Draws; gives how many ms until it wants the next frame of itself: 0 at once, Infinity: when something changes. */
   draw(f: Frame): number;
+  /** Something is in the air now (rain): `air` is wanted. Asked for after `draw`. */
+  readonly airy?: boolean;
+  /**
+   * What falls through the air, over the land; ms until its next picture. While nothing else
+   * changes the land is not drawn again for it: `depth` is then how far away the kept land is
+   * (0..1 as in the depth buffer, a texture the picture's size or smaller), and the map's own
+   * picture is bound, which has no depth. null: the view moves, and the land's own depth is bound.
+   */
+  air?(f: Frame, depth: WebGLTexture | null): number;
   dispose(): void;
 }
 
