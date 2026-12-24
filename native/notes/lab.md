@@ -34,7 +34,12 @@ Chosen from the pictures, 2026-12-24:
 - The route: a glowing thread with pins (A). A room's card opens by a right-click only.
 - Weather, the owner's rule: "Weather effects that come behind the text must not make the text too hard to read. Weather
   effects shall complement the text." The rich is where no text is; under the lines only a suspicion.
-- The cave: only a hint (B).
+- The cave: only a hint (B); then, on the weaker strength: right behind the text, a little stronger to the right of it.
+- The landscape: natural colours drawn a bit towards the dark; caves seen from outside are low stone with a dark mouth.
+- The landscape from afar is right as it is. The board: slate, iron and brass (A). The parchment lives on, with drawn mountains (A).
+- Fog of war: ink not drawn yet (B), not mist. The full map: you and the group at the top left (A).
+- Sunset in gold and orange. Northern lights as they are. Birds on the panes' edges, but not in front of the map. No white ship;
+  the other rare things stay, and "please think up even more. Many small things that happen make the client alive."
 
 ## Rules for every track
 

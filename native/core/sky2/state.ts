@@ -12,6 +12,7 @@ import { sunPoint, sunPsi } from '../../../src/weather/worker/beams';
 import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
 import type { PlaceKind } from '../place';
+import { NO_WORLD, type World } from './life/world';
 import { Reach } from './reach';
 
 export type Rgb = [number, number, number];
@@ -112,6 +113,8 @@ export class SkyState {
   /** Each kind's share of where the character stands, eased. */
   readonly place = Object.fromEntries(PLACES.map((p) => [p, 0])) as Record<PlaceKind, number>;
   placeTo: PlaceKind = 'unknown';
+  /** The area, the room's name and the calendar (life/world.ts). */
+  world: Readonly<World> = NO_WORLD;
   /** 0 to 1: how much may be spent (engine.ts); 1 on mains. */
   quality = 1;
 
@@ -130,7 +133,7 @@ export class SkyState {
   private gustK = 0;
   private readonly two = new Float32Array(2);
 
-  constructor(state: WeatherState, cats: Categories, geom: Geometry, private readonly date: () => number = Date.now) {
+  constructor(state: WeatherState, cats: Categories, geom: Geometry, readonly date: () => number = Date.now) {
     this.director = new Director(state, cats);
     this.director.wall = date;
     this.moonSeen = state.moonU;

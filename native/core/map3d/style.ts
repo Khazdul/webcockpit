@@ -26,8 +26,12 @@ export interface Frame {
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
+  /** Binds the picture again, after a style has drawn in one of its own (shadows). */
+  back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** The room the mouse rests on (as long as the hover box asks), or -1. */
+  over: number;
   /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
   fog: FogNow | null;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
@@ -37,15 +41,24 @@ export interface Frame {
 /** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
 export interface Look {
   hands?: Partial<Record<HandName, Hand>>;
+  /** Where the ground is dark, and the letters for there. */
+  dark?: (x: number, y: number) => boolean;
+  pale?: Partial<Record<HandName, Hand>>;
   /** The way: a dotted line of this colour; the ring one stands in. */
   path?: readonly [number, number, number];
   ring?: readonly [number, number, number];
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
+  /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */
+  signs?: boolean;
 }
 
 export interface Style {
   readonly look?: Look;
+  /** How many times its height the land stands up at so many CSS px a room (mountains from afar); all that lies on it follows. */
+  readonly lift?: (scale: number) => number;
+  /** How far it looks down (degrees from the horizon) with all of Middle-earth in view. */
+  readonly tilt?: number;
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
   /** Its highest point, with `height`. */

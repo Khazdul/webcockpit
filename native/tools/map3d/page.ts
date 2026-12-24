@@ -74,6 +74,8 @@ interface Shot {
   sky?: Partial<typeof NOON>;
   you?: boolean;
   path?: number;
+  /** The mouse rests on the room so many east and north of it. */
+  over?: [number, number];
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
@@ -95,10 +97,9 @@ let errors: string[] = [];
 let clock = 0;
 const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
 fog.still = true;
-/** How often another frame has been asked for. */
-let asked = 0;
+let asks = 0;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: async (p) => (await fetch(`/map/${p}`)).blob(),
 });
 r.still = true;
@@ -196,8 +197,25 @@ Object.assign(window, {
     for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
     const t0 = performance.now();
     let n = 0;
+    let longest = 0;
+    const style = (r as unknown as { style: { prepare(): boolean } | null }).style;
+    if (style && !('timed' in style)) {
+      const prepare = style.prepare.bind(style);
+      Object.assign(style, { timed: true, prepare: () => {
+        const a = performance.now();
+        const done = prepare();
+        longest = Math.max(longest, performance.now() - a);
+        return done;
+      } });
+    }
     do r.render(view); while (!r.complete && ++n < 4000);
+    if (o.over) {
+      const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
+      r.projection?.roomAt(map, view, p.x, p.y);
+    }
     const made = performance.now() - t0;
+    if (n) await new Promise((f) => setTimeout(f, 2500)); // (The symbols are loading.)
+    while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
       fog.still = false;
@@ -206,9 +224,6 @@ Object.assign(window, {
       fog.still = true;
     }
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
-    asked = 0;
-    r.render(view);
-    const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
     for (let i = 0; i < (o.bench ?? 0); i++) {
@@ -217,10 +232,22 @@ Object.assign(window, {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }
+    const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
+    asks = 0;
+    r.render(view);
+    let asked = 0;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((f) => setTimeout(f, 100));
+      if (!asks) continue;
+      asks = 0;
+      r.render(view);
+      asked++;
+    }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

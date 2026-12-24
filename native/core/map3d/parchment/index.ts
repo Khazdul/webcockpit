@@ -13,7 +13,8 @@ import { HEIGHT_GLSL } from '../light';
 import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { CAVE, NEXT, SIDE, T, type World, heightAt, isWet } from '../world';
-import { type Marks, MARK, SCALES, TILE, empties, rockOf, strew } from './marks';
+import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
+import { SIGN, signsOf } from './signs';
 import { CELL, COLS, DRAWN, ROWS, draw as drawAll } from './pen';
 
 /** How much of the land's heights the sheet has, and how high its folds go (rooms). */
@@ -24,6 +25,7 @@ const TABLE = 160;
 const NOISE = 256;
 
 const HANDS: Record<HandName, Hand> = {
+  realm: { font: 'Cinzel', size: 25, bold: true, wide: 0.34, ink: '#2b1610', halo: 'rgba(192,156,106,0.78)', rim: 4 },
   land: { font: 'Cinzel', size: 17, bold: true, wide: 0.34, ink: '#2b1610', halo: 'rgba(192,156,106,0.78)', rim: 4 },
   town: { font: 'Cinzel', size: 14, bold: true, wide: 0.06, ink: '#64150f', halo: 'rgba(196,160,110,0.72)', rim: 4 },
   river: { font: 'Cormorant Garamond', size: 16, bold: true, italic: true, wide: 0.1, ink: '#152a3c', halo: 'rgba(176,152,112,0.75)', rim: 4 },
@@ -33,7 +35,14 @@ const HANDS: Record<HandName, Hand> = {
   hidden: { font: 'Cormorant Garamond', size: 15, bold: true, italic: true, ink: '#8a1a10', halo: 'rgba(196,160,110,0.85)', rim: 4 },
   someone: { font: 'Cinzel', size: 12, bold: true, ink: '#2b1610', halo: 'rgba(206,170,120,0.9)', rim: 4 },
 };
-const LOOK: Look = { hands: HANDS, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true };
+/** On cave ink they are light, with the ink itself around them. */
+const NIGHT = 'rgba(17,11,8,0.88)';
+const pale = (h: HandName, ink: string): Hand => ({ ...HANDS[h], ink, halo: NIGHT, rim: 5 });
+const PALE: Partial<Record<HandName, Hand>> = {
+  land: pale('land', '#ecd3a2'), town: pale('town', '#f0a27a'), river: pale('river', '#a9cbd8'), note: pale('note', '#e6cc9c'),
+  mob: pale('mob', '#f2936f'), door: pale('door', '#dcb67c'), hidden: pale('hidden', '#ff9468'),
+};
+const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true, signs: true };
 
 /** The sheet: its form and its paper, the same in all that lies or stands on it. */
 const SHEET_GLSL = /* glsl */ `
@@ -69,8 +78,16 @@ vec3 paper(vec2 p, float u) {
   return c;
 }`;
 
+interface Floor {
+  cells: WebGLTexture;
+  field: WebGLTexture;
+  wash: WebGLTexture;
+  rock: Uint8Array;
+  signs: Float32Array;
+}
+
 class Parchment implements Style {
-  readonly look = LOOK;
+  readonly look: Look = { ...LOOK, dark: (x, y) => this.darkAt(x, y) };
   top = 1;
   private readonly gl: GL;
   private readonly ground: Program;
@@ -80,18 +97,22 @@ class Parchment implements Style {
   private readonly sheets: Mesh[];
   private readonly quad: Mesh;
   private readonly page: Mesh;
+  private readonly sign: Program;
+  private readonly signs: Mesh;
+  /** Exits that lead elsewhere: how crowded it is around each (0..1). */
+  private crowd = new Uint8Array(0);
   private noise: WebGLTexture | null = null;
   private atlas: WebGLTexture | null = null;
   private title: { tex: WebGLTexture; w: number; h: number } | null = null;
   private corner: WebGLTexture | null = null;
-  private cells: WebGLTexture | null = null;
-  private field: WebGLTexture | null = null;
-  private wash: WebGLTexture | null = null;
+  /** What is drawn on the sheet, for each floor (z) of the map. */
+  private readonly floors = new Map<number, Floor>();
   private world: World | null = null;
   private marks: Marks[] = [];
   private spots: { x: number; y: number; r: number }[] = [];
   private work: Generator<void> | null = null;
-  private layer = 0;
+  /** The floor whose signs the card has. */
+  private signed: number | null = null;
   private began: number | null = null;
   /** What the marks on the card were gathered for. */
   private gathered = '';
@@ -165,7 +186,8 @@ void main() {
   vec2 q = p + hand;
   vec2 c = floor(q), f = q - c;
   uvec4 t = cell(c);
-  uint kind = t.r & 31u;
+  uint kind = t.r & 15u;
+  bool below = (t.r & 16u) != 0u; // a room of the ground, seen faintly from another floor
   bool room = (t.r & 128u) != 0u;
   float press = 0.62 + 0.75 * n3.a; // how hard the pen is held
   vec4 fld = soft(uField, p + hand * 1.6);
@@ -234,7 +256,7 @@ void main() {
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       if (i == 0 && j == 0) continue;
       uvec4 b = cell(c + vec2(i, j));
-      if ((b.r & 128u) != 0u && ((b.r >> 5) & 3u) != 0u) r = min(r, length(max(abs(f - vec2(i, j) - 0.5) - 0.5, 0.0)));
+      if ((b.r & 128u) != 0u && (b.r & 16u) == 0u && ((b.r >> 5) & 3u) != 0u) r = min(r, length(max(abs(f - vec2(i, j) - 0.5) - 0.5, 0.0)));
     }
     float reach = 0.2 + 0.22 * n3.r;
     if (r < reach) {
@@ -245,6 +267,7 @@ void main() {
     }
   }
 
+  if (below) { ink *= 0.3; red *= 0.3; }
   // Roads from afar run smoothly.
   float road = wsh.b;
   if (road > 0.05 && scale < 3.8) {
@@ -302,7 +325,7 @@ void main() {
   // Handled for years: darker towards the edge.
   k *= mix(0.5, 1.0, smoothstep(0.0, 13.0, edge + 5.0 * n2.a)) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.8, edge)));
   // Inside the rock or a house the rest of the sheet goes into the dark.
-  k *= mix(uAir.y, 1.0, max(cave, room && ((t.r >> 5) & 3u) != 0u ? known : 0.0));
+  k *= mix(uAir.y, 1.0, max(cave, room && !below && ((t.r >> 5) & 3u) != 0u ? known : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   o = vec4(warm(k, l), 1.0);
 }`);
@@ -401,29 +424,85 @@ void main() {
   vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), uText > 0.5 ? 1.0 : clamp(ink * 1.2, 0.0, 1.0));
   o = vec4(warm(k, lamp(gl_FragCoord.xy)) * a, a);
 }`);
+    // The signs: turned to the eye, never smaller than one can read.
+    this.sign = new Program(gl, 'parchment signs', /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aCorner;       // -1..1, 0..1
+layout(location = 1) in vec4 aSign;         // x, y, drawing, from which scale
+layout(location = 2) in vec2 aMore;         // colour, on cave ink
+uniform mat4 uView;
+uniform vec4 uSee;                          // CSS px a room at a distance of 1, half the picture in CSS px, -
+uniform vec2 uOver;                         // the room under the mouse
+${SHEET_GLSL}
+${UNSEEN_GLSL}
+out vec3 vUv;
+flat out vec2 vMore;
+void main() {
+  vec4 at = uView * vec4(aSign.xy, sheetAt(aSign.xy) + 0.03, 1.0);
+  float scale = uSee.x / at.w;
+  float over = all(equal(floor(aSign.xy), uOver)) ? 1.0 : 0.0;
+  float from = mix(aSign.w, min(aSign.w, 20.0), over);
+  float seen = smoothstep(from * 0.94, from * 1.04, scale) * drawn(aSign.xy, 0.5);
+  float px = clamp(scale * 0.4, 17.0, 38.0) * (1.0 + 0.18 * over);
+  vUv = vec3((vec2(mod(aSign.z, ${COLS}.0), floor(aSign.z / ${COLS}.0)) + mix(vec2(0.012), vec2(0.988), vec2(aCorner.x * 0.5 + 0.5, 1.0 - aCorner.y))) / vec2(${COLS}.0, ${ROWS}.0), seen);
+  vMore = aMore;
+  at.xy += vec2(aCorner.x * 0.5, aCorner.y - 0.5) * px / uSee.yz * at.w;
+  gl_Position = seen > 0.0 ? at : vec4(2.0, 2.0, 2.0, 1.0);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uAtlas;
+${PAPER_GLSL}
+in vec3 vUv;
+flat in vec2 vMore;
+out vec4 o;
+const vec3 LIGHTINK[4] = vec3[4](vec3(0.13, 0.075, 0.05), vec3(0.56, 0.07, 0.04), vec3(0.09, 0.24, 0.34), vec3(0.15, 0.27, 0.08));
+const vec3 DARKINK[4] = vec3[4](vec3(0.93, 0.79, 0.57), vec3(0.98, 0.45, 0.28), vec3(0.55, 0.77, 0.87), vec3(0.68, 0.82, 0.45));
+void main() {
+  vec4 t = texture(uAtlas, vUv.xy, -0.4);
+  int i = int(vMore.x + 0.5);
+  vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : vec3(0.83, 0.66, 0.45), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i], smoothstep(0.15, 0.75, t.r));
+  float a = max(t.g * 0.94, t.r) * vUv.z * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
+  float l = max(lamp(gl_FragCoord.xy), 0.62);
+  o = vec4(warm(k, l) * a * mix(uAir.y, 1.0, max(vMore.y, 0.0)), a);
+}`);
     this.sheets = [32, 16, 8, 4].map((n) => {
       const s = sheet(n);
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
     this.quad = new Mesh(gl, [[0, 2]], new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]), null, [[1, 4], [2, 2]]);
+    this.signs = new Mesh(gl, [[0, 2]], new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]), null, [[1, 4], [2, 2]]);
     const p = sheet(16);
     this.page = new Mesh(gl, [[0, 2]], p.data.map((v) => v * 2 - 1), p.index);
   }
 
   // ---------------------------------------------------------------- getting ready
 
-  setWorld(o: World): void {
+  private empty(): void {
     const { gl } = this;
+    if (this.corner) gl.deleteTexture(this.corner);
+    this.corner = null;
+    for (const f of this.floors.values()) for (const t of [f.cells, f.field, f.wash]) gl.deleteTexture(t);
+    this.floors.clear();
+    this.signed = null;
+  }
+  private darkAt(x: number, y: number): boolean {
+    const o = this.world!;
+    const rock = this.floors.get(0)?.rock;
+    // (A name is some rooms wide: what most of it lies on.)
+    let n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -2; i <= 2; i++) n += rock?.[(Math.floor(y) + j - o.y0) * o.w + Math.floor(x) + i - o.x0] ?? 0;
+    return n > 6;
+  }
+  setWorld(o: World): void {
     this.world = o;
-    for (const t of [this.corner, this.cells, this.field, this.wash]) if (t) gl.deleteTexture(t);
-    this.corner = this.cells = this.field = this.wash = null;
+    this.empty();
     this.marks = [];
     this.gathered = '';
     this.top = o.top * TASTE.relief + 2 * TASTE.fold;
     this.work = this.make(o);
   }
   prepare(): boolean {
-    const end = performance.now() + 5;
+    const end = performance.now() + 3;
     while (this.work) {
       if (this.work.next().done) this.work = null;
       else if (performance.now() > end) return false;
@@ -433,65 +512,79 @@ void main() {
   private *make(o: World): Generator<void> {
     const { gl } = this;
     const bytes = { inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE } as const;
+    yield;
     if (!this.noise) {
       const data = yield* noise();
       this.noise = texture(gl, { ...bytes, w: NOISE, h: NOISE, data, mips: true, repeat: true });
       yield;
     }
     if (!this.atlas) {
-      const data = yield* drawAll();
-      this.atlas = texture(gl, { ...bytes, w: CELL * COLS, h: CELL * ROWS, data, mips: true });
+      this.atlas = texture(gl, { ...bytes, w: CELL * COLS, h: CELL * ROWS, data: null });
+      yield;
+      for (const p of drawAll()) {
+        if (p) {
+          gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, (p.cell % COLS) * CELL, Math.floor(p.cell / COLS) * CELL, CELL, CELL, gl.RGBA, gl.UNSIGNED_BYTE, p.data);
+        }
+        yield;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       yield;
     }
     this.corner = cornerTexture(gl, o);
-    this.layer = 0;
-    this.cells = texture(gl, { ...bytes, w: o.w, h: o.h, data: this.cellsOf(o, 0), filter: gl.NEAREST });
     yield;
-    const rock = rockOf(o);
+    for (const z of [...o.map.layers.keys()].sort((p, q) => Math.abs(p) - Math.abs(q))) yield* this.floor(o, z);
+    if (!this.floors.has(0)) yield* this.floor(o, 0);
+    yield* this.crowds(o);
+    this.marks = yield* strew(o, this.floors.get(0)!.rock);
+    this.spots = yield* empties(o, 22);
     yield;
-    const [field, wash] = [new Uint8Array(o.w * o.h * 4), new Uint8Array(o.w * o.h * 4)];
-    for (let c = 0; c < o.w * o.h; c++) {
-      const r = o.room[c]!;
-      const k = o.kind[c]!;
+    yield;
+    if (!this.title) {
+      const [w, h] = [700, 130];
+      const at = `x="${w / 2}" text-anchor="middle" fill="#fff"`;
+      const p = this.h.drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} y="59" font-family="Cinzel" font-weight="700" font-size="56" letter-spacing="8">Middle-earth</text><text ${at} y="106" font-family="Cormorant Garamond" font-weight="700" font-style="italic" font-size="32" letter-spacing="1.5">as far as it has been walked</text></svg>`, w, h);
+      yield;
+      this.title = { tex: texture(gl, { ...bytes, w: p.width, h: p.height, data: p.data, mips: true }), w, h };
+    }
+  }
+  /** A floor's plan, its inks and its signs. */
+  private *floor(o: World, z: number): Generator<void> {
+    const { gl } = this;
+    const { map } = o;
+    const size = o.w * o.h;
+    const room = floorOf(o, z);
+    yield;
+    const rock = yield* rockOf(o, room);
+    yield;
+    // Each cell: its kind and room, its sides, where its road goes, where it is open to the next.
+    const cells = new Uint8Array(size * 4);
+    yield;
+    const field = new Uint8Array(size * 4);
+    yield;
+    const wash = new Uint8Array(size * 4);
+    yield;
+    const plan = (c: number): void => {
+      let r = room[c]!;
+      const k = r < 0 ? o.kind[c]! : map.terrain[r]!;
       const thin = Math.max(0, 1 - o.dist[c]! / 11);
+      cells[c * 4] = k;
       field[c * 4] = r >= 0 && isWet(k) ? 255 : 0;
       field[c * 4 + 1] = rock[c] ? 255 : 0;
       wash[c * 4] = k === T.FOREST ? 255 * thin : 0;
       wash[c * 4 + 1] = k === T.MOUNTAINS ? 255 * thin : k === T.HILLS ? 120 * thin : 0;
-      wash[c * 4 + 2] = r >= 0 && k === T.ROAD && o.inside[r] === 0 ? 255 : 0;
       wash[c * 4 + 3] = 255 * thin;
-      if ((c & 65535) === 65535) yield;
-    }
-    // The ink runs out a little past the walls.
-    for (let j = 1; j < o.h - 1; j++) {
-      for (let i = 1; i < o.w - 1; i++) {
-        const c = j * o.w + i;
-        if (rock[c] || o.room[c]! >= 0) continue;
-        let n = 0;
-        for (const e of [c - 1, c + 1, c - o.w, c + o.w, c - o.w - 1, c - o.w + 1, c + o.w - 1, c + o.w + 1]) n += rock[e]!;
+      if (r < 0) {
+        // The ink runs out a little past the walls.
+        const [i, j] = [c % o.w, Math.floor(c / o.w)];
+        if (rock[c] || i < 1 || j < 1 || i >= o.w - 1 || j >= o.h - 1) return;
+        const n = rock[c - 1]! + rock[c + 1]! + rock[c - o.w]! + rock[c + o.w]! + rock[c - o.w - 1]! + rock[c - o.w + 1]! + rock[c + o.w - 1]! + rock[c + o.w + 1]!;
         if (n) field[c * 4 + 1] = Math.min(255, 110 + n * 40);
-      }
-    }
-    this.field = texture(gl, { ...bytes, w: o.w, h: o.h, data: field });
-    this.wash = texture(gl, { ...bytes, w: o.w, h: o.h, data: wash });
-    yield;
-    this.marks = yield* strew(o);
-    this.spots = empties(o, 22);
-    if (!this.title) {
-      const [w, h] = [1400, 260];
-      const at = `x="${w / 2}" text-anchor="middle" fill="#fff"`;
-      const p = this.h.drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} y="118" font-family="Cinzel" font-weight="700" font-size="112" letter-spacing="16">Middle-earth</text><text ${at} y="212" font-family="Cormorant Garamond" font-weight="700" font-style="italic" font-size="64" letter-spacing="3">as far as it has been walked</text></svg>`, w, h);
-      this.title = { tex: texture(gl, { ...bytes, w: p.width, h: p.height, data: p.data, mips: true }), w, h };
-    }
-  }
-  /** Each cell: its kind and room, its sides, where its road goes, where it is open to the next. */
-  private cellsOf(o: World, layer: number): Uint8Array {
-    const data = new Uint8Array(o.w * o.h * 4);
-    const { map } = o;
-    const put = (c: number, r: number): void => {
-      const kind = layer === 0 ? o.kind[c]! : map.terrain[r]!;
-      data[c * 4] = kind | (r >= 0 ? 128 | (o.inside[r]! << 5) : 0);
-      if (r < 0) return;
+        // From another floor the ground below is seen faintly.
+        if (z === 0 || n || (r = o.room[c]!) < 0) return;
+      } else wash[c * 4 + 2] = k === T.ROAD && o.inside[r] === 0 ? 255 : 0;
       let [sides, way, open] = [0, 0, 0];
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]!;
@@ -499,17 +592,36 @@ void main() {
         sides |= (what === SIDE.WALL ? 1 : what === SIDE.DOOR ? 2 : what === SIDE.HIDDEN ? 3 : 0) << (d * 2);
         if (what !== SIDE.WALL && s & NEXT) {
           open |= 1 << d;
-          const k = map.terrain[map.outTo[map.outStart[r * DIR_COUNT + d]!]!]!;
-          if (k === T.ROAD || k === T.CITY || what === SIDE.DOOR) way |= 1 << d;
+          const to = map.terrain[map.outTo[map.outStart[r * DIR_COUNT + d]!]!]!;
+          if (to === T.ROAD || to === T.CITY || what === SIDE.DOOR) way |= 1 << d;
         } else if (what !== SIDE.WALL) way |= 1 << d;
       }
-      data[c * 4 + 1] = sides;
-      data[c * 4 + 2] = way;
-      data[c * 4 + 3] = open;
+      cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (o.inside[r]! << 5);
+      cells[c * 4 + 1] = sides;
+      cells[c * 4 + 2] = way;
+      cells[c * 4 + 3] = open;
     };
-    for (let c = 0; c < o.w * o.h; c++) if (layer === 0 || o.kind[c]) data[c * 4] = o.kind[c]!, layer === 0 && put(c, o.room[c]!);
-    if (layer !== 0) for (let r = 0; r < map.roomCount; r++) if (map.z[r] === layer) put((map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0, r);
-    return data;
+    yield* parts(size, plan, 2048);
+    yield;
+    const signs = yield* signsOf(o, z, rock);
+    yield;
+    const put = (data: Uint8Array, filter: number): WebGLTexture => texture(gl, { w: o.w, h: o.h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data, filter });
+    const a = put(cells, gl.NEAREST);
+    yield;
+    const b = put(field, gl.LINEAR);
+    yield;
+    this.floors.set(z, { cells: a, field: b, wash: put(wash, gl.LINEAR), rock, signs });
+    yield;
+  }
+  /** How many exits that lead elsewhere begin near each: where they are many (the Old Forest) they are kept quiet. */
+  private *crowds(o: World): Generator<void> {
+    const { map, links: l } = o;
+    const at = (r: number): number => ((map.y[r]! - o.y0) >> 2) * (o.w >> 2) + ((map.x[r]! - o.x0) >> 2);
+    const n = new Uint16Array((o.w >> 2) * ((o.h >> 2) + 2));
+    for (let i = 0; i < l.count; i++) for (const r of [l.from[i]!, l.to[i]!]) n[at(r)] = n[at(r)]! + 1;
+    yield;
+    this.crowd = new Uint8Array(l.count);
+    for (let i = 0; i < l.count; i++) this.crowd[i] = Math.max(n[at(l.from[i]!)]!, n[at(l.to[i]!)]!) > 5 ? 1 : 0;
   }
 
   // --------------------------------------------------------------------- the frame
@@ -532,11 +644,7 @@ void main() {
     const { gl } = this;
     const o = this.world!;
     const { cam, light } = f;
-    if (f.layer !== this.layer) {
-      this.layer = f.layer;
-      gl.deleteTexture(this.cells);
-      this.cells = texture(gl, { w: o.w, h: o.h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: this.cellsOf(o, f.layer), filter: gl.NEAREST });
-    }
+    const floor = this.floors.get(f.layer) ?? this.floors.get(0)!;
     // Unrolled just now, or (the map came late, a check) long since.
     this.began ??= f.time > 6 ? -9 : f.time;
     const age = f.time - this.began;
@@ -559,7 +667,7 @@ void main() {
 
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
-    common(this.ground).tex('uCells', 2, this.cells).tex('uField', 3, this.field).tex('uWash', 4, this.wash);
+    common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash);
     this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at)).draw();
 
     gl.enable(gl.BLEND);
@@ -585,6 +693,18 @@ void main() {
       gl.depthMask(true);
       on(this.mark);
       this.quad.draw(0, this.count);
+    }
+    if (s > 11) {
+      if (this.signed !== f.layer) {
+        this.signed = f.layer;
+        this.signs.give(floor.signs);
+      }
+      const over = f.over >= 0 && o.map.z[f.over] === f.layer ? [o.map.x[f.over]!, o.map.y[f.over]!] as const : ([1e6, 1e6] as const);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      common(this.sign).set('uSee', s * cam.distance, cam.w / 2, cam.h / 2, 0).set('uOver', ...over).tex('uAtlas', 5, this.atlas);
+      this.signs.draw(0, floor.signs.length / SIGN);
+      gl.enable(gl.DEPTH_TEST);
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -644,7 +764,10 @@ void main() {
     }
     this.quad.give(out);
   }
-  /** Exits that lead elsewhere than to the room beside: a thin bow to it when it is near, else a stroke that ends in the open. */
+  /**
+   * Exits that lead elsewhere than to the room beside: a thin bow to it when it is near, else a stroke that ends in the open.
+   * Where they are many, only those near the player; from the room one stands in and the one under the mouse the whole way.
+   */
   private links(f: Frame, b: { minX: number; maxX: number; minY: number; maxY: number }, r: Ribbons, height: (room: number, x: number, y: number) => number): void {
     if (f.cam.scale < 14) return;
     const o = this.world!;
@@ -659,24 +782,31 @@ void main() {
         const [tx, ty] = [map.x[to]! + 0.5, map.y[to]! + 0.5];
         const pale = o.inside[from] === CAVE;
         const c = pale ? ([0.6, 0.47, 0.31] as const) : ([0.2, 0.1, 0.07] as const);
-        const a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
+        let a = (pale ? 0.6 : 0.62) * (o.inside[from] === 0 ? f.light.outside : 1) * (f.fog?.at(x, y) ?? 1);
         if (a < 0.05) continue;
         const far = Math.hypot(tx - x, ty - y);
+        const mine = from === f.over || to === f.over || from === f.scene.room || to === f.scene.room;
+        if (this.crowd[i] && !mine) {
+          const d = f.you ? Math.hypot(x - f.you[0], y - f.you[1]) : 99;
+          if (d > 2.5 || far > 9) continue;
+          a *= Math.min(1, (2.5 - d) / 0.9) * 0.6;
+        }
         const pts: number[] = [];
         n++;
-        if (far <= 3.2 && map.z[to] === f.layer) {
+        if (far <= (mine ? 26 : 3.2) && map.z[to] === f.layer) {
           if (from === l.to[i]! && l.dir[i]! <= 3) continue; // (Drawn from the other side.)
           const back = l.back[i]! <= 3 && from === l.from[i]! ? D[l.back[i]!]! : [-dx, -dy];
           const [sx, sy, ex, ey] = [x + dx * 0.42, y + dy * 0.42, tx + back[0]! * 0.42, ty + back[1]! * 0.42];
-          const pull = 0.35 + far * 0.3;
-          for (let k = 0; k <= 12; k++) {
-            const t = k / 12;
+          const bow = far > 3.2 ? 30 : 12;
+          const pull = 0.35 + Math.min(2.4, far * 0.3);
+          for (let k = 0; k <= bow; k++) {
+            const t = k / bow;
             const [w0, w1, w2, w3] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
             const u = sx * w0 + (sx + dx * pull) * w1 + (ex + back[0]! * pull) * w2 + ex * w3;
             const v = sy * w0 + (sy + dy * pull) * w1 + (ey + back[1]! * pull) * w2 + ey * w3;
             pts.push(u, v, height(from, u, v));
           }
-          r.line(pts, c, a, 0.03, 1.1);
+          r.line(pts, mine ? LOOK.path! : c, mine ? 0.8 : a, mine ? 0.045 : 0.03, mine ? 1.7 : 1.1);
         } else {
           const at = (e: number, s: number): [number, number, number] => {
             const [u, v] = [x + dx * e - dy * s, y + dy * e + dx * s];
@@ -691,9 +821,10 @@ void main() {
   dispose(): void {
     const { gl } = this;
     this.work = null;
-    for (const p of [this.ground, this.mark, this.shade, this.flat]) p.dispose();
-    for (const m of [...this.sheets, this.quad, this.page]) m.dispose();
-    for (const t of [this.corner, this.cells, this.field, this.wash, this.noise, this.atlas, this.title?.tex]) if (t) gl.deleteTexture(t);
+    for (const p of [this.ground, this.mark, this.shade, this.flat, this.sign]) p.dispose();
+    for (const m of [...this.sheets, this.quad, this.page, this.signs]) m.dispose();
+    this.empty();
+    for (const t of [this.noise, this.atlas, this.title?.tex]) if (t) gl.deleteTexture(t);
   }
 }
 
@@ -716,7 +847,7 @@ function* noise(): Generator<void, Uint8Array> {
   const [a, b, a2, b2] = [wave(16, 3), wave(16, 77), wave(32, 5), wave(32, 91)];
   const cloud = [wave(4, 11), wave(8, 12), wave(16, 13), wave(32, 14), wave(64, 15), wave(128, 16)];
   const [fine, long, across] = [wave(256, 21), wave(128, 22), wave(64, 23)];
-  for (let y = 0; y < N; y++) {
+  const row = (y: number): void => {
     for (let x = 0; x < N; x++) {
       const i = (y * N + x) * 4;
       out[i] = 255 * (0.7 * a(x, y) + 0.3 * a2(x, y));
@@ -726,8 +857,8 @@ function* noise(): Generator<void, Uint8Array> {
       for (let k = 0; k < 6; k++) c += cloud[k]!(x, y) * 0.5 ** (k * 0.8);
       out[i + 3] = 255 * Math.min(1, Math.max(0, 0.5 + (c / 2.2 - 0.5) * 1.5));
     }
-    if ((y & 15) === 15) yield;
-  }
+  };
+  yield* parts(N, row, 2);
   return out;
 }
 
