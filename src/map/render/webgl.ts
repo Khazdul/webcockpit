@@ -460,6 +460,7 @@ export class WebGLMapRenderer implements Renderer {
 
   setMap(map: MapData | null): void {
     this.freeLayers();
+    this.setConnections(this.everyConnection, null);
     this.sceneMeshes = this.freeScene();
     this.map = map;
     if (!map) return;
@@ -551,6 +552,15 @@ export class WebGLMapRenderer implements Renderer {
 
   // ------------------------------------------------------------ render
 
+  private everyConnection = true;
+  private someConnections: FloatMesh | null = null;
+  /** Whether every connection is drawn, and `some` (buildConnectionsOf, of the layer in view) over them (the desktop app); all and none on the web. */
+  setConnections(every: boolean, some: Float32Array | null): void {
+    this.everyConnection = every;
+    this.deleteMesh(this.someConnections);
+    this.someConnections = some?.length ? this.floatMesh(some, COLOR_STRIDE, COLOR_LAYOUT) : null;
+  }
+
   /** Drawn over the finished map and under all that stands on it (the desktop app's fog); null on the web. */
   shroud: ((view: View) => void) | null = null;
 
@@ -589,7 +599,8 @@ export class WebGLMapRenderer implements Renderer {
       if (l.z === cur && l.rooms) this.fade();
       if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
-        if (l.conn) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, 0.1), l.z === cur ? ink : 0);
+        if (l.conn && this.everyConnection) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, 0.1), l.z === cur ? ink : 0);
+        if (l.z === cur && this.someConnections) this.drawColor(this.someConnections, WHITE, ink);
         if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh) this.drawFont(l.doorNameMesh, this.fontTex, false);
       }
     }
@@ -844,6 +855,7 @@ export class WebGLMapRenderer implements Renderer {
   dispose(): void {
     this.disposed = true;
     this.freeLayers();
+    this.setConnections(true, null);
     this.sceneMeshes = this.freeScene();
     const gl = this.gl;
     for (const t of [...this.arrays, this.charArrows, this.fontTex]) if (t) gl.deleteTexture(t);
