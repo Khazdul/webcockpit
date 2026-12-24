@@ -97,7 +97,7 @@ A door that stands by itself out of doors is a short fence or boarding with a do
 
 From playing the new Landscape, 2026-12-25: dark contour lines in the light from houses at night (track `art-c`); an independent review of the whole for such oddities was asked
 for (three reviewers; their lists in `~/.cache/webcockpit-lab-pictures/work/audit/`). Land that is no room must be seen not to belong: sketches land/34-40, the owner's own idea is
-greyed land; not decided.
+greyed land. Decided: greyed (D), soft edge, a switch that is on from the start; but it must show even more that the land does not belong: greyer, or grey and something else (new sketches).
 
 ## Rules for every track
 
