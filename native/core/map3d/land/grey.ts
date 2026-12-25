@@ -3,6 +3,7 @@
 // the sketches, notes/lab/land.md). It goes on the colour as the screen has
 // it, light and weather in it, so that it tells at every hour. The ground
 // knows the edge from what its own cell says (`edges`): nothing more is looked up.
+// Seen from far off it is half as grey (`greyDeep`); the rim round the rooms is as it was.
 
 import type { Program } from '../gl';
 import type { Light } from '../light';
@@ -13,6 +14,9 @@ import { OUTSIDE, SIDE, type World, isWet } from '../world';
 /** The rim's width, CSS px, and how round its corners are, in rooms. */
 const WIDE = 2.6;
 const ROUND = 0.13;
+
+/** Near by, up to so many CSS px a room, all of the grey; from so few on half of it. (Between them lie seven notches of the wheel.) */
+const AFAR = { from: 36, to: 11, deep: 0.93, half: 0.5 } as const;
 
 const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
@@ -61,16 +65,17 @@ float greyAt(float far) { return uGrey * smoothstep(0.52, 0.98, far); }
 export const GREY_GLSL = /* glsl */ `
 uniform vec3 uGreyTint, uGreyGround; // (setGrey)
 uniform vec4 uGreyThing;
+uniform float uGreyDeep; // how much of a colour it takes at most (greyDeep)
 // The sea of mist has a colour of its own, over land that is not seen; its thin edge is grey with the land under it.
 float seenGrey(float gone) { return 1.0 - smoothstep(0.45, 0.95, gone); }
 vec3 dulled(vec3 c, float k) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, uGreyTint * (uGreyGround.x + l * (uGreyGround.y + l * uGreyGround.z)), k * 0.93);
+  return mix(c, uGreyTint * (uGreyGround.x + l * (uGreyGround.y + l * uGreyGround.z)), k * uGreyDeep);
 }
 vec3 greyed(vec3 c, float k) {
   if (k <= 0.0) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, uGreyTint * min(uGreyThing.x + l * uGreyThing.y, uGreyThing.z + l * uGreyThing.w), k * 0.93);
+  return mix(c, uGreyTint * min(uGreyThing.x + l * uGreyThing.y, uGreyThing.z + l * uGreyThing.w), k * uGreyDeep);
 }
 `;
 /** Of the ground: after GREY_GLSL and GRID_GLSL (uLines, uPale); wants uSides and uOutside. */
@@ -138,18 +143,25 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
   float rim = max(0.0, e.w) * much * dry * uOutside;
   float s = 1.0 - smoothstep(0.0, 0.50, d);
   // The played land lies on top: its shadow falls on what is under it, and its edge catches a little light.
-  q *= 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
+  // (Seen from far off, where the grey lets go, the shadow tells instead where the rooms end.)
+  q *= 1.0 - (0.60 + 0.55 * (${AFAR.deep} - uGreyDeep)) * s * s * soft * rim * (1.0 - 0.6 * uPale);
   float dot1 = length(dotIs * e.yz), dots = d / dot1, wide = min(${WIDE} * uLines.y, 0.16 / dot1);
   float line = smoothstep(0.0, 0.8, dots) * smoothstep(wide + 0.7, wide * 0.35, dots) * smoothstep(4.0, 12.0, 1.0 / (dot1 * uLines.y));
   return q + line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x) * vec3(1.03, 1.0, 0.92);
 }
 `;
 
-/** `snow`: how much of it lies. The switch, on its way (0..1), for what stands in the land and for its ground. */
-export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: number): Program {
+/** How much the grey takes of a colour at `scale` px a room: even to the eye as one zooms, which goes by shares. */
+export function greyDeep(scale: number): number {
+  const t = Math.min(1, Math.max(0, Math.log(AFAR.from / scale) / Math.log(AFAR.from / AFAR.to)));
+  return AFAR.deep * (1 - AFAR.half * t * t * (3 - 2 * t));
+}
+
+/** `snow`: how much of it lies; `scale`: CSS px a room. The switch, on its way (0..1), for what stands in the land and for its ground. */
+export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: number, scale: number): Program {
   const dark = pale(light);
   const by = (day: number, night: number): number => day + (night - day) * dark;
-  p.set('uGrey', much);
+  p.set('uGrey', much).set('uGreyDeep', greyDeep(scale));
   // (In snow a cool grey: a warm one looks like dirt.)
   p.set('uGreyTint', 1 - 0.07 * snow, 1, 0.975 + 0.125 * snow);
   // By day: less of light and dark, and a step darker; what is pale (sand, snow) many steps, so that the grey is always the quieter of the two. At night: darker than any room.

@@ -767,7 +767,7 @@ class Land implements Style {
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(this.wind.give(p));
       setLight(p, light, cam.eye, f.you, cam.distance);
-      setGrey(setLines(p, light), this.grey, light, this.weather.lying);
+      setGrey(setLines(p, light), this.grey, light, this.weather.lying, cam.scale);
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
