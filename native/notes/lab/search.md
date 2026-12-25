@@ -185,3 +185,5 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 - **The map's light** goes by the room at once (0.3 s); the sky behind the text keeps its calm (`weather.ts` `under`, `place-settle.ts`).
 - One word, one answer: `inn` has the inns first, then the rest, typed in the field or after `#map`.
 - Hits of one name say how many steps. The quick choices have the Landscape's signs (`badges.ts` `badgeSvg`).
+- **When no answer comes in time** (1.5 s for the map, 2.5 s for a core that hangs) the search or the card goes, a line says so, and what was typed since stands in the input line, not sent: lines parted by `;`,
+  a macro's key left out (`keep_unsent`, `giveUp`). A late answer does nothing. In checks `slow ms` makes the map late and `until words` waits for a text (`play.rs`).
