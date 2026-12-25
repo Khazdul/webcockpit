@@ -35,3 +35,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 01:22 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.
 - 01:26 The owner chose D1+6 for the greyed land; the builder is told.
 - 01:30 Watch: all eleven at work, power on, /tmp 3.9 GB free. Merged: what lies on top, signs, mills and bridges. Parchment's review is written.
+- 01:34 Merged: weather and light (28e4169b), mills and bridges. Handed out: Parchment's list (track parchment), its and Board's weather (sky), bridges of every folk (art-b).
