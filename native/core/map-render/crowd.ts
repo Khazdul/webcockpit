@@ -2,8 +2,9 @@
 // Forest, the mazes) they are thin and faint, so that the rooms are seen under
 // them; everywhere else they are as MMapper has them. Pure.
 
-import { DIR_COUNT, type MapData } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, type MapData } from '../../../src/map/model';
 import type { ConnectionShare } from '../../../src/map/render/connections';
+import { VIOLET, isNamed } from './marks';
 
 /** Rooms of line in a room's square (as an average of those around) that are nothing out of the common: nine rooms of ten have less. */
 const COMMON = 0.45;
@@ -53,7 +54,31 @@ export function calm(much: number): { alpha: number; middle: number; wide: numbe
   return { alpha: Math.max(0.24, 1 / (1 + 0.7 * over)), middle: 0, wide: Math.max(0.5, 1 / (1 + 0.35 * over)) };
 }
 
-export function calmly(map: MapData): ConnectionShare {
-  const much = crowds(map);
-  return (a, b) => calm(Math.max(much[a]!, much[b]!));
+const SECRET = { color: [...VIOLET, 1] as const };
+const FAINT = { color: [0.87, 0.78, 0.98, 1] as const };
+/** Whether a hidden door lies on the way between two rooms, from either side: 2, one with a name. */
+export function secrets(map: MapData): (a: number, b: number) => 0 | 1 | 2 {
+  const pairs = new Map<number, 1 | 2>();
+  for (const slot of map.doorFlags.keys()) {
+    if (!(map.doorFlags[slot]! & DOOR_FLAG.HIDDEN)) continue;
+    const r = Math.floor(slot / DIR_COUNT);
+    for (let k = map.outStart[slot]!; k < map.outStart[slot + 1]!; k++) {
+      const pair = Math.min(r, map.outTo[k]!) * map.roomCount + Math.max(r, map.outTo[k]!);
+      if (pairs.get(pair) !== 2) pairs.set(pair, isNamed(map, slot) ? 2 : 1);
+    }
+  }
+  return (a, b) => pairs.get(Math.min(a, b) * map.roomCount + Math.max(a, b)) ?? 0;
+}
+/** How each connection looks: calm in a crowd, and violet where the way is hidden. `much`: how much more of one is drawn just now, over what lies there already. */
+export function dressed(map: MapData): { all: ConnectionShare; of(much: ConnectionShare): ConnectionShare } {
+  const crowd = crowds(map);
+  const secret = secrets(map);
+  const dress = <T extends object>(a: number, b: number, how: T): T => {
+    const s = secret(a, b);
+    return s ? { ...how, ...(s === 2 ? SECRET : FAINT) } : how;
+  };
+  return {
+    all: (a, b) => dress(a, b, calm(Math.max(crowd[a]!, crowd[b]!))),
+    of: (much) => (a, b) => dress(a, b, much(a, b)),
+  };
 }

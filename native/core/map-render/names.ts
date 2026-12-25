@@ -59,7 +59,13 @@ export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
       rank: town ? 10 : name === 'river' ? 100 : text.length > 24 ? 700 : name === 'mob' ? 400 : 500,
     });
   }
-  for (const text of doors) out.push({ text, kind: 'door', from: DOORS_FROM, to: 1e9, rank: 450 });
+  for (const at of doors) {
+    // At its door, over the edge between the rooms, and not over what stands in the room it leads from.
+    const [i, j] = [at.x - Math.floor(at.x), at.y - Math.floor(at.y)];
+    const is = (y: number): boolean => Math.abs(i - 0.6) < 0.01 && Math.abs(j - y) < 0.01;
+    const text = is(0.55) ? { ...at, x: at.x + 0.4, y: at.y + 0.13 } : is(0.7) ? { ...at, x: at.x - 0.6, y: at.y - 0.02 } : is(0.35) ? { ...at, x: at.x - 0.1, y: at.y - 0.2 } : at;
+    out.push({ text, kind: 'door', from: DOORS_FROM, to: 1e9, rank: 450 });
+  }
   return out.sort((a, b) => a.rank - b.rank);
 }
 
@@ -72,7 +78,7 @@ interface Written {
   t: number;
 }
 /** Larger than the map's letters by this, and what is between them (parts of the letters' height). */
-const LARGE = { realm: { size: 1.12, wide: 0.3 }, land: { size: 0.95, wide: 0.2 } } as const;
+const LARGE = { realm: { size: 1.36, wide: 0.24 }, land: { size: 1.12, wide: 0.17 } } as const;
 
 export function write(fm: FontMetrics, n: FlatName, light: boolean): Written {
   const v = new FontVerts();
@@ -95,8 +101,11 @@ export function write(fm: FontMetrics, n: FlatName, light: boolean): Written {
         x += measureText(fm, c) + gap;
       }
     };
-    const halo = withAlpha(light ? WHITE : DARK, 0.6);
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1.6], [0, 1.6], [-1.6, 0], [1.6, 0]] as const) layer(halo, dx * rim, dy * rim);
+    // A soft shade, and a firm rim in it: read on snow and black alike.
+    for (const [far, a, turn] of [[4.2, 0.11, 0.2], [2.8, 0.2, 0], [1.4, 0.75, 0]] as const) {
+      const halo = withAlpha(light ? WHITE : DARK, a);
+      for (let k = 0; k < 8; k++) layer(halo, Math.cos(k * 0.7854 + turn) * far * rim, Math.sin(k * 0.7854 + turn) * far * rim);
+    }
     layer(light ? DARK : CREAM, 0, 0);
   } else {
     // (On a light ground the plates are whole: white letters on a pale red are not read.)
@@ -223,7 +232,7 @@ export class FlatNames {
       const [l, r, t, b] = [X + w.l / d, X + w.r / d, Y - w.t / d, Y - w.b / d];
       const line = b - t + 1;
       const pad = n.kind === 'land' || n.kind === 'realm' ? 7 : 1;
-      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line] : [0, line * 0.5, -line * 0.5, line, -line];
+      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line] : [0, line * 0.5, -line * 0.5, line, -line, line * 1.7, -line * 1.7];
       const free = (on: Taken, up: number, air: number): boolean => on.free(l - pad - air, t - up - air, r + pad + air, b - up + air);
       const fits = (up: number, air: number): boolean => free(names, up, air) && free(people, up, air);
       let up: number | undefined;

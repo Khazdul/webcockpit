@@ -9,12 +9,13 @@ import type { MapData } from '../../../src/map/model';
 import { type RGBA, isLightBackground, isTransparentBackground } from '../../../src/map/render/palette';
 import type { RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
-import type { View } from '../../../src/map/view';
+import { type View, pxPerRoom } from '../../../src/map/view';
 import { type Scene } from '../../../src/map/scene';
 import { type ConnectionShare, buildConnectionsOf } from '../../../src/map/render/connections';
 import type { TiesNow } from '../map3d/ties';
 import type { PlaceKind } from '../place';
-import { calmly } from './crowd';
+import { dressed } from './crowd';
+import { type Mark, Marks } from './marks';
 import { FlatNames, peopled } from './names';
 import { Under } from './under';
 import { whole } from './light-grid';
@@ -37,7 +38,7 @@ out vec4 oColor;
 void main() { oColor = uColor; }`;
 
 export class FlatMap extends WebGLMapRenderer {
-  private readonly again: () => void;
+  protected readonly again: () => void;
   private lit: RoomLayers | null = null;
   private data: MapData | null = null;
   /** Made at the first draw that needs it; what is large goes when nothing is lit. */
@@ -66,7 +67,18 @@ export class FlatMap extends WebGLMapRenderer {
   still = false;
   private last = 0;
   protected override shareOf(map: MapData): ConnectionShare {
-    return calmly(map);
+    return (this.dress = dressed(map)).all;
+  }
+  private dress: ReturnType<typeof dressed> | null = null;
+  private readonly says = new Marks();
+  /** Called by map-over.ts, under the characters. */
+  protected drawLive(gl: GL, view: View, list: readonly Mark[]): void {
+    const { size, tiles } = this;
+    if (tiles) this.says.live(gl, view, size.w / size.dpr, size.h / size.dpr, tiles.a128, list);
+  }
+  protected override underLines(gl: GL, view: View, kx: number, ky: number, lines: { vao: WebGLVertexArrayObject; count: number }, dark: boolean): void {
+    const { size, tiles } = this;
+    if (tiles) this.says.rims(gl, view, kx, ky, size.w / size.dpr, size.h / size.dpr, tiles.a128, lines, dark);
   }
   /** Over the fog, so that a name is seen whole or not at all: called by map3d/styled.ts. */
   drawNames(gl: GL, view: View, fog: { turn: number; at(x: number, y: number): number } | null): void {
@@ -90,7 +102,7 @@ export class FlatMap extends WebGLMapRenderer {
     this.tied = now;
     const all = ties.mode === 'all';
     const rooms = [...ties.own.keys(), ...ties.near.keys()];
-    this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, (a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.4 * ties.whole(a, b) })) : null);
+    this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, this.dress!.of((a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.4 * ties.whole(a, b) }))) : null);
   }
 
   constructor(gl: GL, assets: AssetResolver, onChange: () => void = () => {}, style?: TileStyle) {
@@ -98,6 +110,12 @@ export class FlatMap extends WebGLMapRenderer {
     this.again = onChange;
     this.ways.texts = true;
     this.ways.above = 0.2;
+    this.ways.corner = 58;
+  }
+  override render(view: View): void {
+    // (From afar the snow over a cave would outshine the cave.)
+    this.ways.land = 0.18 + 0.16 * Math.min(1, Math.max(0, (pxPerRoom(view.zoom, view.layer) - 8) / 20));
+    super.render(view);
   }
   /** Layers are lit that are not drawn yet. */
   get waits(): boolean {
@@ -117,6 +135,7 @@ export class FlatMap extends WebGLMapRenderer {
     this.tied = '';
     this.under.setMap(map);
     this.names.setMap(map, this.doorTexts);
+    this.says.setMap(map);
     this.setLayers(null);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -138,6 +157,8 @@ export class FlatMap extends WebGLMapRenderer {
     return true;
   }
   protected override overLayers(gl: GL, view: View, kx: number, ky: number): void {
+    const { size, tiles } = this;
+    if (tiles) this.says.still(gl, view, kx, ky, size.w / size.dpr, size.h / size.dpr, tiles.a128);
     this.shade(gl, view, kx, ky);
     const far = 1 - nearness(44 * view.zoom);
     if (!this.lit || far <= 0) return;
@@ -199,6 +220,7 @@ export class FlatMap extends WebGLMapRenderer {
   override dispose(): void {
     super.dispose();
     this.under.dispose();
+    this.says.dispose();
     this.free();
   }
 }
