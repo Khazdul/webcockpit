@@ -23,7 +23,6 @@ import { Fade, type GL, Program, Stage } from './gl';
 import { HOLD_MS, OVER_MS, overAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
-import { Stride } from './stride';
 import { underSky } from './open-sky';
 import { Auto, LEVEL_NAMES, type LevelName, type Quality, SLOW, fineOf, levelAt } from './levels';
 import { LightNow, NOON, type SkyNow, mistShown, skyAt } from './light';
@@ -114,8 +113,6 @@ export class StyledRenderer implements Renderer {
   private stage: Stage | null = null;
   /** When the last picture was to be seen (Beat.seen). */
   private seen = -Infinity;
-  /** One's own icon. */
-  private readonly stride = new Stride();
   /** The room the mouse rests on (Frame.over). */
   private over = -1;
   private lit: RoomLayers | null = null;
@@ -673,16 +670,13 @@ export class StyledRenderer implements Renderer {
     cam.lift = style.lift?.(cam.scale) ?? 1;
     // (Nor when the view begins to move: at rest the pictures lie further apart than when it goes.)
     const go = this.moving ? by : Math.min(by, Math.max(this.beat.screen, this.beat.took) / 1000);
-    const { stride } = this;
-    const here = this.scene.room !== null && this.scene.room >= 0 && this.scene.room < world.map.roomCount ? this.scene.room : -1;
-    if (here < 0) stride.gone();
-    let on = here >= 0 && stride.step(here, world.map.x[here]! + 0.5, world.map.y[here]! + 0.5, go, this.still || this.fresh);
-    on = cam.step(view, go, this.still || this.fresh) || on;
+    const still = this.still || this.fresh;
+    let on = cam.step(view, go, still);
     this.fresh = false;
     const held = now - this.hand;
     this.moving = !this.still && (on || held < REST);
     const { moving } = this;
-    on = overlay.walk(this.scene, this.still ? 1 : go, cam.lift, stride) || on;
+    on = overlay.walk(this.scene, go, cam.lift, still) || on;
     on = this.tie(this.on!.name, dt) || on;
     // (The light is that of the place one looks at.)
     const led = this.h.led?.() ?? null;

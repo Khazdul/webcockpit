@@ -284,7 +284,14 @@ let set = 'default';
 const FACES = ['t/elf-m-old.webp', 't/elf-f-noldor.webp', 't/dwarf-m-mage.webp', 't/human-m-rohirrim-2.webp', 't/hobbit-f-scout.webp'];
 const drawn = new Map<string, ImageBitmap>();
 for (const f of FACES) drawn.set(f, await createImageBitmap(await (await fetch(`/tokens/${f}`)).blob(), { premultiplyAlpha: 'premultiply' }));
-r.setTokenSource({ image: (l) => (l.k === 'lib' ? drawn.get(l.id) ?? false : false), plus: () => null });
+/** `+n`, as the app draws it but plainer. */
+const plusses = await Promise.all(Array.from({ length: 10 }, (_, n) => {
+  const c = new OffscreenCanvas(64, 64), g = c.getContext('2d')!;
+  [g.fillStyle, g.font, g.textAlign, g.textBaseline] = ['#fff', '700 30px Hack', 'center', 'middle'];
+  g.fillText(`+${n}`, 32, 34);
+  return createImageBitmap(c, { premultiplyAlpha: 'premultiply' });
+}));
+r.setTokenSource({ image: (l) => (l.k === 'lib' ? drawn.get(l.id) ?? false : false), plus: (n) => plusses[n] ?? null });
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
