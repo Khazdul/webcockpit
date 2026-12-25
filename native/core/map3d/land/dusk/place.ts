@@ -17,7 +17,7 @@ import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { LAY, edgeOf, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
-import { doorOf, pillarsOf, torchOn } from '../hall';
+import { doorOf, isHall, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, HIVE, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf, wasteAt } from './folk';
 import { pieceFor } from './halls';
@@ -218,7 +218,7 @@ export class Placing {
     const use = said === 'cottage' || (said === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!)) ? 'plain' : said;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const land = landOf(this.o.atlas, r);
-    const rough = this.o.inside[r] === CAVE;
+    const rough = !isHall(this.o, r);
     let folk = folkAt(this.o, r);
     // The deep places that Orcs have taken are theirs, whoever hewed them.
     if (land.deep && land.also === 'orcs' && !keptUp(mobs)) folk = FOLK.ORC;

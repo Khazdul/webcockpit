@@ -192,6 +192,16 @@ two rounds, the last cut short): farmland 16.2 -> 17.1 ms, the Redhorn pass 16.2
 - Cost at rest, Bree at the opening zoom, 3456 x 2160, on mains, two runs each: 20 pictures a second before and after; busy 34-35 %
   before, 36-37 % after; a picture of the air 3.0 -> 3.1-3.2 ms. (An earlier series was too noisy to say: 26-30 before, 35 after.)
 
+## The one exception by name: Moria's First Hall and Durin's Way (`land/hall.ts`, `PAVED`)
+
+The map calls these 33 rooms caverns; the owner wants them as paved halls (2026-12-25). They are known by their names (`First Hall of Moria`,
+`Durin's Way` with its `Bend in Durin's Way`), and no third is added without the owner's word.
+
+- Only the Landscape: `World.inside` still says cave, so doors, hidden ways, stairs, signs and the other looks are as they were.
+- The floor is one all the way. No torch hangs where the room's words say that it is dark or that its lanterns are broken.
+- With another map file: a room that has the name is paved, one that has lost it is a cave like the rest, and nothing breaks.
+  `tests/halls.test.ts` fails when no room has the names any more: then `PAVED` follows the new names or goes.
+
 ## Half as grey from afar (the owner's answer B)
 
 - `greyDeep` in land/grey.ts: down to 36 px a room all of the grey (the map opens at 44), from 11 px on half of it, evenly by the zoom's

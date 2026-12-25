@@ -11,13 +11,13 @@ import { type GL, Floats, Mesh, Program } from '../gl';
 import { type Light, LIGHT_GLSL, setLight } from '../light';
 import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
-import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
+import { BUILDING, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { CAMP_AT, campAt, DX, DY, burns } from './crossing';
 import { FIRE_AT, torchSpot, torchesOf } from './rock';
 import { CHUNK, EACH, type Grown, chance } from './grow';
 import { WIND } from './weather/state';
 import type { Wind } from './wind';
-import { torchAlong, torchOn } from './hall';
+import { isHall, torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 import { SIGHT_GLSL, type Sight } from './dusk/sight';
 import { GREY_AT, GREY_GLSL, setGrey } from './grey';
@@ -544,7 +544,7 @@ export class Life {
         if (what === 'fire' && !gapes(perils(o)[r]!)) put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under), put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.SPARK, chance(x, y, 86), under);
         // (By a wall, where nobody stands in the way.)
         if (!perils(o)[r] && (DAMP.test(map.descs[r]!) || DAMP.test(name))) put(this.spots, x, y, x + 0.5 + (chance(x, y, 87) < 0.5 ? -1 : 1) * 0.31, y + 0.5 + (chance(x, y, 88) - 0.5) * 0.6, 0, Puff.DRIP, chance(x, y, 89), under);
-        if (o.inside[r] === HALL) {
+        if (isHall(o, r)) {
           const d = torchOn(o, r, seed);
           if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), under);
           continue;
