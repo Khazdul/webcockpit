@@ -21,7 +21,7 @@ const BACK = 0.2;
 /** How soon it has a new speed (s): in a run, and alone. */
 const SOFT = [0.08, 0.012] as const;
 /** Which way it goes, and how fast, are told so softly (s). */
-const LATELY = 0.05;
+const LATELY = 0.025;
 const TURNS = 0.2;
 /** Further than this, in rooms, one does not walk: one is simply there. */
 export const WALK_MAX = 7;

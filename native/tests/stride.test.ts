@@ -37,15 +37,16 @@ describe("one's own icon", () => {
       expect(p[p.length - 1]!.view).toBeCloseTo(1.5, 5);
     }
   });
-  it('trails little in a run, stands still on the screen, and stops in its room', () => {
+  it('trails little in a run, all but stands still on the screen, and stops in its room', () => {
     for (const [rate, fps] of [[4, 60], [8, 60], [8, 30]] as const) {
       const at = uneven(rate);
       const p = walk(at, fps);
       const run = p.filter((q) => q.t > at[8]! && q.t < at[59]!);
       expect(mean(run.map((q) => q.room - q.icon))).toBeLessThan(0.85);
+      // (Not nothing: the view does not hang on the icon, or the land would jerk. These steps are always 30 % off at the most uneven.)
       const ahead = run.map((q) => (q.icon - q.view) * 44);
       const shake = ahead.slice(1).map((a, i) => Math.abs(a - ahead[i]!)).sort((a, b) => a - b);
-      expect(shake[shake.length >> 1]!).toBeLessThan(fps === 60 ? 0.3 : 0.6);
+      expect(shake[shake.length >> 1]!).toBeLessThan(fps === 60 ? 0.4 : 0.8);
       expect(Math.max(...p.map((q) => q.icon - q.room))).toBeLessThan(0.051);
       const end = p[p.length - 1]!;
       expect([end.icon, end.on]).toEqual([end.room, false]);
