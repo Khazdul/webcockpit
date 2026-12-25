@@ -33,6 +33,10 @@ const MOST = 480;
 const LOWEST = 210;
 /** What it does not show of itself matters so much (the map it covers is 1). */
 const HIDDEN = 0.5;
+/** What it does last of all: lie over the player's token. */
+const LAST = 1e7;
+/** (So much of its square may: the token stands at the upper end of it.) */
+const SLIVER = 0.25;
 const GAP = 14;
 const EDGE = 6;
 /** How much of a small map it may take, when there is no place beside the room. */
@@ -102,6 +106,8 @@ export function beside(room: Rect, w: number, h: number, free: Rect, gap: number
 
 /** So much of `b` lies under `a`, px². */
 const covers = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** How much of `b` lies under `a`, 0..1. */
+const hidden = (a: Rect, b: Rect): number => covers(a, b) / Math.max(1, b.w * b.h);
 const shift = (r: Rect, x: number, y: number): Rect => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
 const middle = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
 const holds = (r: Rect, [x, y]: [number, number]): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
@@ -303,7 +309,7 @@ export class MapBox {
   }
   /** The player has walked in under it: then it may change sides. */
   private under(you: Rect): boolean {
-    return !!this.at?.side && !!this.laid && covers({ ...this.at, w: this.laid.l.w, h: this.laid.l.h }, you) > 0.25 * you.w * you.h;
+    return !!this.at?.side && !!this.laid && hidden({ ...this.at, w: this.laid.l.w, h: this.laid.l.h }, you) > SLIVER;
   }
   /** Lays it out where it is to be now. */
   private place(g: Ground): void {
@@ -315,7 +321,7 @@ export class MapBox {
       const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), Math.min(MOST * k, 0.9 * free.h), k);
       // (What the player has to see in a fight first of all: their hits and their own token.)
       const you = this.you && shift(this.you, map.x, map.y);
-      const to = beside(room, l.w, l.h, free, GAP * k, you && this.under(you) ? null : this.at, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0), LOWEST * k);
+      const to = beside(room, l.w, l.h, free, GAP * k, you && this.under(you) ? null : this.at, (at) => (you ? LAST * Math.max(0, hidden(at, you) - SLIVER) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0), LOWEST * k);
       if (to) {
         const { side, x, up } = to;
         const h = to.h < l.h ? this.lay(l.w, to.h, k).h : l.h;
