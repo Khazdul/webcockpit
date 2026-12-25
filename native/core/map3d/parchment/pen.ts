@@ -17,11 +17,11 @@ export const WAYS_AT = 62;
 export const SIGN_AT = Object.fromEntries(SIGNS.map((n, i) => [n, 34 + i])) as Record<SignName, number>;
 export type Drawn = keyof typeof DRAWN;
 
-type P = readonly [number, number];
-const INK = 0;
-const BODY = 1;
+export type P = readonly [number, number];
+export const INK = 0;
+export const BODY = 1;
 const WASH = 2;
-const RED = 3;
+export const RED = 3;
 
 /** Numbers that look like chance, the same every time. */
 export const chance = (seed: number): (() => number) => {
@@ -34,7 +34,7 @@ export const chance = (seed: number): (() => number) => {
   };
 };
 
-class Pen {
+export class Pen {
   /** The square that is drawn. */
   data = new Uint8Array(0);
   cell = 0;

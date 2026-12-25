@@ -146,6 +146,12 @@ it('draws a room in the size chosen, inside the window', () => {
   expect(large.toString()).toContain('two');
 });
 
+it('says under the name what the sign means that the mouse is on', () => {
+  const box = (sign?: string): string => roomBox({ name: 'Animal Market', note: '', ...(sign ? { sign } : {}) }, t.store.get(), 300, 300, { w: 1700, h: 600, dpr: 2 }).toString();
+  expect(box()).not.toContain('Pet shop');
+  expect(box('Pet shop').indexOf('Pet shop')).toBeGreaterThan(box('Pet shop').indexOf('Animal Market'));
+});
+
 it('saves, renames, replaces and deletes a layout of your own', () => {
   const p = t.panes();
   const { store, ui, key, go } = t;
