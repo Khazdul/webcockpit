@@ -251,12 +251,12 @@ uvec4 cell(vec2 c) {
 float caveKnown(vec2 p, float n) {
   if (uFogGrid.z == 0.0) return 1.0;
   float sum = 1e-3, all = 1e-3 * drawn(p, n);
-  vec2 c = floor(p);
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+  vec2 c = floor(p - 0.5);
+  for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
     vec2 at = c + vec2(i, j);
     uint r = cell(at).r;
     if ((r & 128u) == 0u || ((r >> 5) & 3u) < 2u) continue;
-    vec2 d = max(vec2(0.0), 1.4 - abs(p - at - 0.5));
+    vec2 d = max(vec2(0.0), 1.0 - abs(p - at - 0.5));
     float w = d.x * d.y, v = max(texture(uFog, (at + 0.5 - uFogGrid.xy) / uFogGrid.zw).r, uFogLift);
     sum += w;
     all += w * smoothstep(0.42, 0.8, v);
@@ -315,7 +315,7 @@ void main() {
   sheet *= mix(vec3(1.0), vec3(0.87, 0.85, 0.85), wsh.g * 0.8 * (0.7 + 0.6 * n1.a));
   sheet *= mix(vec3(1.06, 1.05, 1.03), vec3(1.0), smoothstep(0.0, 0.5, wsh.a));
   sheet *= 1.0 - 0.45 * seep;
-  vec3 dark = vec3(0.125, 0.092, 0.072) * (0.75 + 0.6 * n2.a) * (0.9 + 0.35 * (texture(uNoise, p * 0.6).b - 0.5));
+  vec3 dark = vec3(0.125, 0.092, 0.072) * (0.75 + 0.6 * n2.a) * (cave > 0.0 ? 0.9 + 0.35 * (texture(uNoise, p * 0.6).b - 0.5) : 0.9);
 
   // From afar a cave is a hollow, hatched and with a line round it, no spilt ink.
   float hollow = 1.0 - smoothstep(3.4, 6.5, scale);
@@ -365,8 +365,9 @@ void main() {
       // (Where it goes on into a room that is no road it runs out, and is not cut at the edge.)
       float out1 = 1.0;
       for (int i = 0; i < 4; i++) {
+        if ((way >> uint(i) & 1u) == 0u) continue;
         uint k1 = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0))).r;
-        if ((way >> uint(i) & 1u) != 0u && ((k1 & 128u) == 0u || (k1 & 15u) != ${T.ROAD}u)) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+        if ((k1 & 128u) == 0u || (k1 & 15u) != ${T.ROAD}u) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
       }
       float two = smoothstep(13.0, 14.0, uMid) * float(over == 0u);
       red = max(red, (1.0 - smoothstep(13.0, 14.0, uMid)) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
@@ -378,10 +379,12 @@ void main() {
   } else if (near > 0.0) {
     // Around houses and in the rock: short strokes, this way and that.
     float r = 9.0;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      if (i == 0 && j == 0) continue;
-      uvec4 b = cell(c + vec2(i, j));
-      if ((b.r & 128u) != 0u && (b.r & 16u) == 0u && ((b.r >> 5) & 3u) != 0u) r = min(r, length(max(abs(f - vec2(i, j) - 0.5) - 0.5, 0.0)));
+    // (They reach less than half a room: only the three neighbours on the nearer side.)
+    vec2 by = vec2(f.x < 0.5 ? -1.0 : 1.0, f.y < 0.5 ? -1.0 : 1.0);
+    for (int n = 1; n < 4; n++) {
+      vec2 i = by * vec2(n & 1, n >> 1);
+      uvec4 b = cell(c + i);
+      if ((b.r & 128u) != 0u && (b.r & 16u) == 0u && ((b.r >> 5) & 3u) != 0u) r = min(r, length(max(abs(f - i - 0.5) - 0.5, 0.0)));
     }
     float reach = 0.2 + 0.22 * n3.r;
     if (r < reach) {
@@ -411,7 +414,7 @@ void main() {
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
   float dry = smoothstep(0.02, 0.3, fld.b);
-  vec2 two = scale > 60.0 && fld.r > 0.02 ? fine(p + hand * 1.6, q) : vec2(fld.r, texture(uField, (q - uGrid.xy) / uGrid.zw).r);
+  vec2 two = scale > 60.0 && fld.r > 0.02 ? fine(p + hand * 1.6, q) : vec2(fld.r, fld.r > 0.02 && dry > 0.0 ? texture(uField, (q - uGrid.xy) / uGrid.zw).r : 0.0);
   vec3 land = sheet * (1.0 + 0.05 * near);
   float wet = mix(two.x, two.y - 0.17, 0.72 * dry), gw = max(1e-5, length(vec2(dFdx(wet), dFdy(wet))) / uDpr);
   if (wet > 0.04) {
@@ -534,14 +537,14 @@ void main() {
   k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
   k = mix(k, vec3(0.78, 0.36, 0.2), clamp(red, 0.0, 1.0) * 0.85 * cave);
   // It shines before it has dried.
-  k = mix(k, vec3(0.86, 0.72, 0.52), wetInk * known * 0.75 * smoothstep(0.48, 0.66, 0.6 * n3.r + 0.4 * texture(uNoise, p * 0.9 + 0.3).g + 0.12 * uStep.z));
+  if (wetInk > 0.0) k = mix(k, vec3(0.86, 0.72, 0.52), wetInk * known * 0.75 * smoothstep(0.48, 0.66, 0.6 * n3.r + 0.4 * texture(uNoise, p * 0.9 + 0.3).g + 0.12 * uStep.z));
   k *= shade * bend;
   k = mix(k, k * 1.16 + 0.018, worn * 0.6);
   k *= 1.0 - 0.3 * max(cut.x, cut.y);
   // Handled for years: darker towards the edge.
   k *= mix(0.5, 1.0, smoothstep(0.0, 13.0, edge + 5.0 * n2.a)) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.8, edge)));
   // Inside the rock or a house the rest of the sheet goes into the dark, but for the house one is in.
-  k *= mix(uAir.y, 1.0, max(cave, room && !below ? here(c) : 0.0));
+  k *= mix(uAir.y, 1.0, max(cave, room && !below && ((t.r >> 5) & 3u) < 2u ? here(c) * known : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   o = vec4(warm(k, veiled(l, far * (1.0 - cave)), 1.0 - cave), 1.0) * uAlpha;
 }`);
