@@ -76,6 +76,11 @@ bool flagged(vec2 uv) {
 const bool WILD = ${has === Has.ALL}; // rock, chasms
 const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
+// Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it. (a: what col was lit from.)
+vec3 snowLit(vec3 col, vec3 a, float sh) {
+  float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
+  return snowy > 0.0 ? mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy) : col;
+}
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
   vec4 d1 = tiled(mat2(0.36, 0.1, -0.1, 0.36) * vP.xy), d2 = tiled(mat2(1.25, 0.83, -0.83, 1.25) * vP.xy), d3 = tiled(mat2(2.6, -4.4, 4.4, 2.6) * vP.xy);
@@ -214,8 +219,9 @@ void main() {
     r = mix(r, vec3(0.128, 0.122, 0.110) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
     r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a) + (lastLight(r, n, g.a) + flashed(r, n, vP)) * (1.0 - 0.7 * hole);
-    // (Bare stone takes little of the night's blue.)
-    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x);
+    // (Bare stone takes little of the night's blue; snow on it all of it.)
+    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x * (1.0 - min(1.0, uWeather.y * 1.1)));
+    low = snowLit(low, r, sunAt(vP, n));
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (WILD && k.b == 3) {
@@ -302,9 +308,7 @@ void main() {
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
-    // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it.
-    float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
-    if (snowy > 0.0) col = mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy);
+    col = snowLit(col, a, sh);
     // Light that comes back from the sunny side over, on what is steep: a mountain's shade is no hole.
     col += a * uSunCol * vec3(0.105, 0.100, 0.095) * (smoothstep(0.35, 1.3, length(g.yz)) * (1.0 - sh) * smoothstep(0.1, 0.4, uSunDir.z) * (1.0 - uNow.x));
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
@@ -323,7 +327,7 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       float g_ = rift(at, 0.0);
       if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
-      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.92), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
       if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), vP), smoothstep(0.49, 0.53, g_));
     }
 `}    // The light of the windows on the street.

@@ -214,7 +214,8 @@ fn read(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 fn write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    match host(|h| inside(&h.dir, &p)).map(|p| folder::replace(&p, &t, true)) {
+    let soon = a.get(2).is_true();
+    match host(|h| inside(&h.dir, &p)).map(|p| if soon { folder::replace_soon(&p, &t) } else { folder::replace(&p, &t, true) }) {
         Some(Ok(())) => {}
         Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
         None => throw(scope, "a path outside the app's folder"),

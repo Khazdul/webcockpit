@@ -339,8 +339,11 @@ void main() {
     } else if (vWhat.z > 0) {
       // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
+      vec3 sky = col;
       col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
       // (By night nothing is as bright as the fire: pale stone near it is held.)
+      // (A ruin has no roof: the day comes in, and snow there is as white as beside it.)
+      if (vWhat.z == 2) col = mix(sky, col, 0.3 + 0.4 * uNow.x);
       float bright = max(dot(col, vec3(0.3, 0.6, 0.1)), 1e-3), over = max(0.0, bright - 0.26);
       col *= mix(1.0, (bright - over + over / (1.0 + 2.0 * over)) / bright, uLamp);
     }

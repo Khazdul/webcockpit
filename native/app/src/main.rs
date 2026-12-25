@@ -195,6 +195,10 @@ struct App {
     menu_pane: String,
     /// The window that the last key came to: '' the client's, else a pane's.
     key_win: String,
+    /// The one that has the keys now, while some typed in another still wait (`kept_keys`).
+    newest_win: String,
+    /// Fields that lost the keys because another window got them, by their window: they have them again with it.
+    left: HashMap<String, scene::Focus>,
     /// The start page's last picture has not been wanted by the screen yet; the core was told that nobody sees it.
     awaited: bool,
     unseen: bool,
@@ -272,7 +276,12 @@ struct App {
     /// A key that may move the keys elsewhere (it closes a menu, opens the search) is on its way through the core.
     settling: bool,
     /// The keys pressed since: they go where it has put them, in their order. None is lost, and no half of a line sent.
-    kept_keys: std::collections::VecDeque<KeptKey>,
+    kept_keys: std::collections::VecDeque<Kept>,
+    /// When they began to wait, and whether the core has not answered in time: then nothing waits until it does.
+    held_since: Instant,
+    deaf: bool,
+    /// AltGr as it was when the key that is given now was pressed.
+    altgr_then: Option<bool>,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -313,7 +322,20 @@ struct App {
 }
 
 /// The window it was pressed in, its name, what was held, what it means and what it types.
-type KeptKey = (String, Option<String>, ModifiersState, Key, Option<String>);
+enum Kept {
+    /// Its name for macros, the modifiers and AltGr as they were, what it means, what it types.
+    Key(Option<String>, ModifiersState, bool, Key, Option<String>),
+    /// Pasted with the middle button.
+    Paste(String),
+    /// A word for the input line (`CoreEvent::Fill`).
+    Word(String),
+    /// From here on they are typed in this window.
+    Window(String),
+}
+/// The menus' own windows and the editors', which have keys of their own: no pane's name.
+const TOOL: &str = "\0tool";
+/// No answer from the core keeps the keys longer than this (its own limit, core/main.ts, is shorter).
+const HOLD: Duration = Duration::from_millis(2500);
 
 /// All of its screen, or back to the size it had.
 fn fill_screen(w: &Window) {
@@ -447,6 +469,7 @@ impl App {
                     None => self.tools_new.push((id, title, size)),
                 },
                 CoreEvent::Copy { text, primary } => self.copy(text, primary),
+                CoreEvent::Fill(s) if self.settling => self.kept_keys.push_back(Kept::Word(s)),
                 CoreEvent::Fill(s) => self.input.put_word(&s),
                 CoreEvent::ResetDead => {
                     for w in self.win.iter().chain(self.tools.values().map(|t| &t.1)) {
@@ -484,9 +507,15 @@ impl App {
                 CoreEvent::Unnotice(key) => self.unnotice(key),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
-                CoreEvent::Settled => self.settling = false,
+                CoreEvent::Settled => (self.settling, self.deaf) = (false, false),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
-                CoreEvent::Panel(p) => self.panes.take(p),
+                CoreEvent::Panel(p) => {
+                    // (The core says itself where the keys are: what was left there is past.)
+                    if let Panel::Focus(pane, ..) = &p {
+                        self.left.remove(&self.panes.window_of(pane));
+                    }
+                    self.panes.take(p);
+                }
             }
         }
     }
@@ -701,7 +730,8 @@ impl App {
         let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
         let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
         let pull = (self.text.pull() != 0).then(|| self.last_pull + PULL);
-        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let held = self.settling.then(|| self.held_since + HOLD);
+        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).chain(held).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -1542,7 +1572,7 @@ impl App {
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
             Over(pane) => {
-                self.key_win = pane.clone();
+                self.keys_in(el, &pane);
                 self.over = pane;
             }
             Press { name, mods, key } => {
@@ -1627,20 +1657,76 @@ impl App {
 
     /// The next keys wait until the core has done with this one.
     fn settle(&mut self) {
-        if !self.raw {
-            self.settling = true;
+        if !self.raw && !self.deaf {
+            (self.settling, self.held_since) = (true, Instant::now());
             (self.to_core)(UiEvent::Settle);
         }
+    }
+    /// The line is the client's own, or says a word that opens something (core/openers.ts).
+    fn opens(&self, line: &str) -> bool {
+        line.split(';').any(|part| {
+            let word = part.split_whitespace().next().unwrap_or("");
+            word.starts_with('#') || self.macros.contains(&format!("{word} ")) || word.eq_ignore_ascii_case("mapsearch") && self.macros.contains("mapsearch ")
+        })
     }
     /// The keys that waited, until one of them has the others wait again.
     fn give_kept(&mut self, el: &ActiveEventLoop) {
         while !self.settling
-            && let Some((win, name, mods, key, text)) = self.kept_keys.pop_front()
+            && let Some(kept) = self.kept_keys.pop_front()
         {
-            let (win, mods) = (std::mem::replace(&mut self.key_win, win), std::mem::replace(&mut self.mods, mods));
-            self.on_press(el, name, &key, text.as_deref());
-            (self.key_win, self.mods) = (win, mods);
+            // (They were pressed before the question was seen: they are no answer to it.)
+            if self.asking && !matches!(kept, Kept::Window(_)) {
+                continue;
+            }
+            match kept {
+                Kept::Window(win) => self.change_win(el, win),
+                Kept::Paste(t) => self.paste(&t),
+                Kept::Word(w) => self.input.put_word(&w),
+                Kept::Key(name, mods, altgr, key, text) => {
+                    let mods = std::mem::replace(&mut self.mods, mods);
+                    self.altgr_then = Some(altgr);
+                    self.on_press(el, name, &key, text.as_deref());
+                    (self.mods, self.altgr_then) = (mods, None);
+                }
+            }
+            self.draw_soon(el);
         }
+    }
+
+    /// A window has the keys (said by its focus, or by a key in it: either may come first, or twice). In turn
+    /// with the keys that wait: those typed before are for the window they were typed in.
+    fn keys_in(&mut self, el: &ActiveEventLoop, win: &str) {
+        if self.newest_win == win {
+            return;
+        }
+        self.newest_win = win.into();
+        if self.settling { self.kept_keys.push_back(Kept::Window(win.into())) } else { self.change_win(el, win.into()) }
+    }
+    /// Another window has the keys: a field in the one before loses them, and has them again when its own gets
+    /// them back. (Within one window nothing is asked: Ctrl+F in the client's types in the map's own.)
+    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
+        self.key_win = win;
+        if self.key_win == TOOL {
+            return;
+        }
+        if let Some(f) = &self.panes.focus {
+            let home = self.panes.window_of(&f.pane);
+            if home != self.key_win {
+                let text = f.input.text();
+                self.tell_field("blur", text);
+                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
+            }
+        }
+        let back = self.left.remove(&self.key_win);
+        if self.panes.focus.is_none()
+            && let Some(f) = back
+            && !self.modal
+            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
+        {
+            self.panes.focus = Some(f);
+        }
+        self.still = Instant::now();
+        self.draw_soon(el);
     }
 
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
@@ -1653,7 +1739,7 @@ impl App {
             return self.draw_soon(el);
         }
         if self.settling {
-            return self.kept_keys.push_back((self.key_win.clone(), name, self.mods, key.clone(), text.map(String::from)));
+            return self.kept_keys.push_back(Kept::Key(name, self.mods, self.altgr.held(), key.clone(), text.map(String::from)));
         }
         // A check's keys go to an open text, as the player's would.
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
@@ -1665,7 +1751,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
+            && keys::may_run(self.input.masked, self.altgr_then.unwrap_or_else(|| self.altgr.held()), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
@@ -1710,7 +1796,7 @@ impl App {
             Key::Named(NamedKey::Enter) => {
                 let (text, secret) = self.input.submit();
                 // Send first: nothing is drawn before the command is on its way.
-                let of_client = !secret && text.trim_start().starts_with('#');
+                let of_client = !secret && self.opens(&text);
                 (self.to_core)(UiEvent::Submit { text, secret });
                 if of_client {
                     self.settle();
@@ -1873,6 +1959,11 @@ impl ApplicationHandler<AppEvent> for App {
             self.told_keys = self.focused;
             (self.to_core)(UiEvent::Keys(self.focused));
         }
+        if self.settling && self.held_since.elapsed() >= HOLD {
+            // (The core hangs. They go where they would have gone without waiting, and what comes now does not wait.)
+            (self.settling, self.deaf) = (false, true);
+            self.give_kept(el);
+        }
         self.wait(el);
     }
 
@@ -1951,6 +2042,10 @@ impl ApplicationHandler<AppEvent> for App {
             (self.focused, self.still) = (on, Instant::now());
             if !self.playing {
                 let _ = self.to_sky.send(sky::SkyIn::Focus(on));
+            }
+            if on {
+                let win = if self.editors.contains_key(&id) || self.tools.contains_key(&id) { TOOL.into() } else { self.own.get(&id).map_or(String::new(), |o| o.0.clone()) };
+                self.keys_in(el, &win);
             }
             if look::blink() {
                 self.draw_soon(el);
@@ -2032,7 +2127,8 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::Occluded(on) => self.seen(!on),
             WindowEvent::ModifiersChanged(m) => self.set_mods(system::held(m.state())),
             WindowEvent::KeyboardInput { event, .. } => {
-                self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                let win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                self.keys_in(el, &win);
                 self.on_key(el, event);
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -2065,7 +2161,7 @@ impl ApplicationHandler<AppEvent> for App {
                     return self.paste_primary("");
                 }
                 if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary()) {
-                    self.paste(&t);
+                    if self.settling { self.kept_keys.push_back(Kept::Paste(t)) } else { self.paste(&t) }
                     self.draw_soon(el);
                 }
             }
@@ -2221,7 +2317,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
-        let map_dir = dir.clone();
+        let map_cache = folder::cache(&args, &dir).join("map");
         let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
         let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
         map_start = Some(Box::new(move |screen, win| {
@@ -2230,7 +2326,7 @@ fn main() {
                 move || aside.begin().expect("the map's context").gl()
             };
             let (map_gl, build_gl, sky_gl) = (gl(), gl(), gl());
-            let map = move || map::run(map_rx, &map_dir, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let map = move || map::run(map_rx, &map_cache, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
             let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
@@ -2250,6 +2346,8 @@ fn main() {
         modal: false,
         menu_pane: String::new(),
         key_win: String::new(),
+        newest_win: String::new(),
+        left: HashMap::new(),
         awaited: false,
         unseen: false,
         menu_drag: false,
@@ -2298,6 +2396,9 @@ fn main() {
         dead_ran: false,
         settling: false,
         kept_keys: Default::default(),
+        held_since: Instant::now(),
+        deaf: false,
+        altgr_then: None,
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         pressed: None,

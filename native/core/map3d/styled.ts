@@ -190,6 +190,7 @@ export class StyledRenderer implements Renderer {
         if (!some(work.steps, WORK_MS)) this.push();
         else this.h.onChange();
       } catch (e) {
+        if (this.anew(e)) return;
         this.fail(e);
       }
       const ms = performance.now() - a;
@@ -198,6 +199,17 @@ export class StyledRenderer implements Renderer {
       this.begun = 0;
     }, PAUSE_MS);
   }
+  /** What was kept of the map may be why a look fails: once it is made without. */
+  private anew(e: unknown): boolean {
+    const shelf = this.dropped ? null : this.h.shelf?.();
+    if (!shelf) return false;
+    this.dropped = true;
+    console.log(`map: ${this.name} is made anew, without what was kept: ${e instanceof Error ? e.message : String(e)}`);
+    shelf.drop();
+    this.begin();
+    return true;
+  }
+  private dropped = false;
   /** A look, in pieces of a ms or so; what has been made of it goes by `free`. */
   private *make(name: Exclude<MapStyle, 'flat'>, map: MapData, free: (() => void)[], done: (s: Side) => void): Slow {
     const { h } = this;
