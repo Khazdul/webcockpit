@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { whole } from '../core/map3d/slow';
-import { type Level, CORD, END, MADE, PARTS, PART_NAMES, buildLevel, cordsOf, linesOf, topsOf } from '../core/map3d/board-parts';
+import { type Level, CORD, END, MADE, PARTS, PART_NAMES, buildLevel, cellsOf, cordsOf, linesOf, signAt, topsOf } from '../core/map3d/board-parts';
 import { namesOf } from '../core/map3d/labels';
 import { type World, SIDE, T, worldOf } from '../core/map3d/world';
 
@@ -66,6 +66,28 @@ describe('the board', () => {
     expect(mean(T.MOUNTAINS)).toBeGreaterThan(mean(T.FIELD) + 0.05);
     expect(mean(T.WATER)).toBeLessThan(mean(T.FIELD));
     expect(Math.max(...tops)).toBeLessThan(2);
+  });
+  it('has the other layers in it: pits below the land, blocks that stand over it, and tells them from the land', () => {
+    for (const [r, z] of [...map.z.entries()].filter(([, z]) => z !== 0)) {
+      const under = map.z.findIndex((q, k) => q === 0 && map.x[k] === map.x[r] && map.y[k] === map.y[r]);
+      if (z < 0) expect(tops[r]!).toBeLessThan(0.05);
+      else if (under >= 0) expect(tops[r]!).toBeGreaterThan(tops[under]! + 0.25);
+    }
+    const [land, below] = [cellsOf(o, 0, tops), cellsOf(o, -1, tops)];
+    const own = (c: Uint8Array): number => c.reduce((n, v, i) => n + (i % 4 === 2 && v ? 1 : 0), 0);
+    expect(own(land)).toBe(0);
+    expect(own(below)).toBe(map.z.reduce((n, z) => n + (z === -1 ? 1 : 0), 0));
+  });
+  it('keeps its signs inside their rooms and off the stairs and shafts', () => {
+    const over = (a: number[], b: number[]): boolean => a[0]! < b[2]! && a[2]! > b[0]! && a[1]! < b[3]! && a[3]! > b[1]!;
+    for (const up of [false, true]) for (const down of [false, true]) {
+      const [x, y, s] = signAt(up, down);
+      const box = [x - s / 2, y - s / 2, x + s / 2, y + s / 2];
+      expect(Math.min(...box)).toBeGreaterThan(0.03);
+      expect(Math.max(...box)).toBeLessThan(0.97);
+      if (up) expect(over(box, [0.68, 0.68, 0.89, 0.92])).toBe(false);
+      if (down) expect(over(box, [0.1, 0.09, 0.3, 0.31])).toBe(false);
+    }
   });
   it('ties the rooms that lie apart, and no two that touch', () => {
     const c = cordsOf(o, 0, (r) => tops[r]!);

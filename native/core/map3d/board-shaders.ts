@@ -32,7 +32,9 @@ vec3 seen(vec3 c, float inside) {
 vec3 fogged(vec3 c, vec3 p) {
   float u = unseen(p.xy);
   if (u <= 0.0) return c;
-  float n = 0.6 * noise(p.xy * 0.45) + 0.4 * noise(p.xy * 1.3 + 7.0);
+  // (The banks as they are where the line of sight meets the table: what stands up is not made out against it.)
+  vec2 q = p.xy + (p.xy - uEye.xy) * (p.z / max(0.05, uEye.z - p.z));
+  float n = 0.6 * noise(q * 0.45) + 0.4 * noise(q * 1.3 + 7.0);
   return mix(c, mix(vec3(0.085, 0.1, 0.12), vec3(0.17, 0.19, 0.22), n), u);
 }
 `;
@@ -42,6 +44,27 @@ precision highp float;
 uniform mat4 uView;
 uniform vec4 uHere;
 uniform float uBevel;
+uniform vec4 uEye;
+uniform highp sampler2D uCells;
+uniform vec4 uGrid;
+uniform float uUnder; // 1: this is the land, and one is on another layer: its rooms stand in the place of the land's
+// What lies on something: so far nearer the eye, along the line of sight, that it is not cut by it; never through a wall.
+vec4 lying(vec3 p) {
+  vec3 to = uEye.xyz - p;
+  float l = length(to);
+  return uView * vec4(p + to / l * (0.010 + 0.0004 * l), 1.0);
+}
+bool replaced(vec2 room) { return uUnder > 0.5 && texelFetch(uCells, ivec2(room - uGrid.xy), 0).b > 0.5; }
+const vec4 NOWHERE = vec4(2.0, 2.0, 2.0, 1.0);
+`;
+
+/** How much is left of a wall (0..1) on a side that looks along `out_`, towards the eye or away from it: one that stands before a floor sinks as one looks lower, so that the floor is seen; the last one behind stays. */
+const GIVE_GLSL = /* glsl */ `
+uniform vec3 uSink; // the way to the eye over the board (one long), what is left of a wall that is right before it
+float givesWay(vec2 out_, bool beyond) {
+  float f = dot(out_, uSink.xy);
+  return f > 0.0 || beyond ? mix(1.0, uSink.z, smoothstep(0.12, 0.62, abs(f))) : 1.0;
+}
 `;
 
 /** Where a side is: a place `a` along it and `s` in from it. */
@@ -58,8 +81,7 @@ vec3 fromSide(float side, vec3 n) { // along, into the room, up
 export function boardPrograms(gl: GL): Map<string, Program> {
   const out = new Map<string, Program>();
   const add = (name: string, vs: string, fs: string): void => void out.set(name, new Program(gl, name, VIEW + vs, COMMON + fs));
-  add('piece', /* glsl */ `
-uniform float uLay;
+  add('piece', /* glsl */ `${GIVE_GLSL}
 layout(location = 0) in vec4 aAt;
 layout(location = 1) in float aRing;
 layout(location = 2) in vec4 aA;
@@ -82,14 +104,20 @@ void main() {
   vec2 way = aAt.xy * 2.0 - 1.0;
   vec2 q = aAt.xy - way * (gap + R) + u * (R - e);
   float bz = mix(min(b.x, b.y), max(b.x, b.y), 0.5);
-  float top = uHere.x > 0.5 ? aA.z : uLay;
+  float top = aA.z;
   float z = top - drop * bz * 0.8;
   if (aRing < 0.5) z = -0.01;
   if (aRing > 3.5) { q = vec2(0.5); z = top; }
+  // (Along an outer side the joint to the next piece is no corner: it looks out as the side does.)
+  int far = int(aA.w * 0.5);
+  bool nx = (far & (aAt.x > 0.5 ? 4 : 8)) == 0, ny = (far & (aAt.y > 0.5 ? 1 : 2)) == 0;
+  if (aRing < 1.5 && nx != ny) u = nx ? vec2(0.0, way.y) : vec2(way.x, 0.0);
   vN = aRing < 1.5 ? vec3(u, 0.12) : aRing < 2.5 ? vec3(u * 0.75, 0.7) : vec3(0.0, 0.0, 1.0);
   vP = vec3(aA.xy + q, z);
-  vUv = q; vDown = top - z; vOver = aOver; vB = aB; vInside = aA.w;
-  gl_Position = uView * vec4(vP, 1.0);
+  vUv = q; vDown = top - z; vB = aB; vInside = mod(aA.w, 2.0);
+  // (Walls that sink throw shorter shadows.)
+  vOver = aOver * vec4(aOver.x > 0.1 ? givesWay(vec2(0, 1), (far & 1) == 0) : 1.0, aOver.y > 0.1 ? givesWay(vec2(0, -1), (far & 2) == 0) : 1.0, aOver.z > 0.1 ? givesWay(vec2(1, 0), (far & 4) == 0) : 1.0, aOver.w > 0.1 ? givesWay(vec2(-1, 0), (far & 8) == 0) : 1.0);
+  gl_Position = replaced(aA.xy) ? NOWHERE : uView * vec4(vP, 1.0);
 }`, /* glsl */ `
 in vec3 vP, vN;
 in vec2 vUv;
@@ -108,7 +136,8 @@ void main() {
   vec3 n = normalize(vN);
   vec3 a;
   if (uHere.w > 0.5) {
-    a = texture(uTiles, vec3(vUv, vB.x), -0.35).rgb;
+    // (A tile's own border does not run down the side.)
+    a = texture(uTiles, vec3(mix(vUv, clamp(vUv, 0.07, 0.93), smoothstep(0.004, 0.010, vDown)), vB.x), -0.35).rgb;
     if (vB.y > 0.5) { vec4 t = texture(uTrails, vec3(vUv, vB.y), -0.35); a = mix(a, t.rgb, t.a); }
     a = lin(a) * 0.93;
   } else a = KIND[int(vB.w + 0.5)];
@@ -119,7 +148,7 @@ void main() {
   vec3 core = uCore * (0.8 + 0.4 * noise(vec2((vP.x + vP.y) * 40.0, vP.z * 160.0)));
   a = mix(a, core, body);
   float bevel = 1.0 - smoothstep(0.75, 0.98, n.z);
-  a = mix(a, a * 0.8 + uEdge * 0.16, bevel * (1.0 - body) * smoothstep(12.0, 30.0, uHere.z));
+  a = mix(a, a * 0.8 + uEdge * 0.16, bevel * (1.0 - body) * smoothstep(18.0, 46.0, uHere.z));
   float shade = 1.0, open = 1.0;
   if (uHere.x > 0.5) {
     vec4 d = vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x);
@@ -134,7 +163,7 @@ void main() {
     open *= mix(1.0, 0.45, smoothstep(0.02, 0.13, vDown));
   }
   vec3 c = lit(a, n, vP, shade, open);
-  c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel);
+  c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel * smoothstep(20.0, 48.0, uHere.z)); // (under half a dot wide it would flicker)
   if (vB.w > 6.5 && vB.w < 10.5 && n.z > 0.9) {
     // Water: a little of the sky in it.
     vec2 w = vP.xy * 5.0;
@@ -144,7 +173,7 @@ void main() {
   o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
 }`);
 
-  add('beam', /* glsl */ `${SIDE_GLSL}
+  add('beam', /* glsl */ `${SIDE_GLSL}${GIVE_GLSL}
 layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec3 aN;
 layout(location = 2) in vec4 aA;
@@ -158,14 +187,16 @@ void main() {
   float b = min(0.02, aB.z * 0.3) * uBevel, out0 = aB.w * b;
   float k = aAt.y;
   float s = k < 1.5 ? 0.0 : k < 2.5 ? out0 : k < 3.5 ? aB.z - b : aB.z;
-  float z = k < 0.5 || k > 4.5 ? aC.x : k < 1.5 ? aC.y - out0 : k < 3.5 ? aC.y : aC.y - b;
+  bool beyond = aC.z < 1.5;
+  float top = aC.y - aC.x > 0.1 ? mix(aC.x, aC.y, givesWay(aA.z < 0.5 ? vec2(0, 1) : aA.z < 1.5 ? vec2(0, -1) : aA.z < 2.5 ? vec2(1, 0) : vec2(-1, 0), beyond)) : aC.y;
+  float z = k < 0.5 || k > 4.5 ? aC.x : k < 1.5 ? top - out0 : k < 3.5 ? top : top - b;
   float along = mix(aB.x, aB.y, aAt.x);
   vP = vec3(aA.xy + onSide(aA.z, along, s + 0.004 * aB.w), z);
   vN = fromSide(aA.z, vec3(aN.x, aN.y, aN.z));
   vOn = vec4(along, s / aB.z, z - aC.x, aC.w);
-  vMade = vec2(aA.w, aC.y - aC.x);
-  vInside = aC.z;
-  gl_Position = uView * vec4(vP, 1.0);
+  vMade = vec2(aA.w, top - aC.x);
+  vInside = mod(aC.z, 2.0);
+  gl_Position = replaced(aA.xy) ? NOWHERE : uView * vec4(vP, 1.0);
 }`, /* glsl */ `
 uniform vec3 uWall, uBorder, uDoor, uHidden, uPost;
 in vec3 vP, vN;
@@ -194,12 +225,12 @@ void main() {
     a *= 0.85 + 0.3 * noise(vec2(vOn.x * 60.0, vOn.z * 9.0));
   }
   if (k > 2.5 && k < 3.5) {
-    // A door that is not seen: a wall with an ember in its seams.
+    // A door that is not seen: a wall with a violet gleam in its seams, as hidden is on every map.
     float edge = min(vOn.x - 0.22, 0.78 - vOn.x), w = fwidth(vOn.x) * 9.0;
     float dash = smoothstep(0.25 - w, 0.25 + w, abs(fract((vOn.x - 0.22) * 8.93) - 0.5));
     float glow = n.z > 0.5 ? dash : max(smoothstep(0.035, 0.02, edge), smoothstep(0.05, 0.03, abs(high - 1.0) * vMade.y) * dash);
-    more = vec3(1.5, 0.62, 0.12) * glow;
-    a = mix(a, vec3(0.9, 0.4, 0.1), glow * 0.8);
+    more = vec3(0.62, 0.22, 1.5) * glow;
+    a = mix(a, vec3(0.42, 0.16, 0.9), glow * 0.8);
   }
   if (k > 3.5) shine = 0.6;
   // Worn bright along the edge.
@@ -214,6 +245,7 @@ void main() {
 layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec4 aA;
 layout(location = 2) in vec4 aB;
+layout(location = 3) in vec3 aC;
 uniform vec2 uTurn;
 out vec2 vUv;
 out vec3 vP;
@@ -223,11 +255,10 @@ void main() {
   vUv = aAt; vB = aB; vInside = aA.w;
   vec2 q = aAt - 0.5;
   // The signs are read, so they turn with the eye; what points somewhere does not.
-  if (aB.x < 83.5) q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
-  vP = vec3(aA.xy + 0.5 + q, aA.z);
-  vec4 p = uView * vec4(vP, 1.0);
-  p.z -= 0.0004 * p.w;
-  gl_Position = p;
+  // (Turned, a square needs more room: it gets smaller, so that it keeps inside its own.)
+  if (aB.x < 83.5) q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y) / mix(1.0, abs(uTurn.x) + abs(uTurn.y), 0.85);
+  vP = vec3(aA.xy + aC.xy + q * aC.z, aA.z);
+  gl_Position = replaced(aA.xy) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 in vec2 vUv;
 in vec3 vP;
@@ -257,10 +288,8 @@ flat out vec4 vB;
 flat out float vInside;
 void main() {
   vAt = aAt; vB = vec4(aB.y, aB.zw, aC); vInside = aA.w;
-  vP = vec3(aA.xy + onSide(aB.x, 0.06 + 0.88 * aAt.x, 0.055 + 0.13 * aAt.y), aA.z);
-  vec4 p = uView * vec4(vP, 1.0);
-  p.z -= 0.0005 * p.w;
-  gl_Position = p;
+  vP = vec3(aA.xy + onSide(aB.x, 0.185 + 0.63 * aAt.x, 0.07 + 0.12 * aAt.y), aA.z); // (between the corners, where two rows would meet)
+  gl_Position = replaced(aA.xy) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 in vec2 vAt;
 in vec3 vP;
@@ -268,10 +297,10 @@ flat in vec4 vB;
 flat in float vInside;
 out vec4 o;
 void main() {
-  vec2 p = vec2(vAt.x * 7.0, vAt.y);
+  vec2 p = vec2(vAt.x * 5.0, vAt.y);
   p.x = fract(p.x) - 0.5; p.y -= 0.5;
   float r = vB.x > 0.5 ? max(abs(p.x) / 0.36, abs(p.y) / 0.95) * 0.42 : length(p);
-  float w = fwidth(vAt.x * 7.0) * 0.8;
+  float w = fwidth(vAt.x * 5.0) * 0.8;
   float a = smoothstep(0.40 + w, 0.40 - w, r), rim = smoothstep(0.52 + w, 0.44, r) * 0.65;
   vec3 k = max(lin(vB.yzw), vec3(0.012));
   vec3 n = normalize(vec3(p * 1.5, 0.6));
@@ -291,9 +320,7 @@ flat out float vInside;
 void main() {
   vAt = aAt; vB = aB; vInside = aA.w;
   vP = vec3(aA.xy + vec2(0.1, 0.09) + aAt * vec2(0.34, 0.34), aA.z);
-  vec4 p = uView * vec4(vP, 1.0);
-  p.z -= 0.0006 * p.w;
-  gl_Position = p;
+  gl_Position = replaced(aA.xy) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 in vec2 vAt;
 in vec3 vP;
@@ -358,7 +385,7 @@ void main() {
   vAt = aAt; vB = aB; vInside = aA.w;
   vP = vec3(aA.xy + q.xy, aA.z + q.z);
   vN = n;
-  gl_Position = uView * vec4(vP, 1.0);
+  gl_Position = replaced(aA.xy) ? NOWHERE : uView * vec4(vP, 1.0);
 }`, /* glsl */ `
 uniform float uHatch;
 uniform vec3 uDoor;
@@ -369,7 +396,7 @@ out vec4 o;
 void main() {
   vec3 n = normalize(vN);
   vec3 a = uHatch > 0.5 ? uDoor * (0.75 + 0.5 * step(0.5, fract(vAt.x * 2.5))) : lin(vB.yzw) * vec3(0.36, 0.32, 0.26);
-  if (uHatch > 0.5 && vB.y > 0.5) a = mix(a, vec3(1.0, 0.42, 0.08), step(0.42, max(abs(vAt.x - 0.5), abs(vAt.y - 0.5))));
+  if (uHatch > 0.5 && vB.y > 0.5) a = mix(a, vec3(0.46, 0.17, 0.95), step(0.42, max(abs(vAt.x - 0.5), abs(vAt.y - 0.5))));
   if (uHatch < 0.5 && vB.x > 0.5 && vN.y < -0.5) a *= 0.55 + 0.45 * step(0.22, abs(vAt.x - 0.5));
   float open = n.z > 0.5 ? 1.0 : 0.62;
   if (uHatch < 0.5 && n.z < 0.5) a *= 0.42 + 0.3 * vAt.z;
@@ -408,12 +435,14 @@ void main() {
   float half_ = max(uHere.z * 0.017, 0.75) * (aD.x > 2.5 ? 1.25 : 1.0) * (uShade > 0.5 ? 1.6 : 1.0);
   float w = half_ + 0.8;
   p.xy += vec2(-d.y, d.x) * aAt.y * w / uPx * p.w;
-  p.z -= 0.0008 * p.w;
+  vec3 to = uEye.xyz - vP;
+  float near = length(to);
+  p.z = (uView * vec4(vP + to / near * (0.012 + 0.0004 * near), 1.0)).z / (uView * vec4(vP + to / near * (0.012 + 0.0004 * near), 1.0)).w * p.w;
   vAlong = vec4(aAt.y * w, half_, aAt.x * aC.w, aC.w);
   vD = vec4(aD.x, aD.x < 0.5 || aD.x > 3.5 ? uCord : aD.yzw);
   gl_Position = p;
 }`, /* glsl */ `
-uniform float uShade;
+uniform float uShade, uFade;
 in vec4 vAlong;
 in vec3 vP;
 flat in vec4 vD;
@@ -424,7 +453,7 @@ void main() {
   if (vAlong.w > 3.4 && vD.x < 1.5) a *= mix(1.0, 0.13, smoothstep(1.0, 2.2, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vAlong.w > 3.4 && vD.x > 2.5) a *= mix(1.0, 0.4, smoothstep(1.5, 3.5, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vD.x > 1.5 && vD.x < 2.5) a *= 0.7; else if (vD.x < 1.5) a *= mix(0.3, 0.62, smoothstep(14.0, 60.0, uHere.z));
-  a *= 1.0 - fract(vD.x) * 2.5;
+  a *= (1.0 - fract(vD.x) * 2.5) * uFade;
   if (uShade > 0.5) { a *= 0.34 * smoothstep(1.0, 0.2, abs(vAlong.x) / (vAlong.y + 0.5)); o = vec4(vec3(0.0), a * uHere.y * (1.0 - unseen(vP.xy))); return; }
   float x = clamp(vAlong.x / vAlong.y, -1.0, 1.0);
   vec3 k = vD.x < 0.5 || vD.x > 3.5 ? vD.yzw : lin(vD.yzw);
@@ -439,10 +468,11 @@ layout(location = 1) in vec3 aN;
 layout(location = 2) in vec4 aA;
 layout(location = 3) in vec4 aB;
 uniform vec3 uCord;
+uniform float uFade;
 out vec3 vP, vN;
 flat out vec3 vC;
 void main() {
-  float c = cos(aA.w), s = sin(aA.w), k = max(1.0, 26.0 / uHere.z) * (1.0 - fract(aB.x) * 2.5);
+  float c = cos(aA.w), s = sin(aA.w), k = clamp(26.0 / uHere.z, 1.0, 1.25) * (1.0 - fract(aB.x) * 2.5) * uFade; // (larger ones would bury a maze)
   mat2 m = mat2(c, s, -s, c);
   vP = vec3(aA.xy + m * aAt.xy * k, aA.z + aAt.z * k);
   vN = vec3(m * aN.xy, aN.z);
@@ -491,7 +521,7 @@ void main() {
   vP = vec3(mix(uBox.xy, uBox.zw, aAt), uTableZ);
   gl_Position = uView * vec4(vP, 1.0);
 }`, /* glsl */ `
-uniform sampler2D uCells;
+uniform highp sampler2D uCells;
 uniform sampler2D uCloth;
 uniform vec4 uGrid;
 uniform vec4 uEdgeBox;
