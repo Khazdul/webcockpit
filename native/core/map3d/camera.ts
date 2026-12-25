@@ -27,6 +27,21 @@ const JUMP = 1.5;
 export type Mat4 = Float32Array;
 
 /** A spring without swing: follows `to`, keeping its speed when `to` moves on. */
+/** How long a glide takes while one room comes after another: about as long as they are apart, so that the pace is even and does not pulse with every room. */
+export class Gait {
+  private since = Infinity;
+  private apart = 0;
+  /** `room`: another one now. Gives the time for a glide that takes `quick` when it is alone. */
+  step(room: boolean, dt: number, quick: number): number {
+    this.since += dt;
+    if (room) {
+      this.apart = this.since < 1 ? (this.apart ? (this.apart + this.since) / 2 : this.since) : 0;
+      this.since = 0;
+    } else if (this.since > 1) this.apart = 0;
+    return Math.max(quick, Math.min(0.45, this.apart * 0.9));
+  }
+}
+
 class Spring {
   v = 0;
   constructor(public at: number) {}
@@ -69,6 +84,7 @@ export class Camera {
   private yawTo = 0;
   private tiltTo = 0;
   private fresh = true;
+  private readonly gait = new Gait();
   /** View and projection in one (column by column), and where the eye is. */
   readonly matrix: Mat4 = new Float32Array(16);
   readonly eye = { x: 0, y: 0, z: 0 };
@@ -208,6 +224,7 @@ export class Camera {
   /** On towards `v` for `dt` seconds; true: it is still on its way. `still`: there at once. */
   step(v: View, dt: number, still = false): boolean {
     const { to } = this;
+    const glide = this.gait.step(v.x !== to.x || v.y !== to.y, dt, GLIDE);
     [to.x, to.y, to.zoom] = [v.x, v.y, v.zoom];
     const zoom = Math.log2(v.zoom);
     const away = Math.hypot(v.x - this.sx.at, v.y - this.sy.at) * pxPerRoom(Math.min(v.zoom, this.zoom), 0);
@@ -224,10 +241,10 @@ export class Camera {
       }
     } else if (dt > 0) {
       const d = Math.min(0.1, dt);
-      this.sx.step(v.x, GLIDE, d);
-      this.sy.step(v.y, GLIDE, d);
+      this.sx.step(v.x, glide, d);
+      this.sy.step(v.y, glide, d);
       this.szoom.step(zoom, WHEEL, d);
-      this.sz.step(this.lift * this.ground(v.x, v.y), GLIDE * 2, d);
+      this.sz.step(this.lift * this.ground(v.x, v.y), glide * 2, d);
       this.syaw.step(this.yawTo, TURN, d);
       this.stilt.step(this.tiltTo, TURN, d);
     }

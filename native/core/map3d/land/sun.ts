@@ -6,8 +6,8 @@ import { type GL } from '../gl';
 
 /** Seconds a shadow is kept while the view moves. */
 const KEEP = 0.15;
-/** The sun has turned a twentieth of a degree (1 - its cosine): the end of a long shadow has gone a fifth of a dot. */
-const TURNED = 3.8e-7;
+/** The sun has turned (1 - its cosine): with nearly every picture of the land, or one sees all shadows step at once. */
+const TURNED = 5e-9;
 
 export const SHADOW_GLSL = /* glsl */ `
 uniform highp sampler2DShadow uShadow;

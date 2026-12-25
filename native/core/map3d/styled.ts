@@ -617,7 +617,7 @@ export class StyledRenderer implements Renderer {
     const stage = this.stage!;
     const level = levelAt(this.on!.fine);
     this.pace.least = level.coarse;
-    const beat = this.beat.settle(now, level.fps * (this.saves ? 0.5 : 1), level.share);
+    const beat = this.beat.settle(now, (this.saves ? Math.min(20, level.fps / 2) : level.fps), level.share);
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
     // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)

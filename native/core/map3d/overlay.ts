@@ -11,7 +11,7 @@ import type { Scene } from '../../../src/map/scene';
 import { ringRgb } from '../../../src/looks/ring';
 import { vitalTone } from '../../../src/gmcp/vital-tone';
 import { FLAGS, badgesOf } from './badges';
-import type { Camera } from './camera';
+import { type Camera, Gait } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { Guide3d } from './guide';
@@ -181,6 +181,7 @@ interface Walker {
   y: number;
   vx: number;
   vy: number;
+  gait: Gait;
   seen: number;
 }
 
@@ -370,11 +371,12 @@ void main() {
     const go = (id: number, room: number): Walker => {
       const [tx, ty] = [map.x[room]! + 0.5, map.y[room]! + 0.5];
       let w = this.walkers.get(id);
-      if (!w || (w.room !== room && Math.hypot(tx - w.x, ty - w.y) > WALK_MAX)) this.walkers.set(id, (w = { room, x: tx, y: ty, vx: 0, vy: 0, seen: 0 }));
+      if (!w || (w.room !== room && Math.hypot(tx - w.x, ty - w.y) > WALK_MAX)) this.walkers.set(id, (w = { room, x: tx, y: ty, vx: 0, vy: 0, seen: 0, gait: new Gait() }));
+      const time = w.gait.step(w.room !== room, dt, WALK);
       w.room = room;
       w.seen = this.turn;
       // The camera's spring, a little quicker.
-      const o = 2 / WALK;
+      const o = 2 / time;
       const q = o * Math.min(0.1, dt);
       const e = 1 / (1 + q + 0.48 * q * q + 0.235 * q * q * q);
       for (const [k, v, to] of [['x', 'vx', tx], ['y', 'vy', ty]] as const) {
