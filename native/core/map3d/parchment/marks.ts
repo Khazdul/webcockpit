@@ -5,6 +5,7 @@
 import { CAVE, T, type World, inRock, isWet } from '../world';
 import { stairsOf } from '../stairs';
 import { type Drawn, DRAWN, chance } from './pen';
+import { hillOf, houseOf, treeOf } from './hands';
 import { kindsOf } from './signs';
 
 /** Numbers a mark: x, y, size, drawing, turned over (-1, 1; -2, 2 where no room is), strength. */
@@ -176,7 +177,8 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
             for (const [u, v] of [[-1, -0.35], [0, -0.45], [1, -0.35], [-1, 0.25], [1, 0.25]] as const) if (free && level > 0 && wetAt(kindAt(x + u * (size * 0.36 + 0.35), y + v))) free = false;
             if (free) {
               // (Firs where it is high, broad trees below.)
-              const kind = s.draw.length > 1 ? s.draw[what < 0.25 + 0.2 * o.corner[c]! ? 1 : 0]! : s.draw[0]!;
+              const first = s.draw[0]!;
+              const kind = first === 'tree' ? treeOf(o, c, 0.25 + 0.2 * o.corner[c]!, what, r()) : first === 'hill' && level > 0 ? hillOf(o, c, what) : first;
               put(x, y, size, kind, 1 - 0.55 * thin, d === 0 ? 1 : 2);
               break;
             }
@@ -213,19 +215,22 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         const half = size * 0.34;
         if (side(2) || !beside(2)) u = Math.min(u, 1 - half);
         if (side(3) || !beside(3)) u = Math.max(u, half);
-        put(x + u, y + v, size, r() < what ? 'fir' : 'tree', 1);
+        put(x + u, y + v, size, treeOf(o, (y - o.y0) * o.w + x - o.x0, what, r(), r()), 1);
       }
     };
     for (let j = 0; j < o.h; j += step) {
       for (let i = 0; i < o.w; i += step) {
         const c = j * o.w + i;
         if (level < 2) {
-          let n = 0;
+          let [n, one] = [0, -1];
           for (let v = 0; v < step; v++) for (let u = 0; u < step; u++) {
             const e = (j + v) * o.w + i + u;
-            if (i + u < o.w && j + v < o.h && o.room[e]! >= 0 && o.kind[e] === T.INDOORS && !rock[e]) n++;
+            if (i + u < o.w && j + v < o.h && o.room[e]! >= 0 && o.kind[e] === T.INDOORS && !rock[e]) {
+              n++;
+              one = o.room[e]!;
+            }
           }
-          if (level === 0 ? n > 14 : n > 1 && r() < 0.8) put(o.x0 + i + step * (0.35 + 0.3 * r()), o.y0 + j + step * (0.1 + 0.2 * r()), level === 0 ? 9 + Math.min(4, n / 12) : 1.8, level === 0 ? 'town' : 'house', 1);
+          if (level === 0 ? n > 14 : n > 1 && r() < 0.8) put(o.x0 + i + step * (0.35 + 0.3 * r()), o.y0 + j + step * (0.1 + 0.2 * r()), level === 0 ? 9 + Math.min(4, n / 12) : 1.8, level === 0 ? 'town' : houseOf(o, one, r()), 1);
           continue;
         }
         const room = o.room[c]!;
@@ -235,9 +240,9 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         if (t === T.FOREST) {
           wood(room, x, y);
         } else if (t === T.MOUNTAINS) put(x + 0.4 + 0.2 * r(), y + 0.5 + 0.08 * r(), 0.84 + 0.14 * r(), 'peak', 1);
-        else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), 'hill', 1);
+        else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), hillOf(o, c, r()), 1);
         else if (t === T.BRUSH) put(x + 0.25 + 0.5 * r(), y + 0.6 + 0.12 * r(), 0.42, 'reed', 1);
-        else if (t === T.INDOORS && r() < 0.62 && !full(room) && !over.has(room)) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, 'house', 1);
+        else if (t === T.INDOORS && r() < 0.62 && !full(room) && !over.has(room)) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, houseOf(o, room, r()), 1);
       }
       yield;
     }
