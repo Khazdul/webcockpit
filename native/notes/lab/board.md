@@ -59,10 +59,18 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 
 **Next, if the owner likes it**: calmer far out; a piece that rises a little under the mouse.
 
+## Signs, names, arrows
+
+- `look.signsAt` tells where the plates are, by the same sums as the shader `inlay`: change both. No name lies on one; a death trap's has 3 px more. The signs of one's
+  own room stand round the token (`look.own`), and its plates are left out.
+- The arrows at the token (overlay.ts `warningOf`, all looks in 3D): to a death trap red with a bar, a fall orange and cut in two; not told of a room that the fog hides.
+- `tests/signs-free.test.ts` looks at every death trap and every way of the map.
+
 ## Its weather
 
 `board-weather.ts` (GLSL and what drives it; what has come of the weather is the Landscape's `Weather`, `land/weather/state.ts`). Rain: slate and
 tiles darker, a film that shows the sky and the lantern, pools (`pool`) with rings where drops fall. Snow: in the joints, along the tiles' edges, on
 the walls, as drifts by the pieces' feet. Fog: mist low on the table (`misted`, less with height), thinner about the player; `boardLight` lifts the
 light from above in fog by day, or the shared light would make the board darker. Rooms with a roof, signs and the middle of a tile are left alone.
+Snow lies by what is under it (`lies`, board-shaders.ts): even on fields, on the light side of hills and mountains, thin in woods, whose joints have hardly any.
 Pictures asked for: 15 a second while rain falls and a room is over 32 px, else none.
