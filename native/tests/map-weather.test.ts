@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LightNow, NOON, lightOf } from '../core/map3d/light';
+import { LightNow, NOON, type SkyNow, lightOf } from '../core/map3d/light';
+import { SheetWeather } from '../core/map3d/parchment/weather';
 import { valley } from '../core/map3d/land/weather';
 import { hollows } from '../core/map3d/land/weather/hollows';
 import { Fall, Weather, flashAt } from '../core/map3d/land/weather/state';
@@ -157,5 +158,35 @@ describe('the light between day and night', () => {
     expect(steps / 60).toBeLessThan(4);
     l.now.dir.forEach((x, i) => expect(x).toBeCloseTo(end.dir[i]!));
     l.now.sun.forEach((x, i) => expect(x).toBeCloseTo(end.sun[i]!));
+  });
+});
+
+describe('the weather on the parchment', () => {
+  const run = (s: Partial<SkyNow>, live = true) => {
+    const w = new SheetWeather();
+    const l = { ...sky({ live, ...s }), time: 0 };
+    for (let i = 0; i < 40 * 60; i++) w.step({ ...l, time: i / 60 }, 1 / 60, false);
+    return w;
+  };
+  it('asks for no pictures at rest: not when dry, not in fog, not when the snow lies', () => {
+    for (const s of [{}, { fog: '=' }, { weather: '*' }]) {
+      const w = run(s);
+      w.wait(1); // (Once after what has changed.)
+      expect(w.wait(1)).toBe(Infinity);
+    }
+  });
+  it('asks for few in the rain, and none on the battery', () => {
+    expect(run({ weather: "'" }).wait(1)).toBeGreaterThanOrEqual(100);
+    const calm = run({ weather: "'" });
+    calm.wait(0.5);
+    expect(calm.wait(0.5)).toBe(Infinity);
+  });
+  it('bows the light in a storm only', () => {
+    expect(run({ weather: "'" }).bow.left).toBe(1);
+    const w = new SheetWeather();
+    let least = 1;
+    for (let i = 0; i < 1200; i++) { w.step({ ...sky({ weather: '"' }), time: i / 30 }, 1 / 30, false); least = Math.min(least, w.bow.left); }
+    expect(least).toBeLessThan(0.98);
+    expect(least).toBeGreaterThan(0.85);
   });
 });
