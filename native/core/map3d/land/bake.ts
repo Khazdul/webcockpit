@@ -9,7 +9,9 @@ import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
 import { edges } from './grey';
+import { soilOf } from './soil';
 import { type Slow, until } from '../slow';
+import { flowOf } from './flow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
 import { KEEP_GLSL, keptDry } from './shore';
@@ -270,14 +272,13 @@ void main() {
 }`;
 
 /** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture }> {
+function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
   const sides = new Uint8Array(n * 4);
   const far = new Uint8Array(n);
-  const flow = new Float32Array(n * 2);
-  const corners = edges(o, sides, (r) => grown.bridges.has(r) || grown.ferries.has(r));
+  const corners = edges(o, sides, (r) => grown.over(r));
   yield;
   const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
   for (let c = 0; c < n; c++) {
@@ -323,36 +324,20 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
       const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
-      if (isWet(t) && map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.FLOW) {
-        flow[c * 2]! += [0, 0, 1, -1][d]!;
-        flow[c * 2 + 1]! += [1, -1, 0, 0][d]!;
-      }
     }
   }
-  // The stream goes on where the map does not say how.
-  for (let s = 0; s < 6; s++) {
-    yield;
-    for (let c = o.w; c < n - o.w; c++) {
-      if (c % 65536 === 0) yield;
-      if (!isWet(o.kind[c]!) || (flow[c * 2] !== 0 || flow[c * 2 + 1] !== 0) && s < 5) continue;
-      for (const k of [0, 1]) flow[c * 2 + k] = 0.5 * flow[c * 2 + k]! + 0.24 * (flow[(c - 1) * 2 + k]! + flow[(c + 1) * 2 + k]! + flow[(c - o.w) * 2 + k]! + flow[(c + o.w) * 2 + k]!);
-    }
-  }
-  const fl = new Uint8Array(n * 4);
-  for (let c = 0; c < n; c++) {
-    if (c % 65536 === 0) yield;
-    const [x, y] = [flow[c * 2]!, flow[c * 2 + 1]!];
-    const l = Math.max(1, Math.hypot(x, y));
-    fl[c * 4] = 128 + (x / l) * 127;
-    fl[c * 4 + 1] = 128 + (y / l) * 127;
-    fl[c * 4 + 2] = o.kind[c] === T.RAPIDS ? 255 : 0;
-    fl[c * 4 + 3] = 255;
-  }
+  const { sheets } = yield* soilOf(o);
+  const { data: fl, deep } = yield* flowOf(o);
+  const wide = new Uint8Array(n * 2);
+  const waters = Uint8Array.from(o.kind, (k, c) => (!isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
+  for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   yield;
   const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
   yield;
-  return { ...one, far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
+  const soil = sheets.map((data) => texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data }));
+  yield;
+  return { ...one, soil, waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: wide }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -364,6 +349,10 @@ export class Baked {
   sides!: WebGLTexture;
   far!: WebGLTexture;
   flow!: WebGLTexture;
+  /** By cell: 1: water that runs, 2: that stands. */
+  waters!: Uint8Array;
+  /** What the ground is like (soil.ts): only while it is painted. */
+  private soil: WebGLTexture[] = [];
   ground!: WebGLTexture;
   paint!: WebGLTexture;
   private fbo: WebGLFramebuffer[] = [];
@@ -410,6 +399,8 @@ export class Baked {
     }
     yield* until(() => this.progs.every((p) => p.done));
     while (!this.step()) yield;
+    for (const t of this.soil) gl.deleteTexture(t);
+    this.soil = [];
     yield;
     gl.bindTexture(gl.TEXTURE_2D, this.paint);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -434,7 +425,7 @@ export class Baked {
       const p = this.progs[pass]!.use();
       p.set('uTile', o.x0 + x, o.y0 + y, Math.min(TILE, o.w - x), Math.min(TILE, o.h - y)).set('uGrid', ...gridOf(o));
       p.tex('uCorner', 0, this.corner).tex('uCells', 1, this.cells).tex('uSides', 2, this.sides).tex('uFar', 3, this.far);
-      if (pass) p.tex('uGround', 4, this.ground);
+      if (pass) p.tex('uGround', 4, this.ground), this.soil.forEach((t, k) => p.tex(`uSoil${k}`, 5 + k, t));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.bindVertexArray(null);
@@ -445,7 +436,7 @@ export class Baked {
   }
   dispose(): void {
     const { gl } = this;
-    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint]) if (t) gl.deleteTexture(t);
+    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint, ...this.soil]) if (t) gl.deleteTexture(t);
     for (const f of this.fbo) gl.deleteFramebuffer(f);
     gl.deleteVertexArray(this.vao);
   }

@@ -2,7 +2,7 @@
 // rooms' names, so that a room is never given a house that its people would
 // not have made. Pure.
 
-import type { MapData } from '../../../../../src/map/model';
+import { MOB_FLAGS, type MapData } from '../../../../../src/map/model';
 import { type Folk, folkOf, landOf } from '../../atlas';
 import { BUILDING, OUTSIDE, type World } from '../../world';
 
@@ -102,22 +102,60 @@ export function roofOf(names: readonly string[], folk: number): Roof | 'turf' | 
 }
 
 /** What a room is used for: what stands in it (insides.ts). */
-export const USES = ['plain', 'tavern', 'kitchen', 'bedroom', 'barracks', 'study', 'store', 'hall', 'stable', 'smithy', 'parlour', 'shop'] as const;
+export const USES = [
+  'plain', 'tavern', 'kitchen', 'bakery', 'bedroom', 'barracks', 'study', 'library', 'store', 'armoury', 'treasury', 'hall', 'throne', 'chapel', 'stable', 'barn', 'smithy', 'parlour', 'cottage', 'lodge', 'watch', 'prison',
+  'shop', 'weapons', 'armour', 'cloth', 'herbs', 'pets', 'mail', 'warriors', 'mages', 'clerics', 'scouts', 'rangers',
+] as const;
 export type Use = (typeof USES)[number];
+/** Read from the top: what is more its own comes first. */
 const USE: readonly (readonly [RegExp, Use])[] = [
-  [/\b(stables?|barn|cattle|pen|kennels?|hayloft|shed)\b/i, 'stable'],
-  [/\b(smithy|forge|smelt\w*|ingot|furnace|workshop)\b/i, 'smithy'],
-  [/\b(kitchen|bakery|scullery|pantry|larder|cook\w*|butcher\w*)\b/i, 'kitchen'],
-  [/\b(common room|tavern|inn|lounge|bar|pub|dining|feast\w*|mess|banquet\w*|game room|refectory|ale\w*)\b/i, 'tavern'],
-  [/\b(barracks|guards?|quarters|dormitor\w+|lodging\w*|infirmary)\b/i, 'barracks'],
+  [/\b(prisons?|cells?|dungeons?|gaol|jail|torture)\b/i, 'prison'],
+  [/\b(post office)\b/i, 'mail'],
+  [/\b(throne\w*)\b/i, 'throne'],
+  [/\b(temple|chapel|shrine|altar|sanctuary|pray(er|ing)|priest'?s?|healing|awaiting)\b/i, 'chapel'],
+  [/\b(clothery|clothes|tailor\w*|weaver\w*|tanner\w*|cloth|cloak room)\b/i, 'cloth'],
+  [/\b(pet (store|shop)|kennels?|cages?)\b/i, 'pets'],
+  [/\b(herb\w*|pipe\w*|apothecary|druid'?s?)\b/i, 'herbs'],
+  [/\b(stables?|stall|corral)\b/i, 'stable'],
+  [/\b(barn|cattle|pens?|pig ?sty|hayloft|sheds?|tool ?shed|coop|granary|outhouse)\b/i, 'barn'],
+  [/\b(smithy|(black)?smiths?|forges?|smelt\w*|ingot|furnace|kiln|metalworker\w*)\b/i, 'smithy'],
+  [/\b(bakery|butcher\w*|grocery|(fish|mushroom) (shop|market))\b/i, 'bakery'],
+  [/\b(kitchens?|scullery|pantry|larder|cook\w*)\b/i, 'kitchen'],
+  [/\b(common room|tavern|inn|lounge|bar|pub|dining|feast\w*|mess|banquet\w*|game room|refectory|taproom|ale\w*|green dragon|laughing elf|crooked crocus)\b/i, 'tavern'],
+  [/\b(armou?ry|weapons-room)\b/i, 'armoury'],
+  [/\b(treasur\w*|vault|mathom\S*|bank)\b/i, 'treasury'],
+  [/\b(watch ?towers?|guard towers?|guard ?(posts?|shack|station)|gate ?house|look-?out|bell-?tower|top of (the|a) \S* ?tower|castle gate)\b/i, 'watch'],
+  [/\b(barracks|guards?'?|guardroom|quarters|dormitor\w+|lodging\w*|infirmary)\b/i, 'barracks'],
   [/\b(bed ?rooms?|bed ?chambers?|sleeping|private rooms?|guest\w*|master'?s? (bed)?room)\b/i, 'bedroom'],
-  [/\b(study|library|office|archives?|scriptorium|map room|laborator\w+)\b/i, 'study'],
-  [/\b(stor(e|age)\w*|cellar|closet|supply|supplies|warehouse|attic|armou?ry|treasur\w*)\b/i, 'store'],
-  [/\b(shop|emporium|market|store)\b/i, 'shop'],
-  [/\b(hall|temple|throne|chapel|court|council|gallery)\b/i, 'hall'],
-  [/\b(living|parlou?r|sitting|foyer|cosy|cozy|house|home|cottage|hole|smial|bag end|room)\b/i, 'parlour'],
+  [/\b(librar\w+|archives?|scriptorium|reading room)\b/i, 'library'],
+  [/\b(laborator\w+|sorcerer\S*|magic|magi\S*|arcane|alchem\w+)\b/i, 'mages'],
+  [/\b(study|office|map room|war room|lessons)\b/i, 'study'],
+  [/\b(general store|supply shop)\b/i, 'shop'],
+  [/\b(stor(e|age)\w*|stash|cache|cellar|closet|supply|supplies|warehouse|attic|(wind)?mill)\b/i, 'store'],
+  [/\b(shop|emporium|market|store|bazaar|caravanserai)\b/i, 'shop'],
+  [/\b(hall|court|council|gallery|rotunda|antechamber)\b/i, 'hall'],
+  [/\b(hunter\S*|hunting|trapper\S*|lodge|woodm[ae]n\S*|ranger\S*)\b/i, 'lodge'],
+  [/\b(huts?|shacks?|cabin|abode|shelter|dwellings?|farm ?house|farm|hideout|hideaway|shanty|small house|cottage|yurt)\b/i, 'cottage'],
+  [/\b(living ?rooms?|parlou?r|sitting|foyer|cosy|cozy|house|home|hole|smial|bag end|room|flet)\b/i, 'parlour'],
 ];
-export const useOf = (name: string): Use => USE.find(([re]) => re.test(name))?.[1] ?? 'plain';
+/** What the map says itself of who keeps it, sooner than its name does (MOB_FLAGS). */
+const KEPT: readonly (readonly [(typeof MOB_FLAGS)[number], Use])[] = [
+  ['pet_shop', 'pets'], ['mage_guild', 'mages'], ['cleric_guild', 'clerics'], ['warrior_guild', 'warriors'], ['ranger_guild', 'rangers'], ['scout_guild', 'scouts'], ['weapon_shop', 'weapons'], ['armour_shop', 'armour'],
+];
+const SELLS: ReadonlySet<Use> = new Set<Use>(['tavern', 'kitchen', 'bakery', 'smithy', 'cloth', 'herbs', 'pets', 'stable', 'weapons']);
+export function useOf(name: string, mobs = 0): Use {
+  const says = USE.find(([re]) => re.test(name))?.[1] ?? 'plain';
+  if (!mobs) return says;
+  const is = (f: (typeof MOB_FLAGS)[number]): boolean => (mobs & (1 << MOB_FLAGS.indexOf(f))) !== 0;
+  if (says === 'smithy' || says === 'cloth' || says === 'stable') return says;
+  const kept = KEPT.find(([f]) => is(f));
+  if (kept) return kept[1];
+  if (is('food_shop')) return says === 'tavern' || says === 'plain' ? 'tavern' : 'bakery';
+  if (is('shop')) return SELLS.has(says) ? says : 'shop';
+  return is('rent') && !['barracks', 'bedroom', 'prison', 'chapel'].includes(says) ? 'tavern' : says;
+}
+/** Somebody keeps a shop, an inn or a guild there: it is no ruin within. */
+export const keptUp = (mobs: number): boolean => (mobs & 0xfff) !== 0;
 
 /** A room under the sky that is a place of its own: a shop, a guild, a stable, where the map has it as town and not as a house. */
 export const standsOpen = (map: MapData, o: World, r: number): boolean =>

@@ -269,6 +269,9 @@ const LAYOUT = [[0, 2], [1, 2], [2, 1]] as const;
 /** How many new names are written in one frame. */
 const NEW = 5;
 
+/** `at`, moved so that what goes `half` to each side of it is between the two (in the middle when it is wider). */
+export const inside = (at: number, half: number, from: number, to: number): number => (to - from < 2 * Math.abs(half) ? (from + to) / 2 : Math.min(to - Math.abs(half), Math.max(from + Math.abs(half), at)));
+
 export class Labels {
   private readonly sheet: Sheet;
   private readonly prog: Program;
@@ -278,13 +281,15 @@ export class Labels {
   private readonly tagVerts = new Floats();
   private names: Name[] = [];
   /** Those that are seen: how much, which of `places`, and how far that is from its own (CSS px, on its way there). */
-  private seen = new Map<Name, { a: number; k: number; dx: number; dy: number }>();
+  private seen = new Map<Name, { a: number; k: number; dx: number; dy: number; pale: boolean }>();
   /** Where the frame's own were put last. */
   private stood = new Map<string, number>();
   private hands: Record<HandName, Hand> = HANDS;
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
+  private within: Look['within'];
   private tone: Look['tone'];
+  private firm: Look['firm'];
 
   constructor(private readonly gl: GL, drawing: Drawing) {
     this.sheet = new Sheet(gl, drawing);
@@ -301,9 +306,14 @@ void main() {
 precision highp float;
 uniform sampler2D uTex;
 uniform vec3 uTone;
+uniform float uFirm;
 in vec3 vUv;
 out vec4 o;
-void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
+void main() {
+  o = texture(uTex, vUv.xy) * vec4(uTone, 1.0);
+  o.a = min(1.0, o.a * (1.0 + uFirm));
+  o *= vUv.z;
+}`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
   *setWorld(o: World, height?: (x: number, y: number, floor: number) => number, look: Look = {}): Slow {
@@ -311,7 +321,9 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
     this.hands = { ...HANDS, ...look.hands };
     this.pale = { ...this.hands, ...look.pale };
     this.dark = look.dark;
+    this.within = look.within;
     this.tone = look.tone;
+    this.firm = look.firm;
     this.seen.clear();
   }
 
@@ -365,6 +377,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
     this.stood = now;
     const s = cam.scale;
     const box = cam.bounds(1200);
+    const edge = this.within?.();
     for (const n of this.names) {
       const had = this.seen.get(n);
       let a = had?.a ?? 0;
@@ -372,19 +385,38 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
       let [k, dx, dy, tx, ty] = [had?.k ?? 0, had?.dx ?? 0, had?.dy ?? 0, 0, 0];
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
+      let pale = had?.pale ?? false;
       // (A name in the fog is not told.)
       const much = n.floor === layer ? 1 : n.floor === 0 ? quiet : 0;
       if (much > 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
-          w = write(n.text, n.hand, this.dark?.(n.x, n.y));
+          const great = n.hand === 'land' || n.hand === 'realm';
+          const half = (n.text.length * this.hands[n.hand].size * (great ? 0.5 : 0.28)) / cam.scaleAt(p.d);
+          const [rx, ry] = [cam.right[0]! * half, cam.right[1]! * half];
+          let [x0, y0] = [n.x, n.y];
+          if (edge && great) {
+            [x0, y0] = [inside(x0, rx, edge[0], edge[2]), inside(y0, ry, edge[1], edge[3])];
+            if (x0 !== n.x || y0 !== n.y) p = cam.project(x0, y0, n.z * cam.lift + 0.1) ?? p;
+          }
+          const was = had?.pale ?? false;
+          pale = this.dark?.(x0, y0, rx, ry, n.floor, was) ?? false;
+          w = write(n.text, n.hand, pale);
+          // (The other letters are not written yet: those there are, meanwhile.)
+          if (!w && had && was !== pale) w = write(n.text, n.hand, (pale = was));
           if (w) {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             const [up, side] = [w.h / dpr + 1, hw + 14];
             const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2]] as const;
             const { x, y } = p;
-            const free = (i: number, air: number): boolean => busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
+            const k0 = 1 / cam.scaleAt(p.d);
+            const onIt = (i: number): boolean => {
+              if (!edge || !great || !places[i]![0]) return true;
+              const [u, v] = [x0 + cam.right[0]! * places[i]![0] * k0, y0 + cam.right[1]! * places[i]![0] * k0];
+              return Math.abs(inside(u, rx, edge[0], edge[2]) - u) < 0.01 && Math.abs(inside(v, ry, edge[1], edge[3]) - v) < 0.01;
+            };
+            const free = (i: number, air: number): boolean => onIt(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
             // (Where it stood it stays as long as it can: nothing jumps about as one turns.)
             const at = free(0, 8) ? 0 : had && free(k, -2) ? k : places.findIndex((_, i) => free(i, had ? 2 : 1));
             if (at >= 0) {
@@ -404,7 +436,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
         const go = Math.hypot(tx - dx, ty - dy) < 0.4 ? 1 : 1 - Math.exp(-dt * 11);
         [dx, dy] = [dx + (tx - dx) * go, dy + (ty - dy) * go];
         if (go < 1) on = true;
-        this.seen.set(n, { a, k, dx, dy });
+        this.seen.set(n, { a, k, dx, dy, pale });
         put(w, p.x + dx, p.y + dy, a * hush);
       }
     }
@@ -420,7 +452,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
     const { gl } = this;
     if (!v.n) return;
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).set('uTone', ...(this.tone?.() ?? [1, 1, 1])).tex('uTex', 0, this.sheet.tex);
+    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).set('uTone', ...(this.tone?.() ?? [1, 1, 1])).set('uFirm', this.firm?.() ?? 0).tex('uTex', 0, this.sheet.tex);
     this.mesh.put(v.data).draw();
   }
   dispose(): void {

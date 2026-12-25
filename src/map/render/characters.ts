@@ -62,6 +62,8 @@ export class Screen {
     readonly view: View,
     readonly w: number,
     readonly h: number,
+    /** An arrow at the edge keeps so far out of the corners, CSS px (the desktop app). */
+    readonly corner = 0,
   ) {}
 
   project(p: Vec3): [number, number] | null {
@@ -92,8 +94,20 @@ export class Screen {
     return [this.view.x, this.view.y, this.view.layer];
   }
 
-  /** The point on the line centre → p that sits on the margin (MapScreen::getProxyLocation). */
+  /** The point on the line centre → p that sits on the margin (MapScreen::getProxyLocation), out of the corners. */
   proxy(p: Vec3, margin: number): Vec3 {
+    const q = this.onEdge(p, margin);
+    const at = this.corner > 0 ? this.project(q) : null;
+    if (!at) return q;
+    const [x, y] = at;
+    const [inX, inY] = [Math.min(x, this.w - x), Math.min(y, this.h - y)];
+    if (inX >= this.corner || inY >= this.corner || this.w < 3 * this.corner || this.h < 3 * this.corner) return q;
+    // Along the edge it lies on.
+    const s = pxPerRoom(this.view.zoom, q[2]);
+    if (inY <= inX) return [q[0] + ((x < this.w / 2 ? 1 : -1) * (this.corner - inX)) / s, q[1], q[2]];
+    return [q[0], q[1] - ((y < this.h / 2 ? 1 : -1) * (this.corner - inY)) / s, q[2]];
+  }
+  private onEdge(p: Vec3, margin: number): Vec3 {
     const c = this.centre();
     const v = this.visibility(p, margin);
     if (v <= 1) return p;
@@ -142,6 +156,8 @@ export interface SceneContext {
   h: number;
   dpr: number;
   font: FontMetrics | null;
+  /** Screen.corner. */
+  corner?: number;
 }
 
 type V2 = readonly [number, number];
@@ -161,7 +177,7 @@ class CharBatch {
   private readonly screen: Screen;
 
   constructor(private readonly ctx: SceneContext) {
-    this.screen = new Screen(ctx.view, ctx.w, ctx.h);
+    this.screen = new Screen(ctx.view, ctx.w, ctx.h, ctx.corner);
   }
 
   private key(x: number, y: number, z: number): string {

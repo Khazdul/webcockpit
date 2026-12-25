@@ -3,6 +3,7 @@
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
 import { DUSK_GLSL } from './glsl';
+import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { STUFF } from './matter';
@@ -27,6 +28,7 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${glsl.LINES}
+${DUG_AT_GLSL}
 ${GUST_GLSL}
 ${GREY_AT}
 ${GREY_GLSL}
@@ -70,14 +72,19 @@ void main() {
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
+  // How far the rock is open here: only one's own cave is.
+  float dug = k.b == 3 || k.b == 5 ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
-  if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
+  bool earth = k.b == 5;
+  if (k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
-  if (k.b == 3 && uCave < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  if (k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  // (No grass grows on a floor that has earth over it.)
+  if (earth && k.b == 3) a = mix(vec3(0.105, 0.092, 0.076), vec3(0.215, 0.192, 0.160), d1.b * 0.5 + d2.b * 0.5);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
@@ -130,7 +137,7 @@ void main() {
         if (uPx > 90.0) b *= mix(1.0, 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b, smoothstep(90.0, 190.0, uPx));
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
-        float dot_ = step(0.90, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
+        float dot_ = step(1.0 - 0.10 * texelFetch(uFlow, ci, 0).a, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
         b = mix(b, h2 < 0.45 ? vec3(0.42, 0.42, 0.36) : h2 < 0.75 ? vec3(0.45, 0.32, 0.05) : vec3(0.26, 0.17, 0.36), dot_ * smoothstep(0.52, 0.66, d1.a) * smoothstep(80.0, 200.0, uPx) * smoothstep(0.7, 1.0, green));
       }
       a = mix(a, b, in_);
@@ -161,7 +168,7 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  if (k.b == 3 && uCave < 0.99) {
+  if (k.b == 3 && dug < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = 0.22 * odd.x * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
@@ -210,7 +217,7 @@ void main() {
     }
     // A lake in the rock: black and still, with a shore of its own.
     float mere = 0.0;
-    if (uCave > 0.01) {
+    if (dug > 0.01) {
       vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.30 + (d1.rg - 0.5) * 0.35, u = smoothstep(0.1, 0.9, fract(q));
       ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
       vec4 w;
@@ -219,7 +226,7 @@ void main() {
       a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
     }
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
-    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), uCave);
+    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
@@ -230,13 +237,15 @@ void main() {
       vec3 w = vec3(0.016, 0.040, 0.048) * (l + lantern(vP, wn) * 1.6) + vec3(0.075, 0.100, 0.125) * smoothstep(0.35, 0.8, above) * (0.35 + 1.6 * pow(1.0 - max(0.0, dot(wn, v)), 3.0));
       w += vec3(2.2, 1.1, 0.42) * uLantern.w * pow(max(0.0, dot(wn, normalize(d / max(r, 1e-3) + v))), 90.0) * smoothstep(6.0, 0.5, r);
       w += vec3(0.10, 0.12, 0.14) * smoothstep(0.62, 0.51, mere) * (0.4 + 0.6 * d3.b); // a pale line where it laps
-      col = mix(col, w, smoothstep(0.47, 0.53, mere) * uCave);
+      col = mix(col, w, smoothstep(0.47, 0.53, mere) * dug);
     }
   } else {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
     float sh = mix(1.0, NEAR && uPx > 90.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    // (In a wood the sun comes down in flecks between the leaves.)
+    if (NEAR && k.r == 4) sh = max(sh, 0.75 * smoothstep(0.56, 0.74, d3.b * 0.55 + d2.b * 0.45) * smoothstep(0.05, 0.3, t.r) * cloudy(vP.xy) * near);
     float ao = g.a * (1.0 - 0.86 * t.r);
     // (Under a roof it is dry; a road is trodden, and has the most puddles.)
     float under = k.b == 2 && uHouses > uOutside && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? 0.0 : 1.0, trodden = 0.0;
@@ -272,15 +281,31 @@ void main() {
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;
     if (water > 0.01) {
       // It runs where the map says, in two turns that take over from each other.
-      vec3 fl = texture(uFlow, uv).rgb;
-      vec2 dir = (fl.rg * 2.0 - 1.0) * 0.5 + vec2(0.05, 0.03);
+      vec4 fl = texture(uFlow, uv);
+      float runs = 1.0 - fl.a, mirror = smoothstep(0.84, 0.97, fl.a);
+      vec2 way = fl.rg * 2.0 - 1.0;
+      float pace = length(way);
+      vec2 dir = way * 0.5 + vec2(0.05, 0.03) * runs;
       float t = uNow.w * 0.35;
       float p1 = fract(t), p2 = fract(t + 0.5), w = abs(p1 * 2.0 - 1.0);
       vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
       vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
       vec4 big = mix(w1, w2, w), fine = mix(r1, r2, w);
+      // A stream's ripples are drawn out along it, and white water lies in long threads.
+      float thread = 0.0;
+      if (NEAR && pace > 0.15) {
+        vec2 l = way / pace, q = vP.xy - dir * (p1 - 0.5), q2 = vP.xy - dir * (p2 - 0.5);
+        vec4 s = mix(tiled((q + l * 0.16) * 1.1) + tiled((q - l * 0.16) * 1.1), tiled((q2 + l * 0.16) * 1.1 + 0.37) + tiled((q2 - l * 0.16) * 1.1 + 0.37), w);
+        big = mix(big, (big + s) / 3.0, 0.8 * smoothstep(0.15, 0.5, pace));
+        if (fl.b > 0.02) {
+          // (The two turns are farther apart where it is swift.)
+          vec2 side = vec2(-l.y, l.x);
+          float much = 0.35 + 0.6 * fl.b;
+          thread = mix(glints(vP.xy - l * (p1 - 0.5) * 1.5, side, uNow.w, much), glints(vP.xy - l * (p2 - 0.5) * 1.5 + 0.41, side, uNow.w, much), w);
+        }
+      }
       float calm = smoothstep(3.0, 26.0, uPx);
-      vec3 wn = normalize(vec3(((big.rg - 0.5) * 0.55 + (fine.rg - 0.5) * 0.4 * near) * calm * (1.0 + fl.b), 1.0));
+      vec3 wn = normalize(vec3(((big.rg - 0.5) * 0.55 + (fine.rg - 0.5) * 0.4 * near) * calm * (1.0 + 0.7 * fl.b) * mix(1.0, 0.25, fl.a) * (1.0 - 0.8 * mirror), 1.0));
       float fres = 0.05 + 0.75 * pow(1.0 - max(0.0, dot(wn, v)), 4.0);
       vec3 h = normalize(uSunDir + v);
       // By the hour: a low sun strews its light over all of it.
@@ -289,13 +314,18 @@ void main() {
       float glint = 0.0;
       if (uNow.x < 0.98 && uPx > 18.0) glint = 0.13 * glints(vP.xy + wn.xy * 0.03, normalize(uSunDir.xy), uNow.w, 0.45 * big.b + 0.25 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
       float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14;
+      // Far from its shore it is deep: greener, then dark.
+      float depth = texture(uFar, uv).g * smoothstep(8.0, 30.0, uPx);
+      a *= mix(vec3(1.0), vec3(0.62, 0.74, 0.86), smoothstep(0.15, 0.85, depth)) * mix(vec3(1.0), vec3(1.06, 1.14, 0.94), fl.a * (1.0 - depth));
       vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
       float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
-      float foam = smoothstep(0.6, mix(0.78, 1.12, fl.b), fine.b * 0.6 + big.b * 0.4 + edge * 0.22 + fl.b * 0.24) * (edge * 0.8 + fl.b) * near;
+      float foam = smoothstep(0.6, 0.78, fine.b * 0.6 + big.b * 0.4 + edge * 0.22) * edge * 0.8 * near * mix(1.0, 0.35, fl.a);
+      float swift = fl.b * mix(smoothstep(0.62, 0.86, fine.b * 0.5 + big.b * 0.3 + fl.b * 0.2), thread * (0.45 + 0.75 * fine.b), step(0.15, pace)) * near;
       // The bottom shows through where it is shallow, and the foam lies thin at the very edge.
       wat = mix(wat, col * vec3(0.42, 0.55, 0.52), 0.65 * smoothstep(0.92, 0.55, c.a));
-      wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.55, clamp(foam * mix(0.42, 1.0, fl.b), 0.0, 0.7));
+      wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.55, clamp(foam * 0.42 + swift * 0.8, 0.0, 0.7));
+      if (mirror > 0.0 && uPx > 26.0) wat += starsIn(vP, wn, v) * mirror * 0.55 * (1.0 - uWeather.z);
       col = mix(col, wat + nightWater(vP, wn, v, 1.0 - fl.b) * sh + flashed(vec3(0.16, 0.19, 0.24), wn, vP), water);
     }
     // A cave's own land lies in its shade.

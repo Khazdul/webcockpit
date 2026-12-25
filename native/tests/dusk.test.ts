@@ -1,22 +1,24 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
-import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
+import { FOLK, HOMES, ROOFS, USES, folkAt, homeOf, roofOf, useOf } from '../core/map3d/land/dusk/folk';
 import { farHome, farYard } from '../core/map3d/land/dusk/far';
 import { PIECES, fill, hallPiece, pieceFor, porch, tip, valley } from '../core/map3d/land/dusk/halls';
 import { homeModel, shapesOf } from '../core/map3d/land/dusk/houses';
 import { HOLES, holeModel } from '../core/map3d/land/dusk/hobbits';
-import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
+import { FURNISH, INNER, innerModel, instead } from '../core/map3d/land/dusk/insides';
 import { CORNER, M, type Model } from '../core/map3d/land/dusk/kit';
 import { SHELLS, shellModel } from '../core/map3d/land/dusk/shells';
+import { DIR_COUNT, MOB_FLAGS } from '../../src/map/model';
 import { Opening, openCells } from '../core/map3d/land/dusk/sight';
 import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
-import { Grown, KINDS } from '../core/map3d/land/grow';
+import { Grown, KINDS, TREES } from '../core/map3d/land/grow';
 import { Blocks, STEPS } from '../core/map3d/land/rank';
 import { shapes as landShapes } from '../core/map3d/land/shapes';
+import { woodShapes } from '../core/map3d/land/woods';
 import { Camera } from '../core/map3d/camera';
 import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
 import { MOUND } from '../core/map3d/earth';
@@ -145,6 +147,22 @@ describe('the near view, the film at dusk', () => {
     expect(roofOf(['Guard Watering Hole', 'Mess Hall'], FOLK.MEN)).toBe('tiled');
   });
 
+  it('has something in a room that says what it is, by its name and by who keeps it', () => {
+    const mob = (f: (typeof MOB_FLAGS)[number]): number => 1 << MOB_FLAGS.indexOf(f);
+    expect(['Prancing Pony Inn', 'An Old Prison Cell', 'The Throne-Hall', 'Post Office', 'The Great Library', 'Old Barn', 'The Stables', 'Brightly Lit Bakery', 'Guard Tower', 'A Winding Path'].map((n) => useOf(n)))
+      .toEqual(['tavern', 'prison', 'throne', 'mail', 'library', 'barn', 'stable', 'bakery', 'watch', 'plain']);
+    expect(useOf("Hag's House", mob('shop') | mob('mage_guild'))).toBe('mages');
+    expect(useOf('The Reception', mob('rent'))).toBe('tavern');
+    expect(useOf('The Shop', mob('armour_shop'))).toBe('armour');
+    expect(useOf("Blacksmith's Home", mob('weapon_shop'))).toBe('smithy');
+    for (const u of USES) for (const f of Object.values(FOLK)) for (const [i] of FURNISH[u]) expect([null, ...INNER]).toContain(instead(i, f));
+    // What lies on the floor is seen from above.
+    const m = innerModel('hide');
+    for (let i = 0; i < m.data.length; i += CORNER) expect(m.data[i + 5]).toBeGreaterThan(0.9);
+    // Nothing stands out past its own part of the room.
+    for (const i of INNER) if (!/^(floor|wall|door|rug|hide)/.test(i)) { const d = innerModel(i).data; for (let j = 0; j < d.length; j += CORNER) expect(Math.abs(d[j]!) < 0.24 && d[j + 1]! > -0.2 && d[j + 1]! < 0.16 && d[j + 2]! < 0.45, i).toBe(true); }
+  });
+
   it('knows who lives where on the real map, and leaves ways and middles free', async () => {
     const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), inflateZlib);
     const o = worldOf(map);
@@ -181,13 +199,23 @@ describe('the near view, the film at dusk', () => {
       const [x, y] = [list.data[i]!, list.data[i + 1]!];
       if (/^hole:(hill|tall|knoll|grass)$/.test(key)) over.add(roomAt(x, y));
       if (key === 'in:floor') floors.add(roomAt(x, y));
-      if (/^(in|on):(table|round|bed|hearth|barrels|shelf|books|counter|hay|anvil|pillar|chair|chest|plant)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
+      if (/^(in|on|rock):/.test(key) && (INNER as readonly string[]).includes(key.replace(/^\w+:/, '')) && !/:(floor|wallIn|wallGap|doorIn|rug|hide)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
     }
     // What gives way is told from the open house's own rooms, and no others.
     const inn = map.names.findIndex((n) => n === 'The Prancing Pony Lounge');
     const cells = openCells(o, grown, [grown.group[inn]!, -1])!;
     expect(cells.data.filter((v) => v).length).toBe([...grown.group].filter((g, r) => g === grown.group[inn] && map.z[r] === 0).length);
     expect(cells.data[((map.y[inn]! - cells.y) * cells.w + map.x[inn]! - cells.x) * 2]).toBe(255);
+    // A cave opens alone: what hangs together in the rock is one, numbered on from the houses.
+    const [indoors, below] = [grown.within(inn), grown.within(grown.cave.findIndex((c) => c >= 0))];
+    expect(indoors).toBeGreaterThan(0);
+    expect(indoors).toBeLessThanOrEqual(grown.houses);
+    expect(below).toBeGreaterThan(grown.houses);
+    expect(new Set(grown.cave).size).toBeGreaterThan(300);
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && grown.cave[r]! >= 0) for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) {
+      const to = map.outTo[k]!;
+      if (map.z[to] === 0 && grown.cave[to]! >= 0 && grown.cave[to] !== grown.cave[r]) throw new Error(`two caves: ${map.names[r]}, ${map.names[to]}`);
+    }
     let holes = 0;
     for (let r = 0; r < map.roomCount; r++) if (o.earth[r] === MOUND && map.z[r] === 0) holes++, expect(over.has(r) && floors.has(r) && grown.small(r), map.names[r]).toBe(true);
     expect(holes).toBeGreaterThan(20);
@@ -215,8 +243,10 @@ describe('the near view, the film at dusk', () => {
     const blocks = new Blocks(o);
     whole(blocks.measure());
     const land = KINDS.map((k) => ({ k, start: grown.of(k).start }));
+    const shapeOfKind = { ...landShapes(), ...woodShapes() };
+    const stepOf = (k: string) => (TREES.some((x) => x === k) ? STEPS.tree : k === 'bower' ? STEPS.web : k in STEPS ? STEPS[k as keyof typeof STEPS] : /^(bush|rock|boat|door)$/.test(k) ? STEPS.small : STEPS.wall);
     const chunks = blocks.cols * blocks.rows;
-    const mine = [...placing.out.lists].filter(([key]) => !/^in:/.test(key)).map(([key, of]) => {
+    const mine = [...placing.out.lists].filter(([key]) => !/^(in|rock):/.test(key)).map(([key, of]) => {
       const start = new Int32Array(chunks + 1);
       for (let c = 0; c < chunks; c++) start[c + 1] = start[c]! + (of.get(c)?.n ?? 0) / EACH;
       return { start, ...shapeOf(key) };
@@ -231,7 +261,7 @@ describe('the near view, the film at dusk', () => {
       cam.step(v, 0, true);
       const seen = blocks.seen(cam);
       let [t, h] = [0, 0];
-      for (const { k, start } of land) seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
+      for (const { k, start } of land) seen.each(start, stepOf(k), 1, (rank, _, m) => (t += (m * shapeOfKind[k][rank].length) / 21));
       for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
       return Math.round((t + h) / 1000);
     });

@@ -13,8 +13,34 @@ const EASE = 0.35;
 /** How far behind a point it looks for the open house (rooms), in how many steps: a roof's top at the lowest slant hides no more. */
 export const REACH = 2.1;
 const STEPS = 16;
+/** The same for trees, which are not cut but made smaller. */
+const TREES = '1.8';
 /** What may always stand: less than the open house's own walls. */
 export const STAYS = 0.09;
+
+/** `dugOf(group)`: how far a cave is open, 0 its rock lies closed .. 1 (all of them when nobody knows which one is in). */
+export const DUG_GLSL = /* glsl */ `
+uniform float uDug, uLost; // 1: one is in the rock; nobody knows where
+uniform vec2 uWhich, uShare; // the house (or cave) one is in and the one before it; how far they are open
+float openOf(float group) {
+  group = abs(group);
+  return group < 0.5 ? 0.0 : abs(group - uWhich.x) < 0.5 ? uShare.x : abs(group - uWhich.y) < 0.5 ? uShare.y : 0.0;
+}
+float dugOf(float group) { return uDug * max(uLost, openOf(group)); }
+`;
+/** The same for a cell of the ground, `c` its south-west corner. */
+export const DUG_AT_GLSL = /* glsl */ `
+uniform sampler2D uOpenAt;
+uniform vec4 uOpenBox;
+uniform vec2 uShare;
+uniform float uLost;
+float dugAt(vec2 c) {
+  if (uCave <= 0.0 || uLost > 0.5) return uCave;
+  vec2 q = c - uOpenBox.xy;
+  if (uOpenBox.z <= 0.0 || any(lessThan(q, vec2(0.0))) || any(greaterThanEqual(q, uOpenBox.zw))) return 0.0;
+  return uCave * dot(texelFetch(uOpenAt, ivec2(q + 0.5), 0).rg, uShare);
+}
+`;
 
 /** `stand(p, foot, group, mid)`: how high a point of a house may stand, `foot` the ground's height under it, `mid` its own middle; `shown(group)`: is it to be seen at all. After GRID. */
 export const SIGHT_GLSL = /* glsl */ `
@@ -22,16 +48,14 @@ uniform sampler2D uOpenAt; // where the open house is and the one that was, a ce
 uniform vec4 uOpenBox; // their corner and size; none: size 0
 uniform vec3 uFrom; // the eye
 uniform float uAlone; // a house of one room
-uniform vec2 uWhich, uShare; // the house one is in and the one before it; how far they are open
+${DUG_GLSL}
 vec2 openAt(vec2 q) { return textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).rg; }
-float openOf(float group) {
-  group = abs(group);
-  return group < 0.5 ? 0.0 : abs(group - uWhich.x) < 0.5 ? uShare.x : abs(group - uWhich.y) < 0.5 ? uShare.y : 0.0;
-}
 /** (A house is there until it is all open, and what is in it from when it begins to.) */
 bool shown(float group) { return group > 0.5 ? openOf(group) < 1.0 : group > -0.5 || openOf(group) > 0.0; }
 /** (What was highest is still highest: an eave's dark underside must not come up through the tiles.) */
 float cut(float z, float high) { return z > high ? high + 0.03 * (z - high) : z; }
+/** How high the line of sight goes over a point "far" from an eye that is "over" the ground, to the ground "s" behind it. (A little flatter than it is, or the cut would be seen from its edge.) */
+float lineAt(float s, float over, float far) { return 0.78 * s * over / max(far + s, 0.1); }
 float stand(vec3 p, float foot, float group, vec2 mid) {
   if (group < 0.5 || uOpenBox.z <= 0.0) return p.z;
   float own = openOf(group);
@@ -44,8 +68,7 @@ float stand(vec3 p, float foot, float group, vec2 mid) {
   vec2 across = vec2(-way.y, way.x) * 0.3;
   vec2 to = at + way * ${REACH.toFixed(2)};
   if (any(greaterThan(uOpenBox.xy, max(at, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, to)))) return p.z;
-  // (A little flatter than the sight itself, or the cut would be seen from its edge.)
-  float slope = 0.8 * max(uFrom.z - foot - 0.3, 0.0) / far;
+  float over = max(uFrom.z - foot - 0.3, 0.0);
   float high = 9.0, along = dot(p.xy - at, way);
   for (int i = 0; i < ${STEPS}; i++) {
     float s = float(i) * ${(REACH / (STEPS - 1)).toFixed(4)};
@@ -55,23 +78,45 @@ float stand(vec3 p, float foot, float group, vec2 mid) {
     vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), seen);
     if (in_.x + in_.y <= 0.0) continue;
     vec2 more = (1.0 - in_) * 1.3 + (1.0 - uShare) * 2.0 + step(in_, vec2(0.0)) * 9.0;
-    high = min(high, groundOf(q).r + ${STAYS} + (s - along) * slope + min(more.x, more.y));
+    high = min(high, groundOf(q).r + ${STAYS} + lineAt(s - along, over, far) + min(more.x, more.y));
   }
   return cut(p.z, max(high, foot + min(p.z - foot, 0.06)));
+}
+/** A tree "tall" rooms high at "at", before the open house or the character's own room: how much of it is left, all of it smaller. */
+float bowed(vec2 at, float foot, float tall, vec2 you) {
+  vec2 way = at - uFrom.xy;
+  float far = max(length(way), 1e-3);
+  way /= far;
+  float over = max(uFrom.z - foot - 0.3, 0.0);
+  // The room one stands in: a half wide, and softer out to its sides.
+  vec2 to = you - at;
+  float on = dot(to, way), off = abs(dot(to, vec2(-way.y, way.x)));
+  float high = on > 0.0 ? ${STAYS} + lineAt(max(0.0, on - 0.45), over, far) + 1.6 * max(0.0, off - 0.4) : 9.0;
+  if (uOpenBox.z > 0.0 && !(any(greaterThan(uOpenBox.xy, max(at, at + way * ${TREES}))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, at + way * ${TREES}))))) {
+    for (int i = 1; i < 7; i++) {
+      float s = float(i) * ${(1.8 / 6).toFixed(4)};
+      vec2 in_ = smoothstep(vec2(0.1), vec2(0.6), openAt(at + way * s));
+      if (in_.x + in_.y <= 0.0) continue;
+      vec2 more = (1.0 - in_) * 0.8 + (1.0 - uShare) * 1.5 + step(in_, vec2(0.0)) * 9.0;
+      high = min(high, ${STAYS} + lineAt(max(0.0, s - 0.3), over, far) + min(more.x, more.y));
+    }
+  }
+  return clamp(high / max(tall, 0.01), 0.3, 1.0);
 }
 `;
 
 /** The rooms of a house and of another (or -1) as a small picture, two numbers a cell, with an empty cell all round. */
 export function openCells(o: World, grown: Grown, groups: readonly [number, number]): { x: number; y: number; w: number; h: number; data: Uint8Array } | null {
   const l: number[] = [];
-  for (let r = 0; r < o.map.roomCount; r++) if (grown.group[r]! >= 0 && groups.includes(grown.group[r]!) && o.map.z[r] === 0) l.push(r);
+  const of = (r: number): number => grown.within(r) - 1;
+  for (let r = 0; r < o.map.roomCount; r++) if (o.map.z[r] === 0 && of(r) >= 0 && groups.includes(of(r))) l.push(r);
   if (!l.length) return null;
   const { x, y } = o.map;
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of l) [x0, y0, x1, y1] = [Math.min(x0, x[r]!), Math.min(y0, y[r]!), Math.max(x1, x[r]!), Math.max(y1, y[r]!)];
   const [w, h] = [x1 - x0 + 3, y1 - y0 + 3];
   const data = new Uint8Array(w * h * 2);
-  for (const r of l) data[((y[r]! - y0 + 1) * w + x[r]! - x0 + 1) * 2 + (grown.group[r] === groups[0] ? 0 : 1)] = 255;
+  for (const r of l) data[((y[r]! - y0 + 1) * w + x[r]! - x0 + 1) * 2 + (of(r) === groups[0] ? 0 : 1)] = 255;
   return { x: x0 - 1, y: y0 - 1, w, h, data };
 }
 
@@ -105,10 +150,14 @@ export class Sight {
   private box: readonly [number, number, number, number] = [0, 0, 0, 0];
   private eye: readonly [number, number, number] = [0, 0, 0];
   private opening = new Opening();
+  private lost = false;
+  private houses = 0;
   constructor(private readonly gl: GL) {}
 
   /** Each frame; true: it is still on its way. */
-  step(o: World, grown: Grown, open: number, eye: { x: number; y: number; z: number }, dt: number): boolean {
+  step(o: World, grown: Grown, open: number, eye: { x: number; y: number; z: number }, dt: number, lost = false): boolean {
+    this.lost = lost;
+    this.houses = grown.houses;
     this.eye = [eye.x, eye.y, eye.z];
     const { opening } = this;
     if (opening.turn(open)) {
@@ -128,12 +177,21 @@ export class Sight {
   /** The house whose rooms are seen: it is open, opens or still closes; or -1. */
   get seen(): number {
     const { now, was } = this.opening;
-    return now.id > 0 ? now.id : was.id;
+    return [now.id, was.id].find((id) => id > 0 && id <= this.houses) ?? -1;
+  }
+  /** A cave is open, or closes. */
+  get dug(): boolean {
+    const { now, was } = this.opening;
+    return Math.max(now.id, was.id) > this.houses;
+  }
+  /** All open: nothing of it is seen any more. */
+  gone(group: number): boolean {
+    return group === this.opening.now.id && this.opening.now.share >= 1;
   }
   /** For a program with SIGHT_GLSL; `whole`: nothing gives way, and what one is in is open (the shadows). */
   set(p: Program, whole = false): Program {
     const { now, was } = this.opening;
-    p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye);
+    p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye).set('uLost', this.lost ? 1 : 0);
     p.set('uWhich', now.id, whole ? -1 : was.id).set('uShare', whole ? 1 : soft(now.share), whole ? 0 : soft(was.share));
     return p.tex('uOpenAt', 14, this.tex);
   }

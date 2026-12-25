@@ -34,17 +34,21 @@ vec3 shining(vec3 c, vec3 n, vec3 p, float pool, float shade) {
   float seen = smoothstep(16.0, 34.0, uPx);
   if (uWeather.x * seen <= 0.01) return c;
   vec3 v = normalize(uEye.xyz - p);
-  vec3 m = normalize(mix(n, vec3(0.0, 0.0, 1.0), pool * 0.94));
-  float f = pow(1.0 - max(0.0, dot(m, v)), 4.0);
+  vec3 m = pool > 0.01 ? normalize(mix(n, vec3(0.0, 0.0, 1.0), pool * 0.94)) : n;
+  float f = 1.0 - max(0.0, dot(m, v));
+  f *= f, f *= f;
   float much = mix(uWeather.x * (0.05 + 0.4 * f), 0.30 + 0.62 * f, pool);
-  vec3 h = normalize(uSunDir + v);
-  vec3 back = reflect(-v, m);
-  // (Clouds in it, that go as the eye goes.)
-  vec3 r = openSky(back) * mix(1.0, 0.35 + 1.1 * textureLod(uNoise, (p.xy + back.xy / max(0.3, back.z) * 3.0) * 0.21 + uWeather.w * 0.004, 2.0).b, pool) + uSunCol * shade * (pow(max(0.0, dot(m, h)), mix(18.0, 160.0, pool)) * mix(0.25, 2.5, pool));
+  vec3 back = reflect(-v, m), r = openSky(back);
+  float s = max(0.0, dot(m, normalize(uSunDir + v)));
+  if (pool > 0.01) {
+    // (Clouds in it, that go as the eye goes.)
+    r *= mix(1.0, 0.35 + 1.1 * textureLod(uNoise, (p.xy + back.xy / max(0.3, back.z) * 3.0) * 0.21 + uWeather.w * 0.004, 2.0).b, pool);
+    r += uSunCol * (shade * pow(s, mix(18.0, 160.0, pool)) * mix(0.25, 2.5, pool));
+  } else r += uSunCol * (shade * pow(s, 18.0) * 0.25);
   // The lantern in it.
   vec3 d = uLantern.xyz + vec3(0.0, 0.0, 0.6) - p;
-  float l = length(d);
-  r += vec3(2.6, 1.3, 0.5) * uLantern.w * pow(max(0.0, dot(m, normalize(d / max(l, 1e-3) + v))), 40.0) * smoothstep(5.0, 0.5, l);
+  float l = dot(d, d);
+  if (l < 25.0) l = sqrt(l), r += vec3(2.6, 1.3, 0.5) * (uLantern.w * pow(max(0.0, dot(m, normalize(d / max(l, 1e-3) + v))), 40.0) * smoothstep(5.0, 0.5, l));
   return mix(c, r, clamp(much, 0.0, 1.0) * seen);
 }
 
@@ -53,7 +57,8 @@ vec3 whitened(vec3 a, vec3 n, float grain, float most) {
   if (uWeather.y <= 0.005) return a;
   float at = 1.02 - 1.12 * uWeather.y;
   float k = smoothstep(at, at + 0.22, grain * 0.7 + 0.3 * n.z) * smoothstep(0.42, 0.78, n.z) * most;
-  return mix(a, vec3(0.305, 0.36, 0.465) * (0.72 + 0.56 * grain), k);
+  // (By night the light itself is blue.)
+  return mix(a, mix(vec3(0.305, 0.36, 0.465), vec3(0.325, 0.36, 0.405), uNow.x) * (0.72 + 0.56 * grain), k);
 }
 
 // A flash stands over a place: hills and roofs are lit from there.
@@ -108,6 +113,16 @@ float glints(vec2 p, vec2 to, float t, float much) {
 export const NIGHT_WATER_GLSL = /* glsl */ `
 uniform vec3 uMoon;
 uniform float uRoad; // the moon's light: 0 when it is down or new
+// The stars hang far under still water: they keep their places as the eye moves, and tremble.
+vec3 starsIn(vec3 p, vec3 n, vec3 v) {
+  vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));
+  vec2 q = (r.xy / max(0.2, r.z) * uEye.w + p.xy * 0.9) * 2.6;
+  vec2 i = floor(q), f = fract(q) - 0.5;
+  vec2 o = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
+  float d = length(f - (o - 0.5) * 0.7);
+  float star = step(0.82, o.x) * smoothstep(max(0.11, 3.0 * 2.6 / uPx), 0.0, d) * (0.6 + 0.4 * sin(uWeather.w * (1.0 + 2.0 * o.y) + o.x * 40.0));
+  return vec3(0.55, 0.62, 0.75) * star * smoothstep(26.0, 44.0, uPx);
+}
 vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
   if (uWeather.z <= 0.01) return vec3(0.0);
   vec3 c = vec3(0.0);
@@ -125,16 +140,7 @@ vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
       c += vec3(0.42, 0.55, 0.80) * uRoad * in_ * mix(0.07, 0.40 * line + 0.03, near);
     }
   }
-  if (uPx > 26.0) {
-    // The stars hang far under the water: they keep their places as the eye moves, and tremble.
-    vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));
-    vec2 q = (r.xy / max(0.2, r.z) * uEye.w + p.xy * 0.9) * 2.6;
-    vec2 i = floor(q), f = fract(q) - 0.5;
-    vec2 o = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
-    float d = length(f - (o - 0.5) * 0.7);
-    float star = step(0.82, o.x) * smoothstep(max(0.11, 3.0 * 2.6 / uPx), 0.0, d) * (0.6 + 0.4 * sin(uWeather.w * (1.0 + 2.0 * o.y) + o.x * 40.0));
-    c += vec3(0.55, 0.62, 0.75) * star * still * smoothstep(26.0, 44.0, uPx);
-  }
+  if (uPx > 26.0) c += starsIn(p, n, v) * still;
   return c * uWeather.z;
 }
 `;

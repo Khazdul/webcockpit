@@ -61,8 +61,7 @@ export const LOWER_LAYER_FADE = 0.5;
  * toward the background as on an opaque one and keeps its alpha, and the
  * empty space (alpha 0) stays clear.
  */
-export function fadeRgba(bg: RGBA): RGBA {
-  const f = LOWER_LAYER_FADE;
+export function fadeRgba(bg: RGBA, f = LOWER_LAYER_FADE): RGBA {
   return isTransparentBackground(bg) ? [bg[0] * f, bg[1] * f, bg[2] * f, f] : withAlpha(bg, f);
 }
 

@@ -144,6 +144,21 @@ export const deckAt = (b: Bridge, s: number): number => b.at + b.slope * s + ris
 
 /** A pier or a dock out over the water: of boards, of stone, or what the river has left of one. */
 export type Pier = 'pier' | 'mole' | 'stumps';
+/** The White Ship at its quay: of each of its rooms, what it is there. */
+export function shipOf(o: World): Map<number, 'mid' | 'deck' | 'quay'> {
+  const { map } = o;
+  const is = new Map<number, 'mid' | 'deck' | 'quay'>();
+  const mid = map.names.findIndex((n, r) => map.z[r] === 0 && /^(up)?on the white ship$/i.test(n));
+  if (mid < 0) return is;
+  is.set(mid, 'mid');
+  // (The decks lie before and behind; what is below is come to from the side.)
+  for (const d of [0, 1]) { const to = next(o, mid, d); if (to >= 0 && /deck/i.test(map.names[to]!)) is.set(to, 'deck'); }
+  for (const r of [...is.keys()]) for (const d of [2, 3]) { const to = next(o, r, d); if (to >= 0 && /below deck/i.test(map.names[to]!)) is.set(to, 'quay'); }
+  return is.size > 2 ? is : new Map();
+}
+/** Its deck over the water, amidships and at its ends. */
+export const SHIP_UP = [0.13, 0.2] as const;
+
 /** Its deck is so much over the land. */
 export const PIER_UP = 0.03;
 const PIER = /\b(piers?|jetty|docks?)\b/i;

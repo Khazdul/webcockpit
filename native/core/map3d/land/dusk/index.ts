@@ -7,7 +7,7 @@ import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
 import type { Slow } from '../../slow';
 import type { World } from '../../world';
-import { type Grown, KINDS } from '../grow';
+import { type Grown, KINDS, TREES } from '../grow';
 import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
@@ -29,7 +29,7 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^yard:stepping$|^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^yard:stepping$|^rock:(rug|hide)$|^(in|on):(floor|wallIn|wallGap|rug|hide|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** It has a height of its own (things in glsl.ts). */
 const SPANS = /^span:/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
@@ -174,7 +174,7 @@ export class Dusk {
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = key.startsWith('in:') || key.startsWith('on:');
+    const inner = /^(in|on|rock):/.test(key);
     if (inner) return;
     const house = /^(home|hall|hole:(?!garden))/.test(key);
     for (let i = 0; i < data.length; i += EACH) {
@@ -197,7 +197,7 @@ export class Dusk {
   }
   /** What `grown` made of a kind, for the shade under it. */
   *shades(kind: (typeof KINDS)[number], data: Float32Array): Slow {
-    if (this.placing && ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock'].includes(kind)) yield* this.placing.shades(kind, data);
+    if (this.placing && (TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
   }
   *finish(o: World): Slow {
     yield* this.touch.make(o, this.placing!.out.spots.data);
@@ -209,15 +209,16 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
-      const how = SPANS.test(t.key) ? 8 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
-      if (how !== was) p.set('uDrape', how & 8 ? 2 : how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
+      if (!this.sight.dug && t.key.startsWith('rock:')) continue;
+      const how = SPANS.test(t.key) ? 16 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0) + (t.key.startsWith('rock:') ? 8 : 0);
+      if (how !== was) p.set('uDrape', how & 16 ? 2 : how & 1).set('uIndoors', how & 8 ? 2 : (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
       go(t);
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
     const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
+      if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */

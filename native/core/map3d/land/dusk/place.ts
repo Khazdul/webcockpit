@@ -9,14 +9,15 @@ import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
 import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
-import { landOf } from '../../atlas';
+import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
-import { doorOf } from '../hall';
+import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, folkAt, homeOf, roofOf, useOf } from './folk';
+import { FOLK, type Home, folkAt, homeOf, keptUp, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
+import type { Fall } from '../flow';
 import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';
 import { homeModel, shapesOf } from './houses';
@@ -27,7 +28,7 @@ import type { Yard } from './yards';
 
 /** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
 export const EACH = 10;
-/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `hole:hill` (hobbits.ts), `in:table`, `in:dug:bank` (seen in the open house only), `on:table` (always), `yard:well`. */
+/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `hole:hill` (hobbits.ts), `in:table`, `in:dug:bank` (seen in the open house only), `on:table` (always), `rock:table` (in the cave one is in), `yard:well`. */
 export type Key = string;
 
 const SKINS: Readonly<Record<Home, readonly number[]>> = {
@@ -57,7 +58,11 @@ const FLAGS = 8;
 /** What stands with its back to a side, or a hill outside it: its +y goes out there. */
 const AWAY = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
 /** Half as wide as a thing along a wall. */
-const WIDE: Partial<Record<Inner, number>> = { hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2 };
+/** What throws light in a room, and how much: a hearth 1. */
+const SHINES: Partial<Record<Inner, number>> = { hearth: 1.15, forge: 1.15, longfire: 1.3, spit: 1.1, altar: 0.6, lantern: 0.75, desk: 0.6, counter: 0.6, table: 0.6, brazier: 0.95, round: 0.65, cauldron: 0.7 };
+const WIDE: Partial<Record<Inner, number>> = {
+  hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2, kegs: 0.15, arms: 0.19, loaves: 0.19, dresser: 0.17, cages: 0.18, bolts: 0.18, herbs: 0.18, forge: 0.2, stall: 0.18, altar: 0.19, maps: 0.14, antlers: 0.13, letters: 0.16, chains: 0.13, throne: 0.19, banner: 0.09, desk: 0.14, bench: 0.17, longfire: 0.19, spit: 0.17, bow: 0.17, lantern: 0.09,
+};
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
@@ -164,8 +169,27 @@ export class Placing {
     }
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 512 === 0) yield;
-      if (map.z[r] === 0 && (o.inside[r] === OUTSIDE || grown.over(r))) this.outside(r);
+      if (map.z[r] !== 0) continue;
+      if (o.inside[r] === OUTSIDE || grown.over(r)) this.outside(r);
+      else if (grown.cave[r]! >= 0) this.rock(r);
     }
+    this.plots();
+    yield;
+    for (const f of grown.falls) this.fall(f);
+    yield;
+    this.lanterns();
+  }
+  /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
+  private rock(r: number): void {
+    const { map } = this.o;
+    const use = useOf(map.names[r]!, map.mobFlags[r]);
+    // (What is called a room or a hole there is most often only that.)
+    if (use === 'plain' || use === 'cottage' || (use === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!))) return;
+    const [x, y] = [map.x[r]!, map.y[r]!];
+    const folk = folkAt(this.o, r);
+    const torch = torchOn(this.o, r, chance(x, y, 78));
+    const free = [0, 1, 2, 3].filter((d) => this.side(r, d) === SIDE.WALL && d !== torch);
+    this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, pillarsOf(this.o, r, 0).length > 0);
   }
 
   private house(g: number, l: readonly number[]): void {
@@ -305,6 +329,32 @@ export class Placing {
   }
 
   /** Before a hole that is closed. */
+  /** Close to the hobbits' houses, on the sides where no room is: what is grown, and the washing. */
+  private plots(): void {
+    const { o, grown } = this;
+    const { map } = o;
+    const had = new Set<number>();
+    for (let r = 0; r < map.roomCount; r++) {
+      if (map.z[r] !== 0 || o.inside[r] !== BUILDING || !grown.home(r) || folkAt(o, r) !== FOLK.HOBBIT) continue;
+      for (let d = 0; d < 4; d++) {
+        const [x, y] = [map.x[r]! + DX[d]!, map.y[r]! + DY[d]!];
+        const c = (y - o.y0) * o.w + x - o.x0;
+        if (o.room[c] !== -1 || had.has(c) || chance(x, y, 180) > 0.62 || !grown.dry(x + 0.5, y + 0.5, 0.45)) continue;
+        had.add(c);
+        const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+        const v = chance(x, y, 181);
+        // (Side by side along the wall: what lies further out is not of the game, and grey.)
+        const put = (what: Yard, out: number, along: number, size: number): void => {
+          const [px, py] = [x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along)];
+          this.add(`yard:${what}`, px, py, d < 2 ? 0 : Math.PI / 2, size, size * 0.85, YARDS[FOLK.HOBBIT]!, 0, seed);
+          this.spot(px, py, 0, 0.22, 0.22, SPOT.ROUND, 0.4);
+        };
+        const side = chance(x, y, 182) < 0.5 ? -1 : 1;
+        put('cabbages', -0.36, side * 0.23, 1.3);
+        put(v < 0.4 ? 'beans' : v < 0.85 ? 'washing' : 'wheelbarrow', -0.36, -side * 0.23, 1.3);
+      }
+    }
+  }
   private garden(r: number, face: number, skin: number, id: number, seed: number): void {
     this.add('hole:garden', this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5, FACE[face]!, 1, 1, skin, id, seed);
   }
@@ -315,7 +365,7 @@ export class Placing {
     const at = group < 0 ? 'in' : 'on';
     const put = (what: Inner | `dug:${Hole}` | `shell:${Shell}${ShellPart}`, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
     // (Hobbits have flags under their kitchens, and boards elsewhere.)
-    if (dug && /^(kitchen|store)$/.test(useOf(o.map.names[r]!))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
+    if (dug && /^(kitchen|bakery|store|smithy)$/.test(useOf(o.map.names[r]!, o.map.mobFlags[r]))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
     else put(shell ? `shell:${shell}Floor` : 'floor', x + 0.5, y + 0.5, 0);
     const wall = shell ? 0.465 : 0.5;
     const free: number[] = [];
@@ -342,19 +392,29 @@ export class Placing {
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */
-  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number): void {
+  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number, pillars = false): void {
     const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
+    // (The rock's walls are thicker than a house's.)
+    const rock = at === 'rock';
+    const thick = rock ? 0.05 : 0;
     // (Not before a way up or down.)
     const stairs = stairsOf(this.o);
     const clear = (u: number, w: number, wide: number, deep = wide): boolean => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => onStairs(stairs, r, u + i * wide, w + j * deep)));
     const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
-    const use = useOf(this.o.map.names[r]!);
-    const corners = [0, 1, 2, 3].sort((a, b) => chance(x, y, 100 + a) - chance(x, y, 100 + b));
-    const walls = free.sort((a, b) => chance(x, y, 110 + a) - chance(x, y, 110 + b));
+    const mobs = this.o.map.mobFlags[r]!;
+    const use = useOf(this.o.map.names[r]!, mobs);
+    if (folk === FOLK.RUIN && keptUp(mobs)) folk = FOLK.MEN;
+    const had = new Set<Inner>();
+    const hung = new Set<number>();
+    // (What says what the room is comes first, and to the north, where it is best seen: they are taken from the end.)
+    const late = (north: boolean, k: number): number => chance(x, y, k) + (north ? 1 : 0);
+    const corners = (pillars ? [] : [0, 1, 2, 3]).sort((a, b) => late(a < 2, 100 + a) - late(b < 2, 100 + b));
+    const walls = free.sort((a, b) => late(a !== 1, 110 + a) - late(b !== 1, 110 + b));
     let left = use === 'plain' ? 1 : 6;
     for (const [i, [was, where]] of FURNISH[use].entries()) {
-      const what = instead(was, folk);
+      const what = instead(was, folk, had);
       if (!what || !left) continue;
+      had.add(what);
       if (where === 'm') {
         put(what, x + 0.5, y + 0.5, chance(x, y, 120) < 0.5 ? 0 : Math.PI / 2);
         continue;
@@ -367,25 +427,43 @@ export class Placing {
         let d = -1;
         while (!at_ && walls.length) {
           d = walls.pop()!;
+          // (From the south one sees the back of what hangs on that wall.)
+          if (d === 1 && (what === 'banner' || what === 'antlers' || what === 'maps')) {
+            walls.unshift(d);
+            if (walls.length === 1) break;
+            continue;
+          }
           for (const off of [0, -0.09, 0.09, -0.16, 0.16]) {
-            const [u, w] = [0.5 + DX[d]! * 0.405 + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * 0.405 + Math.abs(DX[d]!) * off];
-            if (Math.abs(off) + wide > 0.43 || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
+            const [u, w] = [0.5 + DX[d]! * (0.405 - thick) + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * (0.405 - thick) + Math.abs(DX[d]!) * off];
+            if (Math.abs(off) + wide > 0.43 - thick || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
             at_ = [u, w];
             break;
           }
         }
+        // (A cell with a door in every wall: beside one of them.)
+        if (!at_ && what === 'chains') for (const [e, off] of [[0, -0.34], [2, -0.34], [3, 0.34], [0, 0.34]] as const) {
+          const [u, w] = [0.5 + DX[e]! * (0.405 - thick) + Math.abs(DY[e]!) * off, 0.5 + DY[e]! * (0.405 - thick) + Math.abs(DX[e]!) * off];
+          const s = this.side(r, e);
+          if (hung.has(e * 2 + (off > 0 ? 1 : 0)) || (s !== SIDE.WALL && s !== SIDE.DOOR && s !== SIDE.HIDDEN) || !clear(u, w, 0.1)) continue;
+          hung.add(e * 2 + (off > 0 ? 1 : 0));
+          [d, at_] = [e, [u, w]];
+          break;
+        }
         if (!at_) continue;
         const [px, py] = [x + at_[0], y + at_[1]];
         put(what, px, py, AWAY[d]!);
-        if (what === 'hearth') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+        const shines = SHINES[what];
+        if (!rock && shines) this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42 * shines, 0.42 * shines, SPOT.GLOW, Math.min(1, shines), 1);
       } else {
         const wide = what === 'bed' ? 0.13 : 0.09;
         let q = corners.pop();
         while (q !== undefined && !clear(0.5 + QUARTER[q]![0] * 0.33, 0.5 + QUARTER[q]![1] * 0.33, wide)) q = corners.pop();
         if (q === undefined) continue;
         const [qx, qy] = QUARTER[q]!;
-        const out = what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325;
-        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
+        const out = (what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325) - thick;
+        const shines = SHINES[what];
+        if (!rock && shines) this.spot(x + 0.5 + qx * 0.28, y + 0.5 + qy * 0.28, 0, 0.42 * shines, 0.42 * shines, SPOT.GLOW, shines, 1);
+        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 - thick : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 - thick : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
       }
     }
   }
@@ -416,6 +494,7 @@ export class Placing {
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = map.terrain[r]!;
+    if (grown.plunges.has(r) || grown.ship.get(r) === 'deck') return;
     if (grown.over(r)) return this.spans(r);
     if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);
@@ -479,11 +558,31 @@ export class Placing {
       this.spot(p[0], p[1], 0, shade * 2.1, shade * 2.1, SPOT.ROUND, 0.7);
     };
     if (campAt(o, r)) set('campfire', [x + CAMP_AT[0], y + CAMP_AT[1], seed * 6.28], 0.07);
+    // On the downs the dead lie under long mounds, and stones stand.
+    if (landOf(o.atlas, r).id === 'barrow-downs' && t !== T.ROAD && t !== T.CITY) {
+      const named = /\bbarrows?\b/i.test(name) && !/barrow-downs/i.test(name);
+      const what: Yard | null = named || v < 0.06 ? 'barrowDoor' : v < 0.17 ? 'barrow' : v < 0.27 ? 'stones' : null;
+      if (what) {
+        // (A field of them: in all the corners that nobody needs.)
+        const at = [0, 1, 2, 3].filter((i) => !this.taken(r, i) && dry(i)).slice(0, named ? 3 : 1);
+        at.forEach((i, n) => {
+          const [px, py] = [x + 0.5 + QUARTER[i]![0] * 0.34, y + 0.5 + QUARTER[i]![1] * 0.34];
+          this.add(`yard:${n === 1 ? 'barrow' : what}`, px, py, Math.floor(chance(x, y, 160 + n) * 4) * (Math.PI / 2) + 0.2 * (v - 0.5), 1 - 0.13 * n, 1 - 0.1 * n, skin, 0, seed);
+          this.spot(px, py, 0, 0.23, 0.23, SPOT.ROUND, 0.5);
+        });
+        return;
+      }
+    }
     if (/\b(fountain)\b/i.test(name)) return set('fountain', any(1), 0.2);
     if (/\b(well)\b/i.test(name)) return set('well', any(1), 0.14, folk === FOLK.MEN ? [0, 2, 15][Math.floor(v * 3)]! : skin);
     if (/\b(statue|monument|memorial)\b/i.test(name)) return set('statue', any(1), 0.1);
     if (/\b(market|bazaar|fair)\b/i.test(name) && t === T.CITY) { set('stall', any(1), 0.2, [0, 1, 2, 15][Math.floor(v * 4)]!); return; }
     const nearHouse = [0, 1, 2, 3].some((d) => this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === BUILDING);
+    if (folk === FOLK.HOBBIT && nearHouse && t !== T.ROAD && v < 0.75) {
+      // What grows and hangs behind a hobbit's house.
+      const what: readonly Yard[] = ['cabbages', 'beans', 'washing', 'wheelbarrow', 'cabbages', 'flowers', 'beans', 'bench'];
+      return set(what[Math.floor(chance(x, y, 153) * what.length)]!, corner(3), 0.13);
+    }
     if (t === T.CITY) {
       if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
         const p = corner(2) ?? any(2);
@@ -513,11 +612,44 @@ export class Placing {
     const skin = YARDS[folkAt(o, r)]!;
     const b = grown.bridges.get(r);
     if (b) return this.add(`span:${b.style}${b.part === 'alone' ? '' : `-${b.part}`}${b.worn && b.style === 'road' ? '-worn' : ''}`, x, y, b.north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, b.at, b.slope);
-    const what = grown.piers.get(r) ?? 'ferry';
+    const ship = grown.ship.get(r);
+    if (ship === 'mid') return this.add('span:ship', x, y, Math.PI / 2, 1, 1, skin, 0, 1, heightAt(o, x, y), 0);
+    const what = ship ? 'mole' : (grown.piers.get(r) ?? 'ferry');
     // (A pier's narrow way is from the land out; its boards lie across.)
     const land = (d: number): boolean => { const to = this.beside(r, d); return to >= 0 && this.side(r, d) !== SIDE.WALL; };
     const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
     this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
+  }
+  /** In Lórien a pale lamp stands by a tree here and there, and its light lies under it. */
+  private lanterns(): void {
+    const { o, grown } = this;
+    const lorien = landNamed('lorien');
+    const lit = new Set<number>();
+    for (const [x, y] of grown.places('oak')) {
+      const [ix, iy] = [Math.floor(x), Math.floor(y)];
+      const c = (iy - o.y0) * o.w + ix - o.x0;
+      if (o.room[c]! < 0 || lit.has(c) || o.atlas.land[o.atlas.near[c]!] !== lorien || chance(ix, iy, 171) > (chance(ix >> 2, iy >> 2, 172) < 0.5 ? 0.3 : 0.08)) continue;
+      lit.add(c);
+      // (On the side of the way, at the crown's rim.)
+      const turn = Math.atan2(iy + 0.5 - y, ix + 0.5 - x);
+      const [lx, ly] = [x + Math.cos(turn) * 0.19, y + Math.sin(turn) * 0.19];
+      this.add('yard:lantern', lx, ly, turn + Math.PI / 2, 1, 1, 6, 0, 1);
+      this.spot(lx, ly, 0, 0.6, 0.6, SPOT.GLOW, 0.5, 1);
+    }
+  }
+  /** A waterfall, from the lower water's height. */
+  private fall(f: Fall): void {
+    const { o } = this;
+    const [x, y] = [f.x + DX[f.way]! * 0.3, f.y + DY[f.way]! * 0.3];
+    const turn = [Math.PI, 0, Math.PI / 2, -Math.PI / 2][f.way]!;
+    const high = heightAt(o, x, y);
+    if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
+    const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
+    // (Which end is its left one hangs on which way it looks.)
+    const right = Math.cos(turn) + Math.sin(turn) > 0;
+    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
+    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {
@@ -534,7 +666,7 @@ export class Placing {
     for (let i = 0; i < data.length; i += OLD) {
       if (i % (OLD * 2048) === 0) yield;
       const s = data[i + 3]! * wide;
-      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : 0.62);
+      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : kind === 'log' ? 0.6 : kind === 'snag' ? 0.3 : 0.62);
     }
   }
 }

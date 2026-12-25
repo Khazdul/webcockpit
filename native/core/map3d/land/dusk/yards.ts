@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow'] as const;
 export type Yard = (typeof YARD)[number];
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
@@ -68,6 +68,64 @@ export function yardModel(what: Yard, fine: boolean): Model {
   k.foot = [0, 0];
   const next = rand(YARD.indexOf(what) + 3);
   switch (what) {
+    case 'lantern':
+      // On a slender stem, bent over like a snowdrop's.
+      for (const [a, b, w] of [[[0.02, -0.06], [0.03, 0.2], 0.014], [[0.03, 0.2], [0.055, 0.36], 0.012], [[0.055, 0.36], [0.1, 0.43], 0.01], [[0.1, 0.43], [0.15, 0.405], 0.008]] as const) k.beam([a[0], 0, a[1]], [b[0], 0, b[1]], w, M.PALE, 4);
+      k.lathe(0.15, 0, [[0.006, 0.31], [0.026, 0.335], [0.022, 0.37], [0, 0.4]], fine ? 7 : 5, M.LAMP, 0.3).lathe(0.15, 0, [[0.024, 0.37], [0.008, 0.392], [0, 0.41]], fine ? 6 : 4, M.GOLD, 0.4);
+      k.gleam(0.15, 0, 0.35, 0.2);
+      break;
+    case 'barrow':
+    case 'barrowDoor': {
+      // A long low mound, one end higher; before some of them two stones and a lintel, dark within.
+      const [n, m] = fine ? [12, 5] : [7, 3];
+      const at = (i: number, j: number): V => {
+        const [a, q] = [(i / n) * 2 * Math.PI, 1 - j / m];
+        const x = Math.cos(a) * 0.23 * (1 + 0.05 * Math.sin(a * 3)) * q;
+        // (Before the door its end is cut off straight.)
+        return [what === 'barrowDoor' ? Math.min(0.17, x) : x, Math.sin(a) * 0.155 * q, j ? (0.175 + 0.14 * x) * Math.cos((q * Math.PI) / 2) ** 0.45 : -0.06];
+      };
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j + 1 < m) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), M.TURF, { soft: 0.3 }); else k.tri(at(i, j), at(i + 1, j), at(i, m), M.TURF, undefined, 0.3); }
+      if (what === 'barrowDoor') {
+        for (const s of [-1, 1]) k.box(0.165, 0.225, s * 0.055 - 0.017, s * 0.055 + 0.017, -0.06, 0.125, M.ROCK, 'b');
+        k.box(0.13, 0.235, -0.088, 0.088, 0.125, 0.158, M.ROCK).quad([0.19, -0.04, -0.02], [0.19, 0.04, -0.02], [0.19, 0.04, 0.126], [0.19, -0.04, 0.126], M.DARK);
+      } else k.beam([-0.25, 0.02, -0.05], [-0.262, 0.02, 0.15], 0.05, M.ROCK, 5);
+      break;
+    }
+    case 'stones':
+      for (const [x, y, h, w] of [[0, 0, 0.38, 0.06], [0.14, 0.05, 0.25, 0.05], [-0.12, 0.08, 0.17, 0.055]] as const) k.lump([x, y, h * 0.42], [w, w * 0.62, h * 0.6], fine ? 1 : 0, 0.14, Math.round(h * 100), M.ROCK, 0.9);
+      break;
+    case 'cabbages':
+      k.box(-0.15, 0.15, -0.1, 0.1, -0.04, 0.012, M.BARK, 'b');
+      for (let i = 0; i < (fine ? 12 : 6); i++) { const [c, q] = fine ? [4, 3] : [3, 2]; const s = 0.026 + 0.007 * next(); k.lathe(((i % c) - (c - 1) / 2) * (0.28 / c), (Math.floor(i / c) - (q - 1) / 2) * (0.19 / q), [[s * 1.25, 0.022], [s, 0.02 + s * 0.7], [s * 0.45, 0.02 + s * 1.1], [0, 0.02 + s]], 6, i % 5 === 2 ? M.TURF : M.LEAF, 0.2, next() * 3); }
+      break;
+    case 'beans':
+      k.box(-0.15, 0.15, -0.07, 0.07, -0.04, 0.01, M.BARK, 'b');
+      for (let i = 0; i < 4; i++) {
+        const x = -0.12 + i * 0.08;
+        for (const s of [-1, 1]) {
+          k.beam([x, s * 0.05, 0], [x + 0.004 * s, -s * 0.012, 0.235], 0.007, M.BARK, 3);
+          if (fine) for (let j = 0; j < 3; j++) k.lump([x, s * (0.045 - j * 0.017), 0.045 + j * 0.062], [0.026, 0.017, 0.032], 0, 0.3, i * 3 + j, (i + j) % 4 === 1 ? M.BLOOM : M.LEAF);
+          else k.lump([x, s * 0.026, 0.1], [0.028, 0.02, 0.09], 0, 0.3, i, M.LEAF);
+        }
+      }
+      k.beam([-0.14, 0, 0.215], [0.14, 0, 0.215], 0.007, M.BARK, 3);
+      break;
+    case 'washing': {
+      const hang = (x: number): number => 0.25 - 0.022 * (1 - (x / 0.17) ** 2);
+      for (const x of [-0.17, 0.17]) k.beam([x, 0, -0.08], [x, 0, 0.265], 0.014, M.BARK, 4);
+      for (let i = 0; i < 4; i++) { const [a, b] = [-0.17 + i * 0.085, -0.085 + i * 0.085]; k.beam([a, 0, hang(a)], [b, 0, hang(b)], 0.004, M.HAY, 3); }
+      for (const [x, w, l, m] of [[-0.12, 0.055, 0.1, M.PALE], [-0.05, 0.05, 0.075, M.CLOTH], [0.03, 0.075, 0.12, M.PALE], [0.115, 0.045, 0.07, M.CLOTH]] as const) for (const s of [0, 1]) {
+        const [p, q, u, v]: [V, V, V, V] = [[x - w / 2, -0.01, hang(x) - l], [x + w / 2, 0.008, hang(x) - l + 0.004], [x + w / 2, 0, hang(x)], [x - w / 2, 0, hang(x)]];
+        if (s) k.quad(q, p, v, u, m); else k.quad(p, q, u, v, m);
+      }
+      break;
+    }
+    case 'wheelbarrow':
+      k.quad([-0.05, -0.045, 0.05], [0.07, -0.035, 0.045], [0.085, -0.055, 0.105], [-0.065, -0.065, 0.11], M.PLANK).quad([0.07, 0.035, 0.045], [-0.05, 0.045, 0.05], [-0.065, 0.065, 0.11], [0.085, 0.055, 0.105], M.PLANK).quad([0.07, -0.035, 0.045], [0.07, 0.035, 0.045], [0.085, 0.055, 0.105], [0.085, -0.055, 0.105], M.PLANK);
+      k.quad([-0.055, -0.055, 0.09], [0.078, -0.047, 0.088], [0.078, 0.047, 0.088], [-0.055, 0.055, 0.09], M.HAY);
+      for (const s of [-1, 1]) k.beam([0.1, s * 0.014, 0.03], [-0.16, s * 0.055, 0.08], 0.01, M.BEAM, 4).beam([-0.04, s * 0.045, 0.06], [-0.055, s * 0.05, -0.02], 0.01, M.BEAM, 3);
+      k.put(0.1, 0, 0, 0, () => k.lathe(0, 0, [[0.01, 0.006], [0.036, 0.018], [0.036, 0.03], [0.01, 0.036]], 6, M.IRON, 0.5));
+      break;
     case 'stepping': {
       const n = fine ? 9 : 6;
       for (let i = 0; i < n; i++) {
