@@ -534,18 +534,21 @@ export class Grown {
       else {
         const edge = edgeOf(o, r);
         const v = chance(x, y, 170 + d);
-        if (edge === 'grass') for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'reed', 0.17 + 0.06 * chance(x, y, k + d * 9), TONE.reed);
+        // (A way may go out there and not to the room beside.)
+        const way = (s & 7) !== SIDE.WALL || (back & 7) !== SIDE.WALL;
+        if (edge === 'grass') for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'reed', 0.17 + 0.06 * chance(x, y, k + d * 9), TONE.reed, way);
         // Some bushes, each of its own size: no string of beads. (A bank has a gorse here and there, or none.)
         const [n, large] = edge === 'hedge' ? [0, 0] : edge === 'bank' ? [v < 0.35 ? 0 : v < 0.8 ? 1 : 2, 0.10] : edge === 'grass' ? [1, 0.07] : [v < 0.5 ? 2 : 3, 0.08];
         for (let k = 0; k < n; k++) {
           const s = chance(x, y, 180 + k + d * 9);
-          this.on(d, x, y, n === 1 ? Math.floor(v * 40) % 3 : k, Math.max(3, n), 'bush', large + 0.09 * s * s, edge === 'bushes' ? TONE.bush : s < 0.5 ? TONE.heather : TONE.bush);
+          this.on(d, x, y, n === 1 ? Math.floor(v * 40) % 3 : k, Math.max(3, n), 'bush', large + 0.09 * s * s, edge === 'bushes' ? TONE.bush : s < 0.5 ? TONE.heather : TONE.bush, way);
         }
       }
     }
   }
-  private on(d: number, x: number, y: number, k: number, n: number, kind: Kind, s: number, tone: number): void {
+  private on(d: number, x: number, y: number, k: number, n: number, kind: Kind, s: number, tone: number, way = false): void {
     const t = (k + 0.5 + (chance(x, y, k * 3 + d) - 0.5) * 0.5) / n;
+    if (way && Math.abs(t - 0.5) < 0.2) return;
     const off = (chance(x, y, k * 5 + d + 9) - 0.5) * 0.08;
     const v = chance(x, y, k * 11 + d) * 0.99;
     if (kind === 'bush' && !this.dry(d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t)) return;
