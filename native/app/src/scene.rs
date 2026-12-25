@@ -177,14 +177,14 @@ impl Panes {
         self.layout.boxes.iter().filter(|b| b.win)
     }
 
-    /// The window a pane is in: its own, or '' the client's.
-    pub fn window_of(&self, pane: &str) -> String {
-        self.own().find(|b| b.id == pane).map_or(String::new(), |b| b.id.clone())
-    }
-
     pub fn focused(&self) -> Option<&Field> {
         let f = self.focus.as_ref()?;
         self.fields.get(&f.pane)?.iter().find(|x| x.0 == f.id)
+    }
+
+    /// The window a pane is in: '' the client's, else its own.
+    pub fn window_of(&self, pane: &str) -> String {
+        if self.own().any(|b| b.id == pane) { pane.into() } else { String::new() }
     }
 
     /// The pane at a place in window `win`: the topmost box.

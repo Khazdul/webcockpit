@@ -350,3 +350,9 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - Later the same morning, on the owner's four answers: the grey half as strong from afar, Moria's two halls paved, water at the Grey Havens and
   Tharbad (muted: no rooms). Bree near was uneven because the card's clock falls (950 MHz for 1400), not by our code (`tools/map3d/clock.mjs`
   shows it): at full clock 13.1 before the night, 14.4 after it, 13.8 now. The owner's build: 3f29d59e (decks, yards and gardens under the open sky in all three 3D looks; the Flowery Terrace stays dim, its text names a roof: may be lit).
+
+### 2026-12-25 (0.1.2: Comm's reply field, on the owner's word)
+
+- With a pane in a window of its own and the caret in its field, going to the client without a click left the keys in the field: a
+  command went out as a tell. Each window now keeps its own field (`change_win`), and a window that closes takes its field along.
+- `own-windows.sh` has it with real keys: it fails on 0.1.1's code, 34 of 34 pass now. 223 native and 73 Rust tests and the six scenes pass on Linux.

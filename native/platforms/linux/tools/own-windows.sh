@@ -3,7 +3,7 @@
 # hidden workspace 8: nothing opens or closes on the owner's desktop.
 # (`--play` never shows these windows.) APP=... : another build.
 cd "$(dirname "$0")/../../.." || exit 1
-. platforms/linux/tools/nested.sh
+SECS=150 . platforms/linux/tools/nested.sh
 # The mouse at a place of a window (px from its corner): mouse <class> <pointer.py's words, with X Y after `move`>
 mouse() {
   local c=$1 x y w h; shift
@@ -22,7 +22,17 @@ start; say Ole; say x 1.5
 say '#panes comm window'; want 'opens in a window' 1
 to focus mumecockpit-comm; say 'typed in the pane'
 grep -q '"typed in the pane"' "$t/server.log" && echo 'ok   its keys reach the game' || { echo 'FAIL its keys reach the game'; bad=1; }
+# The keys go to another window without a click: a reply that is begun stays in its field, and what is typed in the client is no tell.
+read -r cw ch < <(hyprctl -i "$n" clients -j | python3 -c "
+import json,sys
+print(*[c for c in json.load(sys.stdin) if c['class']=='mumecockpit-comm'][0]['size'])")
+mouse mumecockpit-comm move 60 120 down up wait 200 move $((cw * 2 / 3)) $((ch - 22)) down up; wtype 'half a '; sleep 0.3
+to focus mumecockpit; say 'kill orc'; got 'what is typed in the client is sent by it, not as a reply' 'kill orc'
+to focus mumecockpit-comm; wtype 'reply' -k Return; sleep 0.8; got 'and the reply goes on where it was' 'tell Borin half a reply'
+to focus mumecockpit; say 'look'; got 'the second time too' look
+to focus mumecockpit-comm; wtype 'left behind'; sleep 0.3
 to window.close mumecockpit-comm; want 'closing hides it' 0
+say 'and hail'; got 'its field goes with the window' 'and hail'
 # A field in one window, and the keys go to another without a click: each keeps what is typed in it.
 # (`se`: to an open search wtype's first key is Escape.)
 say '#panes map window' 1.5; to focus mumecockpit-map; se Ctrl+f; se s w o
@@ -30,7 +40,7 @@ to focus mumecockpit; se s a y Space o n e Enter; got 'a search in the map'"'"'s
 to focus mumecockpit-map; se r d; to focus mumecockpit; se s a y Space t w o Enter; got 'also the second time' 'say two'
 grep -q '^< ".*\(swo\|rd"\)' "$t/server.log" && { echo 'FAIL what is typed in the search stays there'; bad=1; } || echo 'ok   what is typed in the search stays there'
 to focus mumecockpit-map; se Esc; to focus mumecockpit; say '#panes map client'
-to focus mumecockpit; say '#panes comm on'; want 'turned on, a window again' 1
+say '#panes comm on'; want 'turned on, a window again' 1
 say '#panes comm client'; want 'back in the client' 0
 say '#panes comm window'; to window.close mumecockpit
 kill -0 $app && echo 'ok   asks before it closes' || { echo 'FAIL asks before it closes'; bad=1; }

@@ -1001,7 +1001,14 @@ impl App {
 
     /// Opens and closes the panes' own windows as the core has it.
     fn own_windows(&mut self, el: &ActiveEventLoop) {
-        self.own.retain(|_, (id, _)| self.panes.own().any(|b| b.id == *id));
+        // A window that goes takes the keys of its field along: neither the client nor a new window goes on in it.
+        for (_, (id, _)) in self.own.extract_if(|_, (id, _)| !self.panes.own().any(|b| b.id == *id)).collect::<Vec<_>>() {
+            self.left.remove(&id);
+            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id) {
+                self.panes.seq += 1;
+                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "blur", text: f.input.text(), seq: self.panes.seq });
+            }
+        }
         let (Some(screen), Some(cell)) = (&self.screen, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
         for b in self.panes.own() {
             if let Some((_, w)) = self.own.values().find(|o| o.0 == b.id) {
@@ -1309,6 +1316,32 @@ impl App {
             self.panes.seq += 1;
             (self.to_core)(UiEvent::Field { pane: f.pane.clone(), id: f.id, what, text, seq: self.panes.seq });
         }
+    }
+
+    /// Another window has the keys (said by its focus, or by a key in it: either may come first): a field in the one
+    /// before loses them, and has them again when its own window does. What is typed in the client is never a pane's.
+    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
+        if self.key_win == win {
+            return;
+        }
+        self.key_win = win;
+        if let Some(f) = &self.panes.focus {
+            let home = self.panes.window_of(&f.pane);
+            if home != self.key_win {
+                let text = f.input.text();
+                self.tell_field("blur", text);
+                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
+            }
+        }
+        let back = self.left.remove(&self.key_win);
+        if self.panes.focus.is_none()
+            && let Some(f) = back
+            && !self.modal
+            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
+        {
+            self.panes.focus = Some(f);
+        }
+        self.draw_soon(el);
     }
 
     /// Text for the line that has the keys: a pane's field, or the input line.
