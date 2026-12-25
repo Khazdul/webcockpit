@@ -56,13 +56,20 @@ vec3 shining(vec3 c, vec3 n, vec3 p, float pool, float shade) {
   return mix(c, r, clamp(much, 0.0, 1.0) * seen);
 }
 
+// (By night the light itself is blue.)
+vec3 snowed(vec3 a, float grain, float k) { return mix(a, mix(vec3(0.305, 0.36, 0.465), vec3(0.325, 0.36, 0.405), uNow.x) * (0.72 + 0.56 * grain), k); }
 // Snow that lies: thin at first and in patches, then all but what is steep. most: what can lie there.
 vec3 whitened(vec3 a, vec3 n, float grain, float most) {
   if (uWeather.y <= 0.005) return a;
   float at = 1.02 - 1.12 * uWeather.y;
-  float k = smoothstep(at, at + 0.22, grain * 0.7 + 0.3 * n.z) * smoothstep(0.42, 0.78, n.z) * most;
-  // (By night the light itself is blue.)
-  return mix(a, mix(vec3(0.305, 0.36, 0.465), vec3(0.325, 0.36, 0.405), uNow.x) * (0.72 + 0.56 * grain), k);
+  return snowed(a, grain, smoothstep(at, at + 0.22, grain * 0.7 + 0.3 * n.z) * smoothstep(0.42, 0.78, n.z) * most);
+}
+// On a roof it holds at any slope a roof has, in patches where that is steep. warm, 0..1: by the chimney it has thawed.
+vec3 whiteRoof(vec3 a, vec3 n, float grain, float warm, float most) {
+  if (uWeather.y <= 0.005) return a;
+  float at = 1.02 - 1.12 * uWeather.y;
+  float holds = smoothstep(0.0, 0.30, n.z - 0.28 + (grain - 0.5) * 0.9 - 0.9 * warm);
+  return snowed(a, grain, smoothstep(at, at + 0.22, grain * 0.7 + 0.3 * n.z) * holds * most);
 }
 
 // A flash stands over a place: hills and roofs are lit from there.

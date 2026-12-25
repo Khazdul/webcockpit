@@ -5,7 +5,7 @@ import { readMm2 } from '../../src/map/mm2';
 import { DIR_COUNT, EXIT_FLAG } from '../../src/map/model';
 import { SEEN, markSeen } from '../core/map3d/stair-signs';
 import { DOWNS, type Stairs, UPS, onStairs, stairsOf } from '../core/map3d/stairs';
-import { stairLists, stairShapes } from '../core/map3d/land/stairs';
+import { stairLists, stairShapes, rocky } from '../core/map3d/land/stairs';
 import { signsOf } from '../core/map3d/parchment/signs';
 import { WAYS_AT } from '../core/map3d/parchment/pen';
 import { OUTSIDE, type World, inRock, worldOf } from '../core/map3d/world';
@@ -56,6 +56,14 @@ describe('the ways up and down', () => {
     for (const { data, start } of stairLists(o, () => 0, () => false).values()) expect(start.at(-1)! * 8).toBe(data.length), (n += data.length / 8);
     expect(n).toBe(s.all.filter((w) => w.what && o.map.z[w.room] === 0 && !groundless(o, w.room)).length);
     for (const shapes of Object.values(stairShapes())) for (const [i, most] of [400, 90, 30].entries()) expect(shapes[i]!.length / 21).toBeLessThanOrEqual(most);
+  });
+  it('are of rock in the mountains only, and still say whether they go down', () => {
+    const ups = s.all.filter((w) => w.what && o.map.z[w.room] === 0 && !groundless(o, w.room));
+    let [rock, down] = [0, 0];
+    for (const { data } of stairLists(o, () => 0, () => false).values()) for (let i = 7; i < data.length; i += 8) (rock += data[i]! >> 1), (down += data[i]! & 1);
+    expect(rock).toBe(ups.filter((w) => rocky(o, w.room)).length);
+    expect(rock).toBeGreaterThan(200);
+    expect(down).toBe(ups.filter((w) => !w.up).length);
   });
   it('have a mark until the stairs themselves are seen, and always where they are covered', () => {
     expect([10, 40, SEEN, 200].map((px) => markSeen(px, false))).toEqual([0, 1, 1, 0]);

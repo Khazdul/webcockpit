@@ -1,6 +1,6 @@
 // Where the ground is gone under the sky: the drops one falls to one's death in,
-// and the clefts under bridges. A cleft is as wide as a stride or two, across the bridge's way, and
-// goes on past the room only where no other room is.
+// and the clefts under bridges. A cleft is as wide as a stride or two, across the bridge's way; it winds, narrows and
+// closes, a little way out in the land where no other room is.
 
 import { LOAD_FLAGS } from '../../../../src/map/model';
 import { OUTSIDE, type World } from '../world';
@@ -41,6 +41,7 @@ export function markRifts(o: World, sides: Uint8Array): void {
 /** For the ground's fragment shader; wants uCells, uSides, uGrid, `tiled` and `lit`. */
 export const RIFT_GLSL = /* glsl */ `
 bool riftNear(ivec2 c) { return (int(texelFetch(uSides, c, 0).r * 255.0 + 0.5) & ${RIFT_BIT}) != 0; }
+bool narrow = false; // what rift() found last is a cleft
 /** How much of the ground is gone at a place, so deep under it: over a half is all. */
 float rift(vec2 at, float deep) {
   vec2 q = at - 0.5, u = smoothstep(0.0, 1.0, fract(q));
@@ -57,12 +58,15 @@ float rift(vec2 at, float deep) {
     if (s.a != 0) p = p.yx;
     // (Beside another room it closes before the edge between them.)
     ivec2 on = c + (s.a != 0 ? ivec2(p.y < 0.0 ? -1 : 1, 0) : ivec2(0, p.y < 0.0 ? -1 : 1));
-    float end = texelFetch(uCells, clamp(on, ivec2(0), ivec2(uGrid.zw) - 1), 0).b > 0.001 ? 0.47 : 0.98;
-    float wide = 0.27 * (1.0 - smoothstep(end - 0.30, end, abs(p.y)));
-    float g = wide < 0.02 ? 0.0 : smoothstep(0.10, -0.10, abs(p.x) - wide);
+    float end = texelFetch(uCells, clamp(on, ivec2(0), ivec2(uGrid.zw) - 1), 0).b > 0.001 ? 0.48 : 0.86;
+    // (Its sides lean towards each other: where it is narrow it is shallow too.)
+    float turn = textureLod(uNoise, vec2(p.y * 0.42, 0.13) + vec2(c) * 0.37, 3.5).b - 0.5, torn = textureLod(uNoise, at * 0.71, 4.0).a - 0.5;
+    float wide = 0.29 * sqrt(max(0.0, 1.0 - abs(p.y) / end)) * smoothstep(end, end - 0.22, abs(p.y)) + 0.13 * torn - 0.04 * deep;
+    float g = abs(p.y) > end ? 0.0 : smoothstep(0.13, -0.13, abs(p.x - 0.34 * turn * smoothstep(0.1, 0.5, abs(p.y))) - wide);
     if (s.g != 0 && deep < 0.16) g *= smoothstep(0.10, 0.24, abs(p.y));
     most = max(most, g);
   }
+  narrow = most > drop;
   return max(drop, most);
 }
 /** The edge as it broke: bays and tongues of rock. A drop's only: a cleft is narrow. */
@@ -94,9 +98,10 @@ vec3 riftSeen(vec2 at, vec2 down, vec3 p) {
   vec2 in_ = vec2(rift(q + vec2(e, 0.0), h) + broken(q + vec2(e, 0.0)), rift(q + vec2(0.0, e), h) + broken(q + vec2(0.0, e))) - mid;
   float ledge = smoothstep(0.80, 0.93, fract(h * 3.2 + textureLod(uNoise, q * 0.55, 4.0).a * 1.6)) * step(h, 1.3);
   vec3 n = normalize(vec3(in_ / (length(in_) + 1e-3), mix(0.25, 2.2, ledge)));
-  float open = exp(-h * 1.25);
-  rock *= 1.0 + 0.45 * ledge;
+  // (Into a cleft little light comes.)
+  float open = exp(-h * (narrow ? 3.6 : 1.25)), sunny = narrow ? 0.22 : 1.0;
+  rock *= (1.0 + 0.45 * ledge) * (narrow ? 0.55 : 1.0);
   // The sun reaches down on the side over against it; (the air far down there is a little blue by day).
-  return lit(rock * open, n, p, 1.0 - smoothstep(0.30, 0.95, h + (s - 0.5) * 0.3), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
+  return lit(rock * open, n, p, 1.0 - smoothstep(0.30 * sunny, 0.95 * sunny, h + (s - 0.5) * 0.3 * sunny), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
 }
 `;

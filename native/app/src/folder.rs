@@ -35,6 +35,11 @@ pub fn of(args: &[String], usual: PathBuf) -> Result<PathBuf, String> {
     Ok(given.unwrap_or(usual))
 }
 
+/// Where copies lie that can be made again: the system's own place for them, or within `--dir` when it is given.
+pub fn cache(args: &[String], dir: &Path) -> PathBuf {
+    if args.iter().any(|a| a == "--dir") { dir.join("cache") } else { system::cache_folder() }
+}
+
 /// New folders are for the owner's eyes only; those that are there stay as they are.
 pub fn make(dir: &Path) -> io::Result<()> {
     system::make_private(dir)
@@ -236,6 +241,15 @@ mod tests {
         let d = std::env::temp_dir().join(format!("mumecockpit-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn copies_lie_in_the_systems_place_or_in_the_folder_that_is_named() {
+        let args = |a: &[&str]| a.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let d = Path::new("/x/y");
+        assert_eq!(cache(&args(&["--dir", "/x/y"]), d), d.join("cache"));
+        assert_eq!(cache(&args(&["--enter"]), d), system::cache_folder());
+        assert!(system::cache_folder() != system::players_folder());
     }
 
     #[test]
