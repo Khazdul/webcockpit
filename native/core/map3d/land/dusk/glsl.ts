@@ -4,6 +4,7 @@
 
 import { SIGHT_GLSL } from './sight';
 import { M } from './kit';
+import { SUNK } from './aloft';
 import { DEEP, HUE } from './deep';
 import { ROCK_GLSL } from '../rock';
 import { STUFF, TILE } from './matter';
@@ -131,6 +132,7 @@ uniform mat4 uView;
 uniform float uDrape;
 uniform float uIndoors; // 1: in a house, 2: in the rock
 uniform float uCasts; // 1: for the shadows
+uniform vec2 uAloft; // up in a tree (aloft.ts): how far it has risen; 1: only makes room for itself
 ${glsl.GRID}
 ${SIGHT_GLSL}
 ${glsl.RISEN}
@@ -165,6 +167,7 @@ void main() {
   if (uIndoors > 1.5) { float dug = dugOf(aJ.z); p.z = p.z * dug - 0.3 * (1.0 - smoothstep(0.35, 0.8, dug)); }
   // (What spans the water stands at a height of its own, aK, and slopes.)
   float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  foot -= (1.0 - uAloft.x) * ${SUNK} * uLift;
   p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
   // (What lies in a cave: its rock is the land's own, or of a colour of its own: deep.ts.)
@@ -183,7 +186,7 @@ void main() {
   else if (k == ${M.DOOR}) col = hides ? vec3(0.185, 0.080, 0.260) : OF[skin].y == ${S.SCALE} ? vec3(0.40, 0.255, 0.080) : OF[skin].x == ${S.ASHLAR} ? vec3(0.075, 0.075, 0.082) : DOORS[int(s2 * 5.99)];
   else if (k == ${M.FLOOR}) { col = FLOORS[skin] * (0.9 + 0.2 * s2); layer = OF[skin].y == ${S.SCALE} || OF[skin].x == ${S.ASHLAR} ? ${S.FLAG} : OF[skin].x == ${S.RUBBLE} || OF[skin].x == ${S.CLOTH} ? ${S.EARTH} : ${S.PLANK}; }
   else if (k == ${M.STONE} || k == ${M.TURF} || k == ${M.BLOCK} || k == ${M.FLAG} || k == ${M.ROCK}) moss = 0.5;
-  else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
+  else if (k == ${M.LEAF}) { if (uDrape > 1.5 && OF[skin].y == ${S.SCALE}) col = vec3(0.330, 0.205, 0.028); col *= 0.75 + 0.6 * s2; } // (a mallorn is golden)
   // Within, each people has its own wood and stone: the Elves' are pale, the Dwarves' dark and grey, the Orcs' black with soot.
   if (uIndoors > 0.5 && !hides) {
     bool elf = OF[skin].y == ${S.SCALE}, dwarf = OF[skin].x == ${S.ASHLAR}, orc = OF[skin].y == ${S.CLOTH} && OF[skin].x == ${S.PLANK};
@@ -205,6 +208,7 @@ void main() {
   vP = p;
   p.z = stand(p, foot, aJ.z, aI.xy);
   gl_Position = uView * vec4(p, 1.0);
+  if (uAloft.y > 0.5) gl_Position.z = gl_Position.w * 0.99999;
   // (A house that is open is not drawn, and only then what is in it.)
   // (Nor does falling water throw a shadow: light goes through it.)
   if (!shown(aJ.z) || up <= 0.0 || (uCasts > 0.5 && k == ${M.FALL})) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

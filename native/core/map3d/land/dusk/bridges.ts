@@ -140,6 +140,7 @@ export function spanModel(what: string, d: Detail): Model {
   else if (what === 'ropeferry') ropeferry(k, d);
   else if (what === 'skiff') skiff(k, d);
   else if (what === 'greyship') greyship(k, d);
+  else if (what === 'swan') swan(k, d);
   else if (what === 'ship') ship(k, d);
   else if (what === 'fallhigh') fall(k, d, next);
   else if (what === 'sill') sill(k, d);
@@ -543,6 +544,21 @@ function skiff(k: Kit, d: Detail): void {
   if (d > 1) return;
   for (const e of [[0.42, 0, deck(1) + 0.03], [-0.4, 0, deck(1) + 0.03], [0.02, wide(0), 0.09], [0.02, -wide(0), 0.09]] as V[]) k.beam([0.06, 0, h - 0.03], e, 0.006, M.GOLD, 3);
   k.box(-0.47, -0.42, -0.008, 0.008, -0.12, 0.13, M.GOLD, '');
+}
+/** The Swan that crosses the Celebrant: a white boat with a swan's neck and folded wings, and a pole. */
+function swan(k: Kit, d: Detail): void {
+  const { deck, wide } = hull(k, d, 0.44, 0.23, 0.075, M.PALE);
+  const neck: readonly V[] = [[0.36, 0, 0.1], [0.47, 0, 0.17], [0.52, 0, 0.27], [0.47, 0, 0.37], [0.46, 0, 0.44], [0.51, 0, 0.48]];
+  for (let i = 0; i + 1 < neck.length; i++) k.beam(neck[i]!, neck[i + 1]!, 0.075 - 0.009 * i, M.PALE, d ? 5 : 9);
+  k.lump([0.52, 0, 0.485], [0.045, 0.03, 0.03], d ? 0 : 1, 0.04, 2, M.PALE).beam([0.555, 0, 0.478], [0.61, 0, 0.455], 0.022, M.GOLD, 4);
+  if (d > 1) return;
+  // Its wings lie along its sides, feather over feather.
+  for (const s of sides) for (let i = 0; i < (d ? 2 : 6); i++) {
+    const t = d ? i * 2.5 : i;
+    const x = 0.2 - t * 0.085;
+    k.lump([x, s * (wide(x / 0.44) + 0.012), deck(x / 0.44) + 0.02 + t * 0.007], [d ? 0.15 : 0.085, 0.02, 0.05], d ? 0 : 1, 0.05, i + 1, M.PALE, 0.5);
+  }
+  if (!d) k.beam([-0.36, -0.13, 0.1], [0.3, -0.15, 0.115], 0.011, M.PLANK, 5);
 }
 /** The raft on its rope: a wheel at its side that the rope runs over, from bank to bank, and some goods in the middle. */
 function ropeferry(k: Kit, d: Detail): void {

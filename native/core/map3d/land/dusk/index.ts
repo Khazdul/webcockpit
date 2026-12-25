@@ -3,6 +3,7 @@
 // (../index.ts) holds one of these, gives it the world and draws it with its
 // own things.
 
+import { risenTo, treeModel } from './aloft';
 import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
 import { type Slow, part } from '../../slow';
@@ -70,6 +71,8 @@ export function shapeOf(key: Key): Shape {
       const [a, b, c] = ([0, 1, 2] as const).map((d) => holeModel((more ?? name) as Hole, d)) as [Model, Model, Model];
       return { shapes: trio(a, b, c), steps: name === 'garden' ? GARDEN : what === 'hole' ? HOLE : STEPS.inside };
     }
+    // (Up in the trees: a piece of the yards', the tree itself, a boat.)
+    if (/^up\d/.test(what)) return { shapes: name === 'swan' ? trio(spanModel('swan', 0), spanModel('swan', 1), spanModel('swan', 2)) : name === 'tree' || name === 'boughs' ? trio(treeModel(name === 'boughs', true), treeModel(name === 'boughs', false)) : trio(yardModel(name as Yard, true), yardModel(name as Yard, false)), steps: HOUSE };
     if (what === 'span') return { shapes: trio(spanModel(name!, 0), spanModel(name!, 1), spanModel(name!, 2)), steps: HOUSE };
     if (name === 'shell') {
       const [, shell, part] = /^(.*)(Floor|Wall|Gap)$/.exec(more!)!;
@@ -275,7 +278,7 @@ export class Dusk {
   private each(p: Program, v: View, go: (t: Thing) => void): void {
     let was = -1;
     for (const t of this.made) {
-      if (v.css < t.steps.none) continue;
+      if (v.css < t.steps.none || t.key.startsWith('up')) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
       if (!this.sight.dug && t.key.startsWith('rock:')) continue;
       const how = SPANS.test(t.key) ? 16 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0) + (t.key.startsWith('rock:') ? 8 : 0);
@@ -284,7 +287,7 @@ export class Dusk {
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()), true).set('uCasts', 1);
+    const p = this.sight.set(set(this.dark.use()), true).set('uCasts', 1).set('uAloft', 1, 0);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
@@ -300,12 +303,28 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use())).set('uCasts', 0);
+    const p = this.sight.set(set(this.dark.use())).set('uCasts', 0).set('uAloft', 1, 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {
-    const p = this.sight.set(this.dress(common(this.prog), v.light));
+    const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uAloft', 1, 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
+  }
+  /** What stands over the land on a layer (aloft.ts), `much` of it there: it rises out of the ground. */
+  aloft(v: View, common: (p: Program) => Program, layer: number, much: number): void {
+    const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uDrape', 2).set('uIndoors', 0).set('uAlone', 0).set('uOutside', 1).set('uAloft', risenTo(much), 1);
+    const { gl } = this;
+    const each = (): void => {
+      for (const t of this.made) if (t.key.startsWith(`up${layer}:`) && v.css >= t.steps.none) v.seen.each(t.start, t.steps, 1, t.draw);
+    };
+    // Whatever stands there, one sees it: where it comes, what was before it goes to the back first.
+    gl.colorMask(false, false, false, false);
+    gl.depthFunc(gl.ALWAYS);
+    each();
+    gl.colorMask(true, true, true, true);
+    gl.depthFunc(gl.LEQUAL);
+    p.set('uAloft', risenTo(much), 0);
+    each();
   }
   /** Last of all, over the land. */
   glows(v: View, common: (p: Program) => Program, right: readonly number[], up: readonly number[], eye: readonly number[]): void {
