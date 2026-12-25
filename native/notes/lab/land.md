@@ -144,3 +144,11 @@ always gold: the map has no seasons. A scarecrow or shocks now and then. Picture
 `lay.ts` `edgeOf`: open ground with no way through has an edge as its land makes it: a whole hedge in farmland, a bank of turf on downs, heath and
 stony ground (both dusk/yards.ts, with none, one or two gorse on the bank), tall grass and one bush on prairie and dry grass, else two or
 three bushes of uneven size where there were five alike. Walls and fences along lanes are as they were. Picture: land/61.
+
+## Snow near by (list, 17)
+
+- dusk/ground.ts: what is painted as snow (light, and bluer than earth is) loses most of the warmth of the light: white in the sun, blue in
+  the shade. The picture's own tone (`film`) is warm in the light, so the snow is drawn bluer than it is to look.
+- dusk/paint.ts: rock breaks through the high snow in layers and where it is steep; red rock is no longer orange.
+- grow.ts: in the mountains four stones of three sizes lie in a heap where a cell is steep, one where it slopes, hardly any where it is
+  smooth. About as many as before. Picture: land/62.

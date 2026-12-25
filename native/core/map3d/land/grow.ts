@@ -371,7 +371,13 @@ export class Grown {
     if (t === T.FOREST) [trees, bushes] = [r < 0 ? 9 : 12, 1];
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
-    else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
+    else if (t === T.MOUNTAINS) {
+      // Stones lie in heaps where it is steep, and hardly any on a smooth slope: sown evenly they were pebbles on a dune.
+      const i = c + Math.floor(c / o.w);
+      const q = [o.corner[i]!, o.corner[i + 1]!, o.corner[i + o.w + 1]!, o.corner[i + o.w + 2]!];
+      const steep = Math.max(...q) - Math.min(...q);
+      [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, steep > 0.15 ? 4 : steep > 0.06 ? 1 : chance(x, y, 3) < 0.12 ? 1 : 0];
+    }
     else if (t === T.FIELD) [trees, bushes] = [grove ? [2, 1, 1, 0][Math.floor(chance(x, y, 1) * 4)]! : chance(x, y, 1) < 0.07 ? 1 : 0, chance(x, y, 2) < (grove ? 0.45 : 0.16) ? 1 : 0];
     else if (t === T.ROAD) bushes = chance(x, y, 2) < 0.25 ? 1 : 0;
     if (t === T.MOUNTAINS && o.corner[c + Math.floor(c / o.w)]! > 4.4) trees = 0;
@@ -388,7 +394,8 @@ export class Grown {
         const s = t === T.ROAD ? 0.09 : 0.11 + 0.08 * v;
         this.add('bush', p[0], p[1], v * 6.28, s * 1.2, s * 1.2, s, (t === T.HILLS || (t === T.BRUSH && v > 0.6) ? TONE.heather : TONE.bush) + v * 0.99);
       } else {
-        const s = 0.12 + 0.16 * v * v;
+        const nth = k - trees - bushes;
+        const s = t === T.MOUNTAINS ? (rocks < 4 ? 0.13 + 0.1 * v : [0.24, 0.15, 0.08, 0.07][nth]! * (0.85 + 0.4 * v)) : 0.12 + 0.16 * v * v;
         this.add('rock', p[0], p[1], v * 6.28, s, s, s * 1.1, TONE.rock + v * 0.99);
       }
     }

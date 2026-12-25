@@ -263,6 +263,9 @@ void main() {
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
+    // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it.
+    float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
+    if (snowy > 0.0) col = mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy);
     // Light that comes back from the sunny side over, on what is steep: a mountain's shade is no hole.
     col += a * uSunCol * vec3(0.105, 0.100, 0.095) * (smoothstep(0.35, 1.3, length(g.yz)) * (1.0 - sh) * smoothstep(0.1, 0.4, uSunDir.z) * (1.0 - uNow.x));
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
