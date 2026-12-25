@@ -19,6 +19,7 @@ import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
 import { pillarsOf, smial } from './hall';
+import { ROCKS, isTunnel, lookOf } from './rock';
 import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt, shipOf } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
@@ -29,8 +30,6 @@ export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
   murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34, reed: 35,
-  /** Rock and laid stone in the light of lava. */
-  hotRock: 36, hotHewn: 37,
 } as const;
 
 export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower', 'reed'] as const;
@@ -557,14 +556,13 @@ export class Grown {
   }
 
   private dig(r: number, x: number, y: number): void {
-    const t = this.o.map.terrain[r]!;
-    this.walls(r, x, y, 'crag', t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
+    this.walls(r, x, y, 'crag', ROCKS.ROUGH + lookOf(this.o, r), 0.2, isTunnel(this.o, r) ? 0.33 : 0.36);
   }
   /** A hall hewn in the rock. */
   private hall(r: number, x: number, y: number): void {
-    this.walls(r, x, y, 'hewn', smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
+    this.walls(r, x, y, 'hewn', smial(this.o, r) ? TONE.clay : ROCKS.HEWN + lookOf(this.o, r), 0.15, 0.36);
     const v = chance(x, y, 78);
-    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99, this.cave[r]! + 1);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, ROCKS.PILLAR + lookOf(this.o, r) + v * 0.99, this.cave[r]! + 1);
   }
   /** Round a room with a roof: every closed side, once for two rooms, and pieces beside the openings. */
   private walls(r: number, x: number, y: number, kindHere: Kind, toneHere: number, wideHere: number, high: number): void {
@@ -577,7 +575,7 @@ export class Grown {
       const same = to >= 0 && (o.inside[to] === o.inside[r] || (inRock(o.inside[to]!) && inRock(o.inside[r]!)));
       if (same && (d === 1 || d === 3)) continue;
       // (Between a hall and a cave the wall is the hall's, whichever of them puts it up.)
-      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', TONE.hewn, 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
+      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', ROCKS.HEWN + lookOf(o, to), 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5];
       const turn = d < 2 ? 0 : Math.PI / 2;
@@ -585,7 +583,7 @@ export class Grown {
       const h = high * (0.92 + 0.16 * v);
       const [mine, its] = [perils(o)[r]!, to < 0 ? 0 : perils(o)[to]!];
       // (The light of lava lies on the walls round it.)
-      const lit = burning(mine) || burning(its) ? (kind === 'hewn' ? TONE.hotHewn : TONE.hotRock) : tone;
+      const lit = burning(mine) || burning(its) ? tone + ROCKS.HOT : tone;
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
       if (open === SIDE.WALL) {

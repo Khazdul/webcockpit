@@ -490,7 +490,7 @@ function sign(p: Pen, name: SignName): void {
       solid([[0.5, 0.3], [0.62, 0.5], [0.88, 0.54], [0.78, 0.34]], 0.03);
     },
     apple: () => {
-      solid([[0.5, 0.66], [0.34, 0.72], [0.18, 0.6], [0.16, 0.4], [0.28, 0.17], [0.42, 0.11], [0.5, 0.15], [0.58, 0.11], [0.72, 0.17], [0.84, 0.4], [0.82, 0.6], [0.66, 0.72]]);
+      form([[0.5, 0.66], [0.34, 0.72], [0.18, 0.6], [0.16, 0.4], [0.28, 0.17], [0.42, 0.11], [0.5, 0.15], [0.58, 0.11], [0.72, 0.17], [0.84, 0.4], [0.82, 0.6], [0.66, 0.72]]);
       line([[0.5, 0.66], [0.58, 0.9]], 0.07);
     },
     helm: () => {
@@ -501,7 +501,7 @@ function sign(p: Pen, name: SignName): void {
       line([[0.36, 0.1], [0.36, 0.9]], 0.1);
       line([[0.36, 0.88], [0.7, 0.68], [0.37, 0.48], [0.72, 0.12]], 0.09);
     },
-    // Up: on paper, and rising. Down: a dark (WASH: dark on cave ink too) one goes into.
+    // Up: rising to the right. Down: the same steps falling, with the ground over them.
     stair: () => {
       form([[0.08, 0.1], [0.08, 0.3], [0.29, 0.3], [0.29, 0.5], [0.5, 0.5], [0.5, 0.7], [0.71, 0.7], [0.71, 0.9], [0.92, 0.9], [0.92, 0.1]], 0.08);
     },
@@ -516,19 +516,15 @@ function sign(p: Pen, name: SignName): void {
       p.line([[0.14, 0.56], [0.86, 0.56]], 0.1, { ends: 1 });
     },
     flight: () => {
-      // Down to the right, away from how the other rises, into a dark that fills the opening over its steps.
-      const top = 0.86;
-      const steps: readonly P[] = [[0.06, top], [0.28, top], [0.28, 0.67], [0.5, 0.67], [0.5, 0.48], [0.72, 0.48], [0.72, 0.29], [0.94, 0.29]];
-      p.line([...steps, [0.94, top], [0.06, top]], 0.2, { part: BODY, ends: 1 });
-      p.fill([...steps.slice(1), [0.94, top]], BODY);
-      p.fill([...steps.slice(1), [0.94, top]], WASH);
-      p.line(steps, 0.085, { ends: 1 });
-      p.line([[0.28, top], [0.94, top], [0.94, 0.29]], 0.05, { ends: 1 });
+      form([[0.06, 0.9], [0.27, 0.9], [0.27, 0.7], [0.49, 0.7], [0.49, 0.5], [0.71, 0.5], [0.71, 0.3], [0.94, 0.3], [0.94, 0.1], [0.06, 0.1]], 0.08);
+      // (Where it goes: an arrow over the steps.)
+      line([[0.56, 0.92], [0.9, 0.62]], 0.07);
+      line([[0.68, 0.6], [0.91, 0.61], [0.9, 0.84]], 0.07);
     },
     shaft: () => {
       const hole = round(0.5, 0.36, 0.42, 0.27);
       form(hole, 0.085);
-      p.fill(hole, WASH);
+      line(round(0.5, 0.33, 0.27, 0.13, Math.PI * 0.08, Math.PI * 0.92, 8), 0.05);
       for (const x of [0.36, 0.62]) p.line([[x, 0.28], [x, 0.94]], 0.07, { ends: 1 });
       for (const y of [0.42, 0.58, 0.76]) p.line([[0.36, y], [0.62, y]], 0.06, { ends: 1 });
     },

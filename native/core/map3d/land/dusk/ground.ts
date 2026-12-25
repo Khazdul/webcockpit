@@ -88,8 +88,6 @@ void main() {
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
   if (k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
-  // (No grass grows on a floor that has earth over it.)
-  if (earth && k.b == 3) a = mix(vec3(0.105, 0.092, 0.076), vec3(0.215, 0.192, 0.160), d1.b * 0.5 + d2.b * 0.5);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
@@ -211,18 +209,32 @@ void main() {
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {
-    // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
+    // In the rock: no sun comes; a cold gleam from above, and the light of what burns or glows there (rock.ts, live.ts).
     vec2 f = fract(at) - 0.5;
-    float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
-    float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
+    int look = min(k.g >> 3, ROCK.length() - 1);
+    vec3 glow = vec3(0.0);
     n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
     float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
     if (k.a >= 64) {
       // A hall: dressed stone, and light only under its torch.
       n = normalize(vec3(g.yz, 1.0));
       a = hewnFloor(at, fract(at), k.a, vec2(d2.b, d3.b), near, n);
+      // (Its stone is of the land it lies in.)
+      if ((k.a & 3) != 3) a *= mix(vec3(1.0), ROCK[look] / dot(ROCK[look], vec3(0.3, 0.59, 0.11)), 0.8);
       n = normalize(n);
-      glow = 0.0;
+      glow = hallGlow(fract(at), k.a, uNow.w);
+    } else if (dug > 0.01) {
+      a = caveFloor(look, at, d1, d2, d3, near, n);
+      n = normalize(n);
+      // What shines here, and beside where no wall is between.
+      glow = caveShine(k.a, f + 0.5, d2, d3, uNow.w);
+      ivec4 ways = ivec4(texelFetch(uSides, ci, 0) * 255.0 + 0.5) & 7;
+      for (int i = 0; i < 2; i++) {
+        ivec2 to = i == 0 ? ivec2(f.x > 0.0 ? 1 : -1, 0) : ivec2(0, f.y > 0.0 ? 1 : -1);
+        if ((i == 0 ? (f.x > 0.0 ? ways.b : ways.a) : f.y > 0.0 ? ways.r : ways.g) == 0) continue;
+        ivec4 by = ivec4(texelFetch(uCells, clamp(ci + to, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5);
+        if ((by.b == 3 || by.b == 5) && by.a < 32) glow += caveShine(by.a, f + 0.5 - vec2(to), d2, d3, uNow.w);
+      }
     }
     // A lake in the rock: black and still, with a shore of its own.
     float mere = 0.0;
@@ -240,7 +252,7 @@ void main() {
     float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
     if (is == ${PERIL.LAVA}) l += vec3(3.6, 0.88, 0.14) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
-    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
+    col = mix(low, a * (l + glow + lantern(vP, n)), dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));

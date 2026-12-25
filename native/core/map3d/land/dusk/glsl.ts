@@ -4,6 +4,8 @@
 
 import { SIGHT_GLSL } from './sight';
 import { M } from './kit';
+import { DEEP, HUE } from './deep';
+import { ROCK_GLSL } from '../rock';
 import { STUFF, TILE } from './matter';
 
 /** Skins: what a house's walls, roof and cloth are of. */
@@ -139,6 +141,7 @@ flat out vec4 vBase; // colour, moss
 flat out ivec3 vWhat; // stuff, layer, indoors
 flat out vec3 vSeed;
 invariant gl_Position;
+${ROCK_GLSL}
 const vec3 WALLS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.wall)).join(', ')});
 const vec3 ROOFS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.roof)).join(', ')});
 const vec3 CLOTHS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.cloth)).join(', ')});
@@ -157,11 +160,15 @@ void main() {
   vUv = aM.yz * aI.w;
   float up = risen(aI.xy);
   p.z *= up;
-  if (uIndoors > 1.5) p.z *= dugOf(aJ.z);
+  // (What is in the rock comes up out of it: nothing shows on its lid while that still lies there.)
+  if (uIndoors > 1.5) { float dug = dugOf(aJ.z); p.z = p.z * dug - 0.3 * (1.0 - smoothstep(0.35, 0.8, dug)); }
   // (What spans the water stands at a height of its own, aK, and slopes.)
   float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
   p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
+  // (What lies in a cave: its rock is the land's own, or of a colour of its own: deep.ts.)
+  int deep = skin - ${DEEP};
+  if (deep >= 0) skin = 0;
   bool hides = skin >= ${HIDES} || skin == ${SECRET};
   if (skin >= ${HIDES}) skin -= ${HIDES};
   float seed = aJ.w, s2 = fract(seed * 17.31), s3 = fract(seed * 41.7);
@@ -183,6 +190,10 @@ void main() {
     else if (k == ${M.PLANK}) col = elf ? vec3(0.345, 0.275, 0.175) : dwarf ? vec3(0.135, 0.086, 0.052) : orc ? vec3(0.110, 0.078, 0.052) : col;
     else if (k == ${M.STONE}) { col = elf ? vec3(0.430, 0.420, 0.385) : dwarf ? vec3(0.130, 0.132, 0.145) : orc ? vec3(0.090, 0.084, 0.078) : col; moss = 0.0; }
     else if (k == ${M.FLOOR} && orc) col *= 0.55;
+  }
+  if (deep >= 0) {
+    if (k == ${M.ROCK}) { col = deep == ${HUE.CRYSTAL} ? vec3(0.15, 0.42, 0.70) : deep == ${HUE.CAP} ? vec3(0.40, 0.26, 0.15) : deep == ${HUE.GLOW} ? vec3(0.40, 0.72, 0.34) : ROCK[min(deep, ROCK.length() - 1)] * (0.85 + 0.4 * s2); if (deep >= ${HUE.CRYSTAL}) st.a = 0.8; }
+    moss = 0.0;
   }
   vBase = vec4(col, moss);
   // (The hill round an open hole is out of doors.)
