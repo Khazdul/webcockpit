@@ -22,6 +22,7 @@ import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { underSky } from './open-sky';
+import { LEVEL, LEVEL_NAMES } from './levels';
 import { LightNow, NOON, type SkyNow, mistShown, skyAt } from './light';
 import { Overlay } from './overlay';
 import type { Shelf } from './kept';
@@ -111,6 +112,8 @@ export class StyledRenderer implements Renderer {
   private get sharp(): number {
     return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
   }
+  /** Which of LEVEL_NAMES. */
+  private fine = 2;
   private readonly pace = new Pace();
   /** When the hand last moved the view, and whether the last picture was made for a view on its way. */
   private hand = -Infinity;
@@ -567,7 +570,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.fine, level: LEVEL[LEVEL_NAMES[this.fine]!], w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);

@@ -9,6 +9,7 @@ import type { Camera } from './camera';
 import { type GL, texture } from './gl';
 import type { Shelf } from './kept';
 import type { Drawing, Hand, HandName } from './labels';
+import type { Level } from './levels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
 import type { Way } from './stairs';
@@ -27,6 +28,9 @@ export interface Frame {
   /** Seconds since the last frame, and since the style was chosen. */
   dt: number;
   time: number;
+  /** How fine it is to be drawn (levels.ts): 0 Low, 1 Medium, 2 High, 3 Max, 4 Extreme, and that one's row. */
+  fine: number;
+  level: Readonly<Level>;
   /** A still picture (checks): all is as it will be. */
   still: boolean;
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
