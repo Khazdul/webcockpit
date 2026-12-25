@@ -50,6 +50,8 @@ export interface Frame {
   back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** One's own icon, which hops ahead of that. */
+  icon: readonly [number, number, number] | null;
   /** Everybody on the map: where they stand, how large their token is (CSS px a room) and their colour. */
   feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
   /** The map's layers, over the ground that is drawn; `ground` does it otherwise. For a style with signs of its own to put on top of them. */

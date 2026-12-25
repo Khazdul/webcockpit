@@ -691,7 +691,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.on!.fine, level, beat, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.on!.fine, level, beat, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, icon: overlay.icon, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);

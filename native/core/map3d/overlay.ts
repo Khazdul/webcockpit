@@ -172,6 +172,7 @@ void main() {
   }
 }
 
+const YOU = -1;
 class Walker {
   seen = 0;
   readonly gait = new Gait();
@@ -207,7 +208,9 @@ export class Overlay {
   private readonly walkers = new Map<number, Walker>();
   private turn = 0;
   readonly counts = { tokens: 0, plus: 0, arcs: 0, hp: 0 };
-  /** The player's own place on the ground, as it is drawn now. */
+  /** Where one's own icon is: it hops from room to room. */
+  icon: [number, number, number] | null = null;
+  /** What the land has of one (the lantern's light, the grass that bows): it glides after the icon, with the view. */
   you: [number, number, number] | null = null;
 
   readonly symbols: Symbols;
@@ -344,7 +347,7 @@ void main() {
     this.covers = style.covers ?? (() => true);
     yield* this.labels.setWorld(o, heightOf ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
     this.walkers.clear();
-    this.you = null;
+    this.you = this.icon = null;
   }
   setTokenSource(src: TokenImageSource | null): void {
     this.tokenSrc = src;
@@ -370,9 +373,9 @@ void main() {
 
   /** Where one's own icon is. */
   private get self(): { x: number; y: number } | undefined {
-    return this.you ? { x: this.you[0], y: this.you[1] } : undefined;
+    return this.icon ? { x: this.icon[0], y: this.icon[1] } : undefined;
   }
-  /** The characters walk on; true while one does. Before the frame's drawing: `you` is where the lantern is. */
+  /** The characters walk on; true while one does. Before the frame's drawing. */
   walk(scene: Scene, dt: number, lift: number, own: Stride): boolean {
     this.lift = lift;
     if (!this.world) return false;
@@ -386,7 +389,7 @@ void main() {
       const time = w.gait.step(w.room !== room, dt);
       w.room = room;
       w.seen = this.turn;
-      // As the view goes (camera.ts), so that one's own icon keeps its place on the screen.
+      // As the view goes (camera.ts).
       w.sx.step(tx, time, Math.min(0.1, dt));
       w.sy.step(ty, time, Math.min(0.1, dt));
       if (Math.hypot(tx - w.x, ty - w.y) < 0.004) {
@@ -395,8 +398,11 @@ void main() {
       } else on = true;
       return w;
     };
-    if (this.valid(scene.room)) this.you = [own.x, own.y, this.height(scene.room, own.x, own.y)];
-    else this.you = null;
+    if (this.valid(scene.room)) {
+      const w = go(YOU, scene.room);
+      this.you = [w.x, w.y, this.height(scene.room, w.x, w.y)];
+      this.icon = [own.x, own.y, this.height(scene.room, own.x, own.y)];
+    } else this.you = this.icon = null;
     for (const m of scene.members) if (this.valid(m.room)) go(m.id, m.room);
     for (const [id, w] of this.walkers) if (w.seen !== this.turn) this.walkers.delete(id);
     return on;
@@ -431,9 +437,9 @@ void main() {
       for (const r of m.rooms) if (this.valid(r)) this.square(r, rgb(m.color), m.alpha, LIFT);
     }
     others(ribbons, (room, x, y) => this.height(room, x, y) + LIFT);
-    if (this.valid(scene.room) && this.you) {
+    if (this.valid(scene.room) && this.icon) {
       const c = rgb(scene.color);
-      const [x, y] = this.you;
+      const [x, y] = this.icon;
       // (Round the room at once, in the first picture; the icon is in it a moment later.)
       const [rx, ry] = [map.x[scene.room]! + 0.5, map.y[scene.room]! + 0.5];
       const ring: number[] = [];
@@ -444,7 +450,7 @@ void main() {
       }
       ribbons.line(ring, this.look.ring ?? c, scene.located ? 0.9 : 0.4, 0.05, 1.8, false, true);
       if (scene.path.length) {
-        const pts: number[] = [x, y, this.you[2] + LIFT];
+        const pts: number[] = [x, y, this.icon[2] + LIFT];
         let from = [x, y, map.z[scene.room]!];
         for (const r of scene.path) {
           if (!this.valid(r)) continue;

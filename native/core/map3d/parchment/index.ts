@@ -1210,7 +1210,7 @@ void main() {
   /** The signs of the room one stands in, between the arrows round the seal: the lower corners first. */
   private own(f: Frame, floor: Floor): void {
     const o = this.world!;
-    const { cam, you } = f;
+    const { cam, icon: you } = f;
     const c = you ? (Math.floor(you[1]) - o.y0) * o.w + Math.floor(you[0]) - o.x0 : -1;
     const room = floor.room[c] ?? -1;
     if (!you || room < 0) return void (this.mine = null);

@@ -11,6 +11,8 @@
   and left, for they made it trail by 0.7 room.
 - **The land glides after it** (`Gait`, `Spring`): evenly, softly round corners and to rest, never back. So the icon is up to 1.8 rooms ahead of the middle. Where the
   rooms are large in the picture the glide is quicker (`AHEAD`), or the icon would leave it.
+- **What the land has of one glides too** (`Frame.you`: the lantern's light, the lamp over the parchment, the grass that bows, the opening in the fog); only the
+  icon (`Frame.icon`) and its ring hop. With the icon the light jumped sideways at every step.
 - **The room is marked at once**: the ring lies round it in the first picture after the line, and the icon is there a moment later.
 - **The real pace**, from a run of 144 minutes with its times (2206 steps that follow on another): the game lets one through every quarter of a second.
   Riding, and on foot outdoors: 0.5 s a room (middle half 0.49 to 0.51). Tunnels, towns, shallows: 0.25 s. Indoors and caverns: 0.25 or 0.5. None under 0.2 s: 8 rooms a second, which
