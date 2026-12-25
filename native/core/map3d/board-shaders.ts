@@ -154,10 +154,12 @@ void main() {
   // The body of the piece below the tile that is set in it.
   float lip = 0.034;
   float body = smoothstep(lip - 0.004, lip + 0.004, vDown);
-  // (High land shows its layers.)
-  float bed = vP.z * 11.0 + 0.7 * noise(vP.xy * 1.7);
-  vec3 core = uCore * (0.8 + 0.4 * noise(vec2((vP.x + vP.y) * 40.0, vP.z * 160.0))) * (0.72 + 0.56 * hash(vec2(floor(bed), 3.0))) * (1.0 - 0.35 * smoothstep(0.12, 0.0, fract(bed)) * smoothstep(20.0, 60.0, uHere.z));
-  a = mix(a, core, body);
+  if (body > 0.0) {
+    // (High land shows its layers.)
+    float bed = vP.z * 11.0 + 0.7 * noise(vP.xy * 1.7);
+    vec3 core = uCore * (0.8 + 0.4 * noise(vec2((vP.x + vP.y) * 40.0, vP.z * 160.0))) * (0.72 + 0.56 * hash(vec2(floor(bed), 3.0))) * (1.0 - 0.35 * smoothstep(0.12, 0.0, fract(bed)) * smoothstep(20.0, 60.0, uHere.z));
+    a = mix(a, core, body);
+  }
   float bevel = 1.0 - smoothstep(0.75, 0.98, n.z);
   a = mix(a, a * 0.8 + uEdge * 0.16, bevel * (1.0 - body) * smoothstep(18.0, 46.0, uHere.z));
   float out_ = uHere.x * (1.0 - vInside);
@@ -198,7 +200,7 @@ void main() {
     c += a * vec3(2.1, 1.02, 0.36) * min(warm, 1.2) * dusk;
   }
   c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel * smoothstep(20.0, 48.0, uHere.z)); // (under half a dot wide it would flicker)
-  if (n.z > 0.9 && !water) c = wetted(c, vP, out_ * (0.25 + 0.65 * pool(vP.xy)), shade);
+  if (uSky.x > 0.01 && n.z > 0.9 && !water) c = wetted(c, vP, out_ * (0.25 + 0.65 * pool(vP.xy)), shade);
   if (water && n.z > 0.9) {
     // Water: a little of the sky in it.
     vec2 w = vP.xy * 5.0;
@@ -696,7 +698,7 @@ void main() {
   }
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;
-  c = wetted(c, vP, on_ * (0.35 + 0.65 * pool(vP.xy)), 1.0 - dark);
+  if (uSky.x > 0.01) c = wetted(c, vP, on_ * (0.35 + 0.65 * pool(vP.xy)), 1.0 - dark);
   c = mix(c, uMist.rgb * 0.5, smoothstep(2.2, 5.0, far));
   o = vec4(fogged(misted(shown(c), vP, 1.0), vP), 1.0);
 }`);
