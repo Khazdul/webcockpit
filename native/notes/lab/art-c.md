@@ -189,7 +189,7 @@ where a dot is darker for it or the light has an edge on even land.
 
 ## Clouds' shadows, foam, rings (the owner's answers about what moves)
 
-- Clouds' shadows (`CLOUD_GLSL`): about 20 % darker on the screen where it was 41 %, over a wider rim; same drift. Most in one second: 13 % for 37 %.
+- Clouds' shadows: only a little fainter than they were (0.55 for 0.62), the same shape, edges and drift. Half as dark with wider rims was tried, and the owner found far too much taken away.
 - Foam along shores (dusk/ground.ts, `lace`): it goes to and fro three quarters as far and a little slower, 13 % fainter. Where the water is white nothing is changed.
 - A fish's rings (`Puff.RING`, `rings`, `FISH`): three on one quad, coming in softly, each slower, thinner and fainter the farther out, up to 0.78 rooms in up to 8.5 s (at most some 10 levels over the still water, where the first try had 40), bent and broken by the
   ripples, none on the shore, taken along by a stream. Where one came up it stays when the view goes. Fish begin only while something else moves the picture (birds, smoke); one
