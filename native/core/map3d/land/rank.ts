@@ -149,6 +149,27 @@ export class Blocks {
   }
 }
 
+const turned = new WeakMap<Float32Array, Float32Array>();
+/**
+ * Every triangle goes round against the clock as one looks at the side its normals point out of, so that its back need not be drawn
+ * (CULL_FACE): of what is closed half are backs. `each` numbers a corner: its place, its normal, and what more there is.
+ */
+export function turnedOut(d: Float32Array, each: number): Float32Array {
+  let out = turned.get(d);
+  if (out) return out;
+  out = d.slice();
+  for (let i = 0; i < d.length; i += each * 3) {
+    const at = (k: number, j: number): number => d[i + k * each + j]!;
+    const [ux, uy, uz, vx, vy, vz] = [at(1, 0) - at(0, 0), at(1, 1) - at(0, 1), at(1, 2) - at(0, 2), at(2, 0) - at(0, 0), at(2, 1) - at(0, 1), at(2, 2) - at(0, 2)];
+    const n = (j: number): number => at(0, 3 + j) + at(1, 3 + j) + at(2, 3 + j);
+    if ((uy * vz - uz * vy) * n(0) + (uz * vx - ux * vz) * n(1) + (ux * vy - uy * vx) * n(2) >= 0) continue;
+    out.set(d.subarray(i + each * 2, i + each * 3), i + each);
+    out.set(d.subarray(i + each, i + each * 2), i + each * 2);
+  }
+  turned.set(d, out);
+  return out;
+}
+
 /** Corners that are the same are one, `each` numbers a corner: the card then works each out once. */
 export function joined(d: Float32Array, each: number): Joined {
   let j = done.get(d);
