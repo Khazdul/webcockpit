@@ -43,13 +43,18 @@ void main() {
   vec3 rock = mix(vec3(0.105, 0.102, 0.105), vec3(0.235, 0.215, 0.195), strata * 0.65 + n3 * 0.35);
   rock = mix(rock, vec3(0.17, 0.135, 0.1), 0.35 * smoothstep(0.5, 0.75, n1));
   // (Lichen and rust in it: grey is land without rooms, grey.ts.)
-  rock *= soil.rock * mix(vec3(1.10, 1.0, 0.80), vec3(1.0, 1.02, 0.74), smoothstep(0.42, 0.62, n2));
+  // (Red rock has its own warmth and takes little more.)
+  rock *= soil.rock * mix(mix(vec3(1.10, 1.0, 0.80), vec3(1.0, 1.02, 0.74), smoothstep(0.42, 0.62, n2)), vec3(1.0, 1.0, 1.06), 0.8 * smoothstep(1.15, 1.6, soil.rock.r / soil.rock.b));
   float bare = smoothstep(0.45, 1.0, steep + (n3 - 0.5) * 0.7);
   vec3 c = grass * l.w[0] + brush * l.w[1] + floor_ * l.w[2] + mix(heath, rock, bare * 0.8) * l.w[3];
   vec3 alp = mix(rock, heath * 0.85, 0.45 * (1.0 - bare) * smoothstep(0.35, 0.6, n2));
   // Snow lies high and where it is not too steep.
   float snow = smoothstep(3.9, 5.2, g.x + (n2 - 0.5) * 2.4) * smoothstep(1.5, 0.7, steep + (n3 - 0.5) * 0.5);
-  alp = mix(alp, vec3(0.62, 0.67, 0.74) * (0.9 + 0.2 * n3), snow);
+  // The rock breaks through it on the ridges and in layers where it is steep.
+  float through = smoothstep(0.35, 0.85, steep + (strata - 0.5) * 0.9 + (n3 - 0.5) * 0.4);
+  // (Stony ground there, not pasture: a mountain's own slopes are no dunes.)
+  alp = mix(alp, rock * mix(0.8, 1.25, n4), 0.6 * smoothstep(0.35, 0.8, strata * 0.6 + n3 * 0.4));
+  alp = mix(alp, vec3(0.62, 0.67, 0.74) * (0.9 + 0.2 * n3), snow * (1.0 - 0.8 * through));
   c += alp * l.w[4];
   c = mix(c, mix(rock, heath, 0.35 * n2) * 0.85, 0.9 * smoothstep(0.04, 0.3, l.rock + (n3 - 0.5) * 0.12));
   // A town's ground: its stones are laid near by (ground.ts); here their colour, and the earth trodden over them.

@@ -4,6 +4,7 @@
 // roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
 // text's own picture never waits long for the card.
 
+import { markRifts } from './rift';
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
@@ -112,7 +113,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 47;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);
@@ -344,6 +345,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
     }
   }
+  markRifts(o, sides);
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);

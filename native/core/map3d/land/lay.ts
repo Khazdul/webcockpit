@@ -2,7 +2,8 @@
 // painting of the ground reads it from the cells' fourth byte (bake.ts), and what
 // grows there goes by it (grow.ts).
 
-import { LANDS } from '../atlas-lands';
+import { landOf } from '../atlas';
+import { type Ground, LANDS } from '../atlas-lands';
 import type { Slow } from '../slow';
 import { BUILDING, OUTSIDE, T, type World, isWet } from '../world';
 import { chance } from './grow';
@@ -18,6 +19,11 @@ const MARSH = /\b(marsh\w*|swamp\w*|bogs?|boggy|mires?|fens?|quagmire|wetlands?|
 const RUNS = /\b(rivers?|streams?|brooks?|fords?|creeks?|tributary|riverbank|riverside|banks?|rapids|falls?|lake|shores?)\b/i;
 /** Words of a shore where reeds stand. */
 export const REEDS = /\b(reeds?|rushes|cattails?|bulrush\w*|sedges?)\b/i;
+
+/** What parts two rooms of open ground with no way between, as each land has it: a hedge, a bank of turf (both dusk/yards.ts), tall grass, or some bushes. */
+export type Edge = 'hedge' | 'bank' | 'grass' | 'bushes';
+const EDGES: Partial<Record<Ground, Edge>> = { farmland: 'hedge', downs: 'bank', heath: 'bank', stony: 'bank', prairie: 'grass', 'dry grass': 'grass', marsh: 'grass', sand: 'grass' };
+export const edgeOf = (o: World, r: number): Edge => EDGES[landOf(o.atlas, r).ground] ?? 'bushes';
 
 /** What is grown there. Most that the map calls a field is grass: only these are tilled. */
 const CROPS: readonly (readonly [RegExp, number])[] = [
