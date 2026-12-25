@@ -8,7 +8,6 @@ import { Bits } from '../bits';
 import { Program, Quads, full } from '../gl';
 import { type Ledge, type Side, ledges, sides } from '../ledges';
 import { type SkyState, mix3, times } from '../state';
-import { bandK } from '../../../../src/weather/worker/band';
 import { clamp, sst } from '../../../../src/weather/worker/env';
 
 /** A depth's: how far apart (px), a flake's radius, its speed (px/s), strength, how much the wind takes it, how far it sways (cells). */
@@ -220,14 +219,14 @@ export class Snow implements Pass {
         const [u, v] = [i / n, (i + 1) / n];
         const x = p.x0 + (p.x1 - p.x0) * u;
         // (The band on the left stays the page.)
-        const k = bandK(x, W);
+        const k = s.bandK(x);
         if (k < 0.05) continue;
         this.quads.push(x, p.y0 + (p.y1 - p.y0) * u, p.x0 + (p.x1 - p.x0) * v, p.y0 + (p.y1 - p.y0) * v, p.nx, p.ny, a * k, b * k);
       }
     }
     this.packP.use(d, { uCol: col, uUnder: times([col[0] * 0.62, col[1] * 0.72, col[2] * 0.88], 1), uK: this.lies * 0.94 });
     this.quads.draw();
-    this.bits.draw(d, col, 0.85, (x) => bandK(x, W));
+    this.bits.draw(d, col, 0.85, s.bandK);
     return true;
   }
 }

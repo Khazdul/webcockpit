@@ -181,10 +181,14 @@ interface Shot {
   parts?: boolean;
   /** A hand turns the view to and fro for so many seconds: pictures a second, how long each took, the dots there was time for (pace.ts); then how long until all are there. */
   turn?: number;
+  /** The page does not show it meanwhile: laying it out costs the card as well, as the app's window does. */
+  unseen?: boolean;
   /** And the picture kept is one of those from the turning, not one at rest. */
   turned?: boolean;
   /** Draws so many frames and says how long the card had each pass of them (./passes.ts). */
   passes?: number;
+  /** Those are of a view that a hand turns, with so many of the dots each way (pace.ts). */
+  coarse?: number;
   /** Ways to draw it that take turns meanwhile: `globalThis.TRY` says which. */
   tries?: string[];
   /** The scale changes too, picture by picture. */
@@ -497,37 +501,49 @@ Object.assign(window, {
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
     let moved = 0; // (Every picture is of another view: one that is as the last is not drawn anew.)
-    const parts = o.passes ? await (o.tries ? passesOf(gl, o.passes, o.tries, () => r.render({ ...view, x: view.x + (moved += 0.01) })) : passes(gl, o.passes, () => r.render({ ...view, x: view.x + (moved += 0.01) }))) : null;
+    const draw = (): void => {
+      if (o.coarse) (r as unknown as { pace: { coarse: number } }).pace.coarse = Number((globalThis as { TRY?: string }).TRY) || o.coarse, r.still = false, r.turn((moved * 100) % 40 < 20 ? 4 : -4, 0);
+      r.render({ ...view, x: view.x + (moved += 0.01) });
+    };
+    const parts = o.passes ? await (o.tries ? passesOf(gl, o.passes, o.tries, draw) : passes(gl, o.passes, draw)) : null;
+    if (o.coarse) r.still = true;
     const lines = o.lines ? contrast(view) : null;
     let turning = {};
     if (o.turn) {
       const inner = r as unknown as { pace: { coarse: number }; moving: boolean };
       r.still = false;
       const took: number[] = [];
+      const own: number[] = [];
+      // (Those for which the shadows were drawn anew, too.)
+      const anew: number[] = [];
+      const sun = (r as unknown as { on: { style: { sun?: { has: unknown } } } }).on.style.sun;
       const coarse: number[] = [];
       const one = (): void => {
-        const a = performance.now();
+        const a = performance.now(), had = sun?.has;
         r.render(view);
+        own.push(performance.now() - a);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         const ms = performance.now() - a;
         r.took(ms);
-        took.push(ms);
+        (sun?.has === had ? took : anew).push(ms);
         coarse.push(inner.pace.coarse);
       };
+      if (o.unseen) canvas.style.display = 'none';
       const from = performance.now();
       for (let to = 1; performance.now() - from < o.turn * 1000; to = Math.floor((performance.now() - from) / 500) % 2 ? -1 : 1) {
         r.turn(4 * to, 0);
         one();
         await new Promise((f) => setTimeout(f, 0));
       }
-      const pictures = took.length / ((performance.now() - from) / 1000);
+      const pictures = (took.length + anew.length) / ((performance.now() - from) / 1000);
+      canvas.style.display = '';
       const last = performance.now();
       if (!o.turned) {
         while (inner.moving && performance.now() - last < 3000) (r.render(view), gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), await new Promise((f) => setTimeout(f, 4)));
         r.still = true;
       }
       const s = [...took].sort((a, b) => a - b);
-      turning = { pictures: pictures.toFixed(0), half: s[s.length >> 1]!.toFixed(1), slowest: s[Math.floor(s.length * 0.95)]!.toFixed(1), coarse: coarse.filter((_, i) => i % Math.ceil(coarse.length / 12) === 0).map((c) => c.toFixed(2)).join(' '), least: Math.min(...coarse.slice(coarse.length >> 1)).toFixed(2), sharp: Math.round(performance.now() - last) };
+      turning = { pictures: pictures.toFixed(0), half: s[s.length >> 1]!.toFixed(1), anew: anew.map(Math.round).join(' '), processor: own.sort((a, b) => a - b)[own.length >> 1]!.toFixed(1), slowest: s[Math.floor(s.length * 0.95)]!.toFixed(1), coarse: coarse.filter((_, i) => i % Math.ceil(coarse.length / 12) === 0).map((c) => c.toFixed(2)).join(' '), least: Math.min(...coarse.slice(coarse.length >> 1)).toFixed(2), sharp: Math.round(performance.now() - last) };
     }
     let rest = {};
     if (o.rest) {

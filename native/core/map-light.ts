@@ -32,8 +32,8 @@ function late(left: number, month: number): number {
 /** One sees nothing so. */
 const BLIND: ReadonlySet<string> = new Set(['sleeping', 'stunned', 'incapacitated', 'dying']);
 const fiftieths = (x: number): number => Math.round(x * 50) / 50;
-/** The grey before the sun, `left` ms before the day. */
-const dawn = (left: number): number => Math.min(1, Math.max(0, 1 - left / TURN_MS)) * 0.6;
+/** The light before the sun, `left` ms before the day: whole when the day begins, as in the sky behind the text (sunturn.ts). */
+const dawn = (left: number): number => Math.min(1, Math.max(0, 1 - left / TURN_MS));
 
 /** The hour while the client does not know the date: by what the game has said, and a day like any other before it has said a thing. */
 function unclocked(h: Readonly<HeardSky>, phase: number, now: number): Pick<SkyNow, 'sun' | 'day' | 'moon' | 'moonU' | 'late'> {

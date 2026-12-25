@@ -35,7 +35,7 @@ import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { bodyOf, DEEP, nearTrees, onHeart } from './dusk/trees';
-import { GLINT_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
+import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
 const TILED = /* glsl */ `
@@ -608,7 +608,7 @@ class Land implements Style {
     this.shelf = h.shelf ?? null;
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
-    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL + ROCK_GLSL + FLOOR_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
+    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL + ROCK_GLSL + FLOOR_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + GLITTER_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs),
@@ -637,7 +637,7 @@ class Land implements Style {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
     const ship = this.grown?.ship.get(room);
-    if (ship && ship !== 'quay') return SHIP_UP[ship === 'mid' ? 0 : 1];
+    if (ship && ship !== 'quay') return SHIP_UP[ship === 'deck' ? 1 : 0];
     if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
@@ -698,7 +698,7 @@ class Land implements Style {
     yield* this.dusk.finish(o, land.spots);
     part('weather, life');
     yield* this.weather.setWorld(o);
-    yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
+    yield* this.life.setWorld(o, grown, this.dusk);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     part('cells');
@@ -740,7 +740,8 @@ class Land implements Style {
     const blocks = this.blocks!;
     const view = blocks.seen(cam);
     const seen = view.blocks;
-    const sheetOf = this.sheets[px > 30 ? 0 : px > 20 ? 1 : 2]!;
+    // (Four squares a room only near by: the light is of each dot's own slope, and a triangle of a few dots costs the card as much as one of twenty.)
+    const [sheetOf, darkOf] = [this.sheets[px > 60 ? 0 : px > 26 ? 1 : 2]!, this.sheets[px > 60 ? 0 : px > 30 ? 1 : 2]!];
     // Fewer and larger trees as one rises.
     const share = shareAt(px);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
@@ -765,7 +766,8 @@ class Land implements Style {
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, blocks.patches(all.blocks, null));
+      // (Never finer than what is drawn, or the land throws shadows on itself.)
+      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), darkOf, blocks.patches(all.blocks, null));
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         this.dusk.sight.set(setFog(pick(this.dark, t).use(), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
@@ -795,7 +797,7 @@ class Land implements Style {
     const leafy = cam.scale > LEAFY;
     // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
     const leaves = (cam.scale - LEAFY) / (LEAVES - LEAFY);
-    const [tufts, thins] = [Math.min(1, Math.max(0, leaves * 1.7)), Math.min(1, Math.max(0, leaves * 2 - 1))];
+    const [tufts, thins] = [Math.min(1, Math.max(0, leaves * 1.4)), Math.min(1, Math.max(0, leaves * 2 - 1))];
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
@@ -823,7 +825,7 @@ class Land implements Style {
     }
     this.backs(false);
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
-    this.dusk.draw(what, common);
+    this.dusk.draw(what, (p) => common(p).tex('uPaint', 4, b.paint));
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within).tex('uPaint', 4, b.paint);
     this.stairs.draw(view);
@@ -846,7 +848,7 @@ class Land implements Style {
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)
     const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
-    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known);
+    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known, b.far, this.grey);
     if (less < 1) lives = Math.min(lives, Math.max(66, this.life.draw(f, null)));
 
     // (Under what is laid on the ground: a way through the mist is still seen.)

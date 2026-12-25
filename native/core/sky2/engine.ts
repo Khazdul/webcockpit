@@ -60,6 +60,9 @@ const LEAST_Q = 0.35;
 /** A picture may take the card so long, ms: over it the quality goes down. */
 const BUSY_MS = 13;
 
+/** The shaders' clock starts anew after so long, s: what moves jumps then, once in a whole day of drawing. (A float still has it to 1/128 s.) */
+const DAY = 86400;
+
 /** The brightest that anything behind the game's text comes near (linear light). sky-sheet.mjs holds all to it. */
 const BEHIND_TEXT = 0.012;
 
@@ -156,7 +159,7 @@ void main() {
     vec3 s = pow(c.rgb, vec3(2.2)); float l = luma(s);
     // Dark places stay, bright ones come down to one and the same dim light: nothing in it to read.
     float m = pow(uMost / (l + uMost), 1.0 / 2.2);
-    c *= mix(1.0, m, k);
+    c *= mix(1.0, m, k) * (1.0 - uClear * k);
   }
   o = c;
 }`, undefined, ['uAll']);
@@ -251,10 +254,9 @@ void main() {
       this.each('lay', (p) => p.lay?.(s));
     }
     const reach = this.host.reach?.();
-    if (reach) s.reach.rows(reach, s.geom.H);
+    if (reach) (s.reach.clear = s.clear), s.reach.rows(reach, s.geom.H);
     s.step(now, dt);
     this.veil = this.gone ? Math.max(0, this.veil - dt / GONE_S) : Math.min(1, this.veil + dt / GONE_S);
-    if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
     this.each('step', (p) => {
       p.step?.(s, dt);
       this.wants.set(p, s.roof === 1 && !p.inside ? 0 : p.wants(s));
@@ -312,7 +314,7 @@ void main() {
     d.no++;
     d.left = {};
     d.values = {
-      uSize: [W, H], uTime: s.T % 7200, uBand: s.band, uText: [s.geom.out.x + 82 * s.geom.cell.w, s.geom.out.x + s.geom.out.w],
+      uSize: [W, H], uTime: s.T % DAY, uBand: s.band, uClear: (s.reach.clear = s.clear), uText: [s.geom.out.x + 82 * s.geom.cell.w, s.geom.out.x + s.geom.out.w],
       uLight: [s.light.x, s.light.y, s.light.k], uLightCol: s.light.color, uAmbient: s.ambient,
       uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], 'uReach[0]': s.reach.now, uDark: s.spell,
     };

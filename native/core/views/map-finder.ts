@@ -135,6 +135,8 @@ export class MapFinder {
   private abouts = 0;
   /** What is done when the room is known, instead of its card. */
   private then: ((a: About | null) => void) | null = null;
+  /** It is the card that comes, and it takes the keys. */
+  private opens = false;
 
   constructor(private readonly env: FinderEnv) {}
 
@@ -369,9 +371,10 @@ export class MapFinder {
 
   // ------------------------------------------------------------ the room card
 
-  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void): void {
+  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void, opens = false): void {
     this.close(true);
     this.then = then ?? null;
+    this.opens = opens;
     this.env.hush();
     this.env.say({ t: 'about', n: ++this.abouts, at });
   }
@@ -399,7 +402,21 @@ export class MapFinder {
   }
   /** Something was pressed that waits for what the map's thread finds. */
   get hurried(): boolean {
-    return this.open && this.hasty.length > 0;
+    return (this.open && this.hasty.length > 0) || (this.opens && this.then !== null);
+  }
+  /** Nobody waits for it any more: the search or the card goes, the input line has the keys again, and an answer
+      that comes now does nothing. */
+  giveUp(): void {
+    if (!this.hurried) return;
+    if (this.opens && this.then) {
+      this.then = null;
+      this.abouts++;
+    }
+    this.asked++;
+    this.shut();
+    this.env.focus(null);
+    this.env.sys('The map did not answer in time. What you typed since then is in the input line, not sent.');
+    this.env.changed();
   }
   /** A card is on its way or there: the map is to be seen. */
   get wanted(): boolean {
@@ -562,7 +579,7 @@ export class MapFinder {
           const pin = PINS.find((p) => p === more[0]!.toLowerCase());
           env.own.set(a.room, a.key, { text: pin ? rest.slice(pin.length).trim() : rest, ...(pin ? { pin } : {}) });
           env.sys(`Noted on ${a.name}.`);
-        });
+        }, !rest);
       default:
         return this.look(args);
     }

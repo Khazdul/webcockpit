@@ -246,6 +246,47 @@ it('Enter twice at the room one stands in gives the game its line back', () => {
   expect([f.searching, told('way').length]).toEqual([false, 0]);
   expect(focus).toHaveBeenLastCalledWith(null);
 });
+it('has the keys wait for a note\'s card, but not for ever, and not for a note that is written already', () => {
+  const said: { t: string; n?: number }[] = [];
+  const focus = vi.fn();
+  const own = { in: () => undefined, set: vi.fn() };
+  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, hush: () => {}, changed: () => {}, sys: () => {}, own } as unknown as FinderEnv);
+  const answer = (): void => f.take({ t: 'about', n: said.at(-1)!.n!, about: { room: 5, key: 'k', name: 'A Room' } } as never);
+  f.command('note');
+  expect(f.hurried).toBe(true);
+  answer();
+  expect([f.hurried, f.listOpen]).toEqual([false, true]);
+  expect(focus).toHaveBeenCalledTimes(1);
+  f.closeList();
+  f.command('note trolls');
+  expect(f.hurried).toBe(false);
+  answer();
+  expect(own.set).toHaveBeenCalled();
+  f.command('note');
+  f.giveUp();
+  expect([f.hurried, f.wanted]).toEqual([false, false]);
+  answer();
+  expect(f.listOpen).toBe(false);
+  expect(focus.mock.calls.slice(1)).toEqual([[null]]);
+});
+it('a search the map does not answer in time goes, and a late answer does nothing', () => {
+  const said: { t: string; n?: number }[] = [];
+  const [focus, sys] = [vi.fn(), vi.fn()];
+  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, hush: () => {}, changed: () => {}, tip: () => {}, sys } as unknown as FinderEnv);
+  f.command('inn');
+  const { n } = said.findLast((m) => m.t === 'seek')!;
+  f.giveUp();
+  expect(f.searching).toBe(true); // (nothing was pressed: nobody waits)
+  f.onField(0, { type: 'submit', text: 'inn' } as never);
+  expect(f.hurried).toBe(true);
+  f.giveUp();
+  expect([f.hurried, f.searching]).toEqual([false, false]);
+  expect(focus).toHaveBeenLastCalledWith(null);
+  expect(sys).toHaveBeenCalledTimes(1);
+  const before = said.length;
+  f.take({ t: 'sought', n, hits: [], total: 0, rooms: [], here: null, by: null } as never);
+  expect([said.length, f.searching]).toEqual([before, false]);
+});
 it('does not open where the map cannot be seen', () => {
   const said = vi.fn();
   const f = new MapFinder({ show: () => false, say: said, focus: said } as unknown as FinderEnv);

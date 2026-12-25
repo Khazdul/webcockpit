@@ -101,7 +101,7 @@ void main() {
 const SHOWN = `${VIEW}
 uniform sampler2D uWas, uNow;
 uniform vec4 uGone;      // how far the wind has moved them since each key (x, z)
-uniform float uMix, uPart, uAll, uMost;
+uniform float uMix, uPart, uAll, uMost, uFoot;
 uniform vec3 uLit, uShade, uAir;
 vec4 key(sampler2D s, vec3 q, vec2 gone) {
   vec3 r = q - vec3(gone.x, 0.0, gone.y);
@@ -116,6 +116,9 @@ void main() {
   if (d.y < 0.012 || b < 0.004) { o = vec4(0.0); return; }
   vec3 q = d * MID / d.y;
   vec4 k = mix(key(uWas, q, -uGone.xy), key(uNow, q, -uGone.zw), uMix);
+  // Where they cover all they thin out downwards, ragged, into the falling rain and snow: no level line with nothing under it.
+  float low = (uHorizon.x - p.y) / uHorizon.x + (noise(vec2(p.x * 0.0011 - uWind.z * 0.0003, p.y * 0.0006 + 0.3)).r - 0.5) * 0.55;
+  k *= 1.0 - uFoot * (1.0 - smoothstep(0.02, 0.62, low));
   if (k.a < 0.003) { o = vec4(0.0); return; }
   vec3 v = k.rgb / k.a;
   float sun = v.r * v.r * 2.4, sky = v.g * v.g;
@@ -249,7 +252,7 @@ export class Clouds implements Pass {
     const air: Rgb = t ? mix3(times(s.ambient, 0.5), times(s.sun.color, 0.5), t.palette * 0.45) : times(s.ambient, 0.55);
     this.shown.use(d, {
       uHorizon: horizon, uGone: [this.far.x - was.x, this.far.z - was.z, this.far.x - now.x, this.far.z - now.z], uMix: sst(0, STRIPS, this.strip), uPart: PART,
-      uAll: s.out * (1 - 0.3 * s.mix.fog) * sst(0.01, 0.12, s.cover), uLit: times(t ? s.light.color : mix3(s.light.color, [1, 1, 1], 0.6 * s.day), Math.max(dayLit, nightLit)), uShade: shade, uAir: air, uMost: MOST,
+      uAll: s.out * (1 - 0.3 * s.mix.fog) * sst(0.01, 0.12, s.cover), uLit: times(t ? s.light.color : mix3(s.light.color, [1, 1, 1], 0.6 * s.day), Math.max(dayLit, nightLit)), uShade: shade, uAir: air, uMost: MOST, uFoot: sst(0.45, 0.9, g),
     }, [was.pic.tex, now.pic.tex]);
     full(pic);
     d.left.clouds = pic;

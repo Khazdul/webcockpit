@@ -1,7 +1,6 @@
 // What the graphics card's compiler makes of the 3D map's programs (Intel, Mesa): node tools/map3d/simd.mjs <style> [out.json]
 // or node tools/map3d/simd.mjs <list.json> ([name, vertex, fragment][]). For each: v or f, how many corners or dots at once
 // (a fragment program with no SIMD16 is slow for its size: it needs too many registers), instructions, cycles, spills, sends.
-// (A program that is the same as one before it is not built again: then the names after it are one off. Look at the sizes.)
 // The first way writes the programs' sources to out.json, to be changed and tried in the second. No card time to speak of.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
@@ -66,7 +65,7 @@ for (const m of r.stderr.matchAll(/Native code for unnamed (\w+) shader GLSL(\d+
   if (m[2]) by.set(+m[2], (at = by.get(+m[2]) ?? [])), (at.kind = m[1][0]);
   else at.push(`${at.kind} ${m[3]} ${m[4]}i ${m[6]}c ${m[7]} ${m[8]}s`);
 }
-// (Those of the browser itself come first.)
+// (The browser builds some small ones of its own before and after: they are left out, and where the count does not come out even no names are given.)
 const names = JSON.parse(fs.readFileSync(list, 'utf8')).map(([n]) => n);
-const ids = [...by.keys()].sort((a, b) => a - b).slice(-names.length);
-names.forEach((n, i) => console.log(n.padEnd(12), [...new Set(by.get(ids[i]))].join(' | ')));
+const own = [...by].sort(([a], [b]) => a - b).filter(([, l]) => l.some((s) => +/ (\d+)i /.exec(s)[1] > (out || !what.endsWith('.json') ? 0 : 150)));
+own.forEach(([, l], i) => console.log((own.length === names.length ? names[i] : '?').padEnd(12), [...new Set(l)].join(' | ')));

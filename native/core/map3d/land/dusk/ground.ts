@@ -5,6 +5,7 @@
 import { RIFT_GLSL } from '../rift';
 import { ROCKS } from '../bake';
 import { DUSK_GLSL } from './glsl';
+import { SILL_GLSL } from './bridges';
 import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
@@ -75,6 +76,11 @@ bool flagged(vec2 uv) {
 const bool WILD = ${has === Has.ALL}; // rock, chasms
 const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
+// Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it. (a: what col was lit from.)
+vec3 snowLit(vec3 col, vec3 a, float sh) {
+  float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
+  return snowy > 0.0 ? mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy) : col;
+}
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
   vec4 d1 = tiled(mat2(0.36, 0.1, -0.1, 0.36) * vP.xy), d2 = tiled(mat2(1.25, 0.83, -0.83, 1.25) * vP.xy), d3 = tiled(mat2(2.6, -4.4, 4.4, 2.6) * vP.xy);
@@ -213,8 +219,9 @@ void main() {
     r = mix(r, vec3(0.128, 0.122, 0.110) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
     r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a) + (lastLight(r, n, g.a) + flashed(r, n, vP)) * (1.0 - 0.7 * hole);
-    // (Bare stone takes little of the night's blue.)
-    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x);
+    // (Bare stone takes little of the night's blue; snow on it all of it.)
+    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x * (1.0 - min(1.0, uWeather.y * 1.1)));
+    low = snowLit(low, r, sunAt(vP, n));
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (WILD && k.b == 3) {
@@ -301,9 +308,7 @@ void main() {
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
-    // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it.
-    float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
-    if (snowy > 0.0) col = mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy);
+    col = snowLit(col, a, sh);
     // Light that comes back from the sunny side over, on what is steep: a mountain's shade is no hole.
     col += a * uSunCol * vec3(0.105, 0.100, 0.095) * (smoothstep(0.35, 1.3, length(g.yz)) * (1.0 - sh) * smoothstep(0.1, 0.4, uSunDir.z) * (1.0 - uNow.x));
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
@@ -322,7 +327,7 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       float g_ = rift(at, 0.0);
       if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
-      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.92), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
       if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), vP), smoothstep(0.49, 0.53, g_));
     }
 `}    // The light of the windows on the street.
@@ -361,9 +366,11 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       // By the hour: a low sun strews its light over all of it.
       float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
       vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
+      // What glitters: the two ripples against each other; in a stream the one goes with it.
+      float sparks = mix(rip2.b, fine.b * 0.6 + big.b * 0.4, 0.7 * smoothstep(0.08, 0.4, pace)) * 0.7 + rip2.a * 0.3 + ripple.b * 0.7 + ripple.a * 0.3;
       float glint = 0.0;
-      if (uNow.x < 0.98 && uPx > 18.0) glint = 0.13 * glints(vP.xy + wn.xy * 0.03, normalize(uSunDir.xy), uNow.w, 0.45 * big.b + 0.25 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
-      float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14;
+      if (uNow.x < 0.98 && uPx > 18.0) glint = 0.20 * glitter(sparks, 0.70 * big.b + 0.35 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
+      float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + (1.0 - 0.9 * uNow.x) * mix(1.0, 0.7, low) * (pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14); // (The moon has a road of its own: nightWater.)
       // Far from its shore it is deep: greener, then dark.
       float depth = texture(uFar, uv).g * smoothstep(8.0, 30.0, uPx);
       a *= mix(vec3(1.0), vec3(0.62, 0.74, 0.86), smoothstep(0.15, 0.85, depth)) * mix(vec3(1.0), vec3(1.06, 1.14, 0.94), fl.a * (1.0 - depth));
@@ -375,8 +382,27 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       // The bottom shows through where it is shallow, and the foam lies thin at the very edge.
       wat = mix(wat, col * vec3(0.42, 0.55, 0.52), 0.65 * smoothstep(0.92, 0.55, c.a));
       wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.55, clamp(foam * 0.42 + swift * 0.8, 0.0, 0.7));
+      if (k.b < 2 && k.a >= 64 && k.r >= 7 && k.r <= 10) {
+        // Below a fall (flow.ts, footOf): it boils at the foot, and is drawn out down the river until it is gone.
+        int d = k.a >> 4 & 3;
+        vec2 f = fract(at), way = d == 0 ? vec2(0.0, 1.0) : d == 1 ? vec2(0.0, -1.0) : d == 2 ? vec2(1.0, 0.0) : vec2(-1.0, 0.0), side = vec2(-way.y, way.x);
+        float down = dot(f - 0.5, way) + 0.5, x = dot(f - 0.5, side), t = uNow.w, high = float(k.a >> 7);
+        // (Beside it the river goes on: there the foam thins out, unless the fall does too.)
+        ivec4 by = ivec4(texelFetch(uCells, clamp(ci + ivec2(side) * (x < 0.0 ? -1 : 1), ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5);
+        float from = down - mix(0.115 - (${SILL_GLSL}), 0.12, high);
+        float along = dot(vP.xy, side), ragged = tiled(vec2(down * 0.9 - t * 0.02, along * 0.4)).a - 0.5;
+        float boil = tiled(vP.xy * 1.7 - way * t * 0.09).b * 0.5 + tiled(vP.xy * 3.1 + (way * 0.4 + side) * t * 0.05 + 0.37).a * 0.5;
+        float drawn = tiled(vec2(along * 2.6, down * 0.55 - t * 0.075)).b * 0.6 + fine.b * 0.4;
+        float left = 1.0 - smoothstep(0.0, 0.66, from + (tiled(vec2(along * 0.9, t * 0.013)).b - 0.5) * 0.8);
+        left *= smoothstep(1.0, 0.75, down);
+        if (high > 0.5) left *= smoothstep(0.5, 0.3, abs(x) + ragged * 0.2);
+        else if (by.b > 1 || by.a >> 4 != k.a >> 4 || by.r < 7 || by.r > 10) left *= smoothstep(0.5, 0.36, abs(x) + ragged * 0.25);
+        // (Thick where it boils, a thin lace farther down.)
+        float churn = smoothstep(0.0, 0.30, mix(boil, drawn, smoothstep(0.08, 0.40, from)) - 0.66 + 0.42 * left) * smoothstep(0.0, 0.3, left);
+        wat = mix(wat, (uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 * (0.45 + 0.95 * boil) + lantern(vP, wn) * 0.2, churn * mix(0.55, 0.85, left));
+      }
       if (mirror > 0.0 && uPx > 26.0) wat += starsIn(vP, wn, v) * mirror * 0.55 * (1.0 - uWeather.z);
-      col = mix(col, wat + nightWater(vP, wn, v, 1.0 - fl.b) * sh + flashed(vec3(0.16, 0.19, 0.24), wn, vP), water);
+      col = mix(col, wat + nightWater(vP, wn, v, 1.0 - fl.b, fl.a, sparks) * sh + flashed(vec3(0.16, 0.19, 0.24), wn, vP), water);
     }
     // A cave's own land lies in its shade.
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
