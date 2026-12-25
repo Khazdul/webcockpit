@@ -253,7 +253,10 @@ void main() {
     float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
     if (is == ${PERIL.LAVA}) l += vec3(3.6, 0.88, 0.14) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
-    col = mix(low, a * (l + glow) + byLantern(a) * lantern(vP, n), dug);
+    // (A torch adds little where one's own lantern shines: no floor is burnt out.)
+    vec3 mine = lantern(vP, n);
+    if (k.a < 64) glow /= 1.0 + 0.7 * mine.r;
+    col = mix(low, a * (l + glow) + byLantern(a) * mine, dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
