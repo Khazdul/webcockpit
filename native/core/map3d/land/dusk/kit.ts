@@ -12,6 +12,8 @@ export const CORNER = 10;
 export const M = {
   WALL: 0, ROOF: 1, BEAM: 2, STONE: 3, WINDOW: 4, DOOR: 5, TURF: 6, LEAF: 7, BARK: 8, PALE: 9, GOLD: 10, PLANK: 11,
   CLOTH: 12, DARK: 13, EMBER: 14, FLOOR: 15, HAY: 16, IRON: 17, LAMP: 18, BLOOM: 19, WATER: 20, CUT: 21, ROUND: 22, PAGES: 23, FLAME: 24,
+  /** Dressed blocks, dark blocks, flags, and rock as it grew: bridges. */
+  BLOCK: 25, BASALT: 26, FLAG: 27, ROCK: 28,
 } as const;
 
 /** A window, a door ajar or a lamp: where, which way it looks, how large. */
@@ -219,8 +221,8 @@ export class Kit {
     return this.tris.length;
   }
 
-  /** Normals, the shade in the corners, and all of it as numbers. `plain`: without the shade. */
-  done(plain = false): Model {
+  /** Normals, the shade in the corners, and all of it as numbers. `plain`: without the shade. `under`: it goes so far below 0, where no ground is. */
+  done(plain = false, under = 0): Model {
     const { tris } = this;
     const flat = tris.map((t) => unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]))));
     const key = (p: V): number => (Math.round((p[0] + 4) * 2048) * 16384 + Math.round((p[1] + 4) * 2048)) * 16384 + Math.round((p[2] + 2) * 2048);
@@ -234,7 +236,7 @@ export class Kit {
         else round.set(k, [i]);
       }
     });
-    const shade = plain ? null : new Shade(tris.map((t) => t.p));
+    const shade = plain ? null : new Shade(tris.map((t) => (under ? (t.p.map((p) => [p[0], p[1], p[2] + under]) as unknown as [V, V, V]) : t.p)));
     const out = new Float32Array(tris.length * 3 * CORNER);
     const had = new Map<string, number>();
     let k = 0;
@@ -254,7 +256,7 @@ export class Kit {
         if (shade) {
           const w = `${key(p)}|${Math.round(n[0] * 6)}|${Math.round(n[1] * 6)}|${Math.round(n[2] * 6)}`;
           const was = had.get(w);
-          if (was === undefined) had.set(w, (ao = shade.at(p, n)));
+          if (was === undefined) had.set(w, (ao = shade.at(under ? [p[0], p[1], p[2] + under] : p, n)));
           else ao = was;
         }
         out.set([p[0], p[1], p[2], n[0], n[1], n[2], t.part, t.uv[c]![0], t.uv[c]![1], ao], k);

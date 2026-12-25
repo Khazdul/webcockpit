@@ -5,11 +5,10 @@
 // A corner is 7 numbers: place, normal, part (what it is made of: P). A thing
 // stands on z = 0 and is about 1 high; walls lie along x from -0.5 to 0.5.
 
-import { SPAN } from './crossing';
 import type { Kind } from './grow';
 import { type Trio, trio } from './rank';
 
-export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3, RING: 4 } as const;
+export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3 } as const;
 export type V = readonly [number, number, number];
 
 const rand = (seed: number): (() => number) => {
@@ -118,6 +117,21 @@ const crown = (r: number, z0: number, z1: number, part: number): Float32Array =>
   }
   return s.data;
 };
+/** And of a tree with leaves: round, as it was a moment nearer (a tent there made firs of a whole wood in one step of the zoom). */
+const ball = (r: number, z0: number, z1: number): Float32Array => {
+  const s = new Shape();
+  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 1.5 + f) * r * h, Math.sin(i * Math.PI / 1.5 + f) * r * h, 0];
+  const low = (i: number): V => { const p = ring(i, 0.6, 1.1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
+  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 3, 0.75); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
+  const out = (p: V, up: number): V => norm([p[0], p[1], up * r]);
+  for (let i = 0; i < 3; i++) {
+    const [a, b, c, d] = [low(i), low(i + 1), high(i), high(i + 1)];
+    s.tri(a, b, c, out(a, 0.15), out(b, 0.15), out(c, 0.9), P.LEAF).tri(b, d, c, out(b, 0.15), out(d, 0.9), out(c, 0.9), P.LEAF);
+  }
+  const top = [0, 1, 2].map(high) as [V, V, V];
+  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF);
+  return s.data;
+};
 /** A wall along x: its two sides and its top, in `n` pieces that follow the ground. */
 const bar = (n: number, half: number, z0: number, z1: number, part: number): Float32Array => {
   const s = new Shape();
@@ -175,63 +189,6 @@ export function shapes(): Shapes {
   const door = new Shape().box(-0.5, -0.36, -0.7, 0.7, -0.2, 1.15, P.STONE).box(0.36, 0.5, -0.7, 0.7, -0.2, 1.15, P.STONE)
     .box(-0.36, 0.36, -0.28, 0.28, -0.2, 0.98, P.WOOD).box(-0.52, 0.52, -0.6, 0.6, 1.02, 1.2, P.WOOD).data;
 
-  // Bridges lie along x, their deck's ends at z = 0 and its middle an arch (1) higher.
-  const arc = (x: number): number => 1 - (x / SPAN) ** 2;
-  const span = (x0: number, x1: number, y0: number, y1: number, over: number, under: number, part: number, to: Shape, under1 = under): void => {
-    const [a, b] = [arc(x0), arc(x1)];
-    const up = (x: number, y: number, z: number): V => [x, y, z];
-    const [ta, tb, ba, bb] = [a + over, b + over, a + under, b + under1];
-    to.quad(up(x0, y0, ta), up(x1, y0, tb), up(x1, y1, tb), up(x0, y1, ta), part);
-    to.quad(up(x0, y0, ba), up(x1, y0, bb), up(x1, y0, tb), up(x0, y0, ta), part);
-    to.quad(up(x1, y1, bb), up(x0, y1, ba), up(x0, y1, ta), up(x1, y1, tb), part);
-    to.quad(up(x1, y0, bb), up(x1, y1, bb), up(x1, y1, tb), up(x1, y0, tb), part);
-    to.quad(up(x0, y1, ba), up(x0, y0, ba), up(x0, y0, ta), up(x0, y1, ta), part);
-  };
-  // (Its height is times the arch, 0.13 of a room or 0.06.)
-  const stone = (arches: readonly (readonly [number, number])[]): Float32Array => {
-    const to = new Shape();
-    const up = 0.13;
-    const [foot, crown] = [-3.6, -0.62];
-    const xs = [-SPAN, SPAN];
-    const n = arches.length > 1 ? 8 : 14;
-    for (const [c, r] of arches) for (let i = 0; i <= n; i++) xs.push(c - r * Math.cos((i / n) * Math.PI));
-    xs.sort((a, b) => a - b);
-    // How far down the wall goes there: to the vault, or into the water.
-    const vault = (x: number, c: number, r: number): number => arc(c) + crown - (r - Math.sqrt(Math.max(0, r * r - (x - c) ** 2))) / up;
-    for (let i = 0; i + 1 < xs.length; i++) {
-      const [a, b] = [xs[i]!, xs[i + 1]!];
-      if (b - a < 1e-6) continue;
-      const over = arches.find(([c, r]) => Math.abs((a + b) / 2 - c) < r);
-      const [ua, ub] = over ? [vault(a, ...over) - arc(a), vault(b, ...over) - arc(b)] : [foot, foot];
-      span(a, b, -0.17, 0.17, 0, ua, P.STONE, to, ub);
-      for (const s of [-1, 1]) span(a, b, s * 0.2 - 0.035, s * 0.2 + 0.035, 0.62, ua, P.STONE, to, ub);
-    }
-    // The ring of stones round each vault.
-    for (const [c, r] of arches) {
-      for (let i = 0; i < n; i++) {
-        const at = (k: number, q: number): readonly [number, number] => [c - q * Math.cos((k / n) * Math.PI), arc(c) + crown - (r - q * Math.sin((k / n) * Math.PI)) / up];
-        const [p, q, u, v] = [at(i + 0.06, r), at(i + 0.94, r), at(i + 0.94, r + 0.042), at(i + 0.06, r + 0.042)];
-        for (const s of [-1, 1]) {
-          const y = s * 0.243;
-          const [d, e, g, h]: V[] = [[p[0], y, p[1]], [q[0], y, q[1]], [u[0], y, u[1]], [v[0], y, v[1]]];
-          if (s < 0) to.quad(d!, e!, g!, h!, P.RING);
-          else to.quad(h!, g!, e!, d!, P.RING);
-        }
-      }
-    }
-    for (const x of [-SPAN, SPAN]) for (const s of [-1, 1]) to.box(x - 0.055, x + 0.055, s * 0.2 - 0.055, s * 0.2 + 0.055, -1.5, 1.05, P.STONE);
-    return to.data;
-  };
-  const planks = new Shape();
-  for (let i = 0; i < 17; i++) {
-    const [a, b] = [-SPAN + (i * 2 * SPAN) / 17, -SPAN + ((i + 0.8) * 2 * SPAN) / 17];
-    span(a, b, -0.15 - (i % 3) * 0.008, 0.15 + (i % 2) * 0.01, 0, -0.35, P.WOOD, planks);
-  }
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 4; i++) span(-SPAN + (i * SPAN) / 2, -SPAN + ((i + 1) * SPAN) / 2, s * 0.15 - 0.012, s * 0.15 + 0.012, 2.3, 1.85, P.WOOD, planks);
-    for (const x of [-0.7, -0.35, 0, 0.35, 0.7]) planks.box(x - 0.018, x + 0.018, s * 0.15 - 0.018, s * 0.15 + 0.018, -5, 2.5 + arc(x), P.WOOD);
-  }
-
   // A rowing boat, its stem towards +x; the water is at z = 0.
   const boat = new Shape();
   const ribs = [-0.5, -0.36, -0.12, 0.14, 0.34, 0.5];
@@ -255,13 +212,6 @@ export function shapes(): Shapes {
   boat.quad([-0.49, -0.074, 0.11], [-0.49, 0.074, 0.11], [-0.49, 0.074, 0.25], [-0.49, -0.074, 0.25], P.WOOD);
   boat.flat([0.34, -0.1, 0.2], [0.5, 0, 0.243], [0.34, 0.1, 0.2], P.WOOD).quad([0.34, 0.09, 0.11], [0.34, -0.09, 0.11], [0.34, -0.1, 0.2], [0.34, 0.1, 0.2], P.WOOD).box(0.478, 0.516, -0.014, 0.014, -0.06, 0.262, P.BARK);
   for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.155, 0.178, P.WOOD);
-  // A ferry: a flat deck of boards with rails.
-  const ferry = new Shape();
-  for (let i = 0; i < 11; i++) ferry.box(-0.5 + i / 11, -0.5 + (i + 0.86) / 11, -0.5, 0.5, -0.2, 0.2, P.WOOD);
-  for (const s of [-1, 1]) {
-    ferry.box(-0.46, 0.46, s * 0.47 - 0.015, s * 0.47 + 0.015, 0.55, 0.64, P.WOOD);
-    for (const x of [-0.46, 0, 0.46]) ferry.box(x - 0.02, x + 0.02, s * 0.47 - 0.02, s * 0.47 + 0.02, 0.1, 0.78, P.WOOD);
-  }
   // The rock round a cave, plainer: its foot, its shoulders, its back.
   const rock3 = new Shape();
   for (let i = 0; i < 2; i++) {
@@ -274,8 +224,8 @@ export function shapes(): Shapes {
   }
   const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
   return {
-    bridge: trio(stone([[0, 0.36]])), arches: trio(stone([[-0.41, 0.15], [0, 0.19], [0.41, 0.15]])), planks: trio(planks.data), boat: trio(boat.data), ferry: trio(ferry.data),
-    oak: trio(oak, oak2, crown(0.44, 0.24, 0.98, P.LEAF)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, crown(0.26, 0.2, 1.02, P.LEAF)), gnarl: trio(gnarl, gnarl2, crown(0.52, 0.32, 0.94, P.LEAF)),
+    boat: trio(boat.data),
+    oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
     door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),

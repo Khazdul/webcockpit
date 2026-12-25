@@ -16,6 +16,7 @@ import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '..
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
+import { greyNow } from '../land/grey';
 import { crossingsOf } from './crossing';
 import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
@@ -132,6 +133,8 @@ class Parchment implements Style {
   /** The house one is in: its rooms, and where they lie. */
   private here: { layer: number; rooms: Set<number>; tex: WebGLTexture; at: [number, number, number, number] } | null = null;
   private outside = 1;
+  /** How far the land without rooms is only sketched (Frame.grey). */
+  private grey = 1;
   private readonly page: Mesh;
   private readonly sign: Program;
   private readonly signs: Mesh;
@@ -851,6 +854,8 @@ void main() {
     this.tone = toneOf(candle.much, light.cave);
     this.inks(light.cave);
     this.outside = light.outside;
+    const greyTo = f.grey ? 1 : 0;
+    this.grey = greyNow(this.grey, f);
     if (light.outside < 0.995 && f.you) this.enter(o, floor, f.layer, f.you[0], f.you[1]);
     else if (light.outside >= 0.995) this.leave();
     const here = this.here?.layer === f.layer ? this.here : null;
@@ -891,7 +896,7 @@ void main() {
       const up = [0, 1, 2].map((i) => cam.up[i]! * lean + (i === 2 ? 1 - lean : 0));
       const l = Math.hypot(...up);
       const span = Math.max(cam.w, cam.h) / s / 2;
-      const on = (p: Program, much: number): Program => common(p).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uGrey', (f.grey ?? true) ? Math.min(1, Math.max(0, (s - 7) / 7)) : 0).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
+      const on = (p: Program, much: number): Program => common(p).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uGrey', this.grey * Math.min(1, Math.max(0, (s - 7) / 7))).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
       const [now, old] = this.quads as [typeof this.quads[0], typeof this.quads[0]];
       this.gather(now, this.level, f, b);
       // (The old ones last until the new ones stand.)
@@ -926,7 +931,7 @@ void main() {
     f.cloth();
     this.connections.draw(f);
     f.ground();
-    return age < 1.9 || this.turned < 1 ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
+    return age < 1.9 || this.turned < 1 || this.grey !== greyTo ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
     const [one, two] = this.spots;

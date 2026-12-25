@@ -2,7 +2,7 @@
 // draws them, with the river whole beneath. (What is a bridge the Landscape
 // says too: ../land/crossing.ts.) Pure.
 
-import { bridgeAt, ferryAt, next } from '../land/crossing';
+import { bridgesOf, ferryAt, fordAt, next, ofStone, pierAt } from '../land/crossing';
 import { OUTSIDE, type World, isWet } from '../world';
 
 /** What crosses, in four bits: the kind, and whether it goes north and south. */
@@ -15,28 +15,26 @@ const NOT = /\b(under|near|before|behind|after|by|approaching|(north|south|east|
 export function* crossingsOf(o: World): Generator<void, Map<number, number>> {
   const out = new Map<number, number>();
   const { map } = o;
-  const wet = (r: number, d: number): boolean => {
-    const to = next(o, r, d);
-    return to >= 0 && isWet(map.terrain[to]!) && o.inside[to] === OUTSIDE;
-  };
+  for (const [r, b] of yield* bridgesOf(o)) out.set(r, (ofStone(b.style) ? OVER.stone : OVER.wood) | (b.north ? OVER.north : 0));
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 2048 === 2047) yield;
-    if (map.z[r] !== 0) continue;
-    const b = bridgeAt(o, r);
+    if (map.z[r] !== 0 || out.has(r)) continue;
+    const wet = [0, 1, 2, 3].map((d) => {
+      const to = next(o, r, d);
+      return to >= 0 && isWet(map.terrain[to]!) && o.inside[to] === OUTSIDE ? 1 : 0;
+    }) as [number, number, number, number];
+    if (!wet.includes(1)) continue;
     // (Across is where there is more water; both ways alike: east and west.)
-    const across = (Number(wet(r, 2)) + Number(wet(r, 3)) > Number(wet(r, 0)) + Number(wet(r, 1)) ? OVER.north : 0);
-    if (b) out.set(r, (b.stone ? OVER.stone : OVER.wood) | (b.north ? OVER.north : 0));
-    else if (ferryAt(o, r)) out.set(r, OVER.ferry | across);
-    else if (o.inside[r] === OUTSIDE && FORD.test(map.names[r]!) && !NOT.test(map.names[r]!) && [0, 1, 2, 3].some((d) => wet(r, d))) out.set(r, OVER.ford | across);
-  }
-  // What lies between two bridges in a row is one of them.
-  for (const [r, is] of [...out]) {
-    if ((is & 7) > OVER.stone) continue;
-    const d = is & OVER.north ? 0 : 2;
-    const to = next(o, r, d);
-    if (to >= 0 && !out.has(to) && out.has(next(o, to, d))) {
-      const b = bridgeAt(o, to, true);
-      if (b && b.north === (d === 0)) out.set(to, is);
+    const north = wet[2] + wet[3] > wet[0] + wet[1] ? OVER.north : 0;
+    const ford = fordAt(o, r);
+    const pier = pierAt(o, r);
+    if (ferryAt(o, r)) out.set(r, OVER.ferry | north);
+    else if (ford >= 0) out.set(r, OVER.ford | (ford === 1 ? OVER.north : 0));
+    else if (o.inside[r] === OUTSIDE && FORD.test(map.names[r]!) && !NOT.test(map.names[r]!)) out.set(r, OVER.ford | north);
+    // (A pier goes out from the land.)
+    else if (pier && pier !== 'stumps') {
+      const land = (d: number): number => (next(o, r, d) >= 0 && !wet[d] ? 1 : 0);
+      out.set(r, (pier === 'mole' ? OVER.stone : OVER.wood) | (land(0) + land(1) > land(2) + land(3) ? OVER.north : 0));
     }
   }
   return out;

@@ -45,6 +45,8 @@ export interface StyledHost {
   now(): number;
   /** The computer is on mains (without it: yes). */
   mains?(): boolean;
+  /** The last picture has been on the screen: false while nobody sees the map, and then nothing is drawn for what only moves by itself. */
+  shown?(): boolean;
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
@@ -68,6 +70,8 @@ const WORK_MS = 3;
 const PAUSE_MS = 2;
 /** How long the one goes over into the other, ms. */
 const FADE_MS = 320;
+/** So often a map that nobody sees asks whether somebody does, ms. */
+const UNSEEN = 250;
 
 export class StyledRenderer implements Renderer {
   private readonly flat: OverMap;
@@ -131,6 +135,7 @@ export class StyledRenderer implements Renderer {
     // (The way, the pins and the room pointed at are seen through the fog.)
     this.flat.shroud = (view) => {
       fog?.draw(h.gl, view, this.size.w, this.size.h, this.size.dpr);
+      this.flat.drawNames(h.gl, view, fog?.clear ?? null);
       this.flat.drawOver(view);
     };
   }
@@ -182,7 +187,7 @@ export class StyledRenderer implements Renderer {
     const { h } = this;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null });
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -352,7 +357,13 @@ export class StyledRenderer implements Renderer {
     this.grid = on;
     if (this.on) this.h.onChange();
   }
+  /** Land without rooms is greyed (Frame.grey). */
+  setGrey(on: boolean): void {
+    this.grey = on;
+    if (this.on) this.h.onChange();
+  }
   private grid = true;
+  private grey = true;
   private readonly ties = new TiesNow();
   private modes: Readonly<Record<MapStyle, Ties>> = LAB.map.connections;
   /** The connections (Frame.ties) of each kind of map. */
@@ -369,13 +380,14 @@ export class StyledRenderer implements Renderer {
   /** True while they come or go. */
   private tie(name: MapStyle, dt: number): boolean {
     this.ties.mode = this.modes[name];
-    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still, name === 'flat');
+    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still);
   }
   private renderFlat(view: View): void {
     const now = this.h.now();
     if (this.tie('flat', Math.min(0.05, Math.max(0.001, (now - this.last) / 1000)))) this.h.onChange();
     this.last = now;
     this.flat.setTies(this.ties, view.layer);
+    this.flat.still = this.still;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -453,6 +465,11 @@ export class StyledRenderer implements Renderer {
     if (now - this.mainsAt > 5000) [this.onMains, this.mainsAt] = [this.h.mains?.() ?? true, now];
     return this.onMains;
   }
+  /** What moves by itself wants its next picture: only if the last one was seen. */
+  private readonly again = (): void => {
+    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, UNSEEN);
+    else this.ask();
+  };
   private onMains = true;
   private mainsAt = -Infinity;
   private draw(view: View): void {
@@ -497,7 +514,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);
@@ -532,7 +549,7 @@ export class StyledRenderer implements Renderer {
     else {
       // (When the hand has rested a moment: the picture with all its dots.)
       const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
-      if (Number.isFinite(wait)) this.timer = setTimeout(this.ask, wait);
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, wait);
     }
   }
 
