@@ -31,7 +31,7 @@ const setup = (W: number, H: number) => {
   ui.resize(W, H, 2);
   // (The bar stands at the window's lower edge.)
   bar.anchor = () => ({ left: W - 200, top: H - 30, right: W - 170 });
-  const p = new SettingsPopup(ui, bar, store, cockpit, files, lines, lines);
+  const p = new SettingsPopup(ui, bar, store, files, lines, lines);
   ui.push(p);
   const draw = () => p.draw({ w: W, h: H, dpr: 2 } as Parameters<SettingsPopup['draw']>[0]);
   const hot = (id: string) => draw().hots.find((h) => h.id === id);
@@ -125,7 +125,7 @@ it('each row changes something', () => {
   const t = setup(1716, 1056);
   const ids = {
     text: ['events', 'hidden-exits', 'exit-warnings', 'notes', 'autoclear', 'autosuggest', 'cursor-0', 'blink'],
-    mapper: ['map-style-parchment', 'map-style-board', 'map-style-land', 'map-style-flat', 'fog', 'map', 'map-search', 'map-pins', 'map-grid', 'map-grey', 'ties-1', 'tokens-0', 'npcs-0', 'hover-0', 'hover-size-2'],
+    mapper: ['map-style-parchment', 'map-style-board', 'map-style-land', 'map-style-flat', 'fog', 'map-search', 'map-pins', 'map-grid', 'map-grey', 'ties-1', 'tokens-0', 'npcs-0', 'hover-0', 'hover-size-2'],
     weather: ['weather-body', 'weather-balloons', 'weather-enabled'],
     notices: ['notice-comm', 'notice-character', 'notice-group', 'notice-timers', 'notice-client', 'notices'],
   };

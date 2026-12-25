@@ -9,7 +9,6 @@ import { mix } from '../../../src/theme/color';
 import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
 import { inputHex } from '../look';
-import type { Cockpit } from '../cockpit';
 import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { dockRows } from './dock-look';
@@ -56,7 +55,7 @@ export class SettingsPopup extends Popup {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
 
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles, private readonly events: EventLines, private readonly updates: EventLines | null = null) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly files: MapFiles, private readonly events: EventLines, private readonly updates: EventLines | null = null) {
     super(ui, bar, store);
   }
 
@@ -96,7 +95,7 @@ export class SettingsPopup extends Popup {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
     else if (t === 'text') this.text(p);
-    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files, only);
+    else if (t === 'mapper') mapperRows(p, this.store, this.files, only);
     else if (t === 'docks') this.docks(p);
     else if (t === 'weather') this.weather(p);
     else this.notices(p);
