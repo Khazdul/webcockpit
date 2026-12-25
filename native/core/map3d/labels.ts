@@ -301,6 +301,7 @@ export class Labels {
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
   private within: Look['within'];
+  private clear: Look['clear'];
   private tone: Look['tone'];
   private firm: Look['firm'];
 
@@ -335,6 +336,7 @@ void main() {
     this.pale = { ...this.hands, ...look.pale };
     this.dark = look.dark;
     this.within = look.within;
+    this.clear = look.clear;
     this.tone = look.tone;
     this.firm = look.firm;
     this.seen.clear();
@@ -391,6 +393,11 @@ void main() {
     const s = cam.scale;
     const box = cam.bounds(1200);
     const edge = this.within?.();
+    const kept = this.clear?.();
+    if (kept) {
+      const at = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => cam.project(kept[i!]!, kept[j!]!, 0.1));
+      if (at.every((q) => q)) busy.add(Math.min(...at.map((q) => q!.x)), Math.min(...at.map((q) => q!.y)), Math.max(...at.map((q) => q!.x)), Math.max(...at.map((q) => q!.y)));
+    }
     for (const n of this.names) {
       const had = this.seen.get(n);
       let a = had?.a ?? 0;
