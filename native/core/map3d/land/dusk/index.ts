@@ -310,7 +310,7 @@ export class Dusk {
     const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uAloft', 1, 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
-  /** What stands over the land on a layer (aloft.ts), `much` of it there: it rises out of the ground. */
+  /** What stands over the land on a layer (aloft.ts), `much` of it there: it grows out of the ground. */
   aloft(v: View, common: (p: Program) => Program, layer: number, much: number): void {
     const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uDrape', 2).set('uIndoors', 0).set('uAlone', 0).set('uOutside', 1).set('uAloft', risenTo(much), 1);
     const { gl } = this;

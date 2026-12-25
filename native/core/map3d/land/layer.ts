@@ -8,7 +8,7 @@ import { type GL, Mesh, Program } from '../gl';
 import type { Light } from '../light';
 import type { Frame } from '../style';
 import { T, type World, inRock } from '../world';
-import { SUNK, aloftAt, risenTo } from './dusk/aloft';
+import { aloftAt, risenTo } from './dusk/aloft';
 
 /** How much of the land goes: under it, and over it. (By `Light.outside`, in its own shaders: a veil over the picture cost 0.7 ms.) */
 const [UNDER, OVER] = [0.78, 0.5];
@@ -180,7 +180,7 @@ void main() {
   }
   /** What is on that layer and stands `up` over the ground when all of it is there, now. */
   rise(layer: number, up: number): number {
-    return layer === this.layer ? Math.max(0, up - (1 - risenTo(this.much)) * SUNK) : 0;
+    return layer === this.layer ? up * risenTo(this.much) : 0;
   }
   /** Over all of the land, before what is laid on the ground. */
   draw(f: Frame, common: (p: Program) => Program): void {

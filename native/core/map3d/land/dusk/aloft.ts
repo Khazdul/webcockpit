@@ -20,8 +20,7 @@ export function aloftAt(o: World, r: number): Aloft | null {
   if (FLET.test(name)) return 'flet';
   return TREE.test(name) || (/\blookout\b/i.test(name) && /\bbranches\b/i.test(map.descs[r]!)) ? 'boughs' : null;
 }
-/** So far below its place it is while the land has not begun to step back (rooms). */
-export const SUNK = 0.9;
+/** How far it is there, by how far the land has stepped back. */
 export const risenTo = (much: number): number => much * much * (3 - 2 * much);
 /** Its floor's top is so much over where it stands. */
 const TOP: Readonly<Record<Aloft, number>> = { flet: 0.04, boughs: 0.045, swan: 0.075 };
