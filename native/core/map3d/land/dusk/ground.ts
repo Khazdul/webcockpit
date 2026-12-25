@@ -3,6 +3,8 @@
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
 import { DUSK_GLSL } from './glsl';
+import { GUST_GLSL } from '../wind';
+import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
@@ -25,6 +27,10 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${glsl.LINES}
+${GUST_GLSL}
+${GREY_AT}
+${GREY_GLSL}
+${RIM_GLSL}
 in vec3 vP;
 out vec4 o;
 
@@ -64,6 +70,8 @@ void main() {
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
+  ivec4 own = k;
+  vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
@@ -116,8 +124,10 @@ void main() {
       float in_ = smoothstep(0.0, 0.25, abs(green - 0.5)) * (1.0 - pave) * detail;
       vec3 b = green > 0.5 ? a * mix(vec3(0.42, 0.48, 0.42), vec3(1.36, 1.33, 1.20), m.b) * (0.88 + 0.24 * m.a) : a * (0.62 + 0.72 * m.b) * mix(1.0, 1.10, step(0.94, m.a));
       if (green > 0.5) {
+        // A gust goes over the grass, which shows its paler side.
+        b *= 1.0 + 0.085 * gust(vP.xy) * (0.6 + 0.8 * m.b) * smoothstep(60.0, 100.0, uPx);
         // Tussocks, and small flowers here and there among them.
-        if (uPx > 110.0) b *= 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b;
+        if (uPx > 90.0) b *= mix(1.0, 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b, smoothstep(90.0, 190.0, uPx));
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
         float dot_ = step(0.90, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
@@ -304,6 +314,8 @@ void main() {
   }
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
-  o = vec4(gridded(veiled(film(col)), vP.xy, d2.rg, gone), 1.0);
+  // (The light of a lamp keeps its colour: it falls out over the edge.)
+  col = greyLand(veiled(film(col)), vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 

@@ -12,6 +12,7 @@
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import { type Cords, type Level, type PartName, CORD, END, PARTS, WALL, buildLevel, cellsOf, cordsOf, linesOf, topsOf } from './board-parts';
 import { boardPrograms, clothProgram } from './board-shaders';
+import { BoardWeather } from './board-weather';
 import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf } from './style';
@@ -47,13 +48,15 @@ export function boardLight(l: Readonly<Light>): Light {
   // Never straight from behind the eye, nor along the rows: walls each way need their shadows.
   const dir: [number, number, number] = [(d[0] / flat) * Math.cos(el), Math.max(-0.55, d[1] / flat) * Math.cos(el), Math.sin(el)];
   const n = Math.hypot(...dir);
+  // Fog and rain scatter the day's light: it comes from all sides, and day is told from night in any weather.
+  const pale = Math.max(0.3 * l.foggy, 0.15 * Math.min(1, l.wet / 0.7)) * (1 - l.night);
   const least = (a: Rgb, b: Rgb): [number, number, number] => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
   const times = (a: Rgb, k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
   return {
     ...l,
     dir: [dir[0] / n, dir[1] / n, dir[2] / n],
     sun: least(times(l.sun, 0.8), [0.42, 0.52, 0.72]),
-    sky: least(times(l.sky, 0.8), [0.24, 0.28, 0.38]),
+    sky: least(times(l.sky, 0.8), [0.24, 0.28, 0.38]).map((v) => v + pale) as [number, number, number],
     ground: least(l.ground, [0.14, 0.14, 0.16]),
     outside: Math.max(l.outside, 0.42),
   };
@@ -151,6 +154,7 @@ class Board implements Style {
   private readonly footMesh: Mesh;
   private cloth: WebGLTexture | null = null;
   private weaving: Generator<void, void> | null = null;
+  private readonly weather = new BoardWeather();
   private world: World | null = null;
   private tops: Float32Array = new Float32Array(0);
   private building: Generator<void, Level> | null = null;
@@ -335,6 +339,7 @@ class Board implements Style {
     this.layer = f.layer;
     const px = cam.scale * cam.dpr * (f.w / Math.max(1, cam.w * cam.dpr));
     const light = boardLight(f.light);
+    this.weather.step(f.light, f.dt, f.still);
     const tiles = this.tiles();
     if (tiles && this.crisp !== tiles.a128) {
       // Seen from aside the tiles need finer mipmaps along the way than across; on the flat map it changes nothing.
@@ -357,6 +362,7 @@ class Board implements Style {
       const p = this.progs.get(name)!.use().mat4('uView', cam.matrix);
       p.set('uSink', ...sink).set('uGrid', ...gridOf(o)).tex('uCells', 2, this.cells!.tex).set('uUnder', seen < 1 ? 1 : 0);
       setLight(p, light, cam.eye, f.you, cam.distance);
+      this.weather.set(p, px / cam.dpr);
       p.set('uHere', 1, seen, px, tiles ? 1 : 0).set('uBevel', look.bevel).set('uShine', look.shine).set('uCore', ...srgb(look.core)).set('uEdge', ...srgb(look.edge));
       if (tiles) {
         p.tex('uTiles', 0, tiles.a128, gl.TEXTURE_2D_ARRAY).tex('uTrails', 1, tiles.a64, gl.TEXTURE_2D_ARRAY);
@@ -434,7 +440,7 @@ class Board implements Style {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    return Infinity;
+    return this.weather.wait(px / cam.dpr);
   }
 
   /** A foot under every character, in their colour. */
