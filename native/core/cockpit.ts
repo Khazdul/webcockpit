@@ -128,6 +128,8 @@ const xywh = (r: Rect): XYWH => [r.x, r.y, r.w, r.h];
 const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 /** A pane of the app's own: docked `under` that pane where it is and the dock is high enough, else over the game's text. */
 export type AppPlace = ScriptPanePlace & { under?: PaneId };
+/** So many of the game's last lines are seen under a pane that is over the text for a while. */
+const FREE_LINES = 6;
 /** So many rows has a dock where one pane more still leaves room for the others. */
 const DOCK_ROWS = 42;
 /** And so many it asks for there. */
@@ -335,7 +337,8 @@ export class Cockpit {
     const id = this.lifted;
     const { game } = r;
     if (id === null || !this.panes.has(id) || !this.isOn(id) || id in this.popped || r.panes.some((b) => b.id === id)) return [];
-    const [w, h] = [Math.min(game.w, 90), Math.min(game.h, 32)];
+    // Over the upper part only: the newest lines of the game are read all the while.
+    const [w, h] = [Math.min(game.w, 90), Math.min(32, game.h - FREE_LINES, Math.max(12, Math.round(0.6 * game.h)))];
     if (w < 24 || h < 9) return [];
     const rect = { x: game.x + game.w - w, y: game.y, w, h };
     return [{ id, dock: 'float', track: 0, item: 0, part: null, index: 1000, rect, content: { x: rect.x + 1, y: rect.y + 1, w: w - 2, h: h - 2 }, framed: true }];

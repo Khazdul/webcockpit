@@ -26,7 +26,7 @@ const OWN: readonly HelpSection[] = [
     '#map center brings the view back to your character, as Ctrl+G and the button at the map\'s lower right do. It comes back by itself when you walk.',
     '#map note writes a note of your own on the room you stand in. A right-click on the map does the same for any room.',
     '#map look, connections, grid and fog say how it is when nothing follows, and change it with the word after them, as the switches in Settings, Mapper do. #map grey on greys the land without rooms.',
-    'In a window with no room for the map it stands over the text while you search.',
+    'In a window with no room for the map it stands over the upper part of the text while you search.',
     'For a large map, open the pane in a window of its own (its top right button, or #panes map window). F11 there fills the screen, and Esc goes back.',
   ], ['#map sage', '#map note:sage', '#map inn', '#map note danger Trolls at night', '#panes map window']),
   command('notice', ['#notice test'], [`${typed} Shows a notice of each kind that is on in Settings, Notices, five seconds later: be in another program by then.`]),

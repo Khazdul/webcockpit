@@ -175,7 +175,7 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 
 ## After the review of the app (25 December)
 
-- **The search is always seen.** `Cockpit.bring`: where a small window has no room for the map it stands over the game's text while one searches,
+- **The search is always seen.** `Cockpit.bring`: where a small window has no room for the map it is a panel over the upper part of the game's text (six lines at least stay free) while one searches,
   looks at a card or a way (5 s), and `Ctrl+G` shows it for 5 s. Too small for that, or not read yet: said in words, and nothing opens. A window made
   small with the search open takes it along.
 - **No key is lost.** The window learns by a round trip that a menu closed or a field got the keys. After a key that may move them (all in a menu, Enter and

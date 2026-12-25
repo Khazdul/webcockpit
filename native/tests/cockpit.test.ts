@@ -247,6 +247,8 @@ it('a pane that has no room in a small window can stand over the text for a whil
   expect(cockpit.bring('map')).toBe(true);
   cockpit.flush();
   expect([cockpit.isLifted, cockpit.size('map').cols > 20]).toEqual([true, true]);
+  // The newest lines are seen under it.
+  expect(cockpit.game.y + cockpit.game.h - box('map').y - box('map').h).toBeGreaterThanOrEqual(6);
   // It is not dragged about, and the settings do not hear of it.
   drag(title('map'), [10, 20]);
   expect(store.get().layout).toEqual(layout);
