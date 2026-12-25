@@ -154,6 +154,8 @@ interface Shot {
   bench?: number;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
   rest?: number;
+  /** As on the battery. */
+  battery?: boolean;
 }
 
 const canvas = document.querySelector('canvas')!;
@@ -166,8 +168,10 @@ fog.still = true;
 let asks = 0;
 /** The clock of a film, ms; 0: the real one. */
 let tick = 0;
+/** The computer is on its battery (`battery` in a shot: calmer at rest). */
+let battery = false;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => tick || performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, mains: () => !battery, turned: () => {}, now: () => tick || performance.now(), failed: (w) => errors.push(w),
   assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
@@ -382,6 +386,7 @@ Object.assign(window, {
     let rest = {};
     if (o.rest) {
       r.still = false;
+      battery = !!o.battery; (r as unknown as { mainsAt: number }).mainsAt = -Infinity;
       const took: number[] = [];
       let due = 1;
       for (const from = performance.now(); performance.now() - from < o.rest * 1000 + 1000; ) {
@@ -397,6 +402,7 @@ Object.assign(window, {
         await new Promise((f) => setTimeout(f, 4));
       }
       r.still = true;
+      battery = false;
       took.sort((a, b) => a - b);
       rest = { pictures: (took.length / o.rest).toFixed(0), busy: `${(took.reduce((a, b) => a + b, 0) / o.rest / 10).toFixed(0)} %`, small: took[took.length >> 2]?.toFixed(1), large: took[Math.floor(took.length * 0.95)]?.toFixed(1) };
     }

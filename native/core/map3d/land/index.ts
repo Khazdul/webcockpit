@@ -17,7 +17,7 @@ import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
 import { LINE_GLSL, setLines } from './line';
-import { CLOUD_GLSL, Life } from './live';
+import { BEAT, CLOUD_GLSL, Life } from './live';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
 import { Connections } from '../connections';
 import { OtherLayer } from './layer';
@@ -542,7 +542,9 @@ class Land implements Style {
     const o = this.world!;
     const b = this.baked!;
     const { cam } = f;
-    this.clock += Math.min(0.2, f.dt);
+    // (Not `dt`: between two pictures of the land there may be some of the air.)
+    this.clock += Math.min(0.25, f.still ? f.dt : Math.max(0, f.time - this.drawn));
+    this.drawn = f.time;
     const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
@@ -625,8 +627,6 @@ class Land implements Style {
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
-    const lives = this.life.draw(f, box, seen, b.ground, this.noise!, open);
-
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -641,13 +641,16 @@ class Land implements Style {
     f.cloth();
     this.connections.draw(f);
     f.ground();
-    this.airy = this.weather.airy(f);
-    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    // (What is small and moves is drawn on the land, not with it: when the land rests that costs a tenth.)
+    const lives = this.life.place({ ...f, light }, box, seen, b.ground, this.noise!, open);
+    this.airy = this.weather.airy(f) || this.life.airy;
+    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity);
   }
 
   airy = false;
   air(f: Frame, depth: WebGLTexture | null): number {
-    return this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up });
+    const lives = this.life.draw(f, depth);
+    return Math.min(lives, this.weather.airy(f) ? this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up }) : Infinity);
   }
 
   /** Not to be seen from here: pillars from under the sky. */
@@ -665,6 +668,8 @@ class Land implements Style {
     return false;
   }
 
+  /** When the land was last drawn, s. */
+  private drawn = 0;
   private clear(): void {
     this.baked?.dispose();
     this.stairs.clear();

@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -32,6 +33,9 @@ pub struct Picture {
     /// The newest movement of the hand it shows (checks only).
     pub of: Option<Instant>,
 }
+
+/// The map's last picture has been on the screen (the window says so, `main.rs`).
+pub static SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// The picture the window shows and the one after it; neither is drawn in.
 pub struct Pictures<T> {
@@ -259,7 +263,7 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
@@ -296,6 +300,9 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
 
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.core.send(CoreIn::Map(ab(a.get(0)))));
+}
+fn map_shown(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(SHOWN.load(Relaxed));
 }
 fn sha256(scope: &mut Scope, a: Args, mut r: Ret) {
     let d = ring::digest::digest(&ring::digest::SHA256, &bytes(&a, 0));
@@ -401,6 +408,7 @@ fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
 fn present(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
         unsafe { h.gl.finish() };
+        SHOWN.store(false, Relaxed);
         h.shared.lock().unwrap().give(h.slots[h.at].pic);
         (h.ready)();
     });

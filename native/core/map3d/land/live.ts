@@ -7,7 +7,7 @@
 import { UNSEEN_GLSL } from '../../fog/unseen';
 import { MOB_FLAGS } from '../../../../src/map/model';
 import { type GL, Floats, Mesh, Program } from '../gl';
-import { LIGHT_GLSL, setLight } from '../light';
+import { type Light, LIGHT_GLSL, setLight } from '../light';
 import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
@@ -23,6 +23,11 @@ const SAYS = {
 const INN = 1 << (MOB_FLAGS as readonly string[]).indexOf('rent');
 /** Nothing lives where a room is smaller than this, CSS px. */
 const FROM = 13;
+/**
+ * Ms between two pictures of a land at rest where something moves: smoke, mills, the clouds' shadows, water, all at the same one; twice
+ * that on the battery. Every picture is of all the land, so this is what a map costs that is only looked at.
+ */
+export const BEAT = 100;
 /** The way the wind goes: as in the weather behind the text (core/sky2/state.ts), to the left. */
 const WIND = [-0.97, -0.24] as const;
 /** The clouds' shadows: bands of clouds this far apart and this wide, rooms, and how fast they go. */
@@ -42,6 +47,13 @@ float cloudy(vec2 p) {
   float n = tiled(q * 0.031).b * 0.62 + tiled(q * 0.083 + 0.31).b * 0.38;
   return 1.0 - uCloud.x * smoothstep(0.5, 0.64, n * (0.55 + 0.5 * open));
 }
+`;
+
+/** Something of the kept land is before it (`Style.air`); when the view moves the land's own depth sees to that. */
+const HIDDEN = /* glsl */ `
+uniform highp sampler2D uDepth;
+uniform vec3 uSize; // of the picture; 1: the depth is uDepth's
+bool hidden() { return uSize.z > 0.5 && texture(uDepth, gl_FragCoord.xy / uSize.xy).r < gl_FragCoord.z; }
 `;
 
 const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH }
@@ -152,9 +164,10 @@ in vec2 vC;
 in vec4 vInk;
 flat in vec2 vS;
 out vec4 o;
+${HIDDEN}
 void main() {
   float r = dot(vC, vC);
-  if (r > 1.0) discard;
+  if (r > 1.0 || hidden()) discard;
   float soft = (1.0 - r) * (1.0 - r);
   if (vS.y > 0.5) soft = smoothstep(0.16, 0.0, abs(sqrt(r) - 0.82));
   float gone = 1.0 - unseen(vP.xy);
@@ -207,7 +220,7 @@ void main() {
     q.y /= aJ.x;
   }
   float c = cos(aI.w), s = sin(aI.w);
-  vAt = uWhat == ${Thing.SAILS} ? aAt.xz : aAt.xy;
+  vAt = uWhat == ${Thing.BIRD} ? aAt.xy : aAt.xz;
   vec3 p = aI.xyz + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z) * aJ.x;
   if (aJ.z < 0.5) p.z += texture(uGround, (aI.xy - uGrid.xy) / uGrid.zw).r;
   vP = p;
@@ -220,6 +233,7 @@ ${LIGHT_GLSL}
 in vec3 vP;
 in vec2 vAt;
 out vec4 o;
+${HIDDEN}
 // Canvas laced to a lattice of laths, patched and weathered.
 vec3 sail() {
   vec2 q = abs(vAt);
@@ -228,12 +242,27 @@ vec3 sail() {
   float patch_ = fract(sin(dot(vec2(floor(r * 8.0 + 0.5), step(0.13, w)), vec2(12.9, 78.2))) * 437.5);
   return mix(mix(vec3(0.225, 0.180, 0.120), vec3(0.300, 0.255, 0.180), patch_), vec3(0.075, 0.048, 0.028), lath);
 }
+// (The kept land's picture has one sample a dot, so a cloth's and a sail's edges are drawn soft.)
+float edge() {
+  if (uWhat == ${Thing.BIRD}) return 1.0;
+  vec2 d;
+  if (uWhat == ${Thing.FLAG}) d = vAt.x < 0.0 ? vec2(min(-vAt.x, vAt.x + 0.05), 1.0) : vec2(0.8 - vAt.x, min(vAt.y - 0.02 - 0.09 * vAt.x, 0.36 - 0.09 * vAt.x - vAt.y));
+  else {
+    bool lies = abs(vAt.x) > abs(vAt.y);
+    float r = lies ? abs(vAt.x) : abs(vAt.y), w = lies ? vAt.y * sign(vAt.x) : -vAt.x * sign(vAt.y);
+    if (r < 0.06) return 1.0;
+    d = vec2(1.0 - r, min(w + 0.02, 0.24 - w));
+  }
+  vec2 dot_ = max(fwidth(vAt), vec2(1e-5));
+  float f_ = uWhat == ${Thing.FLAG} ? dot_.x : max(dot_.x, dot_.y);
+  return clamp(d.x / f_ + 0.35, 0.0, 1.0) * clamp(d.y / (uWhat == ${Thing.FLAG} ? dot_.y : f_) + 0.35, 0.0, 1.0);
+}
 void main() {
-  if (unseen(vP.xy) > 0.6) discard;
+  if (unseen(vP.xy) > 0.6 || hidden()) discard;
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
   if (dot(n, uEye.xyz - vP) < 0.0) n = -n;
   vec3 a = uWhat == ${Thing.BIRD} ? mix(vec3(0.52, 0.51, 0.48), vec3(0.06), smoothstep(0.55, 0.85, abs(vAt.x))) : uWhat == ${Thing.FLAG} ? (vAt.x < 0.0 ? vec3(0.10, 0.065, 0.035) : mix(vec3(0.42, 0.05, 0.035), vec3(0.6, 0.42, 0.12), step(0.56, abs(vAt.x - 0.4) * 0.5 + 0.42))) : sail();
-  o = vec4(shown(misty(lit(a, n, vP, 1.0, 1.0), vP, 0.0)), 1.0);
+  o = vec4(shown(misty(lit(a, n, vP, 1.0, 1.0), vP, 0.0)), 1.0) * edge();
 }`;
 
 /** Two wings and a tail; it flies along y. */
@@ -352,27 +381,28 @@ export class Life {
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
     const cloud = [0.62 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
-    if (next - half <= hi) return { cloud, wait: 66 };
+    // (They have soft edges and go slowly: seen from high up every other beat is enough.)
+    const calm = (light.live > 0.9 ? 1 : 2) * (f.cam.scale < 28 ? 2 : 1);
+    if (next - half <= hi) return { cloud, wait: BEAT * calm };
     // (They come from the other side: `at` falls as time goes.)
     const until = ((lo - (next - 1 + half)) * BANK.every) / (BANK.speed * (0.7 + 0.6 * light.wind));
     return { cloud, wait: Math.max(200, until * 1000) };
   }
 
-  /** Draws it over the land (its depth is there); in how many ms it wants to be drawn again. */
-  draw(f: Frame, box: Box, chunks: readonly number[], ground: WebGLTexture, noise: WebGLTexture, open: number): number {
-    const { gl } = this;
-    const { cam, light, time } = f;
+  /** What there is of it in the picture. It is drawn with the air (`draw`), on the land that is kept; in how many ms something may come that is not there yet. */
+  place(f: Frame, box: Box, chunks: readonly number[], ground: WebGLTexture, noise: WebGLTexture, open: number): number {
+    const { cam, light } = f;
     const o = this.world;
     // In a cave its fires burn; what is under the sky is not seen.
     const under = light.cave > 0.3;
     const live = light.live * (under ? light.cave : light.outside);
-    if (!o || live < 0.3 || cam.scale < FROM) return Infinity;
-    const near = Math.min(1, (cam.scale - FROM) / 6);
-    const wind = under ? 0.04 : 0.35 + 0.75 * light.wind;
-    // More fires in the evening than by day, few in the small hours.
-    const smoking = light.night < 0.5 ? 0.36 : light.late < 0.35 ? 0.62 : light.late > 0.85 ? 0.4 : 0.2;
     this.p.clear();
     for (const t of this.t) t.clear();
+    this.now = null;
+    if (!o || live < 0.3 || cam.scale < FROM) return Infinity;
+    const near = Math.min(1, (cam.scale - FROM) / 6);
+    // More fires in the evening than by day, few in the small hours.
+    const smoking = light.night < 0.5 ? 0.36 : light.late < 0.35 ? 0.62 : light.late > 0.85 ? 0.4 : 0.2;
     const on = (x: number, y: number, m = 1.5): boolean => x > box.minX - m && x < box.maxX + m && y > box.minY - m && y < box.maxY + m;
     let moves = false;
     for (const c of chunks) {
@@ -394,35 +424,58 @@ export class Life {
       }
     }
     if (!under && light.night > 0.6 && light.fair > 0.2 && cam.scale > 20) moves = this.worms(o, box, near * light.fair * Math.min(1, (light.night - 0.6) * 3)) || moves;
+    const flies = under ? Infinity : this.birds(f, o, box);
+    if (this.p.n || moves || flies === 0) this.now = { box, light, ground, noise, moves, still: this.p.n, under };
+    return flies || Infinity;
+  }
+  /** Something of it is in the picture (Style.airy). */
+  get airy(): boolean {
+    return this.now !== null;
+  }
+  private now: { box: Box; light: Readonly<Light>; ground: WebGLTexture; noise: WebGLTexture; moves: boolean; still: number; under: boolean } | null = null;
+
+  /** Draws it over the land, `depth` as in Style.air; in how many ms it wants to be drawn again. */
+  draw(f: Frame, depth: WebGLTexture | null): number {
+    const { gl, now } = this;
+    const o = this.world;
+    if (!now || !o) return Infinity;
+    const { cam, time } = f;
+    const { light, box, under } = now;
+    const wind = under ? 0.04 : 0.35 + 0.75 * light.wind;
+    // (What stands where it stood is there already.)
+    this.p.n = now.still;
+    this.t[Thing.BIRD].clear();
     if (!under && cam.scale > 24) this.fish(o, box, time);
     const flies = under ? Infinity : this.birds(f, o, box);
 
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uGrid', ...gridOf(o)).tex('uGround', 0, ground);
+      p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
     };
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (depth) gl.disable(gl.DEPTH_TEST);
+    else gl.enable(gl.DEPTH_TEST);
     if (this.t.some((t) => t.n)) {
       common(this.things);
       this.t.forEach((t, i) => t.n && (this.things.int('uWhat', i), this.shapes[i]!.give(t.data).draw()));
     }
     if (this.p.n) {
-      gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       const m = cam.matrix;
       const unit = (a: number, b: number, c: number): [number, number, number] => {
         const l = Math.hypot(a, b, c) || 1;
         return [a / l, b / l, c / l];
       };
-      common(this.puffs).tex('uNoise', 2, noise).set('uRight', ...unit(m[0]!, m[4]!, m[8]!)).set('uTop', ...unit(m[1]!, m[5]!, m[9]!));
+      common(this.puffs).tex('uNoise', 2, now.noise).set('uRight', ...unit(m[0]!, m[4]!, m[8]!)).set('uTop', ...unit(m[1]!, m[5]!, m[9]!));
       this.soft.give(this.p.data).draw();
       gl.depthMask(true);
-      gl.disable(gl.BLEND);
     }
-    // Calmer on the battery.
+    gl.disable(gl.BLEND);
+    // (What flies goes far between two pictures.)
     const calm = light.live > 0.9 ? 1 : 2;
-    return Math.min(flies === 0 ? 33 * calm : flies, moves ? 66 * calm : Infinity);
+    return Math.min(flies === 0 ? 33 * calm : flies, now.moves ? 66 * calm : Infinity);
   }
 
   /** Fish that come up, where water moves the picture anyhow: one of the cells now and then. */
