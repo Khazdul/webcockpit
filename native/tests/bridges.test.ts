@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SPAN, STYLES, rise } from '../core/map3d/land/crossing';
 import { spanModel } from '../core/map3d/land/dusk/bridges';
 
-const WHAT = [...STYLES.filter((s) => s !== 'road'), 'road-from', 'road-mid', 'road-to', 'road-to-worn', 'pier', 'mole', 'stumps', 'ferry'];
+const WHAT = [...STYLES.filter((s) => s !== 'road'), 'road-from', 'road-mid', 'road-to', 'road-to-worn', 'pier', 'mole', 'stumps', 'ferry', 'ropeferry', 'skiff', 'greyship'];
 describe('bridges, piers and the ferry', () => {
   it('are whole models, each rank cheaper than the one before', () => {
     for (const what of WHAT) {

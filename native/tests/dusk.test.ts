@@ -149,10 +149,12 @@ describe('the near view, the film at dusk', () => {
     expect(['Remiss Armoury', 'A Dismantled Shop', 'Forsaken Council Chamber'].map((n) => homeOf(n, FOLK.FALLEN, 0.9))).toEqual(['fallen', 'fallen', 'fallen']);
     expect(homeOf('Guardroom', FOLK.RUIN, 0.1, true)).toBe('ruin');
     expect(homeOf('A Small Barn', FOLK.FALLEN, 0.1)).toBe('barn');
-    expect(homeModel('fallen', true)!.gleams?.length ?? 0).toBe(0);
+    expect(homeModel('fallen', true)!.gleams).toHaveLength(0);
     // A house that is well kept is not down a well, and a cottage under trees not under the ground.
     expect(['Well-kept House', 'Bottom of a Well', 'A Wooden Cottage under the Three Trees', 'Under the Barn'].map((n) => homeOf(n, FOLK.ELF, 0.1))).toEqual(['elven', 'dugout', 'cottage', 'dugout']);
     expect(['Within an Old Oak', 'Under a Hide Roof', "Inside the Chief's Hut", 'The Noldorin Forge'].map((n) => homeOf(n, FOLK.MEN, 0.9))).toEqual(['flet', 'tent', 'hut', 'elven']);
+    expect(['Within a Giant Beehive', 'Within a Massive Hornet Nest', "Owl's nest"].map((n) => homeOf(n, FOLK.MEN, 0.7))).toEqual(['hive', 'hive', 'gabled']);
+    expect(homeModel('hive', true)!.gleams).toHaveLength(0);
     expect(roofOf(['Cooking Tent', 'Mess'], FOLK.ELF)).toBe('boards');
     expect(roofOf(['Large Barn', 'Storage Chamber'], FOLK.ELF)).toBe('boards');
   });

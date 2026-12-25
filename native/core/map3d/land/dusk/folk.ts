@@ -11,7 +11,7 @@ export const FOLK = { MEN: 0, HOBBIT: 1, ELF: 2, DWARF: 3, NORTH: 4, ORC: 5, RUI
 
 /** What stands in a room, when it stands alone. */
 export const HOMES = [
-  'timber', 'gabled', 'cottage', 'shop', 'barn', 'smial', 'burrowed', 'elven', 'pavilion', 'flet', 'dwarven', 'thatched', 'hut', 'tent', 'tower', 'ruin', 'barrow', 'dugout', 'hovel', 'mill', 'wagon', 'fallen',
+  'timber', 'gabled', 'cottage', 'shop', 'barn', 'smial', 'burrowed', 'elven', 'pavilion', 'flet', 'dwarven', 'thatched', 'hut', 'tent', 'tower', 'ruin', 'barrow', 'dugout', 'hovel', 'mill', 'wagon', 'fallen', 'hive',
 ] as const;
 export type Home = (typeof HOMES)[number];
 /** How a house of several rooms is roofed (halls.ts); none: it is open from above. */
@@ -55,7 +55,10 @@ const SAYS = {
 } as const;
 
 /** What a single room under a roof is, by its name and the land it lies in. `v`: 0..1, its own chance. */
+/** Bees or hornets built it. */
+export const HIVE = /\b(bee)?hives?\b|\b(hornet|wasp)s?'? nest\b/i;
 export function homeOf(name: string, folk: number, v: number, waste = false): Home {
+  if (HIVE.test(name)) return 'hive';
   if (SAYS.wagon.test(name)) return 'wagon';
   if (SAYS.tent.test(name)) return folk === FOLK.ELF && /pavilion/i.test(name) ? 'pavilion' : 'tent';
   if (SAYS.tree.test(name)) return 'flet';

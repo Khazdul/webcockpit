@@ -117,7 +117,9 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
 vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
   if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
   much *= uGrey;
-  if (far > 1.6) return dulled(c, much);
+  // (Water keeps its colour by the rooms, and loses it by and by out from them.)
+  float off = smoothstep(1.2, 3.0, far);
+  if (far > 1.6) return dulled(c, much * mix(1.0, off, water));
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
   if (e.x <= 0.0) return c;
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
@@ -129,7 +131,7 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
     ivec3 by = ivec3(vec3(texelFetch(uCells, clamp(cell + ivec2(to.x, 0), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + ivec2(0, to.y), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + to, ivec2(0), most), 0).b) * 255.0 + 0.5);
     if (any(greaterThan(by, ivec3(2)))) soft = 1.0;
   }
-  vec3 q = dulled(c, much * soft * dry);
+  vec3 q = dulled(c, much * soft * max(dry, off));
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);

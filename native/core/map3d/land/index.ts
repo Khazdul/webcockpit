@@ -610,7 +610,7 @@ class Land implements Style {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
     const ship = this.grown?.ship.get(room);
-    if (ship && ship !== 'quay') return SHIP_UP[ship === 'mid' ? 0 : 1];
+    if (ship && ship !== 'quay') return SHIP_UP[ship === 'deck' ? 1 : 0];
     if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
