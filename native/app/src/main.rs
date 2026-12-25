@@ -213,6 +213,10 @@ struct App {
     unsaved: bool,
     /// The window was asked to close while connected.
     asking: bool,
+    /// Since when that question has been seen.
+    asked: Option<Instant>,
+    /// The key that goes through now is held down.
+    repeat: bool,
     /// The core was told that the window is to close, and whether it has asked the player.
     closing: Option<bool>,
     /// For what comes later.
@@ -244,6 +248,8 @@ struct App {
     /// The windows that will say when the map's picture in them is on the screen (map::SHOWN).
     map_awaited: HashSet<WindowId>,
     macros: HashSet<String>,
+    /// The aliases that open something and begin with anything (`%1 inn`).
+    shapes: Vec<keys::Shape>,
     clipboard: Option<Clipboard>,
     quit: bool,
     restart: bool,
@@ -338,6 +344,8 @@ enum Kept {
 const TOOL: &str = "\0tool";
 /// No answer from the core keeps the keys longer than this (its own limit, core/main.ts, is shorter).
 const HOLD: Duration = Duration::from_millis(2500);
+/// A question is not answered by a key pressed before one can have seen it.
+const SEEN: Duration = Duration::from_millis(300);
 
 /// All of its screen, or back to the size it had.
 fn fill_screen(w: &Window) {
@@ -394,7 +402,10 @@ impl App {
                     self.input.set_masked(on);
                 }
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
-                CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
+                CoreEvent::Macros(m) => {
+                    self.shapes = m.iter().filter_map(|n| keys::Shape::read(n)).collect();
+                    self.macros = m.into_iter().collect();
+                }
                 CoreEvent::At(us) => self.text.out.now = us,
                 CoreEvent::Clear => {
                     let band = self.text.band;
@@ -516,10 +527,15 @@ impl App {
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => {
                     // (The core says itself where the keys are: what was left there is past.)
+                    let field = matches!(&p, Panel::Focus(pane, ..) if !pane.is_empty());
                     if let Panel::Focus(pane, ..) = &p {
                         self.left.remove(&self.panes.window_of(pane));
                     }
                     self.panes.take(p);
+                    // (Asked for before the core hung: the player types in the input line by now.)
+                    if field && self.deaf {
+                        self.leave_field();
+                    }
                 }
             }
         }
@@ -830,6 +846,7 @@ impl App {
             g.front();
         }
         scene::draw_menus(g, grid.w, grid.h);
+        self.asked = self.asking.then(|| self.asked.unwrap_or_else(Instant::now));
         if self.asking {
             notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
         }
@@ -1580,6 +1597,8 @@ impl App {
                 self.keys_in(el, &pane);
                 self.over = pane;
             }
+            Held(on) => self.repeat = on,
+            Unsaved => self.on_core(vec![CoreEvent::Unsaved(true), CoreEvent::Quit]),
             Press { name, mods, key } => {
                 self.mods = mods;
                 self.on_press(el, Some(name), &key, key.to_text());
@@ -1626,6 +1645,7 @@ impl App {
 
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
         self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
+        self.repeat = ev.repeat;
         if ev.state == ElementState::Pressed {
             let name = keys::name(ev.physical_key, self.mods);
             // (A modifier's own press is not the next key.)
@@ -1675,6 +1695,10 @@ impl App {
     }
     /// The line is the client's own, or says a word that opens something (core/openers.ts).
     fn opens(&self, line: &str) -> bool {
+        // (Few players have any.)
+        if !self.shapes.is_empty() && line.split(';').any(|part| self.shapes.iter().any(|s| s.fits(part.trim()))) {
+            return true;
+        }
         line.split(';').any(|part| {
             let word = part.split_whitespace().next().unwrap_or("");
             word.starts_with('#') || self.macros.contains(&format!("{word} ")) || word.eq_ignore_ascii_case("mapsearch") && self.macros.contains("mapsearch ")
@@ -1699,6 +1723,7 @@ impl App {
                 Kept::Key(name, mods, altgr, key, text) => {
                     let mods = std::mem::replace(&mut self.mods, mods);
                     self.altgr_then = Some(altgr);
+                    self.repeat = false;
                     self.on_press(el, name, &key, text.as_deref());
                     (self.mods, self.altgr_then) = (mods, None);
                 }
@@ -1707,19 +1732,28 @@ impl App {
         }
     }
 
-    /// What was typed for something that did not come in time: it stands in the input line, and nothing of it is sent
-    /// (nor what a macro's key would send). The lines are parted as the client parts commands.
-    fn keep_unsent(&mut self, el: &ActiveEventLoop) {
-        if let Some(f) = self.panes.focus.take() {
-            let text = f.input.text();
-            self.panes.focus = Some(f);
+    /// The field that has the keys has them no more.
+    fn leave_field(&mut self) {
+        if let Some(text) = self.panes.focus.as_ref().map(|f| f.input.text()) {
             self.tell_field("blur", text);
             self.panes.focus = None;
         }
+    }
+    fn say(&mut self, what: &str) {
+        self.text.line(Line::plain(&format!("[SYSTEM] {what}"), 6), true);
+    }
+
+    /// What was typed for something that did not come in time: it stands in the input line, and nothing of it is sent
+    /// (nor what a macro's key would send). The lines are parted as the client parts commands.
+    fn keep_unsent(&mut self, el: &ActiveEventLoop) {
+        self.leave_field();
         let (mut new_line, mut any) = (true, false);
+        // The window that the last of it was typed in.
+        let mut typed_in = self.key_win.clone();
         for kept in std::mem::take(&mut self.kept_keys) {
             let text = match kept {
                 Kept::Window(win) => {
+                    new_line |= any && win != typed_in;
                     self.change_win(el, win);
                     continue;
                 }
@@ -1740,11 +1774,17 @@ impl App {
             if !text.is_empty() {
                 self.input.put_unsent(&text, std::mem::take(&mut new_line));
                 any = true;
+                typed_in.clone_from(&self.key_win);
             }
         }
         // (One who types on without looking begins a new line.)
         if any && new_line {
             self.input.put_unsent("", true);
+        }
+        // (Also with nothing typed yet: the next line may be the note that the card did not come for.)
+        self.input.hold_enter();
+        if any && !self.input.masked {
+            self.say("What you typed since then is in the input line, not sent. Enter marks it, Enter once more sends it.");
         }
         self.draw_soon(el);
     }
@@ -1788,6 +1828,8 @@ impl App {
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
         if self.asking {
             match key {
+                // (Held since before, or on its way when the question came: no answer to it.)
+                Key::Named(NamedKey::Enter) if self.repeat || self.asked.is_none_or(|t| t.elapsed() < SEEN) => {}
                 Key::Named(NamedKey::Enter) => return el.exit(),
                 Key::Named(NamedKey::Escape) => self.asking = false,
                 _ => {}
@@ -1802,6 +1844,10 @@ impl App {
             return self.editor_does(id, does);
         }
         if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
+            // (The same question, asked by the core.)
+            if self.closing == Some(true) && self.repeat && *key == Key::Named(NamedKey::Enter) {
+                return;
+            }
             self.menu_press("", name, key, text);
             return self.settle();
         }
@@ -1850,7 +1896,11 @@ impl App {
         }
         match key {
             Key::Named(NamedKey::Enter) => {
-                let (text, secret) = self.input.submit();
+                let enter = if self.repeat && self.input.waits() { return } else { self.input.enter(|t| t.trim_start().split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("#map"))) };
+                let input::Enter::Send(text, secret) = enter else {
+                    self.say("Not sent yet: Enter sends the marked line. What you type instead takes its place, and Arrow Up brings it back.");
+                    return self.draw_soon(el);
+                };
                 // Send first: nothing is drawn before the command is on its way.
                 let of_client = !secret && self.opens(&text);
                 (self.to_core)(UiEvent::Submit { text, secret });
@@ -2016,6 +2066,7 @@ impl ApplicationHandler<AppEvent> for App {
             (self.to_core)(UiEvent::Keys(self.focused));
         }
         if self.settling && self.held_since.elapsed() >= HOLD {
+            self.say("The client was busy for too long.");
             // (The core hangs. What comes now does not wait, and the field that had the keys has them no more.)
             (self.settling, self.deaf) = (false, true);
             self.keep_unsent(el);
@@ -2411,6 +2462,9 @@ fn main() {
         connected: false,
         unsaved: false,
         asking: false,
+        asked: None,
+        repeat: false,
+        shapes: vec![],
         closing: None,
         proxy: later,
         over: String::new(),

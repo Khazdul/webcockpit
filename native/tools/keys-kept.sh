@@ -1,10 +1,21 @@
 #!/bin/bash
 # No key is lost, and no half of a line sent, while a menu, a note's card or the map's search opens or closes: all of it is typed in
-# one breath, also from window to window, in a window with room for the map and in one without. keys-kept.sh; APP=…: the program.
+# one breath, also from window to window, in a window with room for the map and in one without. Then what happens when the map
+# answers too late, or the core hangs. keys-kept.sh [case ...]; APP=...: the program.
 cd "$(dirname "$0")/.." || exit 1
-t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0
-cat > "$t/steps" <<'S'
-wait 6000
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0; only=" $* "
+try() { # <case> <what is to stand in the text>; the steps from stdin
+  { echo 'until HP:Fine'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
+  [ "$only" = "  " ] || [[ $only = *" $1 "* ]] || return
+  for size in "1400 860" "800 560"; do
+    SIZE=$size TAIL=400 tools/lab-shot.sh "$t/$1" "$t/p.png" > "$t/log" 2>&1
+    got=$(grep -aoE '^\| .*(say .*|sword.*|fish.*|hidden.*|for map.*|more|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*|busy for too.*|Not sent yet.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: \(trolls\|for\|more\)' |
+      sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/; s/.*busy for too.*/BUSY/; s/.*Not sent yet.*/MARKED/' | tr '\n' ',')
+    [ "$got" = "$2," ] && echo "ok   $1 $size" || { echo "FAIL $1 $size: $got"; bad=1; }
+  done
+}
+
+try steps "say one,say two,say three,say four,say five,say six,say seven,say eight,say nine" <<'S'
 burst on
 type #settings
 key Enter
@@ -63,12 +74,9 @@ type say nine
 key Enter
 burst off
 until say nine
-dump
-wait 300
 S
-# The map answers too late: what was typed since stands in the input line, not sent, until one sends it.
-cat > "$t/late" <<'S'
-wait 6000
+# The map answers too late: what was typed since stands in the input line. Enter marks it, the next sends it, and one more does not again.
+try late "LATE,MARKED,say three,say four,say five,LATE,MARKED,trolls at night,say six" <<'S'
 slow 2500
 burst on
 type #map inn
@@ -84,7 +92,11 @@ until did not answer
 wait 1500
 type say five
 key Enter
+until Not sent yet
+key Enter
 until say five
+key Enter
+key Enter
 slow 2500
 burst on
 type #map note
@@ -95,17 +107,154 @@ burst off
 wait 3500
 type say six
 key Enter
-until say six
-dump
 wait 300
+key Enter
+until say six
+wait 500
 S
-try() { # <steps> <size> <what is to stand in the text>
-  SIZE=$2 TAIL=400 tools/lab-shot.sh "$t/$1" "$t/p.png" > "$t/log" 2>&1
-  got=$(grep -oE '^\| .*(say .*|sword.*|fish.*|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: trolls' | sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/' | tr '\n' ',')
-  [ "$got" = "$3," ] && echo "ok   $1 $2" || { echo "FAIL $1 $2: $got"; bad=1; }
-}
-for size in "1400 860" "800 560"; do
-  try steps "$size" "say one,say two,say three,say four,say five,say six,say seven,say eight,say nine"
-  try late "$size" "LATE,say three,say four,say five,LATE,trolls at night,say six"
-done
+# A note, half of it typed when the card is given up: it never goes to the game, and what is typed next goes alone.
+try note "LATE,MARKED,say after" <<'S'
+slow 2500
+type #map note
+key Enter
+type trolls at
+until did not answer
+type  night
+key Enter
+type say after
+key Enter
+until You did
+wait 500
+S
+# The same with all of it typed after, and Enter held down.
+try blind "LATE,MARKED,say after" <<'S'
+slow 2500
+type #map note
+key Enter
+until did not answer
+type trolls at night
+key Enter
+held on
+key Enter
+key Enter
+held off
+type say after
+key Enter
+wait 500
+S
+# Typed in two windows: two lines.
+try windows "LATE,MARKED,for map,say client,more" <<'S'
+type #panes map window
+key Enter
+wait 2500
+slow 2500
+burst on
+over map
+key Ctrl+F
+type sword
+key Enter
+type for map
+over
+type say client
+over map
+type more
+over
+burst off
+until did not answer
+key Enter
+key Enter
+wait 1500
+S
+# A search typed after kept lines opens, and they stay as they are; so does one after another command.
+try search "LATE,MARKED,say six,say seven,say eight" <<'S'
+slow 2500
+burst on
+type #map inn
+key Enter
+key Enter
+type say three
+key Enter
+burst off
+until did not answer
+wait 1500
+burst on
+type #map smith
+key Enter
+type hidden
+key Escape
+burst off
+wait 500
+key Enter
+wait 200
+type say six
+key Enter
+wait 500
+burst on
+type say seven;#map smith
+key Enter
+type hidden
+key Escape
+type say eight
+key Enter
+burst off
+until say eight
+wait 500
+S
+# The core hangs (a pattern that takes seconds), then opens the search: the keys stay in the input line.
+try hang "say evil,BUSY,MARKED,hidden words,say on,say after" <<'S'
+type #alias {{(a|a)+c}} {say evil}
+key Enter
+wait 300
+burst on
+type aaaaaaaaaaaaaaaaaaaaaaaaaaaab;mapsearch fish
+key Enter
+type hidden words
+key Enter
+burst off
+until You did: aaa
+wait 1500
+type say on
+key Enter
+key Enter
+wait 500
+type say after
+key Enter
+until say after
+wait 500
+S
+# "Not saved, close anyway?": no answer from an Enter that was on its way, nor from one held down.
+try held "say one,say two" <<'S'
+type say one
+key Enter
+burst on
+unsaved
+key Enter
+held on
+burst off
+key Enter
+wait 600
+key Enter
+key Enter
+held off
+key Escape
+type say two
+key Enter
+until say two
+S
+# An alias that begins with anything opens the search too.
+try pattern "say one" <<'S'
+type #alias {%1 inn} {mapsearch inn}
+key Enter
+wait 300
+burst on
+type find inn
+key Enter
+type hidden
+key Escape
+type say one
+key Enter
+burst off
+until say one
+wait 500
+S
 exit $bad

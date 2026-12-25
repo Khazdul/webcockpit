@@ -23,6 +23,7 @@ import { regexPattern } from '../../src/scripts/patterns';
 import { realScheduler } from '../../src/script/engine/timers';
 import { SettingsStore } from '../../src/settings/store';
 import { ScriptEngine } from '../../src/script/engine';
+import { splitCommands } from '../../src/script/engine/text';
 import { normalizeKey } from '../../src/script/keys';
 import { LineAssembler } from '../../src/text/assembler';
 import { gmcpKey } from '../../src/core/types';
@@ -411,6 +412,11 @@ async function profileCommand(args: string): Promise<void> {
 
 /** A line from the input line, or a command from the map's search field. */
 function typed(text: string): void {
+  // (Between others, as in tt++: `say hi;#map inn`. What a note says may have a `;` in it.)
+  const parts = splitCommands(text);
+  const note = parts.findIndex((p) => /^#map\s+note\b/i.test(p));
+  if (note >= 0) parts.push(parts.splice(note).join('; '));
+  if (parts.length > 1 && parts.some((p) => /^#(runs|weather|map|notice)\b/i.test(p))) return parts.forEach(typed);
   // (Not commands of the shared engine's.)
   const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
   const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
@@ -420,6 +426,7 @@ function typed(text: string): void {
   const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
   if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
   if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
+  // (Between others, as in tt++: `say hi;#map inn`.)
   user(() => script.input(text));
 }
 
@@ -724,10 +731,10 @@ function tellMacros(): void {
   listKey = list;
   marksKey = map.finder!.marked;
   // (With `!`: what the key does may move the keys elsewhere, so the window lets the next ones wait for it.)
-  const { words, says } = openersOf([script.user, script.scripts].flatMap((s) => s.rules('alias')));
+  const { words, shapes, says } = openersOf([script.user, script.scripts].flatMap((s) => s.rules('alias')));
   const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro')).flatMap((r) => { const k = normalizeKey(r.pattern) ?? r.pattern; return says(r.body) ? [k, `${k}!`] : [k]; }),
     // (And with a space after it, a word that does: openers.ts.)
-    ...words.map((w) => `${w} `)];
+    ...words.map((w) => `${w} `), ...shapes];
   findFree = !names.includes(FIND_KEY);
   if (findFree) names.push(FIND_KEY, `${FIND_KEY}!`);
   homeFree = !names.includes(HOME_KEY);

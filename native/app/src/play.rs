@@ -1,7 +1,7 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `menu x y` (a click of it), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `until words` (stand in the text), `slow ms` (the map's thread answers nothing for so long), `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `until words` (stand in the text), `slow ms` (the map's thread answers nothing for so long), `keys off` (another program has them), `close`, `held on` (the keys after it repeat), `unsaved` (it leaves with something not on the disk), `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
 use std::sync::{
     Mutex,
@@ -40,6 +40,10 @@ pub enum Step {
     Woke,
     /// The window is asked to close.
     Close,
+    /// The keys after it repeat, as of one held down.
+    Held(bool),
+    /// The app leaves with something that is not on the disk.
+    Unsaved,
 }
 
 /// Where a `pull` begins, and the wheel turns.
@@ -99,6 +103,8 @@ pub fn parse(text: &str) -> Vec<Step> {
             "keys" => out.push(Step::Keys(rest == "on")),
             "over" => out.push(Step::Over(rest.into())),
             "close" => out.push(Step::Close),
+            "held" => out.push(Step::Held(rest == "on")),
+            "unsaved" => out.push(Step::Unsaved),
             "woke" => out.push(Step::Woke),
             "dump" => out.push(Step::Dump),
             "snap" => out.push(Step::Snap(rest.into())),

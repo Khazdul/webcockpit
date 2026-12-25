@@ -415,7 +415,7 @@ export class MapFinder {
     this.asked++;
     this.shut();
     this.env.focus(null);
-    this.env.sys('The map did not answer in time. What you typed since then is in the input line, not sent.');
+    this.env.sys('The map did not answer in time.');
     this.env.changed();
   }
   /** A card is on its way or there: the map is to be seen. */
