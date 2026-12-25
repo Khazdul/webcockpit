@@ -4,6 +4,7 @@
 //
 // The rule of the map comes first: a room's middle and its ways out are free.
 
+import { terrainOf } from '../../world';
 import { gapes, perils } from '../peril';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
@@ -478,7 +479,7 @@ export class Placing {
   private walks(r: number, court: boolean): void {
     const { o } = this;
     const [x, y] = [o.map.x[r]! + 0.5, o.map.y[r]! + 0.5];
-    const laid = (q: number): boolean => q >= 0 && o.inside[q] === OUTSIDE && o.map.terrain[q] === T.CITY;
+    const laid = (q: number): boolean => q >= 0 && o.inside[q] === OUTSIDE && terrainOf(o, q) === T.CITY;
     const to = [0, 1, 2, 3].map((d) => this.beside(r, d));
     if (court) {
       for (const [d, e] of [[0, 2], [1, 2]] as const) if (laid(to[d]!) && laid(to[e]!) && laid(this.beside(to[d]!, e))) this.spot(x + 0.5, y + (d ? -0.5 : 0.5), 0, 0.3, 0.3, SPOT.PAVED, 1, 1);
@@ -499,9 +500,10 @@ export class Placing {
     const { o, grown } = this;
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
-    const t = map.terrain[r]!;
+    const t = terrainOf(o, r);
     if (grown.plunges.has(r) || grown.ship.get(r) === 'deck') return;
-    if (grown.over(r)) return this.spans(r);
+    if (grown.over(r) || grown.bridges.has(r)) return this.spans(r);
+    if (grown.gone(r)) return;
     if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);
     const name = map.names[r]!;
@@ -517,7 +519,7 @@ export class Placing {
       const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
       const both = to >= 0 && o.inside[to] === OUTSIDE;
       if (both && (d === 1 || d === 3)) continue;
-      if (grown.over(to)) continue;
+      if (grown.over(to) || grown.gone(to)) continue;
       if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
         const mine = (o.side[r * 4 + d]! & 7) === s;
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));

@@ -2,6 +2,7 @@
 // light, earth with stones in it, the shade round what stands on it and the
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
+import { RIFT_GLSL } from '../rift';
 import { ROCKS } from '../bake';
 import { DUSK_GLSL } from './glsl';
 import { DUG_AT_GLSL } from './sight';
@@ -30,6 +31,7 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
+${far ? '' : RIFT_GLSL}
 ${glsl.LINES}
 ${DUG_AT_GLSL}
 ${GUST_GLSL}
@@ -288,7 +290,14 @@ void main() {
       col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
-    // The light of the windows on the street.
+${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
+    if (riftNear(ci) && water < 0.5) {
+      float g_ = rift(at + (d2.rg - 0.5) * 0.24 + (d3.rg - 0.5) * 0.10, 0.0);
+      vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.85 * smoothstep(0.24, 0.44, g_ + (d3.a - 0.5) * 0.16));
+      if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), d2.rg, vP), smoothstep(0.49, 0.53, g_));
+    }
+`}    // The light of the windows on the street.
     if (lamps > 0.0) col += (a + 0.015) * WARM * (lamps * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
     // Wet earth along the water.
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;
