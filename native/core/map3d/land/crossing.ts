@@ -4,6 +4,7 @@
 
 import { DIR_COUNT, LOAD_FLAGS, type MapData } from '../../../../src/map/model';
 import { FOLK, folkAt } from './dusk/folk';
+import { BRIDGE, NOT } from '../waters';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 
 export const DX = [0, 0, 1, -1] as const;
@@ -45,10 +46,12 @@ export function rise(style: Style, part: Part, s: number): number {
   return ROAD * t * (2 - t);
 }
 
-const BRIDGE = /bridge/i;
-/** The room is beside the bridge, or below it; or it is no work of hands. */
-const NOT = /\b(under|beneath|below|near|nearing|before|behind|after|by|approaching|(north|south|east|west|end|path|trail|road|foot|top) (of|by|to|near)|overlook|natural|drawbridge)\b|bridgefields|crossing at|trail between|\binn\b/i;
 const WOOD = /wood|plank|rope|rickety|log\b|tree|trunk|flimsy|creaking|decrepit|rotten|hastily|web\b/i;
+/** Water on that side: a room's, or the land's own (waters.ts). */
+const wetBeside = (o: World, r: number, d: number): boolean => {
+  const to = next(o, r, d);
+  return to >= 0 ? wetRoom(o, to) : isWet(o.kind[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0]!);
+};
 /** What a bridge is of, by its name (first) and by what one sees on it, the most telling first. */
 const SAYS: readonly (readonly [Style, RegExp | null, RegExp | null])[] = [
   ['gilded', /suspension/i, null], ['covered', /covered bridge/i, null], ['iron', /\biron\b/i, null],
@@ -115,7 +118,7 @@ export function bridgeAt(o: World, r: number, joins = false): Bridge | null {
   const goes = (d: number): boolean => land(d) || (named && (o.side[r * 4 + d]! & 7) !== SIDE.WALL && (next(o, r, d) < 0 || map.terrain[next(o, r, d)] === T.SHALLOW));
   for (const [a, b, c, d] of [[0, 1, 2, 3], [2, 3, 0, 1]] as const) {
     if (!(land(a) && goes(b)) && !(goes(a) && land(b))) continue;
-    const wet = Number(wetRoom(o, next(o, r, c))) + Number(wetRoom(o, next(o, r, d)));
+    const wet = Number(wetBeside(o, r, c)) + Number(wetBeside(o, r, d));
     if (wet < (named || (joins && !land(c) && !land(d)) ? 1 : 2)) continue;
     const timber = WOOD.test(name) || [0, 1, 2, 3, 4, 5].some((e) => WOOD.test(map.doorNames.get(r * DIR_COUNT + e) ?? ''));
     const desc = map.descs[r]!.replace(/\s+/g, ' ');

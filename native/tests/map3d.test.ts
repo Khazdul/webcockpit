@@ -67,12 +67,12 @@ describe('the ground', () => {
   it('gives the ground between the rooms the kind of what is around', () => {
     // (One `expect`, not one a square: hundreds of thousands of them met the time limit on a busy machine.)
     const found = new Set<number>();
-    let poured = 0; // (The water that a ship lies in which the map has in none.)
+    let poured = 0; // (The water that a ship lies in which the map has in none, and that of waters.ts.)
     for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) { if (o.kind[c] === T.WATER) poured++; else found.add(o.kind[c]!); }
     expect(poured).toBeGreaterThan(20);
-    expect(poured).toBeLessThan(90);
+    expect(poured).toBeLessThan(700);
     expect(found.size).toBeGreaterThan(0);
-    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
+    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS, T.SHALLOW, T.WATER] as number[]).includes(k))).toEqual([]);
   });
 });
 
