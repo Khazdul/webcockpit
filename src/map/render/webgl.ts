@@ -46,6 +46,7 @@ import {
   WHITE,
   clearRgba,
   fadeRgba,
+  LOWER_LAYER_FADE,
   hexRgba,
   isLightBackground,
   isTransparentBackground,
@@ -567,6 +568,8 @@ export class WebGLMapRenderer implements Renderer {
     texts: false,
     /** How much is seen of the layers over the one in view: their rooms, and their lines. */
     above: 1,
+    /** Under the ground: how much is seen of the land (layer 0), as it is, under everything else; 0: it is drawn as any layer over the one in view. */
+    land: 0,
     /** The arrow to one who is outside the picture keeps so far out of its corners, where buttons lie, CSS px. */
     corner: 0,
   };
@@ -623,7 +626,13 @@ export class WebGLMapRenderer implements Renderer {
     const cur = view.layer;
     // A light background (ADR 0085 addendum): the white lines turn dark.
     const ink = isLightBackground(this.bg) ? LIGHT_BG_INK : 0;
+    const land = cur < 0 && this.ways.land > 0 ? this.layers.find((l) => l.z === 0 && l.rooms) : undefined;
+    if (land) {
+      this.drawLayer(land, view, kx, ky, true);
+      this.fade(1 - this.ways.land);
+    }
     for (const l of this.layers) {
+      if (land && l.z > cur) continue;
       if (l.z === cur && l.rooms) this.fade();
       if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
@@ -652,11 +661,11 @@ export class WebGLMapRenderer implements Renderer {
    * the drawn pixels the same way toward the pane's colour, keeping their
    * alpha, and leaves the empty space clear.
    */
-  private fade(): void {
+  private fade(f = LOWER_LAYER_FADE): void {
     const gl = this.gl;
     const clear = isTransparentBackground(this.bg);
     if (clear) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    this.fullScreen(fadeRgba(this.bg));
+    this.fullScreen(fadeRgba(this.bg, f));
     if (clear) blendOver(gl);
   }
 
@@ -678,13 +687,13 @@ export class WebGLMapRenderer implements Renderer {
   /** Over every layer's rooms, under the infomarks, the player and the group. */
   protected overLayers(_gl: GL, _view: View, _kx: number, _ky: number): void {}
 
-  /** LayerMeshes::render. */
-  private drawLayer(l: LayerGL, view: View, kx: number, ky: number): void {
+  /** LayerMeshes::render. `own`: with its own tiles though it lies over the layer in view. */
+  private drawLayer(l: LayerGL, view: View, kx: number, ky: number, own = false): void {
     const gl = this.gl;
     const cur = view.layer;
     const r = l.rooms!;
-    const noTex = l.z > cur;
-    const color: RGBA = l.z <= cur ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2 * this.ways.above);
+    const noTex = l.z > cur && !own;
+    const color: RGBA = !noTex ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2 * this.ways.above);
     const begin = (): void => {
       gl.useProgram(this.room.p);
       gl.bindVertexArray(l.roomVao);
@@ -729,7 +738,7 @@ export class WebGLMapRenderer implements Renderer {
     draw('doors', color);
     draw('walls', color);
     draw('dotted', color);
-    if (l.z !== cur) {
+    if (l.z !== cur && !own) {
       const d = Math.abs(cur - l.z);
       const alpha = Math.min(1, Math.max(0, (l.z < cur ? 0.5 : 0.1) + 0.03 * d)) * (l.z > cur ? this.ways.above : 1);
       draw('terrain', withAlpha(l.z < cur || noTex ? BLACK : WHITE, alpha), true);
