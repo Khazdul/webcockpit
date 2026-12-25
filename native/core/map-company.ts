@@ -32,7 +32,9 @@ export type FromCompany = { t: 'beacons'; list: Beacon[]; /** The picture is ano
 
 /** The view stays so long at the place of one who has left the group, or is somewhere the map does not know, ms. */
 export const LEFT_MS = 5000;
-export const LOST_MS = 10_000;
+export const LOST_MS = 20_000;
+/** So long the map stays with them though the player walks: a quarter of the steps in recorded runs go to rooms whose number the map file has not, and half of those stretches are over by then. */
+export const DOUBT_MS = 5000;
 /** The plates are told where to stand so often, ms. */
 const TELL_MS = 30;
 /** The hand has dragged the map away when it has gone so far, CSS px (one that clicks trembles). */
@@ -65,6 +67,8 @@ export class Company {
   private state: LedState = 'with';
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dragged = 0;
+  /** Since when it is so. */
+  private since = 0;
 
   constructor(private readonly core: MapWorkerCore, private readonly post: (m: FromCompany) => void, private readonly now: () => number, private readonly mover: Mover) {}
 
@@ -108,6 +112,7 @@ export class Company {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = then ? setTimeout(() => ((this.timer = null), then()), ms) : null;
     this.state = m.state;
+    this.since = this.now();
     this.post({ t: 'company', ...m });
   }
   private known(room: number | null): room is number {
@@ -134,7 +139,7 @@ export class Company {
   walked(): boolean {
     if (!this.led) return false;
     // (Nobody is there to be followed: it goes home now.)
-    if (this.state !== 'with') this.mover.home();
+    if (this.state === 'left' || (this.state === 'lost' && this.now() - this.since > DOUBT_MS)) this.mover.home();
     return true;
   }
   /** The hand is on the map; it has dragged it. */

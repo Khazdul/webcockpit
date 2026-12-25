@@ -6,7 +6,7 @@ import type { SceneMember } from '../../src/map/scene';
 import type { View } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { layPlates, roomy, shortNames, whoIs } from '../core/beacons';
-import { type Beacon, LEFT_MS, LOST_MS, outsideFlat } from '../core/map-company';
+import { type Beacon, DOUBT_MS, LEFT_MS, LOST_MS, outsideFlat } from '../core/map-company';
 import { type FromGuide, MapGuide } from '../core/map-guide';
 import type { Rect } from '../core/ui/svg';
 
@@ -99,7 +99,7 @@ describe('the map with one of the group', () => {
     expect(at(w.core.view)).toEqual(place(here));
     expect(w.guide.company.on).toBe(false);
   });
-  it('goes on when their room is known again, and is the player\'s at once if they walk meanwhile', async () => {
+  it('goes on when their room is known again, and is the player\'s when they walk on without that', async () => {
     const w = world(far);
     w.guide.handle({ t: 'company', id: 2 });
     await w.settle();
@@ -109,10 +109,16 @@ describe('the map with one of the group', () => {
     expect(w.state()).toMatchObject({ state: 'with' });
     await vi.advanceTimersByTimeAsync(LOST_MS * 2);
     expect(at(w.core.view)).toEqual(place(near));
+    // (A step or two through rooms without a number is no reason to leave them.)
     w.move(2, null);
     w.walk(far);
     await w.settle();
-    expect(at(w.core.view)).toEqual(place(far));
+    expect(at(w.core.view)).toEqual(place(near));
+    expect(w.guide.company.on).toBe(true);
+    await vi.advanceTimersByTimeAsync(DOUBT_MS);
+    w.walk(here);
+    await w.settle();
+    expect(at(w.core.view)).toEqual(place(here));
     expect(w.guide.company.on).toBe(false);
   });
   it('comes back to them, not to where they were, after a look at another room', async () => {

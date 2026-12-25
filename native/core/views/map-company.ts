@@ -57,9 +57,9 @@ export class CompanyView {
     this.list = [];
     if (this.led) this.take({ t: 'company', led: null, state: 'with' });
   }
-  /** Who the map goes with now; null: the player. */
+  /** Whom the map goes with now, though nobody knows where they are just then; null: the player. */
   get follows(): number | null {
-    return this.state === 'with' ? (this.led?.id ?? null) : null;
+    return this.state === 'left' ? null : (this.led?.id ?? null);
   }
   /** The pointer is on something of this. */
   static over(name: string | null): boolean {
