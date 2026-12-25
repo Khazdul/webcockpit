@@ -805,6 +805,7 @@ class Land implements Style {
     const { cam } = f;
     // (Not `dt`: between two pictures of the land there may be some of the air.)
     this.wind.step(f.time, f.light.wind);
+    this.wind.single = this.fine > 0;
     this.clock += Math.min(0.25, f.still ? f.dt : Math.max(0, f.time - this.drawn));
     this.drawn = f.time;
     this.grey = greyNow(this.grey, f);
@@ -982,6 +983,7 @@ class Land implements Style {
   private within = false;
   air(f: Frame, depth: WebGLTexture | null): number {
     this.wind.step(f.time, f.light.wind);
+    this.wind.single = this.fine > 0;
     const lives = this.within ? Infinity : this.life.draw(f, depth);
     return Math.min(lives, this.weather.airy(f) ? this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up }) : Infinity);
   }

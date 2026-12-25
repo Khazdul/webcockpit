@@ -66,6 +66,9 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 - The sway's clock begins anew after 2000 pi seconds and every pace is a whole number of turns in that time (`even`): nobody sees it.
 - It fades from 40 to 24 px a room, trees and shadows alike, and only then stops asking for pictures.
 
+How much it sways: `SWAYS` in `wind.ts`, one number for each weather (a share of what the owner first saw and found a little too much, 25 December), and `SINGLE` for leaves seen one by one.
+Followed in films at 30 pictures a second, a place in a wood moves 0.45 times as far a second as before in fair weather, 0.42 in rain, 0.63 in a storm (the rain itself is in that); never still.
+
 ## Levels (`levels.ts`, the woods' columns)
 
 | | leaves come (px a room) | crowns | on the ground |

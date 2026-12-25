@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Wind, gustAt } from '../core/map3d/land/wind';
+import { Wind, gustAt, swaysAt } from '../core/map3d/land/wind';
 
 test('a change of weather changes a pace, never a place', () => {
   const w = new Wind();
@@ -25,6 +25,11 @@ test('it never lies still, and blows harder in a storm', () => {
     return sum / 4000;
   };
   expect(mean(1)).toBeGreaterThan(mean(0.3) + 0.1);
+});
+
+test('how much it sways has a number for each weather, and goes softly from one to the next', () => {
+  for (const [wind, much] of [[0.1, 0.45], [0.3, 0.5], [0.7, 0.42], [1, 0.42]] as const) expect(swaysAt(wind)).toBeCloseTo(much);
+  for (let w = 0; w < 1; w += 0.01) expect(Math.abs(swaysAt(w + 0.01) - swaysAt(w))).toBeLessThan(0.02);
 });
 
 test('gusts come and go softly, and at no beat', () => {
