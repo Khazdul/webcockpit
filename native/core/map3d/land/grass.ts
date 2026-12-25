@@ -71,8 +71,8 @@ void main() {
     a = mix(vec3(0.24, 0.17, 0.03), vec3(0.12, 0.13, 0.03), h.z) * (0.8 + 0.5 * h.x);
     n = vec3(0.0, 0.0, 1.0);
   } else {
-    // Only where the ground is green, and not where one goes.
-    float green = smoothstep(-0.05, 0.06, (a.g - a.r) / (a.g + a.r + 1e-3)) * smoothstep(0.10, 0.02, touch.a) * smoothstep(0.20, 0.06, paint.a);
+    // Only where the ground is truly green (a road's grey edge, that the ground draws as sand, is not), and not where one goes.
+    float green = smoothstep(0.005, 0.06, (a.g - a.r) / (a.g + a.r + 1e-3)) * smoothstep(0.10, 0.02, touch.a) * smoothstep(0.20, 0.06, paint.a);
     // It stands in clumps, high in some places and short in others.
     float thick = smoothstep(0.30, 0.62, tiled(at * 0.55).b * 0.6 + tiled(at * 1.7).b * 0.4 + 0.16 * (h.y - 0.5));
     thick = 0.45 + 0.75 * thick;
