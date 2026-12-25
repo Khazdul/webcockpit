@@ -3,6 +3,7 @@
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
 import { DUSK_GLSL } from './glsl';
+import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
@@ -25,6 +26,9 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${glsl.LINES}
+${GREY_AT}
+${GREY_GLSL}
+${RIM_GLSL}
 in vec3 vP;
 out vec4 o;
 
@@ -64,6 +68,7 @@ void main() {
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
+  ivec4 own = k;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
@@ -275,6 +280,8 @@ void main() {
   }
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
-  o = vec4(gridded(veiled(film(col)), vP.xy, d2.rg, gone), 1.0);
+  // (The light of a lamp keeps its colour: it falls out over the edge.)
+  col = greyLand(veiled(film(col)), vP.xy, vec4(own), ci, far, (1.0 - gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 

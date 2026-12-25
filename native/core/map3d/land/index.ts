@@ -15,6 +15,7 @@ import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
+import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
@@ -86,9 +87,12 @@ uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
 uniform vec2 uYou;
 uniform float uDug; // how high the walls of caves are
 ${GRID}
+uniform sampler2D uFar;
+${GREY_AT}
 out vec3 vP;
 out vec3 vN;
 out float vHigh;
+flat out float vGrey;
 flat out vec2 vPart;
 flat out vec4 vSeed;
 out vec3 vLeaf; // on a card of leaves or needles: where, and which
@@ -105,6 +109,8 @@ void main() {
   float card = step(99.0, aPart) + step(399.0, aPart), on = aPart - (card > 1.5 ? 400.0 : 100.0);
   vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
   vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
+  // (All of a thing by where it stands: no tree is half grey.)
+  vGrey = greyAt(textureLod(uFar, (aI.xy - uGrid.xy) / uGrid.zw, 0.0).r * 32.0);
   vSeed = vec4(fract(aJ.z), fract(aI.xy * 7.31), 0.0);
   vec3 p = vec3(aI.xy + r, q.z);
   ${rough ? /* glsl */ `
@@ -198,6 +204,9 @@ const vec3 TONE[26] = vec3[26](
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
 ${ENDED}
+${LINE_GLSL}
+${GREY_GLSL}
+flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
@@ -260,7 +269,7 @@ void main() {
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, uOutside);
   }
-  o = vec4(ended(col, vP), 1.0);
+  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * (1.0 - unseen(vP.xy)) : 0.0, 1.0), 1.0);
 }`;
 /** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
 const STANDS = {
@@ -424,6 +433,8 @@ class Land implements Style {
   private made = new Map<Kind, Things>();
   private work: Slow | null = null;
   private clock = 0;
+  /** How much of the grey over land without rooms (grey.ts) there is: it comes and goes softly. */
+  private grey = 1;
   /** `lift` of this frame. */
   private up = 1;
 
@@ -523,6 +534,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
+    this.grey = greyNow(this.grey, f);
     const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
@@ -570,6 +582,7 @@ class Land implements Style {
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
+      setGrey(setLines(p, light), this.grey);
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
@@ -603,7 +616,7 @@ class Land implements Style {
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const ground = px > 40 ? this.dusk.ground : this.dusk.plain;
-    setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+    setGrid(this.dusk.dress(common(ground), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
     const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;
@@ -622,6 +635,7 @@ class Land implements Style {
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
+    if (this.grey !== (f.grey ? 1 : 0)) return 0;
     return Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 

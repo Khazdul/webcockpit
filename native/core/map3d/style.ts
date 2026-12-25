@@ -33,6 +33,8 @@ export interface Frame {
   h: number;
   /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
   grid: boolean;
+  /** Land without rooms is greyed, with a rim round the rooms (land/grey.ts). */
+  grey: boolean;
   /** Which connections to other rooms than those beside are drawn, and how much of each. */
   ties: TiesNow;
   /** The view is on its way: what is dear and hardly seen then may wait until it rests. */

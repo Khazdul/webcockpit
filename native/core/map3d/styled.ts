@@ -351,7 +351,13 @@ export class StyledRenderer implements Renderer {
     this.grid = on;
     if (this.on) this.h.onChange();
   }
+  /** Land without rooms is greyed (Frame.grey). */
+  setGrey(on: boolean): void {
+    this.grey = on;
+    if (this.on) this.h.onChange();
+  }
   private grid = true;
+  private grey = true;
   private readonly ties = new TiesNow();
   private modes: Readonly<Record<MapStyle, Ties>> = LAB.map.connections;
   /** The connections (Frame.ties) of each kind of map. */
@@ -498,7 +504,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);
