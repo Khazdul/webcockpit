@@ -258,7 +258,7 @@ export class Placing {
     const kin = l.length === 1 && !hole && PEASANTS.has(homeOf(map.names[l[0]!]!, folk, v)) ? this.kin(l[0]!) : l;
     const names = kin.map((r) => map.names[r]!);
     // (What is left of halls round an open yard is a hall, and no hut.)
-    const hall = kin.length > 1 && roofOf(names, folk) !== null && roofOf(names, folk) !== 'straw' && roofOf(names, folk) !== 'turf';
+    const hall = kin.length > 1 ? ({ hewn: 'dwarven', tiled: 'gabled', leafed: 'elven', boards: 'hovel' } as Partial<Record<string, Home>>)[roofOf(names, folk) ?? ''] : undefined;
     const inn = names.some((s) => /\b(inn|tavern|pony|pub)\b/i.test(s));
     let roofed = true;
     let skin = 0;
@@ -267,10 +267,10 @@ export class Placing {
     let shell: Shell | null = null;
     let sails: { face: number; high: number } | null = null;
     const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
-    if (l.length === 1 && !hall) {
+    if (l.length === 1) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = hole ? 'smial' : homeOf(map.names[l[0]!]!, folk, v);
+      const home = hole ? 'smial' : (hall ?? homeOf(map.names[l[0]!]!, folk, v));
       dug = home === 'smial' || home === 'burrowed';
       shell = SHELLS.find((q) => q === home) ?? null;
       const own = TILED[landOf(o.atlas, r).roof];
