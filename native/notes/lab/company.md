@@ -30,3 +30,33 @@ Counted in the owner's own recorded runs (35 runs, read only, numbers alone kept
 ## Tried
 
 `tools/lab-mume.ts`: `mates Borin 40 6 Elanor -30 2` puts players so many rooms east and north, `mate Borin walk 8 400`, `goto #n | name`, `nowhere`, `gone`, `away` and `back` (under another id), `renamed Name`; `cut` drops the line. Tests: `tests/map-company.test.ts`.
+
+## Played through in the app (2026-12-26)
+
+Against the stand-in, with the shapes and times of the recorded runs, a real mouse and keyboard in a compositor of its own. By pictures, all as it should be at the end:
+
+| What | How it went |
+| --- | --- |
+| A press on a plate, on a name in the Group pane, on the same name again, on the x | goes there, ends; all four looks in the dock, Landscape by night and Board by night too |
+| Plate in the map's own window, then full screen, back to the client | follows in each; a change of window or size keeps it only while the pane is not made anew |
+| One walks oneself meanwhile | the map stays with them |
+| They walk 6 to 10 rooms; are far off at once; in a house; underground | with them; fades over when far; their light, not one's own |
+| A room without a number, and out again | "somewhere the map does not know", goes on; own step after 5 s goes home (was: at once, mended) |
+| Removed, back in 1 s under another id | goes on |
+| Removed for good; the group dissolved | "has left your group", 5 s, home |
+| Ten in the group; Borin, Bofur, Bombur | the shortest letters that differ; beside each other |
+| A pony, hirelings | no plate, cannot be followed |
+| Oneself in a fight, stunned, dead and elsewhere | the sign and the place stay |
+| The line cut while following | home (was: "has left", untrue, mended); in again, follows when asked |
+| Look changed to each of the four, fog of war on, map off and on | goes on |
+| Search opened, a find chosen, closed | back to the one followed |
+| Ctrl+G, home button, `#map center`, `#map follow`, a drag | home; the drag stays till one's next step |
+| `#map follow` borin, bo (several), Gandalf (nobody) | follows; says who it may be; says that there is none |
+| What the game got | only what was typed, and what the client asks at every login |
+
+Cost with nobody in the group: 1 us at most every 30 ms in the map's thread; ten: 3 us, and 32 us for the plates when they change.
+
+**Not known without a real group in MUME**: what a member's place is when they are linkless, in another player's portal or shape-changed; if the game holds a place back in some
+rooms or from some kinds of players; if a name can change; how it feels in a fight with ten who all move.
+**Not played**: the map's thread hanging (nothing here can make it hang alone; the text and the core do not wait for it, by how it is built), the one followed riding (only a flag: the place comes the same way),
+the way's card and the room's box open while following (the box is not merged yet), another map file loaded.
