@@ -29,6 +29,7 @@ uniform vec4 uClouds; // how much of the sky, how high, how far they have gone, 
 uniform vec4 uRain;   // before the edge, behind it, where it is, seconds
 uniform vec4 uSpan;   // middle, how wide
 uniform vec4 uFlash;
+uniform float uNight;
 in vec2 vAt;
 out vec4 o;
 const vec2 WIND = vec2(${WIND[0].toFixed(3)}, ${WIND[1].toFixed(3)});
@@ -59,7 +60,7 @@ void main() {
   float glow = uFlash.w * exp(-l * l * 34.0);
   col += vec3(1.5, 1.7, 2.3) * glow * (0.5 + 1.2 * n);
   float open = smoothstep(0.035, 0.17, distance(p, uYou.xy) / uSpan.z);
-  float k = body * uClouds.w * mix(0.08, uClouds.x > 0.5 ? 0.34 : 0.50, open);
+  float k = body * uClouds.w * mix(0.08, uClouds.x > 0.5 ? 0.34 : 0.50, open) * (1.0 - 0.45 * uNight); // (no pale isles over a dark land)
   k = max(k, glow * 0.35 * uClouds.w);
 
   // The rain under them, in slanting threads.
@@ -129,7 +130,7 @@ export class Veil {
     this.make.use().set('uEye', cam.eye.x, cam.eye.y, cam.eye.z).set('uAhead', ...ahead).set('uRight', right[0] * wide, right[1] * wide, right[2] * wide).set('uUp', up[0] * tan, up[1] * tan, up[2] * tan)
       .set('uSunDir', ...light.dir).set('uSunCol', ...light.sun).set('uSkyCol', ...light.sky).set('uGroundCol', ...light.ground).set('uYou', ...(f.you ?? [cam.x, cam.y, 0]))
       .set('uClouds', clouds, cam.z + 7 * lift, this.gone, Veil.seen(cam.scale) * light.outside).set('uRain', rain.from, rain.to, rain.at, seconds % 1000)
-      .set('uSpan', cam.x, cam.y, (Math.hypot(cam.w, cam.h * 1.25) / cam.scale) * 1.18, (cam.scale * f.w) / cam.w / COARSE).set('uFlash', flash[0]!, flash[1]!, flash[2]!, flash[3]!).tex('uNoise', 0, noise);
+      .set('uSpan', cam.x, cam.y, (Math.hypot(cam.w, cam.h * 1.25) / cam.scale) * 1.18, (cam.scale * f.w) / cam.w / COARSE).set('uNight', light.night).set('uFlash', flash[0]!, flash[1]!, flash[2]!, flash[3]!).tex('uNoise', 0, noise);
     this.all.draw();
     f.back();
     gl.enable(gl.DEPTH_TEST);
