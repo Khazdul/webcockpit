@@ -401,7 +401,7 @@ export class Grown {
         for (let k = 0; k < 4; k++) {
           const [a, b] = [k & 1, k >> 1];
           const v = chance(x, y, k + 760);
-          if (v < 0.3 || onStairs(stairsOf(o), r, a, b, 0.12)) continue;
+          if (v < 0.53 || onStairs(stairsOf(o), r, a, b, 0.12)) continue;
           const s = 0.33 + 0.16 * v;
           this.add('web', x + a + (0.5 - a) * 0.16, y + b + (0.5 - b) * 0.16, v * 60, s, s, s * 1.15, TONE.web + v * 0.99);
         }

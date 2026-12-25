@@ -243,7 +243,7 @@ const vec3 TONE[35] = vec3[35](
   vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150),
-  vec3(0.031, 0.050, 0.039), vec3(0.074, 0.086, 0.048), vec3(0.070, 0.082, 0.027), vec3(0.018, 0.052, 0.024), vec3(0.150, 0.142, 0.130), vec3(0.085, 0.066, 0.045),
+  vec3(0.031, 0.050, 0.039), vec3(0.062, 0.073, 0.046), vec3(0.058, 0.071, 0.025), vec3(0.018, 0.052, 0.024), vec3(0.150, 0.142, 0.130), vec3(0.085, 0.066, 0.045),
   vec3(0.070, 0.112, 0.026), vec3(0.080, 0.112, 0.044), vec3(0.125, 0.132, 0.136));
 ${ENDED}
 ${LINE_GLSL}
@@ -264,7 +264,7 @@ void main() {
   if (part == 1) {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
     a *= 0.72 + 0.6 * vSeed.x;
-    a = mix(a, a * vec3(1.45, 1.05, 0.7), smoothstep(0.7, 1.0, vSeed.y) * (tone == 26 ? 0.25 : tone == 29 ? 0.0 : 1.0));
+    a = mix(a, a * vec3(1.45, 1.05, 0.7), smoothstep(0.7, 1.0, vSeed.y) * (tone == 26 || tone == 27 ? 0.25 : tone == 28 ? 0.5 : tone == 29 ? 0.0 : 1.0));
     float tuft = leaf;
     if (vLeaf.z < 0.5) {
       // A crown without its tufts: the same leaves lie on it, light where they stand out and dark between.
@@ -275,8 +275,8 @@ void main() {
       n = normalize(n + (w.z > 0.5 ? vec3(l.rg - 0.5, 0.0) : w.x > w.y ? vec3(0.0, l.rg - 0.5) : vec3(l.r - 0.5, 0.0, l.g - 0.5)) * 1.4 * near);
     }
     a *= mix(0.42, 1.42, tuft) * (0.75 + 0.5 * g.b);
-    // (The heart of a crown, behind its tufts, is dark.)
-    if (vLeaf.z < 0.5 && uDark > 0.0) a *= mix(1.0, 0.42, uDark);
+    // (The heart of a crown, behind its tufts, is dark; one without them is as dark as tufts and heart together, darkest in the old woods.)
+    if (vLeaf.z < 0.5) a *= mix(tone == 26 ? mix(vec3(0.62, 0.43, 0.29), vec3(0.68, 0.56, 0.44), near) : tone == 27 ? vec3(0.56, 0.58, 0.68) : tone == 28 ? vec3(0.36, 0.42, 0.46) : tone == 33 ? vec3(0.46, 0.50, 0.50) : vec3(0.84), vec3(0.42), uDark);
     n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
     ao = mix(0.42, 1.0, smoothstep(0.1, 0.85, vHigh));
     thin = 0.3;
