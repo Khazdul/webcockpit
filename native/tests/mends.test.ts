@@ -43,6 +43,9 @@ describe('nothing stands where it cannot', async () => {
     expect(by).toBeGreaterThan(200);
     expect(drowned).toEqual([]);
   });
+  it('the Great Causeway is one bridge, with no gap in the middle', () => {
+    for (const x of [273, 274, 275, 276]) expect(grown.bridges.has(roomAt(x, -170))).toBe(true);
+  });
   it('no lamp and nothing else of a yard stands in the river', () => {
     const wet: string[] = [];
     expect(each(/^yard:(lamp|well|fountain|crates|cart|stall|logs|bales|bench|signpost|statue|flowers)/, (x, y) => void (waterNear(o, x, y, over) > 0.3 && wet.push(`${x},${y}`)))).toBeGreaterThan(300);
@@ -59,6 +62,12 @@ describe('nothing stands where it cannot', async () => {
         const [u, v] = [Math.cos(a) * r * long, -0.5];
         const to = roomAt(x + Math.cos(turn) * u - Math.sin(turn) * v * 1.04, y + Math.sin(turn) * u + Math.cos(turn) * v * 1.04);
         expect(to < 0 || to === own || o.inside[to] === OUTSIDE, `${map.names[own]} ${x},${y}`).toBe(true);
+      }
+      // A whole turn, in depth too: no point of a sail within the gallery of any mill, its own not either.
+      for (let a = 0; a < 6.28; a += 0.1) for (const [p, q] of [[1, 0], [0.96, 0.24], [0.6, 0.24], [0.6, 0]] as const) for (let j = 0; j < mills.length; j += 7) {
+        const u = (Math.cos(a) * p - Math.sin(a) * q) * long;
+        const [sx, sy] = [x + Math.cos(turn) * u + Math.sin(turn) * 0.49, y + Math.sin(turn) * u - Math.cos(turn) * 0.49];
+        expect(Math.hypot(sx - mills[j]!, sy - mills[j + 1]!), `${x},${y} at ${mills[j]},${mills[j + 1]}`).toBeGreaterThan(0.485);
       }
       for (let j = 0; j < i; j += 7) expect(Math.hypot(mills[j]! - x, mills[j + 1]! - y) < 1.5 && mills[j + 3] === turn && mills[j + 4]! + long > 1.05).toBe(false);
     }

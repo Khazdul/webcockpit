@@ -139,6 +139,13 @@ export class Grown {
       if (b) this.bridges.set(r, b);
       else if (ferryAt(this.o, r)) this.ferries.add(r);
     }
+    // What is left between two bridges in a row is no island with a bridge's head on each side.
+    for (const r of [...this.bridges.keys()]) for (const d of [0, 2]) {
+      const to = beside(this.o, r, d);
+      if (to < 0 || this.bridges.has(to) || !this.bridges.has(beside(this.o, to, d))) continue;
+      const b = bridgeAt(this.o, to, true);
+      if (b && b.north === (d === 0)) this.bridges.set(to, b);
+    }
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.wood = yield* woods(this.o);
     while (!this.step(1)) yield;
