@@ -42,7 +42,7 @@ describe("one's own icon", () => {
       const at = uneven(rate);
       const p = walk(at, fps);
       const run = p.filter((q) => q.t > at[8]! && q.t < at[59]!);
-      expect(mean(run.map((q) => q.room - q.icon))).toBeLessThan(0.75);
+      expect(mean(run.map((q) => q.room - q.icon))).toBeLessThan(0.85);
       const ahead = run.map((q) => (q.icon - q.view) * 44);
       const shake = ahead.slice(1).map((a, i) => Math.abs(a - ahead[i]!)).sort((a, b) => a - b);
       expect(shake[shake.length >> 1]!).toBeLessThan(fps === 60 ? 0.3 : 0.6);

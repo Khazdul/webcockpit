@@ -21,7 +21,7 @@ export const PITCH_MAX = 89 * DEG;
 /** Seconds it takes to come (nearly) there: a step, the wheel, a turn back to north. */
 const GLIDE = 0.18;
 /** In a run the icon is so far ahead of the middle (rooms), and that changes only in so long (s). */
-const LEAD = 0.4;
+const LEAD = 0.25;
 const STEADY = 0.5;
 const WHEEL = 0.09;
 const TURN = 0.16;
