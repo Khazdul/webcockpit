@@ -99,6 +99,8 @@ From playing the new Landscape, 2026-12-25: dark contour lines in the light from
 for (three reviewers; their lists in `~/.cache/webcockpit-lab-pictures/work/audit/`). Land that is no room must be seen not to belong: sketches land/34-40, the owner's own idea is
 greyed land. Decided: greyed (D), soft edge, a switch that is on from the start; but it must show even more that the land does not belong: greyer, or grey and something else (new sketches).
 
+The Landscape's room signs are to be made easier to tell apart, the shops' above all (brown on brown in the small pane; track `parchment`).
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
