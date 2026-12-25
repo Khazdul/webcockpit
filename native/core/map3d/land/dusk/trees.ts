@@ -10,13 +10,14 @@ import { rand } from './kit';
 type V = readonly [number, number, number];
 export const CARD = 100;
 export const NEEDLE = 400;
+const WEB = 700;
 const unit = (p: V): V => {
   const l = Math.hypot(...p) || 1;
   return [p[0] / l, p[1] / l, p[2] / l];
 };
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-class Tree {
+export class Tree {
   readonly d: number[] = [];
   private readonly next: () => number;
   constructor(seed: number) {
@@ -67,8 +68,9 @@ class Tree {
     }
   }
   /** Tufts over a ball: `n` of them, so large. */
-  tufts(c: V, r: V, n: number, size: number, from = -0.55): this {
+  tufts(c: V, r: V, many: number, size: number, from = -0.55): this {
     const { next } = this;
+    const n = Math.round(many * 0.7);
     for (let i = 0; i < n; i++) {
       const z = from + (1 - from) * ((i + 0.5) / n);
       const t = i * 2.39996 + next() * 0.5;
@@ -78,9 +80,14 @@ class Tree {
       const p: V = [c[0] + b[0] * r[0] * k, c[1] + b[1] * r[1] * k, c[2] + b[2] * r[2] * k];
       // (It lies half up, whichever side it is on: a crown is seen from above.)
       const face = unit([b[0] + (next() - 0.5) * 0.9, b[1] + (next() - 0.5) * 0.9, b[2] * 0.8 + 0.45 + (next() - 0.5) * 0.5]);
-      const s = size * (0.78 + 0.5 * next());
+      const s = size * (0.92 + 0.56 * next());
       this.card(p, face, unit([b[0], b[1], b[2] + 0.18]), s, s, CARD);
     }
+    return this;
+  }
+  /** A spider's web, that looks this way. */
+  web(c: V, face: V, wide: number): this {
+    this.card(c, unit(face), [0, 0, 1], wide, wide, WEB);
     return this;
   }
   /** Boughs of needles in a ring, that hang a little. */
@@ -96,6 +103,15 @@ class Tree {
       const up = face[2] < 0 ? ([-face[0], -face[1], -face[2]] as V) : face;
       this.card([along[0] * l * 0.5, along[1] * l * 0.5, z + along[2] * l * 0.5], up, unit([x * 0.75, y * 0.75, 0.75]), l * 0.62, l, NEEDLE, along);
     }
+    return this;
+  }
+  /** A curtain of leaves that hangs from there. */
+  hang(from: V, wide: number, long: number): this {
+    const t = Math.atan2(from[1], from[0]) + (this.next() - 0.5) * 0.7;
+    const out: V = [Math.cos(t), Math.sin(t), 0];
+    const down = unit([out[0] * 0.18, out[1] * 0.18, -1]);
+    const face = unit([out[0], out[1], 0.18]);
+    this.card([from[0] + down[0] * long * 0.5, from[1] + down[1] * long * 0.5, from[2] + down[2] * long * 0.5], face, unit([out[0], out[1], 0.5]), wide, long, CARD, down);
     return this;
   }
   get data(): Float32Array {

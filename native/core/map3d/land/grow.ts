@@ -24,11 +24,17 @@ export const CHUNK = 16;
 
 export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
-  plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25, reed: 26,
+  plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
+  murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34, reed: 35,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'reed'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower', 'reed'] as const;
 export type Kind = (typeof KINDS)[number];
+/** Those of woods.ts. */
+export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern' | 'web' | 'bower';
+export const TREES = ['oak', 'pine', 'birch', 'gnarl', 'murk', 'elder', 'willow', 'mallorn', 'snag'] as const satisfies readonly Kind[];
+type Corner = 0 | 1 | 2 | 3;
+const [WOOD, GIANT, THICKET, GLADE] = [0, 1, 2, 3] as const;
 
 const mix32 = (a: number): number => {
   a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d);
@@ -37,6 +43,14 @@ const mix32 = (a: number): number => {
 };
 /** 0..1, for a cell and a number. */
 export const chance = (x: number, y: number, k: number): number => mix32(Math.imul(x + 4096, 73856093) ^ Math.imul(y + 4096, 19349663) ^ Math.imul(k + 1, 83492791)) / 4294967296;
+
+/** 0..1, going softly from cell to cell. */
+const drift = (x: number, y: number, k: number): number => {
+  const [i, j] = [Math.floor(x * 0.4), Math.floor(y * 0.4)];
+  const [a, b] = [x * 0.4 - i, y * 0.4 - j].map((t) => t * t * (3 - 2 * t)) as [number, number];
+  const at = (p: number, q: number): number => chance(i + p, j + q, k + 900);
+  return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
+};
 
 /** What grows in a wood by the words of its rooms: 0 mixed, 1 needles, 2 birches. (The old, the dark and the golden woods are lands: atlas.ts.) */
 const WOODS: readonly (readonly [RegExp, number])[] = [
@@ -179,6 +193,13 @@ export class Grown {
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.cave = yield* cavesOf(this.o, (r) => inRock(this.o.inside[r]!) && !this.hole(r), this.size.length);
     this.wood = yield* woods(this.o);
+    // The leaves of the trees one climbs (stairs.ts has the trees).
+    for (const w of stairsOf(this.o).all) {
+      if (w.what !== 'tree' || this.o.map.z[w.room] !== 0 || this.o.inside[w.room] !== OUTSIDE || this.bridges.has(w.room)) continue;
+      const wood = LANDS[this.o.atlas.land[w.room]!]!.woods;
+      const tone = wood === 'golden' ? TONE.gold : wood === 'dark' ? TONE.murk : wood === 'old' ? TONE.old : wood === 'ancient' ? TONE.lichen : TONE.oak;
+      this.add('bower', this.o.map.x[w.room]! + w.x, this.o.map.y[w.room]! + w.y, 0, w.size, w.size, w.size, tone + 0.55, 1);
+    }
     while (!this.step(1)) yield;
   }
 
@@ -255,8 +276,8 @@ export class Grown {
     }
   }
 
-  /** A tree of the wood that is there. */
-  private tree(x: number, y: number, k: number, size: number, grove = false): void {
+  /** A tree of the wood that is there. `size`: a grown one's; `much`: how large this one is of that. */
+  private tree(x: number, y: number, k: number, size: number, much = 1, grove = false): void {
     const { o, wood } = this;
     const [ix, iy] = [Math.floor(x), Math.floor(y)];
     const b = Math.floor((iy - o.y0) / 6) * wood.w + Math.floor((ix - o.x0) / 6);
@@ -264,24 +285,74 @@ export class Grown {
     const { near, next, land, blend } = o.atlas;
     const r = near[(iy - o.y0) * o.w + ix - o.x0]!;
     const { woods } = LANDS[chance(ix, iy, k + 70) < blend[r]! ? next[r]! : land[r]!]!;
-    const [gold, dark] = [woods === 'golden', woods === 'old' || woods === 'dark'];
     const w = wood.of[b] ?? 0;
     const p = chance(ix, iy, k + 50);
-    const v = chance(ix, iy, k + 90) * 0.99;
-    const turn = p * 6.28;
+    // Light and dark by the place, so that they lie in drifts over the wood, and by the tree.
+    const v = Math.min(0.99, Math.max(woods === 'golden' ? 0.25 : 0, 0.5 * chance(ix, iy, k + 90) + 0.5 * drift(x * 0.31, y * 0.31, 5)));
+    const turn = p * 40;
     // Needles take over as the land rises.
     const high = o.corner[(iy - o.y0) * (o.w + 1) + ix - o.x0]! > 1.7 + p * 1.2;
-    const s = size * (0.78 + 0.5 * v);
-    if (grove && !gold) this.add(p < 0.55 ? 'birch' : 'oak', x, y, turn, s, s, s * 1.15, (p < 0.55 ? TONE.birch : v > 0.8 ? TONE.gold : TONE.beech) + v);
-    else if (high) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.25, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
-    else if (gold) this.add('oak', x, y, turn, s * 0.95, s * 0.95, s * 1.35, TONE.gold + v);
-    else if (dark) this.add(p < 0.8 ? 'gnarl' : 'oak', x, y, turn, s * 1.12, s * 1.12, s * 1.05, TONE.mirk + v);
-    else if (w === 1) this.add('pine', x, y, turn, s * 0.92, s * 0.92, s * 1.3, (p < 0.6 ? TONE.pine : TONE.spruce) + v);
-    else if (w === 2) this.add(p < 0.75 ? 'birch' : 'oak', x, y, turn, s, s, s * 1.15, TONE.birch + v);
-    else if (p < 0.62) this.add('oak', x, y, turn, s, s, s, TONE.oak + v);
-    else if (p < 0.8) this.add('oak', x, y, turn, s * 0.9, s * 0.9, s * 1.12, TONE.beech + v);
-    else if (p < 0.9) this.add('birch', x, y, turn, s, s, s * 1.1, TONE.birch + v);
-    else this.add('pine', x, y, turn, s * 0.9, s * 0.9, s * 1.25, TONE.pine + v);
+    // Nobody is as wide, as deep and as high as their neighbour.
+    const s = size * much;
+    const [sx, sy, up] = [s * (0.88 + 0.24 * chance(ix, iy, k + 110)), s * (0.88 + 0.24 * chance(ix, iy, k + 150)), s * (0.86 + 0.34 * chance(ix, iy, k + 190))];
+    const put = (kind: Kind, tone: number, wide = 1, tall = 1): void => this.add(kind, x, y, turn, sx * wide, sy * wide, up * tall, tone + v);
+    const great = much > 1.4;
+    if (woods === 'golden') return great || p > 0.9 ? put('mallorn', TONE.gold, great ? 0.86 : 0.95, 1.2) : p < 0.72 ? put('oak', TONE.gold, 0.95, 1.35) : put('birch', TONE.gold, 1.15, 1.12);
+    if (grove) return p < 0.55 ? put('birch', TONE.birch, 1, 1.15) : put('oak', p > 0.91 ? TONE.gold : TONE.beech, 1, 1.15);
+    if (woods === 'dark') {
+      if (p < (high ? 0.3 : 0.14)) return put('snag', TONE.dead, great ? 0.8 : 1.05, great ? 0.9 : 1.2);
+      return high && p < 0.8 ? put('pine', TONE.spruce, 0.92, 1.35) : put('murk', TONE.murk, 1.36, 1.4);
+    }
+    if (woods === 'ancient') return p < 0.05 ? put('snag', TONE.lichen, 1.1, 1.1) : much > 0.7 ? put('elder', TONE.lichen, 1.12, 1.12) : put('oak', TONE.lichen);
+    if (woods === 'old') {
+      const water = !this.dry(x, y, 0.02) || !this.dry(x + 0.7, y, 0.1) || !this.dry(x - 0.7, y, 0.1) || !this.dry(x, y + 0.7, 0.1) || !this.dry(x, y - 0.7, 0.1);
+      if (water ? p < 0.65 : p < 0.05) return put('willow', TONE.willow, 1.15, 1.1);
+      return p < 0.66 ? put('gnarl', TONE.old, 1.12, 1.08) : p < 0.9 ? put('oak', TONE.old, 0.95, 1.2) : put('birch', TONE.old, 1.1, 1.2);
+    }
+    const needle = (): void => put('pine', p < 0.6 ? TONE.pine : TONE.spruce, 0.92, 1.3);
+    if (high || w === 1) return needle();
+    if (w === 2) return p < 0.75 ? put('birch', TONE.birch, 1, 1.15) : put('oak', TONE.beech, 1, 1.15);
+    if (woods === 'needles' && p < 0.7) return needle();
+    if (woods === 'birch' && p < 0.7) return put('birch', TONE.birch, 1, 1.15);
+    if (woods === 'beech' && p < 0.7) return put('oak', TONE.beech, 0.92, 1.35);
+    if (woods === 'holly' && p < 0.5) return put('birch', TONE.holly, 1.1, 0.92);
+    if (p < 0.62) return put('oak', TONE.oak);
+    if (p < 0.8) return put('oak', TONE.beech, 0.9, 1.15);
+    if (p < 0.9) return put('birch', TONE.birch, 1, 1.1);
+    put('pine', TONE.pine, 0.9, 1.25);
+  }
+
+  /** What is where four cells meet: there no way goes, so a wood has its giants, thickets and glades there. */
+  private corner(x: number, y: number): Corner {
+    const p = chance(x, y, 210);
+    // (Glades and thickets keep together.)
+    const open = drift(x, y, 7);
+    if (p < 0.13) return GIANT;
+    if (open > 0.62 ? p > 0.55 : p > 0.94) return GLADE;
+    return open < 0.38 ? (p > 0.6 ? THICKET : WOOD) : p > 0.84 ? THICKET : WOOD;
+  }
+  /** What stands in the middle of such a corner (the south-west one of the cell). */
+  private standsAt(x: number, y: number): void {
+    const { o } = this;
+    const [i, j] = [x - o.x0, y - o.y0];
+    if (i < 1 || j < 1) return;
+    let woods = 0;
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      const c = (j - b) * o.w + i - a;
+      const t = o.kind[c]!;
+      if (t === T.ROAD || t === T.CITY || isWet(t) || o.dist[c]! > 17 || (o.room[c]! >= 0 && o.inside[o.room[c]!] !== OUTSIDE)) return;
+      if (t === T.FOREST) woods++;
+      // (Where stairs come up or go down in one of the two southern cells is just beside.)
+      if (o.room[c]! >= 0 && onStairs(stairsOf(o), o.room[c]!, a, b, 0.12)) return;
+    }
+    if (woods < 3 || !this.dry(x, y, 0.1)) return;
+    const what = this.corner(x, y);
+    const [u, v] = [(chance(x, y, 211) - 0.5) * 0.18, (chance(x, y, 212) - 0.5) * 0.18];
+    if (what === GIANT) this.tree(x + u, y + v, 0, 0.5, 1.5 + 0.4 * chance(x, y, 213));
+    else if (what === GLADE && chance(x, y, 214) < 0.5) {
+      const s = 0.42 + 0.1 * chance(x, y, 215);
+      this.add('log', x + u * 0.3, y + v * 0.3, chance(x, y, 216) * 6.28, s, s * 1.1, s * 1.1, TONE.log + chance(x, y, 217) * 0.99);
+    }
   }
 
   /** What grows on a cell under the sky. */
@@ -296,26 +367,82 @@ export class Grown {
     let trees = 0;
     let bushes = 0;
     let rocks = 0;
-    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 7 : 9, 1];
+    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 9 : 12, 1];
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
     else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
     else if (t === T.FIELD) [trees, bushes] = [grove ? [2, 1, 1, 0][Math.floor(chance(x, y, 1) * 4)]! : chance(x, y, 1) < 0.07 ? 1 : 0, chance(x, y, 2) < (grove ? 0.45 : 0.16) ? 1 : 0];
     else if (t === T.ROAD) bushes = chance(x, y, 2) < 0.25 ? 1 : 0;
     if (t === T.MOUNTAINS && o.corner[c + Math.floor(c / o.w)]! > 4.4) trees = 0;
+    this.standsAt(x, y);
     if (r >= 0 && (t === T.CITY || isWet(t))) return;
     for (let k = 0; k < trees + bushes + rocks; k++) {
       // (Another place when the first is in the river.)
       const p = [k, k + 31, k + 62].map((n) => this.spot(r, x, y, n, k < trees ? 0.1 : 0.05)).find((q) => q && this.dry(q[0], q[1], k < trees ? 0.2 : 0.3));
       if (!p) continue;
       const v = chance(x, y, k + 20);
-      if (k < trees) this.tree(p[0], p[1], k, t === T.FOREST ? (r < 0 ? 0.56 : 0.48) : grove ? 0.66 : 0.44, grove);
+      if (k < trees && t === T.FOREST) this.wooded(p[0], p[1], k, r < 0 ? 0.56 : 0.48);
+      else if (k < trees) this.tree(p[0], p[1], k, grove ? 0.66 : 0.44, 0.74 + 0.6 * v, grove);
       else if (k < trees + bushes) {
         const s = t === T.ROAD ? 0.09 : 0.11 + 0.08 * v;
         this.add('bush', p[0], p[1], v * 6.28, s * 1.2, s * 1.2, s, (t === T.HILLS || (t === T.BRUSH && v > 0.6) ? TONE.heather : TONE.bush) + v * 0.99);
       } else {
         const s = 0.12 + 0.16 * v * v;
         this.add('rock', p[0], p[1], v * 6.28, s, s, s * 1.1, TONE.rock + v * 0.99);
+      }
+    }
+    if (t === T.FOREST ? r >= 0 || far < 4 : t === T.FIELD || t === T.BRUSH || t === T.HILLS) this.under(c, r, x, y, t === T.FOREST);
+  }
+  /** One of a wood's trees, by what the nearest corner is. */
+  private wooded(x: number, y: number, k: number, size: number): void {
+    const [cx, cy] = [Math.round(x), Math.round(y)];
+    const what = this.corner(cx, cy);
+    const [ix, iy] = [Math.floor(x), Math.floor(y)];
+    const [p, q] = [chance(ix, iy, k + 230), chance(ix, iy, k + 250)];
+    const near = Math.hypot(x - cx, y - cy);
+    if (what === GLADE && p < 0.85) return;
+    // (Little grows under a giant.)
+    if (what === GIANT && near < 0.4 && p < 0.7) return;
+    const young = what === GIANT ? near < 0.45 : what === GLADE ? true : what === THICKET ? q < 0.75 : q < 0.2;
+    this.tree(x, y, k, size, young ? 0.42 + 0.3 * p : 0.78 + 0.62 * p * p);
+  }
+  /** Ferns under the trees; and where a wood meets the open land, young trees and bushes that go out from it. */
+  private under(c: number, r: number, x: number, y: number, forest: boolean): void {
+    const { o } = this;
+    if (forest) {
+      const { woods } = LANDS[o.atlas.land[o.atlas.near[c]!]!]!;
+      if (woods === 'dark' && r >= 0 && (/web/i.test(o.map.names[r]!) || /\b(cob)?webs?\b/i.test(o.map.descs[r]!))) {
+        for (let k = 0; k < 4; k++) {
+          const [a, b] = [k & 1, k >> 1];
+          const v = chance(x, y, k + 760);
+          if (v < 0.53 || onStairs(stairsOf(o), r, a, b, 0.12)) continue;
+          const s = 0.33 + 0.16 * v;
+          this.add('web', x + a + (0.5 - a) * 0.16, y + b + (0.5 - b) * 0.16, v * 60, s, s, s * 1.15, TONE.web + v * 0.99);
+        }
+      }
+      const most = woods === 'dark' ? 1 : woods === 'needles' ? 2 : 3;
+      for (let k = 0; k < most; k++) {
+        const p = this.spot(r, x, y, k + 700, 0.02);
+        if (!p || chance(x, y, k + 710) < 0.25 || !this.dry(p[0], p[1], 0.1)) continue;
+        const [v, open] = [chance(x, y, k + 720), this.corner(Math.round(p[0]), Math.round(p[1])) === GLADE];
+        const s = (open ? 0.13 : 0.09) + 0.06 * v;
+        this.add('fern', p[0], p[1], v * 40, s, s, s * 1.1, TONE.fern + chance(x, y, k + 730) * 0.99);
+      }
+      return;
+    }
+    for (let d = 0; d < 4; d++) {
+      if (o.kind[c + [o.w, -o.w, 1, -1][d]!] !== T.FOREST) continue;
+      for (let k = 0; k < 3; k++) {
+        const [a, v] = [chance(x, y, d * 9 + k + 740), chance(x, y, d * 9 + k + 780)];
+        const out = 0.5 - 0.3 * v * v;
+        const [u, w] = [0.5 + (d < 2 ? a - 0.5 : DX[d]! * out), 0.5 + (d < 2 ? DY[d]! * out : a - 0.5)];
+        const young = v < 0.4;
+        if (chance(x, y, d * 9 + k + 820) < 0.3 || (r >= 0 && !this.open(r, u, w, young ? 0.08 : 0.05, 0.29)) || !this.dry(x + u, y + w, 0.15)) continue;
+        if (young) this.tree(x + u, y + w, d * 3 + k + 9, 0.48, 0.42 + 0.7 * v);
+        else {
+          const s = 0.09 + 0.09 * chance(x, y, d * 9 + k + 860);
+          this.add('bush', x + u, y + w, a * 40, s * 1.2, s * 1.2, s, TONE.bush + a * 0.99);
+        }
       }
     }
   }
@@ -338,9 +465,20 @@ export class Grown {
   dry(x: number, y: number, much = 0.3): boolean {
     return waterNear(this.o, x, y, this.over) < much;
   }
+  /** Nobody walks there: off the middle, the ways out and the stairs. */
+  private open(r: number, u: number, v: number, wide: number, middle = 0): boolean {
+    const { o } = this;
+    if (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < middle || onStairs(stairsOf(o), r, u, v, wide * 0.6)) return false;
+    for (let d = 0; d < 4; d++) {
+      if ((o.side[r * 4 + d]! & 7) === SIDE.WALL) continue;
+      const across = d < 2 ? Math.abs(u - 0.5) : Math.abs(v - 0.5);
+      const along = d === 0 ? v - 0.5 : d === 1 ? 0.5 - v : d === 2 ? u - 0.5 : 0.5 - u;
+      if (along > 0 && across < 0.17 + wide) return false;
+    }
+    return true;
+  }
   /** A place for a thing in the cell that is in nobody's way, or null. */
   private spot(r: number, x: number, y: number, k: number, wide: number): [number, number] | null {
-    const { o } = this;
     for (let go = 0; go < 4; go++) {
       let u = chance(x, y, k * 7 + go * 101 + 300);
       let v = chance(x, y, k * 7 + go * 101 + 301);
@@ -351,14 +489,7 @@ export class Grown {
       const want = 0.3 + 0.19 * chance(x, y, k * 7 + go * 101 + 302);
       u = 0.5 + (a / m) * want;
       v = 0.5 + (b / m) * want;
-      let free = !onStairs(stairsOf(o), r, u, v, wide * 0.6);
-      for (let d = 0; d < 4 && free; d++) {
-        if ((o.side[r * 4 + d]! & 7) === SIDE.WALL) continue;
-        const across = d < 2 ? Math.abs(u - 0.5) : Math.abs(v - 0.5);
-        const along = d === 0 ? v - 0.5 : d === 1 ? 0.5 - v : d === 2 ? u - 0.5 : 0.5 - u;
-        if (along > 0 && across < 0.17 + wide) free = false;
-      }
-      if (free) return [x + u, y + v];
+      if (this.open(r, u, v, wide)) return [x + u, y + v];
     }
     return null;
   }
@@ -457,13 +588,16 @@ export class Grown {
     start[chunks] = n;
     const data = new Float32Array(n * EACH);
     let some = 0;
+    const tree = (TREES as readonly Kind[]).includes(kind);
     for (let c = 0; c < chunks; c++) {
       const l = lists?.get(c);
       if (!l) continue;
       if ((some += l.n / EACH) > 1500) (some = 0), yield;
-      // Shuffled, the same way each time: the first of a chunk are spread over it.
+      // Shuffled, the same way each time: the first of a chunk are spread over it; the giants first, the young trees last.
       const m = l.n / EACH;
-      const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => mix32(a * 2654435 + 7) - mix32(b * 2654435 + 7));
+      const size = (i: number): number => l.data[i * EACH + 3]!;
+      const low = (i: number): number => (!tree || size(i) > 0.62 ? 0 : size(i) > 0.33 ? 1 : 2);
+      const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => low(a) - low(b) || mix32(a * 2654435 + 7) - mix32(b * 2654435 + 7));
       order.forEach((from, i) => data.set(l.data.subarray(from * EACH, (from + 1) * EACH), (start[c]! + i) * EACH));
     }
     this.lists.delete(kind);

@@ -28,6 +28,11 @@ export const STEPS = {
   tree: { plain: 17, far: 6.5, none: 0 },
   /** Bushes, stones, doors, boats, barrels. */
   small: { plain: 17, far: 11, none: 5.5 },
+  /** Fallen trunks; ferns, which come up out of the ground from `none` on and are grown at twice that. */
+  log: { plain: 17, far: 11, none: 9 },
+  /** What is leaves or threads only, near by. */
+  web: { plain: 70, far: 70, none: 70 },
+  fern: { plain: 30, far: 24, none: 22 },
   /** (Its far shape keeps the roof's two sides and a light in a window.) */
   house: { plain: 17, far: 6.5, none: 0 },
   /** Walls, fences, the rock round caves. */
