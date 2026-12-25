@@ -327,6 +327,7 @@ void main() {
   if (part == 0) a = made(m, vP, g, n);
   float ao = 1.0, glow = 0.0, deep = 0.0;
   if (part == ${Q.WOOD}) a = made(0, vP, g, n) * 0.85;
+  else if (part == ${Q.TURF} && vAt.z > 1.5) a = vec3(0.21, 0.195, 0.17) * (0.6 + 0.7 * g.x); // (no grass grows in the rock)
   else if (part == ${Q.TURF}) a = of(${STUFF.GRASS}, vec3(0.092, 0.125, 0.038), vP, n);
   else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
   else if (part == ${Q.LEAF}) {

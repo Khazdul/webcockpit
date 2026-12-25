@@ -7,24 +7,26 @@
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
-import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
-import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
+import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
+import { CAMP_AT, DX, DY, PIER_UP, burns, campAt, fordAt } from '../crossing';
+import { KIND, SHINE, kindOf, lookOf, shineOf, torchesOf } from '../rock';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, folkAt, homeOf, keptUp, roofOf, useOf } from './folk';
+import { FOLK, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
 import type { Fall } from '../flow';
+import { DEEP, DEEPS, type Deep, HUE, STANDS_AT, deepsOf } from './deep';
 import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';
 import { homeModel, shapesOf } from './houses';
 import { SPOT } from './touch';
 import { CORNER } from './kit';
 import { SHELLS, type Shell, type ShellPart } from './shells';
-import type { Yard } from './yards';
+import { TALAN, type Yard } from './yards';
 
 /** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
 export const EACH = 10;
@@ -61,8 +63,21 @@ const AWAY = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
 /** What throws light in a room, and how much: a hearth 1. */
 const SHINES: Partial<Record<Inner, number>> = { hearth: 1.15, forge: 1.15, longfire: 1.3, spit: 1.1, altar: 0.6, lantern: 0.75, desk: 0.6, counter: 0.6, table: 0.6, brazier: 0.95, round: 0.65, cauldron: 0.7 };
 const WIDE: Partial<Record<Inner, number>> = {
-  hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2, kegs: 0.15, arms: 0.19, loaves: 0.19, dresser: 0.17, cages: 0.18, bolts: 0.18, herbs: 0.18, forge: 0.2, stall: 0.18, altar: 0.19, maps: 0.14, antlers: 0.13, letters: 0.16, chains: 0.13, throne: 0.19, banner: 0.09, desk: 0.14, bench: 0.17, longfire: 0.19, spit: 0.17, bow: 0.17, lantern: 0.09,
+  roots: 0.2, prop: 0.2, hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2, kegs: 0.15, arms: 0.19, loaves: 0.19, dresser: 0.17, cages: 0.18, bolts: 0.18, herbs: 0.18, forge: 0.2, stall: 0.18, altar: 0.19, maps: 0.14, antlers: 0.13, letters: 0.16, chains: 0.13, throne: 0.19, banner: 0.09, desk: 0.14, bench: 0.17, longfire: 0.19, spit: 0.17, bow: 0.17, lantern: 0.09,
 };
+/** What a room in the rock is, for its things. */
+interface InRock { pillars: boolean; wild: boolean; plain: boolean; deeps: readonly Deep[]; look: number; shine: number; taken: number }
+/** What nobody has in a rough cave: a rug, a bed, a lamp that burns for nobody; and what is there instead. */
+const WILD: Partial<Record<Inner, Inner | null>> = {
+  bed: 'pallet', kegs: 'barrels', rug: null, hide: null, books: null, shelf: null, dresser: null, chair: null, round: null, table: null, counter: null, desk: null, plant: null, banner: null, maps: null, antlers: null, letters: null, bolts: null, cages: null, altar: null, bench: null,
+  loaves: null, pillar: null, basin: null, orrery: null, dummy: null, lantern: null, hearth: null, brazier: null, longfire: null, spit: null, cauldron: null, throne: 'bones', herbs: null,
+};
+/** How often each kind of rock has what no word names. */
+const LIES: Readonly<Record<number, readonly (readonly [Deep, number])[]>> = {
+  [KIND.natural]: [['rubble', 0.1], ['spikes', 0.1]], [KIND.limestone]: [['spikes', 0.3], ['rubble', 0.05]], [KIND.earth]: [['roots', 0.2], ['rubble', 0.05]], [KIND.dug]: [['rubble', 0.12], ['skeleton', 0.07]],
+  [KIND.hewn]: [['rubble', 0.12]], [KIND.ice]: [['spikes', 0.2]], [KIND.laid]: [['rubble', 0.08], ['web', 0.08]], [KIND.sewer]: [['rubble', 0.1]],
+};
+const OWN_TURN: ReadonlySet<Inner> = new Set<Inner>(['rubble', 'spikes', 'crystals', 'fungi', 'skeleton']);
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
@@ -182,14 +197,29 @@ export class Placing {
   /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
   private rock(r: number): void {
     const { map } = this.o;
-    const use = useOf(map.names[r]!, map.mobFlags[r]);
+    const mobs = map.mobFlags[r]!;
+    const said = useOf(map.names[r]!, mobs);
     // (What is called a room or a hole there is most often only that.)
-    if (use === 'plain' || use === 'cottage' || (use === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!))) return;
+    const use = said === 'cottage' || (said === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!)) ? 'plain' : said;
     const [x, y] = [map.x[r]!, map.y[r]!];
-    const folk = folkAt(this.o, r);
-    const torch = torchOn(this.o, r, chance(x, y, 78));
+    const land = landOf(this.o.atlas, r);
+    const rough = this.o.inside[r] === CAVE;
+    let folk = folkAt(this.o, r);
+    // The deep places that Orcs have taken are theirs, whoever hewed them.
+    if (land.deep && land.also === 'orcs' && !keptUp(mobs)) folk = FOLK.ORC;
+    const shine = rough ? shineOf(this.o, r) : SHINE.NONE;
+    const torch = rough ? (torchesOf(this.o, r)[0] ?? -1) : torchOn(this.o, r, chance(x, y, 78));
     const free = [0, 1, 2, 3].filter((d) => this.side(r, d) === SIDE.WALL && d !== torch);
-    this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, pillarsOf(this.o, r, 0).length > 0);
+    const deeps = deepsOf(map.names[r]!, map.descs[r]!);
+    // Where the words name nothing: a little of what such rock has, here and there.
+    if (rough && !deeps.length && use === 'plain') {
+      const luck = chance(x, y, 131);
+      const some = (LIES[kindOf(this.o, r)] ?? []).find(([, much], i, all) => luck < all.slice(0, i + 1).reduce((a, [, m]) => a + m, 0));
+      if (some) deeps.push(some[0]);
+    }
+    if (use === 'plain' && !deeps.length) return;
+    const taken = burns(map, r) === 'fire' ? 0 : -1;
+    this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, { pillars: pillarsOf(this.o, r, 0).length > 0, wild: rough && !keptUp(mobs), plain: use === 'plain', deeps, look: lookOf(this.o, r), shine, taken });
   }
 
   private house(g: number, l: readonly number[]): void {
@@ -392,7 +422,7 @@ export class Placing {
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */
-  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number, pillars = false): void {
+  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number, cave: InRock | null = null): void {
     const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
     // (The rock's walls are thicker than a house's.)
     const rock = at === 'rock';
@@ -400,7 +430,13 @@ export class Placing {
     // (Not before a way up or down.)
     const stairs = stairsOf(this.o);
     const clear = (u: number, w: number, wide: number, deep = wide): boolean => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => onStairs(stairs, r, u + i * wide, w + j * deep)));
-    const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    const deep = (what: Inner): what is Deep => (DEEPS as readonly string[]).includes(what);
+    const skinOf = (what: Deep): number => DEEP + (what === 'crystals' ? HUE.CRYSTAL : what === 'fungi' ? (cave!.shine === SHINE.MOSS ? HUE.GLOW : HUE.CAP) : cave!.look);
+    // (No two heaps or roots are one another's likeness: each of a size and a turn of its own.)
+    const put = (what: Inner, px: number, py: number, turn: number): void => {
+      if (deep(what)) this.add(`${at}:${what}`, px, py, turn + (OWN_TURN.has(what) ? (chance(x, y, 132) - 0.5) * 0.7 : 0), what === 'rails' ? 1 : 0.86 + 0.26 * chance(x, y, 133), what === 'rails' ? 1 : 0.8 + 0.4 * chance(x, y, 134), skinOf(what), group, chance(x, y, 135));
+      else this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    };
     const mobs = this.o.map.mobFlags[r]!;
     const use = useOf(this.o.map.names[r]!, mobs);
     if (folk === FOLK.RUIN && keptUp(mobs)) folk = FOLK.MEN;
@@ -408,12 +444,24 @@ export class Placing {
     const hung = new Set<number>();
     // (What says what the room is comes first, and to the north, where it is best seen: they are taken from the end.)
     const late = (north: boolean, k: number): number => chance(x, y, k) + (north ? 1 : 0);
-    const corners = (pillars ? [] : [0, 1, 2, 3]).sort((a, b) => late(a < 2, 100 + a) - late(b < 2, 100 + b));
+    const corners = (cave?.pillars ? [] : [0, 1, 2, 3].filter((q) => q !== cave?.taken)).sort((a, b) => late(a < 2, 100 + a) - late(b < 2, 100 + b));
     const walls = free.sort((a, b) => late(a !== 1, 110 + a) - late(b !== 1, 110 + b));
     let left = use === 'plain' ? 1 : 6;
-    for (const [i, [was, where]] of FURNISH[use].entries()) {
-      const what = instead(was, folk, had);
-      if (!what || !left) continue;
+    const things: (readonly [Inner, 'w' | 'c' | 'm'])[] = [];
+    // (Its own words first: what lies in a cave tells more of it than what somebody keeps there.)
+    if (cave) for (const d of cave.deeps) things.push([d, STANDS_AT[d]]), left++;
+    if (!cave?.plain) things.push(...FURNISH[use]);
+    for (const [i, [was, where]] of things.entries()) {
+      const its = deep(was) ? was : instead(was, folk, had);
+      const what = cave?.wild && its && WILD[its] !== undefined ? WILD[its]! : its;
+      if (!what || !left || (what !== was && cave?.wild && what !== 'pallet' && had.has(what))) continue;
+      if (what === 'rails') {
+        // Only where the way goes straight through: along it.
+        const goes = [0, 1, 2, 3].map((d) => this.side(r, d) !== SIDE.WALL);
+        const along = goes[0] && goes[1] ? 1 : goes[2] && goes[3] ? 0 : -1;
+        if (along >= 0) put(what, x + 0.5, y + 0.5, along * Math.PI / 2);
+        continue;
+      }
       had.add(what);
       if (where === 'm') {
         put(what, x + 0.5, y + 0.5, chance(x, y, 120) < 0.5 ? 0 : Math.PI / 2);
@@ -456,6 +504,8 @@ export class Placing {
         if (!rock && shines) this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42 * shines, 0.42 * shines, SPOT.GLOW, Math.min(1, shines), 1);
       } else {
         const wide = what === 'bed' ? 0.13 : 0.09;
+        // (Crystals that shine stand where their light is: rock.ts.)
+        if (what === 'crystals' && cave?.shine === SHINE.CRYSTAL && corners.includes(1)) corners.push(...corners.splice(corners.indexOf(1), 1));
         let q = corners.pop();
         while (q !== undefined && !clear(0.5 + QUARTER[q]![0] * 0.33, 0.5 + QUARTER[q]![1] * 0.33, wide)) q = corners.pop();
         if (q === undefined) continue;
@@ -489,6 +539,22 @@ export class Placing {
     }
   }
 
+  /** A floor of boards with a rail, high among the crowns: no lawn and no paving. */
+  private flet(r: number, seed: number): void {
+    const [x, y] = [this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5];
+    const put = (what: Yard, px: number, py: number, turn: number): void => this.add(`yard:${what}`, px, py, turn, 1, 1, YARDS[FOLK.ELF]!, 0, seed);
+    // (The shade it throws on what is below it.)
+    this.spot(x + 0.05, y - 0.05, 0, 0.5, 0.5, SPOT.ROUND, 0.95);
+    put('talan', x, y, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const d = i % 2 ? -1 : [2, 0, 3, 1][i / 2]!;
+      const open = d >= 0 && this.side(r, d) !== SIDE.WALL;
+      put(open ? 'talanEdge' : 'talanRail', x + c * (TALAN - 0.012), y + s * (TALAN - 0.012), a - Math.PI / 2);
+      if (open) put('gangway', x + c * (TALAN + 0.06), y + s * (TALAN + 0.06), a - Math.PI / 2);
+    }
+  }
   private outside(r: number): void {
     const { o, grown } = this;
     const { map } = o;
@@ -501,6 +567,7 @@ export class Placing {
     const name = map.names[r]!;
     const skin = YARDS[folk]!;
     const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+    if (isFlet(map, o, r)) return this.flet(r, seed);
     if (t === T.CITY) this.spot(x + 0.5, y + 0.5, 0, 0.66, 0.66, SPOT.PAVED, folk === FOLK.ORC || folk === FOLK.HOBBIT ? 0.62 : folk === FOLK.RUIN ? 0.8 : 1, folk === FOLK.ELF || folk === FOLK.DWARF ? 1 : 0);
     if (folk === FOLK.ELF) this.walks(r, t === T.CITY);
     const shut: number[] = [];

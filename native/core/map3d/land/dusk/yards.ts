@@ -5,8 +5,11 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'talan', 'talanRail', 'talanEdge', 'gangway'] as const;
 export type Yard = (typeof YARD)[number];
+/** Half as wide as a floor among the crowns is, and its eight corners. */
+export const TALAN = 0.44;
+const TALAN_AT = (i: number): [number, number] => { const a = (i / 8 + 1 / 16) * 2 * Math.PI, r = TALAN / Math.cos(Math.PI / 8); return [Math.cos(a) * r, Math.sin(a) * r]; };
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
 /** A hedge at each side. */
@@ -153,6 +156,36 @@ export function yardModel(what: Yard, fine: boolean): Model {
       }
       break;
     }
+    // A floor among the crowns (Placing.flet), of eight sides, pale boards; it follows the ground a hand above it.
+    case 'talan': {
+      const n = fine ? 11 : 5;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [-TALAN + (2 * TALAN * i) / n, -TALAN + (2 * TALAN * (i + 1)) / n];
+        const reach = (x: number): number => Math.min(TALAN, TALAN * 1.414 - Math.abs(x));
+        const gap = fine ? 0.004 : 0;
+        for (const s of [-1, 1]) {
+          const at = 0.2 * next() - 0.1;
+          const [lo, hi] = s < 0 ? [(x: number): number => -reach(x), (): number => at - 0.003] : [(): number => at + 0.003, reach];
+          k.quad([a + gap, lo(a), 0.034], [b - gap, lo(b), 0.034], [b - gap, hi(b), 0.034], [a + gap, hi(a), 0.034], M.PALE, { nv: 3 });
+        }
+      }
+      // (Dark between the boards.)
+      for (let i = 0; i < 8; i++) { const [p, q] = [TALAN_AT(i), TALAN_AT(i + 1)]; k.tri([0, 0, 0.026], [p[0], p[1], 0.026], [q[0], q[1], 0.026], M.DARK).quad([p[0], p[1], -0.05], [q[0], q[1], -0.05], [q[0], q[1], 0.034], [p[0], p[1], 0.034], M.BEAM, { nu: 2 }); }
+      return k.done(true);
+    }
+    // One side of it with its rail, along x; its edge at y = 0.
+    case 'talanRail':
+      for (const x of [-0.5, 0, 0.5]) k.beam([x * TALAN * 0.8284, 0, 0], [x * TALAN * 0.8284, 0.004, 0.128], 0.011, M.PALE);
+      for (const z of [0.082, 0.128]) k.beam([-TALAN * 0.4142, 0, z], [0, 0.002, z + (z > 0.1 ? 0.008 : -0.008)], 0.009, M.PALE).beam([0, 0.002, z + (z > 0.1 ? 0.008 : -0.008)], [TALAN * 0.4142, 0, z], 0.009, M.PALE);
+      break;
+    // Where one walks off it: two posts, a lamp on the one.
+    case 'talanEdge':
+      for (const s of [-1, 1]) k.beam([s * 0.18, 0, 0], [s * 0.18, 0, 0.16], 0.013, M.PALE).lump([s * 0.18, 0, 0.168], [0.016, 0.016, 0.014], 0, 0, 1, M.GOLD);
+      break;
+    // Boards on two ropes, from its edge to the room's side; along y.
+    case 'gangway':
+      for (let i = 0; i < 3; i++) k.quad([-0.115, -0.06 + i * 0.04 + 0.004, 0.028], [0.115, -0.06 + i * 0.04 + 0.004, 0.028], [0.115, -0.06 + (i + 1) * 0.04, 0.028], [-0.115, -0.06 + (i + 1) * 0.04, 0.028], M.PLANK);
+      return k.done(true);
     case 'broken':
       for (let i = 0, z = 0.2; i < 8; i++) { const [a, b] = [-0.5 + i / 8, -0.5 + (i + 1) / 8]; const q = Math.max(0.02, Math.min(0.3, z + (next() - 0.55) * 0.18)); k.quad([a, -0.035, -0.2], [b, -0.035, -0.2], [b, -0.03, q], [a, -0.03, z], M.WALL, { nv: 2 }).quad([b, 0.035, -0.2], [a, 0.035, -0.2], [a, 0.03, z], [b, 0.03, q], M.WALL, { nv: 2 }).quad([a, -0.03, z], [b, -0.03, q], [b, 0.03, q], [a, 0.03, z], M.STONE); z = q; }
       for (let i = 0; i < 6; i++) k.lump([next() - 0.5, (next() - 0.5) * 0.22, 0.008], [0.03, 0.024, 0.024], 0, 0.3, i, M.STONE, 1);

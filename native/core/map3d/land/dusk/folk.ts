@@ -160,4 +160,11 @@ export const keptUp = (mobs: number): boolean => (mobs & 0xfff) !== 0;
 /** A room under the sky that is a place of its own: a shop, a guild, a stable, where the map has it as town and not as a house. */
 export const standsOpen = (map: MapData, o: World, r: number): boolean =>
   o.inside[r] === OUTSIDE && /\b(shop|smithy|stables?|guild|hall|library|house|pavilion|kitchen|bakery|temple|armoury|store|inn)\b/i.test(map.names[r]!) && !/\b(before|near|outside|behind|by|in front|entrance|road|street|path|yard|garden|sign|bridge|above|north|south|east|west)\b/i.test(map.names[r]!);
+/** A floor among the crowns under the open sky: an elves' talan, a hunter's stand in a tree. */
+export const isFlet = (map: MapData, o: World, r: number): boolean =>
+  o.inside[r] === OUTSIDE && (FLETS.test(map.names[r]!) || (UP.test(map.names[r]!) && ALOFT.test(map.descs[r]!))) && !UNDER.test(map.names[r]!);
+const FLETS = /\b(flet|talan|tree ?house)\b/i;
+const UP = /\b(platform|perch|treetops?|(high|up) in (the|a) tree|elven home|house of gold)\b/i;
+const ALOFT = /\b(flet|talan|mallorn|tree ?tops?|branches|high in (the|a) trees?)\b/i;
+const UNDER = /\b(beneath|under|below|near|beside|viewing|web\S*|foot of|above a)\b/i;
 export const isHouse = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === BUILDING;

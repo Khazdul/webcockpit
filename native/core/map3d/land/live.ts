@@ -12,6 +12,7 @@ import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { CAMP_AT, campAt, DX, DY, burns } from './crossing';
+import { FIRE_AT, torchSpot, torchesOf } from './rock';
 import { CHUNK, EACH, type Grown, chance } from './grow';
 import { WIND } from './weather/state';
 import type { Wind } from './wind';
@@ -375,14 +376,13 @@ export class Life {
       if (inRock(o.inside[r]!)) {
         const what = burns(map, r);
         const under = -1 - grown.cave[r]!; // (below 0: a cave)
-        if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, under);
+        if (what === 'fire') put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under);
         if (o.inside[r] === HALL) {
           const d = torchOn(o, r, seed);
           if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), under);
           continue;
         }
-        const walls = what === 'torch' ? [0, 2, 3, 1].filter((d) => (o.side[r * 4 + d]! & 7) === SIDE.WALL) : [];
-        for (const d of walls.slice(0, seed < 0.4 ? 2 : 1)) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.37 + (d < 2 ? 0.22 : 0), y + 0.5 + DY[d]! * 0.37 + (d < 2 ? 0 : 0.22), 0.2, Puff.TORCH, chance(x, y, 90 + d), under);
+        for (const d of torchesOf(o, r)) put(this.spots, x, y, x + torchSpot(d)[0], y + torchSpot(d)[1], 0.2, Puff.TORCH, chance(x, y, 90 + d), under);
         continue;
       }
       if (campAt(o, r)) put(this.spots, x, y, x + CAMP_AT[0], y + CAMP_AT[1], 0.01, Puff.FIRE, seed, 0);
