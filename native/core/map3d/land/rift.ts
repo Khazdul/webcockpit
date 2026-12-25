@@ -65,22 +65,38 @@ float rift(vec2 at, float deep) {
   }
   return max(drop, most);
 }
+/** The edge as it broke: bays and tongues of rock. A drop's only: a cleft is narrow. */
+float broken(vec2 at) {
+  // (Without its finest grain: it would be holes in the wall.)
+  return (textureLod(uNoise, at * 0.31, 2.5).b - 0.5) * 1.0 + (textureLod(uNoise, at * 0.93 + 0.37, 4.0).b - 0.5) * 0.55 + 0.07;
+}
+/** The same so deep down: it narrows by steps, and each is a ledge. */
+float riftAt(vec2 at, float h, float edge) {
+  float steps = h * 3.2 + textureLod(uNoise, at * 0.55, 4.0).a * 1.6;
+  return rift(at, h) + edge * exp(-h * 0.7) - 0.055 * min(4.0, floor(steps)) - 0.02 * h;
+}
 /** What is seen in it. */
-vec3 riftSeen(vec2 at, vec2 down, vec2 n, vec3 p) {
-  vec2 rough = (n - 0.5) * 0.26;
+vec3 riftSeen(vec2 at, vec2 down, vec3 p) {
   float was = 1.0, deep = 0.0, hit = -1.0;
-  for (int i = 1; i <= 8; i++) {
-    float t = float(i) / 8.0, h = 2.2 * t * t;
-    float g = rift(at + down * h + rough * (1.0 - 0.5 * t), h);
+  for (int i = 1; i <= 11; i++) {
+    float t = float(i) / 11.0, h = 2.2 * t * t;
+    vec2 q = at + down * h;
+    float g = riftAt(q, h, broken(q));
     if (g < 0.5) { hit = mix(deep, h, clamp((was - 0.5) / max(was - g, 1e-3), 0.0, 1.0)); break; }
     was = g; deep = h;
   }
   float h = hit < 0.0 ? 2.2 : hit;
   vec2 q = at + down * h;
-  float s = tiled(vec2((q.x + q.y) * 1.1, h * 2.1)).b * 0.55 + tiled(vec2((q.x - q.y) * 3.3, h * 5.3)).b * 0.45;
-  vec3 rock = mix(vec3(0.085, 0.080, 0.074), vec3(0.330, 0.300, 0.255), smoothstep(0.25, 0.75, s));
+  float s = tiled(vec2((q.x + q.y) * 0.7, h * 2.6)).b * 0.55 + tiled(vec2((q.x - q.y) * 2.3, h * 6.3)).b * 0.45;
+  vec3 rock = mix(vec3(0.085, 0.080, 0.074), vec3(0.340, 0.310, 0.262), smoothstep(0.25, 0.75, s));
+  // Which way the wall looks: in over the drop; and on a ledge, up.
+  float e = 0.09, mid = rift(q, h) + broken(q);
+  vec2 in_ = vec2(rift(q + vec2(e, 0.0), h) + broken(q + vec2(e, 0.0)), rift(q + vec2(0.0, e), h) + broken(q + vec2(0.0, e))) - mid;
+  float ledge = smoothstep(0.80, 0.93, fract(h * 3.2 + textureLod(uNoise, q * 0.55, 4.0).a * 1.6)) * step(h, 1.3);
+  vec3 n = normalize(vec3(in_ / (length(in_) + 1e-3), mix(0.25, 2.2, ledge)));
   float open = exp(-h * 1.25);
-  // (The air far down there is a little blue by day.)
-  return lit(rock * open, vec3(0.0, 0.0, 1.0), p, 0.55 * exp(-h * 2.6), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
+  rock *= 1.0 + 0.45 * ledge;
+  // The sun reaches down on the side over against it; (the air far down there is a little blue by day).
+  return lit(rock * open, n, p, 1.0 - smoothstep(0.30, 0.95, h + (s - 0.5) * 0.3), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
 }
 `;
