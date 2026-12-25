@@ -666,7 +666,7 @@ export class Placing {
     for (let i = 0; i < data.length; i += OLD) {
       if (i % (OLD * 2048) === 0) yield;
       const s = data[i + 3]! * wide;
-      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : 0.62);
+      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : kind === 'log' ? 0.6 : kind === 'snag' ? 0.3 : 0.62);
     }
   }
 }

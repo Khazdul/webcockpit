@@ -245,6 +245,8 @@ void main() {
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
     float sh = mix(1.0, NEAR && uPx > 90.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    // (In a wood the sun comes down in flecks between the leaves.)
+    if (NEAR && k.r == 4) sh = max(sh, 0.75 * smoothstep(0.56, 0.74, d3.b * 0.55 + d2.b * 0.45) * smoothstep(0.05, 0.3, t.r) * cloudy(vP.xy) * near);
     float ao = g.a * (1.0 - 0.86 * t.r);
     // (Under a roof it is dry; a road is trodden, and has the most puddles.)
     float under = k.b == 2 && uHouses > uOutside && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? 0.0 : 1.0, trodden = 0.0;

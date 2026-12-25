@@ -19,6 +19,9 @@ const GONE = 104;
 /** How much a mark is seen where a room is `px` wide. */
 export const markSeen = (px: number, covered: boolean): number => Math.min(1, Math.max(0, (px - FROM) / (FULL - FROM))) * (covered ? 1 : Math.min(1, Math.max(0, (GONE - px) / (GONE - SEEN))));
 
+/** How large a mark is so far from the player: smaller from some rooms away. */
+const far = (dx: number, dy: number): number => 1 - 0.4 * Math.min(1, Math.max(0, (Math.hypot(dx, dy) - 5) / 6));
+
 export class StairSigns {
   private readonly prog: Program;
   private readonly mesh: Mesh;
@@ -77,6 +80,7 @@ void main() {
     const { map } = o;
     const b = cam.bounds();
     v.clear();
+    const mid = more.own ? [map.x[more.own.room]! + 0.5, map.y[more.own.room]! + 0.5] as const : [cam.x, cam.y] as const;
     for (const w of stairsOf(o).all) {
       const r = w.room;
       const [x, y] = [map.x[r]! + w.x, map.y[r]! + w.y];
@@ -86,9 +90,10 @@ void main() {
       const p = cam.project(x, y, height(r, x, y));
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
       const px = cam.scaleAt(p.d);
-      const seen = this.until ? Math.min(1, Math.max(0, px / this.until - 0.5) * 5) * Math.min(1, Math.max(0, 1.15 - px / this.until) * 6) : markSeen(px, !w.what || covered(w));
+      // (Where a look has stairs of its own, it is the zoom that says when they are too small, not how far off they are: a slant would always have a band of marks.)
+      const seen = this.until ? Math.min(1, Math.max(0, px / this.until - 0.4) * 5) * Math.min(1, Math.max(0, 1.15 - cam.scale / this.until) * 6) : markSeen(px, !w.what || covered(w));
       if (seen <= 0 || (fog && fog.at(map.x[r]! + 0.5, map.y[r]! + 0.5) <= 0.55)) continue; // (Not told, as the names.)
-      const s = Math.min(9, Math.max(4.6, px * 0.135));
+      const s = this.until ? Math.min(6, Math.max(2.4, px * 0.16)) * far(x - mid[0], y - mid[1]) : Math.min(9, Math.max(4.6, px * 0.135));
       if (seen * much > 0.3) more.taken?.round(p.x, p.y, s);
       v.push(p.x, p.y, s, seen * much, w.up ? 0 : 1, w.hidden ? 1 : 0, w.climb && s > 5 ? 1 : 0);
     }
