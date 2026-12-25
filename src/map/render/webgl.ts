@@ -29,7 +29,7 @@ import type { AssetResolver } from '../assets';
 import type { MapData } from '../model';
 import { EMPTY_SCENE, type Scene } from '../scene';
 import type { View } from '../view';
-import { buildScene, type SceneGeometry } from './characters';
+import { type SceneContext, type SceneGeometry, buildScene } from './characters';
 import { buildConnections, type ConnectionLayer, type ConnectionShare, type MapText } from './connections';
 import { type FontMetrics, FontVerts, FONT_STRIDE, fontFntPath, fontPagePath, fontSizeForDpr, layoutText, parseFnt } from './font';
 import { COLOR_STRIDE } from './geometry';
@@ -585,6 +585,8 @@ export class WebGLMapRenderer implements Renderer {
   protected get doorTexts(): MapText[] {
     return this.layers.flatMap((l) => l.doorNames);
   }
+  /** Lays out the characters' names and the marks' labels (SceneContext.say); null: as MMapper has them. */
+  protected sayNames: NonNullable<SceneContext['say']> | null = null;
   private ownLetters: FloatMesh | null = null;
   /** Texts laid out as `layoutText` does, in the view last rendered; null: those of last time. */
   protected drawLetters(verts: Float32Array | null): void {
@@ -853,7 +855,7 @@ export class WebGLMapRenderer implements Renderer {
     }
     if (!this.sceneMeshes || !this.sceneCurrent(view, cssW, cssH)) {
       if (!this.sceneMeshes) this.sceneCurrent(view, cssW, cssH);
-      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner });
+      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner, say: this.sayNames });
       const old = this.sceneMeshes;
       const dyn = this.gl.DYNAMIC_DRAW;
       this.sceneMeshes = {

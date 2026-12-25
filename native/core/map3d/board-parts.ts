@@ -42,7 +42,7 @@ export const PARTS = {
   beam: 12,
   /** x, y, height, inside | tile, r, g, b (what flows; the rooms' signs are inlays) */
   sign: 8,
-  /** x, y, height, inside | kind (FLAGS; -1: no riding), how far from its middle (as the eye sees it), its half size | that middle | which of the room's it is */
+  /** x, y, height, inside | kind (FLAGS; -1: no riding), how far from its middle (as the eye sees it), its half size | that middle | which of the room's it is, + 4 where something goes up or down */
   inlay: 11,
   /** x, y, height, inside | side, rungs, r, g | b (a row of beads or rungs along a side) */
   bead: 9,
@@ -100,8 +100,18 @@ export function floorOf(map: MapData, r: number): number {
   return has.includes('deathtrap') ? FLOOR.DEATH : has.some((f) => WARM.includes(f)) ? FLOOR.WARM : FLOOR.PLAIN;
 }
 
-/** Where in the room its signs lie, and how large they are: by what goes up and down there. */
-export const signAt = (up: boolean, down: boolean): [number, number, number] => (up && down ? [0.27, 0.71, 0.46] : up ? [0.38, 0.36, 0.62] : down ? [0.61, 0.62, 0.62] : [0.5, 0.52, 0.88]);
+/** Where in a room its signs lie: x, y and half their size, one, two or three of them, out of the way of stairs (up in the north-east) and shafts (down in the south-west). With neither they stand in a row that turns with the eye. */
+const PLACES: Record<'up' | 'down' | 'both', readonly (readonly (readonly [number, number, number])[])[]> = {
+  up: [[[0.38, 0.36, 0.24]], [[0.25, 0.32, 0.2], [0.66, 0.33, 0.2]], [[0.23, 0.25, 0.17], [0.62, 0.27, 0.17], [0.25, 0.68, 0.17]]],
+  down: [[[0.61, 0.64, 0.24]], [[0.27, 0.71, 0.2], [0.71, 0.71, 0.2]], [[0.25, 0.71, 0.17], [0.62, 0.77, 0.17], [0.72, 0.4, 0.17]]],
+  both: [[[0.27, 0.73, 0.2]], [[0.27, 0.73, 0.2], [0.68, 0.34, 0.2]], [[0.19, 0.8, 0.125], [0.4, 0.62, 0.125], [0.68, 0.34, 0.125]]],
+};
+/** Of `n` signs, k by k: how far from their middle as the eye sees it, half their size, that middle, and 4 if something goes up or down there. */
+export function signsAt(up: boolean, down: boolean, n: number): [number, number, number, number, number, number][] {
+  if (up || down) return PLACES[up && down ? 'both' : up ? 'up' : 'down'][n - 1]!.map(([x, y, half]) => [0, 0, half, x, y, 4]);
+  const half = [0.24, 0.215, 0.19][n - 1]!;
+  return ([[[0, 0]], [[-1.05, 0], [1.05, 0]], [[-1.05, 0.9], [1.05, 0.9], [0, -0.92]]][n - 1]! as [number, number][]).map(([u, v]) => [u * half, v * half, half, 0.5, 0.52, 0]);
+}
 
 /** A level's parts; gives way (yields) every so many rooms. */
 export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<void, Level> {
@@ -138,10 +148,12 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       let alone4 = 0;
       let doors = 0;
       for (let d = 0; d < 4; d++) {
-        const s = o.side[r * 4 + d]! & 7;
+        const own = o.side[r * 4 + d]! & 7;
         const q = roomOn(o, x + DX[d]!, y + DY[d]!, z);
         if (q < 0) alone4 |= 1 << d;
         const back = q < 0 ? SIDE.OPEN : o.side[q * 4 + (d ^ 1)]! & 7;
+        // (A door that only the other room knows of is a door on both sides of the wall.)
+        const s = own === SIDE.WALL && (back === SIDE.DOOR || back === SIDE.HIDDEN) ? back : own;
         if (s === SIDE.DOOR || (q >= 0 && back === SIDE.DOOR)) doors |= 1 << d;
         const shut = (k: number): boolean => k === SIDE.WALL || k === SIDE.DOOR || k === SIDE.HIDDEN;
         const high = q < 0 ? top : Math.max(top, tops[q]!);
@@ -180,15 +192,10 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       // A sign keeps inside its room, clear of the walls, and out of the way of stairs (up in the north-east) and shafts (down in the south-west).
       const ways = [false, false];
       each('upDown', (tex) => (ways[tex === L128.exitUp || tex === L128.exitClimbUp ? 0 : 1] = true));
-      const at = signAt(ways[0]!, ways[1]!);
       for (const c of ['streamIns', 'streamOuts'] as const) each(c, (tex) => f.sign.push(x, y, lie, cover, tex, WATER[0], WATER[1], WATER[2]));
-      if (map.ridable[r] === RIDABLE.NOT_RIDABLE) f.inlay.push(x, y, lie, cover, -1, 0, 0, 0.08, 0.83, 0.2, 0);
+      if (map.ridable[r] === RIDABLE.NOT_RIDABLE) f.inlay.push(x, y, lie, cover, -1, 0, 0, 0.075, 0.87, 0.13, 0);
       const kinds = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).slice(0, 3);
-      const half = kinds.length === 1 ? Math.min(0.24, at[2] * 0.4) : Math.min(kinds.length === 2 ? 0.215 : 0.19, at[2] * 0.3);
-      kinds.forEach((kind, k) => {
-        const [u, v] = kinds.length === 1 ? [0, 0] : kinds.length === 2 ? [(k - 0.5) * 2.1, 0] : [[-1.05, 0.9], [1.05, 0.9], [0, -0.92]][k]!;
-        f.inlay.push(x, y, lie + 0.001, cover, kind, u! * half, v! * half, half, at[0], at[1], k);
-      });
+      if (kinds.length) signsAt(ways[0]!, ways[1]!, kinds.length).forEach(([u, v, half, cx, cy, has], k) => f.inlay.push(x, y, lie + 0.001, cover, kinds[k]!, u, v, half, cx, cy, k + has));
       each('dotted', (dir, color) => {
         const c = NAMED_COLORS[color]!;
         f.bead.push(x, y, lie + 0.002, cover, dir, color === NC.WALL_CLIMB ? 1 : 0, c[0], c[1], c[2]);
@@ -222,9 +229,9 @@ export interface Cords {
 const AT: readonly (readonly [number, number, number, number])[] = [
   [0.75, 0.88, 0, 1], [0.25, 0.12, 0, -1], [0.88, 0.75, 1, 0], [0.12, 0.25, -1, 0], [0.7, 0.76, 0, 0], [0.28, 0.25, 0, 0], [0.5, 0.5, 0, 0],
 ];
-/** The same for the end of one that only goes there. */
+/** The same for the end of one that only goes there: along the edge, where no sign lies. */
 const TO: readonly (readonly [number, number, number, number])[] = [
-  [0.25, 0.8, 0, 1], [0.75, 0.2, 0, -1], [0.8, 0.25, 1, 0], [0.2, 0.75, -1, 0], [0.62, 0.42, 0, 0], [0.62, 0.42, 0, 0], [0.55, 0.45, 0, 0],
+  [0.25, 0.89, 0, 1], [0.75, 0.11, 0, -1], [0.89, 0.25, 1, 0], [0.11, 0.75, -1, 0], [0.5, 0.1, 0, 0], [0.5, 0.1, 0, 0], [0.5, 0.1, 0, 0],
 ];
 
 /** What MMapper draws as connections with an end on layer `z`. */

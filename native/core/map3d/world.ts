@@ -11,6 +11,7 @@
 // Coordinates are the map's: a room covers [x, x+1] x [y, y+1], +y north;
 // heights are in rooms, +z up.
 
+import { perilOf } from './peril';
 import { type Atlas, atlasOf, landOf } from './atlas';
 import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
@@ -271,7 +272,7 @@ function* insides(map: MapData, beside: (r: number, d: number) => number): Slow<
   }
   yield;
   const halls = yield* hallsOf(map, out, beside);
-  for (let r = 0; r < n; r++) if (halls[r]) out[r] = halls[r] === HALL_HERE ? HALL : CAVE;
+  for (let r = 0; r < n; r++) if (halls[r]) out[r] = halls[r] === HALL_HERE && perilOf(map, r) < 0 ? HALL : CAVE; // (nobody has laid a floor where one falls)
   return out;
 }
 

@@ -2,7 +2,8 @@
 // a region, the rooms. Strewn by chance that is the same every time, thinner
 // out where nobody has been, and never over a road, a river or a town. Pure.
 
-import { CAVE, T, type World, inRock, isWet } from '../world';
+import { next } from '../land/crossing';
+import { CAVE, NEXT, SIDE, T, type World, inRock, isWet } from '../world';
 import { landAt } from '../atlas';
 import { stairsOf } from '../stairs';
 import { type Drawn, DRAWN, chance } from './pen';
@@ -191,6 +192,13 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
     }
     // What the rooms themselves are: towns, and near small drawings at the back of each.
     const step = [12, 2, 1][level]!;
+    /** A building has one house for rooms beside each other, not one in each. */
+    const housed = new Set<number>();
+    const joined = (room: number): boolean => [0, 1, 2, 3].some((d) => {
+      const s = o.side[room * 4 + d]!;
+      const to = s & NEXT && (s & 7) !== SIDE.WALL ? next(o, room, d) : -1;
+      return to >= 0 && (housed.has(to) || [0, 1, 2, 3].some((e) => (o.side[to * 4 + e]! & 7) === 0 && o.side[to * 4 + e]! & NEXT && o.map.terrain[to] === T.INDOORS && housed.has(next(o, to, e))));
+    });
     /** The trees of a room: where they happen to stand, over its borders too, closer in deep wood; not before a wall, nor in its middle when a sign is there. */
     const wood = (room: number, x: number, y: number): void => {
       const side = (d: number): boolean => (o.side[room * 4 + d]! & 7) !== 0;
@@ -244,7 +252,10 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         } else if (t === T.MOUNTAINS) put(x + 0.4 + 0.2 * r(), y + 0.5 + 0.08 * r(), 0.84 + 0.14 * r(), 'peak', 1);
         else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), hillOf(o, c, r()), 1);
         else if (t === T.BRUSH) put(x + 0.25 + 0.5 * r(), y + 0.6 + 0.12 * r(), 0.42, 'reed', 1);
-        else if (t === T.INDOORS && r() < 0.62 && !full(room) && !over.has(room)) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, houseOf(o, room, r()), 1);
+        else if (t === T.INDOORS && r() < 0.8 && !full(room) && !over.has(room) && !joined(room)) {
+          housed.add(room);
+          put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, houseOf(o, room, r()), 1);
+        }
       }
       yield;
     }

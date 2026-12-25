@@ -148,6 +148,19 @@ export interface SceneGeometry {
   tokens: TokenQuad[];
 }
 
+/** A name or a mark's label before it is laid out: the middle of its room in the picture (CSS px, y down), or its arrow's; how far up from there it stands. */
+export interface SceneLabel {
+  text: string;
+  color: RGBA;
+  x: number;
+  y: number;
+  up: number;
+  /** By an arrow at the edge: its room is out of the picture. */
+  edge: boolean;
+  room: Vec3;
+  mark: boolean;
+}
+
 export interface SceneContext {
   map: MapData;
   view: View;
@@ -158,6 +171,8 @@ export interface SceneContext {
   font: FontMetrics | null;
   /** Screen.corner. */
   corner?: number;
+  /** Lays the names and labels out in its own way (the desktop app); without it they stand over their rooms. */
+  say?: ((labels: readonly SceneLabel[], out: FontVerts) => void) | null;
 }
 
 type V2 = readonly [number, number];
@@ -173,6 +188,7 @@ class CharBatch {
     tokens: [],
   };
   private readonly lines = new ColorTris();
+  private readonly labels: SceneLabel[] = [];
   private readonly counts = new Map<string, number>();
   private readonly screen: Screen;
 
@@ -277,7 +293,7 @@ class CharBatch {
 
   /** A mark's label above its first room. */
   drawMarkLabel(x: number, y: number, z: number, text: string, color: RGBA): void {
-    this.drawName(x, y, z, text, color);
+    this.drawName(x, y, z, text, color, true);
   }
 
   drawCharacter(x: number, y: number, z: number, color: RGBA, fill: boolean, far: boolean): void {
@@ -352,13 +368,14 @@ class CharBatch {
     ]);
   }
 
-  drawName(x: number, y: number, z: number, text: string, color: RGBA): void {
+  drawName(x: number, y: number, z: number, text: string, color: RGBA, mark = false): void {
     const fm = this.ctx.font;
     if (!fm || text === '') return;
     const centre: Vec3 = [x + 0.5, y + 0.5, z];
     let at: [number, number] | null;
     let vOff: number;
-    if (this.screen.roomVisible(x, y, z, MARGIN / 2)) {
+    const edge = !this.screen.roomVisible(x, y, z, MARGIN / 2);
+    if (!edge) {
       at = this.screen.project(centre);
       const top = this.screen.project([centre[0], centre[1] + 0.5, z]);
       vOff = at && top ? Math.hypot(at[0] - top[0], at[1] - top[1]) + 2 : 10;
@@ -367,6 +384,10 @@ class CharBatch {
       vOff = 15;
     }
     if (!at) return;
+    if (this.ctx.say) {
+      this.labels.push({ text, color, x: at[0], y: at[1], up: vOff, edge, room: [x, y, z], mark });
+      return;
+    }
     const stack = (this.counts.get(this.key(x, y, z)) ?? 1) - 1;
     const dpr = this.ctx.dpr;
     layoutText(
@@ -385,6 +406,7 @@ class CharBatch {
   }
 
   finish(): SceneGeometry {
+    this.ctx.say?.(this.labels, this.g.names);
     this.g.tris.data.push(...this.lines.data);
     return this.g;
   }

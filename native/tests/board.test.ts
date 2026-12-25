@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { whole } from '../core/map3d/slow';
-import { type Level, CORD, END, MADE, FLOOR, PARTS, PART_NAMES, buildLevel, cellsOf, cordsOf, floorOf, linesOf, signAt, topsOf } from '../core/map3d/board-parts';
+import { type Level, CORD, END, MADE, FLOOR, PARTS, PART_NAMES, buildLevel, cellsOf, cordsOf, floorOf, linesOf, signsAt, topsOf } from '../core/map3d/board-parts';
 import { namesOf } from '../core/map3d/labels';
-import { type World, SIDE, T, worldOf } from '../core/map3d/world';
+import { type World, SIDE, T, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
 let o: World;
@@ -52,7 +52,12 @@ describe('the board', () => {
   });
   it('has a door in the wall for every door of the map, and tells a hidden one apart', () => {
     const made = (m: number): number => ground.parts.beam.data.filter((v, i) => i % PARTS.beam === 3 && v === m).length;
-    const sides = (s: number): number => o.side.filter((v, i) => (v & 7) === s && map.z[i >> 2] === 0).length;
+    // (Also one that only the room beyond it knows of.)
+    const beyond = (i: number): number => {
+      const q = roomOn(o, map.x[i >> 2]! + [0, 0, 1, -1][i & 3]!, map.y[i >> 2]! + [1, -1, 0, 0][i & 3]!, 0);
+      return q < 0 ? -1 : o.side[q * 4 + ((i & 3) ^ 1)]! & 7;
+    };
+    const sides = (s: number): number => o.side.filter((v, i) => map.z[i >> 2] === 0 && ((v & 7) === s || ((v & 7) === SIDE.WALL && beyond(i) === s))).length;
     expect(made(MADE.DOOR)).toBe(sides(SIDE.DOOR));
     expect(made(MADE.HIDDEN)).toBe(sides(SIDE.HIDDEN));
     expect(made(MADE.HIDDEN)).toBeGreaterThan(50);
@@ -78,16 +83,36 @@ describe('the board', () => {
     expect(own(land)).toBe(0);
     expect(own(below)).toBe(map.z.reduce((n, z) => n + (z === -1 ? 1 : 0), 0));
   });
-  it('keeps its signs inside their rooms and off the stairs and shafts', () => {
-    const over = (a: number[], b: number[]): boolean => a[0]! < b[2]! && a[2]! > b[0]! && a[1]! < b[3]! && a[3]! > b[1]!;
-    for (const up of [false, true]) for (const down of [false, true]) {
-      const [x, y, s] = signAt(up, down);
-      const box = [x - s / 2, y - s / 2, x + s / 2, y + s / 2];
-      expect(Math.min(...box)).toBeGreaterThan(0.03);
-      expect(Math.max(...box)).toBeLessThan(0.97);
-      if (up) expect(over(box, [0.68, 0.68, 0.89, 0.92])).toBe(false);
-      if (down) expect(over(box, [0.1, 0.09, 0.3, 0.31])).toBe(false);
+  it('keeps its signs inside their rooms, off the stairs and shafts and off each other', () => {
+    const off = ([x, y]: number[], [x0, y0, x1, y1]: number[]): number => Math.hypot(Math.max(x0! - x!, 0, x! - x1!), Math.max(y0! - y!, 0, y! - y1!));
+    for (const up of [false, true]) for (const down of [false, true]) for (const n of [1, 2, 3]) {
+      const all = signsAt(up, down, n);
+      expect(all.length).toBe(n);
+      for (const [k, [u, v, half, x, y]] of all.entries()) {
+        expect(Math.min(x - half, y - half, 1 - x - half, 1 - y - half) - Math.hypot(u, v)).toBeGreaterThan(0.02);
+        if (up) expect(off([x, y], [0.55, 0.58, 0.89, 0.92])).toBeGreaterThan(half - 0.005);
+        if (down) expect(off([x, y], [0.1, 0.09, 0.44, 0.43])).toBeGreaterThan(half - 0.005);
+        for (const [a, b, , cx, cy] of all.slice(0, k)) expect(Math.hypot(x + u - cx - a, y + v - cy - b)).toBeGreaterThan(half * 2 - 1e-6);
+      }
     }
+  });
+  it('shows a hidden door on both sides of its wall, whoever knows of it', () => {
+    const { data } = ground.parts.beam;
+    const has = new Set<string>();
+    for (let i = 0; i < data.length; i += PARTS.beam) if (data[i + 3] === MADE.HIDDEN) has.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+    const at = new Map([...map.z.keys()].filter((r) => map.z[r] === 0).map((r) => [`${map.x[r]},${map.y[r]}`, r]));
+    let [one, plain] = [0, 0];
+    for (const [key, r] of at) for (let d = 0; d < 4; d++) {
+      if ((o.side[r * 4 + d]! & 7) !== SIDE.HIDDEN) continue;
+      const [x, y] = key.split(',').map(Number) as [number, number];
+      const [bx, by] = [x + [0, 0, 1, -1][d]!, y + [1, -1, 0, 0][d]!];
+      const q = at.get(`${bx},${by}`);
+      if (q === undefined || (o.side[q * 4 + (d ^ 1)]! & 7) !== SIDE.WALL) continue;
+      one++;
+      if (!has.has(`${bx},${by},${d ^ 1}`)) plain++;
+    }
+    expect(one).toBeGreaterThan(100);
+    expect(plain).toBe(0);
   });
   it('has an inlay for all that a room is marked with, up to three, each inside the room', () => {
     const { data } = ground.parts.inlay;
@@ -122,7 +147,12 @@ describe('the names', () => {
   it('are of the layer they are on, and say how a door is locked', () => {
     const names = whole(namesOf(o));
     expect(names.some((n) => n.floor === 0 && n.hand === 'town')).toBe(true);
-    expect(names.filter((n) => n.hand === 'door' || n.hand === 'hidden').length).toBe([...map.doorNames.keys()].filter((s) => s % 7 < 6).length);
+    // Every door has its name, and none has it twice side by side.
+    const doors = names.filter((n) => n.hand === 'door' || n.hand === 'hidden');
+    const named = [...map.doorNames].filter(([s]) => s % 7 < 6);
+    expect(new Set(doors.map((n) => n.text.replace(/ \[.*\]$/, ''))).size).toBe(new Set(named.map(([, t]) => t)).size);
+    expect(doors.length).toBeGreaterThan(named.length * 0.8);
+    for (const a of doors.slice(0, 400)) expect(doors.filter((b) => b !== a && b.floor === a.floor && b.text === a.text && Math.hypot(a.x - b.x, a.y - b.y) < 1.1)).toEqual([]);
     expect(names.some((n) => n.floor !== 0)).toBe(true);
     expect(names.some((n) => / \[L.*\]$/.test(n.text))).toBe(true);
   });
