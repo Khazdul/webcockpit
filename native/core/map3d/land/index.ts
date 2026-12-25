@@ -120,7 +120,7 @@ void main() {
   vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
   vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
   // (All of a thing by where it stands: no tree is half grey.)
-  vGrey = greyAt(textureLod(uFar, (aI.xy - uGrid.xy) / uGrid.zw, 0.0).r * 32.0);
+  vGrey = uGrey > 0.0 ? greyAt(textureLod(uFar, (aI.xy - uGrid.xy) / uGrid.zw, 0.0).r * 32.0) : 0.0;
   vSeed = vec4(fract(aJ.z), fract(aI.xy * 7.31), 0.0);
   vec3 p = vec3(aI.xy + r, q.z);
   ${rough ? /* glsl */ `
@@ -279,7 +279,7 @@ void main() {
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, uOutside);
   }
-  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * seenGrey(unseen(vP.xy)) : 0.0, 1.0), 1.0);
+  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * seenGrey(unseen(vP.xy)) : 0.0), 1.0);
 }`;
 /** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
 const STANDS = {
@@ -597,7 +597,7 @@ class Land implements Style {
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
-      setGrey(setLines(p, light), this.grey);
+      setGrey(setLines(p, light), this.grey, light, this.weather.lying);
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.

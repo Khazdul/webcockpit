@@ -5,7 +5,9 @@
 // knows the edge from what its own cell says (`edges`): nothing more is looked up.
 
 import type { Program } from '../gl';
+import type { Light } from '../light';
 import type { Frame } from '../style';
+import { pale } from './line';
 import { OUTSIDE, SIDE, type World, isWet } from '../world';
 
 /** The rim's width, CSS px, and how round its corners are, in rooms. */
@@ -51,94 +53,94 @@ export const GREY_AT = /* glsl */ `
 uniform float uGrey; // 0..1: the switch
 float greyAt(float far) { return uGrey * smoothstep(0.52, 0.98, far); }
 `;
-/** After LINE_GLSL and WEATHER_GLSL. c: a colour of the screen; k: how much; thing: 1 for what stands there, which keeps more of its shape. */
+/** After GREY_AT. c: a colour of the screen; k: how much. `dulled` for the ground, `greyed` for what stands on it, which keeps more of its shape. */
 export const GREY_GLSL = /* glsl */ `
+uniform vec3 uGreyTint, uGreyGround; // (setGrey)
+uniform vec4 uGreyThing;
 // The sea of mist has a colour of its own, over land that is not seen; its thin edge is grey with the land under it.
 float seenGrey(float gone) { return 1.0 - smoothstep(0.45, 0.95, gone); }
-vec3 greyed(vec3 c, float k, float thing) {
+vec3 dulled(vec3 c, float k) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return mix(c, uGreyTint * (uGreyGround.x + l * (uGreyGround.y + l * uGreyGround.z)), k * 0.93);
+}
+vec3 greyed(vec3 c, float k) {
   if (k <= 0.0) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // (In snow a cool grey: a warm one looks like dirt.)
-  vec3 tint = mix(vec3(1.0, 1.0, 0.975), vec3(0.93, 1.0, 1.10), uWeather.y);
-  // By day: hardly a colour, less of light and dark, and a step darker. What stands there has no black in it: it would look burnt.
-  float day = l + (0.36 - l) * mix(0.42, 0.16, thing) * smoothstep(0.55, 0.30, l) - 0.055 * (1.0 + 1.6 * smoothstep(0.42, 0.62, l));
-  // (And its own light and dark are drawn out, so that a dark wood is trees and not a hole.)
-  day = mix(day, min(0.085 + 1.75 * l, 0.17 + 0.36 * l), thing);
-  // At night: darker than any room.
-  vec3 q = mix(c, max(mix(day, l * 0.56, uPale), 0.0) * tint, 0.93);
-  return mix(c, q, k);
+  return mix(c, uGreyTint * min(uGreyThing.x + l * uGreyThing.y, uGreyThing.z + l * uGreyThing.w), k * 0.93);
 }
 `;
-/** Of the ground: after GREY_GLSL and GRID_GLSL (uLines); wants uSides and uOutside. */
+/** Of the ground: after GREY_GLSL and GRID_GLSL (uLines, uPale); wants uSides and uOutside. */
 export const RIM_GLSL = /* glsl */ `
-// Out from the rooms' edge, whose corners are round: how far (0 in a room), which way that is, and how much of a rim there is.
-vec4 edgeOf(vec2 f, int b, int corners, ivec2 cell) {
+// Out from the rooms' edge, whose corners are round: how far (0 in a room; 1: far), which way that is, and how much of a rim there
+// is. Only what is nearest counts: one side each way, and the corner between them.
+vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
   const float R = ${ROUND};
-  vec4 best = vec4(1.0, 0.0, 1.0, 0.0);
-  vec4 to = vec4(1.0 - f.y, f.y, 1.0 - f.x, f.x); // N S E W
-  if (b != 0) {
-    // In a room: only what lies outside its round corners.
-    if (b != 1 || corners == 0) return vec4(0.0);
-    for (int i = 0; i < 4; i++) {
-      if ((corners & (1 << i)) == 0) continue;
-      vec2 v = R - vec2((i & 1) == 0 ? to.z : to.w, (i & 2) == 0 ? to.x : to.y);
-      if (v.x > 0.0 && v.y > 0.0 && length(v) > R) return vec4(length(v) - R, normalize(v), 1.0);
-    }
-    return vec4(0.0);
-  }
-  ivec4 s = ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5);
-  for (int i = 0; i < 4; i++) {
-    if (s[i] == 0) continue;
-    // Along the side: which corner is nearer, and does the room's own stick out there?
-    float along = i < 2 ? f.x : f.y, d = to[i], end = min(along, 1.0 - along);
-    bool up = along > 0.5;
-    int beside = i < 2 ? (up ? 2 : 3) : (up ? 0 : 1);
-    int k = i < 2 ? (up ? 0 : 1) + i * 2 : (i - 2) + (up ? 0 : 2);
-    vec2 n = i < 2 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
-    if (end < R && s[beside] == 0 && (corners & (1 << k)) == 0) {
-      vec2 v = vec2(d + R, R - end);
-      d = length(v) - R;
-      n = i < 2 ? v.yx / length(v) : v / length(v);
-    }
-    float rim = s[i] == ${EDGE.SHORE} ? 0.0 : s[i] == ${EDGE.OPEN} ? smoothstep(0.13, 0.30, abs(along - 0.5)) : 1.0;
-    if (d < best.x) best = vec4(d, n, rim);
-  }
-  for (int i = 0; i < 4; i++) {
-    if ((corners & (1 << i)) == 0 || s[(i & 1) == 0 ? 2 : 3] != 0 || s[(i & 2) == 0 ? 0 : 1] != 0) continue;
-    vec2 v = vec2((i & 1) == 0 ? to.z : to.w, (i & 2) == 0 ? to.x : to.y) + R;
+  bvec2 far = greaterThan(f, vec2(0.5));
+  vec2 q = 0.5 - abs(f - 0.5);
+  bool corner = (corners & (1 << ((far.x ? 0 : 1) + (far.y ? 0 : 2)))) != 0;
+  if (room) {
+    // Only what lies outside its round corners.
+    vec2 v = R - q;
     float d = length(v) - R;
-    if (d < best.x) best = vec4(d, v / length(v), 1.0);
+    return corner && min(v.x, v.y) > 0.0 && d > 0.0 ? vec4(d, normalize(v), 1.0) : vec4(0.0);
   }
-  return best;
+  vec4 s = texelFetch(uSides, cell, 0) * 255.0;
+  vec2 side = vec2(far.x ? s.z : s.w, far.y ? s.x : s.y);
+  bvec2 is = greaterThan(side, vec2(0.5));
+  if (is.x || is.y) {
+    vec4 e = is.x && (!is.y || q.x < q.y) ? vec4(q.x, 1.0, 0.0, side.x) : vec4(q.y, 0.0, 1.0, side.y);
+    float end = e.y > 0.5 ? q.y : q.x;
+    // (Round the room's own corner, where it sticks out.)
+    if (!(is.x && is.y) && !corner && end < R) {
+      vec2 v = e.y > 0.5 ? vec2(e.x + R, R - end) : vec2(R - end, e.x + R);
+      float l = length(v);
+      e.xyz = vec3(l - R, v / l);
+    }
+    e.w = e.w > ${EDGE.SHORE - 0.5} ? 0.0 : e.w > ${EDGE.OPEN - 0.5} ? smoothstep(0.37, 0.20, end) : 1.0;
+    return e;
+  }
+  if (!corner) return vec4(1.0, 1.0, 0.0, 1.0);
+  vec2 v = q + R;
+  float l = length(v);
+  return vec4(l - R, v / l, 1.0);
 }
-// c: the ground as the screen has it; much: 0 where it is hidden, or a lamp shines; grain: noise that lies still on the ground.
-vec3 greyLand(vec3 c, vec2 p, vec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
-  if (uGrey <= 0.0) return c;
-  // (How much of a room a dot is, each way: before the branches, as in gridded.)
-  vec2 dot1 = vec2(length(vec2(dFdx(p.x), dFdy(p.x))), length(vec2(dFdx(p.y), dFdy(p.y)))) + 1e-6;
-  if (k.b > 1.5 || (k.b > 0.5 && k.a < 0.5)) return c;
+// c: the ground as the screen has it; dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines;
+// grain: noise that lies still on the ground.
+vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
+  if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
   much *= uGrey;
-  if (far > 1.6) return greyed(c, much, 0.0);
-  vec4 e = edgeOf(fract(p - uGrid.xy), int(k.b), int(k.a), cell);
+  if (far > 1.6) return dulled(c, much);
+  vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
   if (e.x <= 0.0) return c;
+  // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
+  float dry = 1.0 - water, open = (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
+  float soft = smoothstep(0.0, 0.29, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
+  vec3 q = dulled(c, much * soft * dry);
+  if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);
-  // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
-  float open = (1.0 - e.w) * (1.0 - e.w) * (1.0 - water);
-  float soft = smoothstep(0.0, 0.32, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
-  float rim = e.w * much * (1.0 - water) * uOutside;
+  float rim = e.w * much * dry * uOutside;
   float s = 1.0 - smoothstep(0.0, 0.50, d);
-  vec3 q = greyed(c, much * soft * (1.0 - water), 0.0);
   // The played land lies on top: its shadow falls on what is under it, and its edge catches a little light.
   q *= 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
-  float dots = d / length(dot1 * e.yz), wide = min(${WIDE} * uLines.y, 0.16 / max(dot1.x, dot1.y));
-  float line = smoothstep(0.0, 0.8, dots) * smoothstep(wide + 0.7, wide * 0.35, dots) * smoothstep(4.0, 12.0, 1.0 / (max(dot1.x, dot1.y) * uLines.y));
-  return q + line * rim * mix(0.105, 0.075, uPale) * (0.55 + 0.9 * grain.x) * vec3(1.03, 1.0, 0.92);
+  float dot1 = length(dotIs * e.yz), dots = d / dot1, wide = min(${WIDE} * uLines.y, 0.16 / dot1);
+  float line = smoothstep(0.0, 0.8, dots) * smoothstep(wide + 0.7, wide * 0.35, dots) * smoothstep(4.0, 12.0, 1.0 / (dot1 * uLines.y));
+  return q + line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x) * vec3(1.03, 1.0, 0.92);
 }
 `;
 
-/** The switch, on its way (0..1), for what stands in the land and for its ground. */
-export const setGrey = (p: Program, much: number): Program => p.set('uGrey', much);
+/** `snow`: how much of it lies. The switch, on its way (0..1), for what stands in the land and for its ground. */
+export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: number): Program {
+  const dark = pale(light);
+  const by = (day: number, night: number): number => day + (night - day) * dark;
+  p.set('uGrey', much);
+  // (In snow a cool grey: a warm one looks like dirt.)
+  p.set('uGreyTint', 1 - 0.07 * snow, 1, 0.975 + 0.125 * snow);
+  // By day: less of light and dark, and a step darker. At night: darker than any room.
+  p.set('uGreyGround', by(0.092, 0), by(0.55, 0.56), by(0.17, 0));
+  // What stands there has no black in it, it would look burnt; a dark wood is trees, not a hole.
+  return p.set('uGreyThing', by(0.10, 0), by(1.9, 0.56), by(0.20, 0), by(0.36, 0.56));
+}
 /** `f.grey`, softly: what it is now after `was`. */
 export function greyNow(was: number, f: Pick<Frame, 'grey' | 'dt' | 'still'>): number {
   const to = f.grey ? 1 : 0;

@@ -69,6 +69,7 @@ void main() {
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
   ivec4 own = k;
+  vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
@@ -308,7 +309,7 @@ void main() {
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
   // (The light of a lamp keeps its colour: it falls out over the edge.)
-  col = greyLand(veiled(film(col)), vP.xy, vec4(own), ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  col = greyLand(veiled(film(col)), vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
   o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 
