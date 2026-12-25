@@ -538,11 +538,12 @@ class Land implements Style {
     const open = f.scene.room !== null && f.scene.room >= 0 && this.grown!.home(f.scene.room) ? this.grown!.group[f.scene.room]! + 1 : -1;
     [this.open, this.dug] = [open, light.cave];
     const giving = this.dusk.sight.step(o, this.grown!, open, cam.eye, f.dt);
+    const within = this.dusk.sight.seen;
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     const near = px > 34;
-    const what: View = { seen: view, px, css: cam.scale, open, light };
+    const what: View = { seen: view, px, css: cam.scale, light };
 
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
@@ -568,7 +569,7 @@ class Land implements Style {
     const sky = this.life.clouds(f, box);
     const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
@@ -601,7 +602,7 @@ class Land implements Style {
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
-    this.dusk.dress(common(this.stairs.prog), light).set('uOpen', open);
+    this.dusk.dress(common(this.stairs.prog), light).set('uOpen', within);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const ground = px > 40 ? this.dusk.ground : this.dusk.plain;

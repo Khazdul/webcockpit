@@ -1,27 +1,37 @@
-// What stands between the eye and the house that is open: other houses give
-// way, cut low along the line of sight, so that its rooms are seen from every
-// side. How low is told by where the eye is and by nothing else: as one turns
-// or slants the roofs sink and rise with it, and none comes or goes at once.
+// The house one is in, open from above, and what stands between it and the
+// eye. Its roof sinks as one steps in and rises as one leaves. Other houses
+// before it give way, cut low along the line of sight, so that its rooms are
+// seen from every side: how low is told by where the eye is, so that the roofs
+// sink and rise with it as one turns or slants, and none comes or goes at once.
 import type { GL } from '../../gl';
 import { type Program, texture } from '../../gl';
 import type { Grown } from '../grow';
 import type { World } from '../../world';
 
-/** How long a roof takes to give way when one steps in (s). */
-const EASE = 0.3;
+/** How long a house takes to open or to close (s). */
+const EASE = 0.35;
 /** How far behind a point it looks for the open house (rooms), in how many steps: a roof's top at the lowest slant hides no more. */
 export const REACH = 2.1;
 const STEPS = 16;
 /** What may always stand: less than the open house's own walls. */
 export const STAYS = 0.09;
 
-/** `sink(p, foot)`: how high a point of a closed house may stand; `foot`: the ground's height under it. After GRID. */
+/** `stand(p, foot, group)`: how high a point of a house may stand, `foot` the ground's height under it; `shown(group)`: is it to be seen at all. After GRID. */
 export const SIGHT_GLSL = /* glsl */ `
-uniform sampler2D uOpenAt; // 1 where the open house is, a cell a dot
-uniform vec4 uOpenBox; // its corner and size; none: size 0
-uniform vec4 uFrom; // the eye, how far they have given way
-float sink(vec3 p, float foot) {
-  if (uOpenBox.z <= 0.0 || uFrom.w <= 0.0) return p.z;
+uniform sampler2D uOpenAt; // where the open house is and the one that was, a cell a dot
+uniform vec4 uOpenBox; // their corner and size; none: size 0
+uniform vec3 uFrom; // the eye
+uniform vec2 uWhich, uShare; // the house one is in and the one before it; how far they are open
+float openOf(float group) {
+  group = abs(group);
+  return group < 0.5 ? 0.0 : abs(group - uWhich.x) < 0.5 ? uShare.x : abs(group - uWhich.y) < 0.5 ? uShare.y : 0.0;
+}
+/** (A house is there until it is all open, and what is in it from when it begins to.) */
+bool shown(float group) { return group > 0.5 ? openOf(group) < 1.0 : group > -0.5 || openOf(group) > 0.0; }
+float stand(vec3 p, float foot, float group) {
+  if (group < 0.5 || uOpenBox.z <= 0.0) return p.z;
+  float own = openOf(group);
+  if (own > 0.0) return min(p.z, foot + mix(2.2, -0.05, own));
   vec2 way = p.xy - uFrom.xy;
   float far = max(length(way), 1e-3);
   way /= far;
@@ -33,63 +43,97 @@ float sink(vec3 p, float foot) {
   for (int i = 0; i < ${STEPS}; i++) {
     float s = float(i) * ${(REACH / (STEPS - 1)).toFixed(4)};
     vec2 q = p.xy + way * s;
-    float in_ = smoothstep(0.22, 0.5, textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).r);
-    if (in_ > 0.0) high = min(high, groundOf(q).r + ${STAYS} + s * slope + (1.0 - in_) * 1.3);
+    vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).rg);
+    if (in_.x + in_.y <= 0.0) continue;
+    vec2 more = (1.0 - in_) * 1.3 + (1.0 - uShare) * 2.0 + step(in_, vec2(0.0)) * 9.0;
+    high = min(high, groundOf(q).r + ${STAYS} + s * slope + min(more.x, more.y));
   }
-  return mix(p.z, min(p.z, max(high, foot + min(p.z - foot, 0.06))), uFrom.w);
+  return min(p.z, max(high, foot + min(p.z - foot, 0.06)));
 }
 `;
 
-/** The open house's rooms as a small picture, with an empty cell all round. */
-export function openCells(o: World, grown: Grown, group: number): { x: number; y: number; w: number; h: number; data: Uint8Array } | null {
+/** The rooms of a house and of another (or -1) as a small picture, two numbers a cell, with an empty cell all round. */
+export function openCells(o: World, grown: Grown, groups: readonly [number, number]): { x: number; y: number; w: number; h: number; data: Uint8Array } | null {
   const l: number[] = [];
-  for (let r = 0; r < o.map.roomCount; r++) if (grown.group[r] === group && o.map.z[r] === 0) l.push(r);
+  for (let r = 0; r < o.map.roomCount; r++) if (grown.group[r]! >= 0 && groups.includes(grown.group[r]!) && o.map.z[r] === 0) l.push(r);
   if (!l.length) return null;
   const { x, y } = o.map;
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of l) [x0, y0, x1, y1] = [Math.min(x0, x[r]!), Math.min(y0, y[r]!), Math.max(x1, x[r]!), Math.max(y1, y[r]!)];
   const [w, h] = [x1 - x0 + 3, y1 - y0 + 3];
-  const data = new Uint8Array(w * h);
-  for (const r of l) data[(y[r]! - y0 + 1) * w + x[r]! - x0 + 1] = 255;
+  const data = new Uint8Array(w * h * 2);
+  for (const r of l) data[((y[r]! - y0 + 1) * w + x[r]! - x0 + 1) * 2 + (grown.group[r] === groups[0] ? 0 : 1)] = 255;
   return { x: x0 - 1, y: y0 - 1, w, h, data };
 }
+
+/** Which house is open and which was, and how far (0..1). */
+export class Opening {
+  now = { id: -1, share: 0 };
+  was = { id: -1, share: 0 };
+  /** true: other houses than before. */
+  turn(open: number): boolean {
+    if (open === this.now.id) return false;
+    const { now, was } = this;
+    const back = was.id === open ? was.share : 0;
+    // (Out of doors for a moment only: the one that was still closes.)
+    this.was = now.id > 0 ? now : was.id === open ? { id: -1, share: 0 } : was;
+    this.now = { id: open, share: open > 0 ? back : 0 };
+    return true;
+  }
+  /** true: it is still on its way. */
+  step(dt: number): boolean {
+    const { now, was } = this;
+    if (now.id > 0) now.share = Math.min(1, now.share + dt / EASE);
+    was.share = Math.max(0, was.share - dt / EASE);
+    if (was.share === 0) was.id = -1;
+    return (now.id > 0 && now.share < 1) || was.id > 0;
+  }
+}
+const soft = (t: number): number => t * t * (3 - 2 * t);
 
 export class Sight {
   private tex: WebGLTexture | null = null;
   private box: readonly [number, number, number, number] = [0, 0, 0, 0];
-  private open = -1;
-  private given = 0;
   private eye: readonly [number, number, number] = [0, 0, 0];
+  private opening = new Opening();
   constructor(private readonly gl: GL) {}
 
   /** Each frame; true: it is still on its way. */
   step(o: World, grown: Grown, open: number, eye: { x: number; y: number; z: number }, dt: number): boolean {
     this.eye = [eye.x, eye.y, eye.z];
-    if (open > 0 && open !== this.open) {
-      const c = openCells(o, grown, open - 1);
-      this.free();
+    const { opening } = this;
+    if (opening.turn(open)) {
+      this.wipe();
+      const [a, b] = [opening.now.id - 1, opening.was.id - 1];
+      let c = openCells(o, grown, [a, b]);
+      // (Far from each other, by a portal or a flight: only the one that is seen.)
+      if (c && Math.max(c.w, c.h) > 256) c = openCells(o, grown, [a, -1]);
       if (c) {
         const { gl } = this;
-        this.tex = texture(gl, { w: c.w, h: c.h, inner: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE, data: c.data });
-        [this.box, this.open] = [[c.x, c.y, c.w, c.h], open];
+        this.tex = texture(gl, { w: c.w, h: c.h, inner: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: c.data });
+        this.box = [c.x, c.y, c.w, c.h];
       }
     }
-    if (!this.tex) return false;
-    const to = open > 0 ? 1 : 0;
-    const was = this.given;
-    this.given = to > was ? Math.min(to, was + dt / EASE) : Math.max(to, was - dt / EASE);
-    if (this.given === 0 && to === 0) this.free();
-    return this.given !== to;
+    return opening.step(Math.min(dt, 0.1));
   }
-  /** For a program with SIGHT_GLSL; `whole`: nothing gives way (the shadows). */
+  /** The house whose rooms are seen: it is open, opens or still closes; or -1. */
+  get seen(): number {
+    const { now, was } = this.opening;
+    return now.id > 0 ? now.id : was.id;
+  }
+  /** For a program with SIGHT_GLSL; `whole`: nothing gives way, and what one is in is open (the shadows). */
   set(p: Program, whole = false): Program {
-    const g = this.given;
-    p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye, g * g * (3 - 2 * g));
-    // (Always a picture in its unit: some cards ask for one even when it is not read.)
+    const { now, was } = this.opening;
+    p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye);
+    p.set('uWhich', now.id, whole ? -1 : was.id).set('uShare', whole ? 1 : soft(now.share), whole ? 0 : soft(was.share));
     return p.tex('uOpenAt', 13, this.tex);
   }
-  free(): void {
+  private wipe(): void {
     if (this.tex) this.gl.deleteTexture(this.tex);
-    [this.tex, this.open, this.given] = [null, -1, 0];
+    this.tex = null;
+  }
+  free(): void {
+    this.wipe();
+    this.opening = new Opening();
   }
 }

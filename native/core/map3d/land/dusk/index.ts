@@ -81,8 +81,6 @@ export interface View {
   /** A room, in the picture's own dots and in CSS px. */
   px: number;
   css: number;
-  /** The house that is open from above, or -1. */
-  open: number;
   light: Readonly<Light>;
 }
 
@@ -193,14 +191,14 @@ export class Dusk {
     let was = -1;
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
-      if (v.open < 0 && t.key.startsWith('in:')) continue;
+      if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
       const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0);
       if (how !== was) p.set('uDrape', how & 1).set('uIndoors', how >> 1), (was = how);
       go(t);
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()).set('uOpen', v.open), true);
+    const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
     });
@@ -216,11 +214,11 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()).set('uOpen', v.open));
+    const p = this.sight.set(set(this.dark.use()));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {
-    const p = this.sight.set(this.dress(common(this.prog), v.light).set('uOpen', v.open));
+    const p = this.sight.set(this.dress(common(this.prog), v.light));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   /** Last of all, over the land. */
@@ -231,7 +229,7 @@ export class Dusk {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     gl.depthMask(false);
-    const p = this.sight.set(common(this.glow)).set('uOpen', v.open).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
+    const p = this.sight.set(common(this.glow)).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
     this.each(p, v, (t) => {
       if (t.glow) v.seen.each(t.start, t.steps, 1, (_, first, n) => t.glow!.draw(first, n));
     });

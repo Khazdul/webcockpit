@@ -115,7 +115,6 @@ layout(location = 3) in vec4 aI; // x, y, turned, size
 layout(location = 4) in vec4 aJ; // height, skin, group, seed
 layout(location = 5) in vec2 aK; // where the ground is asked how high it is
 uniform mat4 uView;
-uniform float uOpen; // the house that is open from above
 uniform float uDrape;
 uniform float uIndoors;
 ${glsl.GRID}
@@ -168,10 +167,10 @@ void main() {
   vAo = vec3(aM.w, q.z, st.a);
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
-  if (aJ.z > 0.5) p.z = sink(p, foot);
+  p.z = stand(p, foot, aJ.z);
   gl_Position = uView * vec4(p, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
-  if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (!shown(aJ.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
@@ -312,7 +311,7 @@ layout(location = 3) in vec4 aI;
 layout(location = 4) in vec4 aJ;
 layout(location = 5) in vec2 aK;
 uniform mat4 uView;
-uniform float uOpen, uDrape;
+uniform float uDrape;
 uniform vec3 uRight, uTop, uEyeAt;
 ${glsl.GRID}
 ${SIGHT_GLSL}
@@ -326,7 +325,9 @@ void main() {
   vec2 out_ = vec2(c * aC.z - s * aC.w, s * aC.z + c * aC.w);
   float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
   p.z += foot;
-  if (aJ.z > 0.5) { float z = sink(p, foot); low = 1.0 - smoothstep(0.02, 0.12, p.z - z); p.z = z; }
+  float z = stand(p, foot, aJ.z);
+  low -= smoothstep(0.02, 0.12, p.z - z);
+  p.z = z;
   vec3 d = normalize(uEyeAt - p);
   // (Seen from behind there is none.)
   float facing = smoothstep(-0.05, 0.35, dot(normalize(vec3(out_, 0.25)), d));
@@ -337,7 +338,7 @@ void main() {
   vP = p;
   vS = vec2(aJ.w, low * facing * min(1.0, aS * 9.0));
   gl_Position = uView * vec4(p, 1.0);
-  if (vS.y <= 0.0 || (aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (vS.y <= 0.0 || !shown(aJ.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const GLOW_FS = (glsl: { LIGHT: string }): string => /* glsl */ `#version 300 es
 precision highp float;

@@ -228,12 +228,23 @@ export function porch(roof: Roof, inn: boolean): Model {
   });
   return k.done();
 }
-/** Over the place where four rooms meet: without it the roofs' slopes would leave a pit there. */
+/** Over the place where four rooms meet: without it the roofs' slopes would leave a pit there. Of the roof's own stuff, and over the ridges round it, so that the roof goes on up over all of it; a flat roof goes on flat. */
 export function fill(roof: Roof): Model {
   const k = new Kit();
   const s = STYLE[roof];
-  const [r, z, top] = [0.5, s.ridge - 0.012, s.ridge + (roof === 'hewn' ? 0.02 : 0.16)];
-  for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));
+  // How far out from its middle, how much higher than the ridge.
+  const rings: readonly (readonly [number, number])[] = roof === 'hewn' ? [[0.35, 0.003], [0, 0.003]]
+    : roof === 'straw' ? [[0.63, -0.08], [0.52, 0.04], [0.36, 0.125], [0.18, 0.18], [0, 0.2]]
+    : roof === 'leafed' ? [[0.53, -0.03], [0.49, 0.02], [0.3, 0.07], [0.13, 0.16], [0, 0.3]]
+    : [[0.535, -0.035], [0.49, 0.03], [0, 0.25]];
+  for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => {
+    for (let i = 0; i + 1 < rings.length; i++) {
+      const [[r, z], [t, y]] = [rings[i]!, rings[i + 1]!];
+      const [a, b, c, d]: V[] = [[-r, -r, s.ridge + z], [r, -r, s.ridge + z], [t, -t, s.ridge + y], [-t, -t, s.ridge + y]] as V[];
+      if (t) k.quad(a!, b!, c!, d!, M.ROOF, { soft: s.soft });
+      else k.tri(a!, b!, c!, M.ROOF, undefined, s.soft);
+    }
+  });
   return k.done();
 }
 /** Between two ridges side by side: a gutter one can walk in, along x. */
