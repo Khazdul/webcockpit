@@ -44,3 +44,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 01:50 Merged: signs (27f30751). A measuring tool (`tools/measure.sh`), as tracks had disturbed and removed each other's marks. Parchment's snow and fog approved, rain to be redrawn. The still Landscape is to cost less, on battery most (track C).
 - 01:52 Merged: houses, roofs, rooms (b3cc4857). The art director's 23 proposals handed out: rest, wind, trees that live (track C); each land its ground, marshes, fields (land); falls, White Ship, mounds, lamps (art-b); woods (a new track, `woods`); insides (art-a).
 - 02:00 Watch: nine building, power on, /tmp 3.5 GB free, load low. Merged: Parchment's weather (ad0ab9df), the map at rest on other layers. All as planned.
+- 02:07 Measurings had starved the picture runs since 01:52: `measure.sh` shares the time now. Flat's first round seen and good (mazes, names from afar, below ground).
