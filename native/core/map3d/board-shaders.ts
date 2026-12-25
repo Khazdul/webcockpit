@@ -170,7 +170,7 @@ void main() {
     float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
     float at = exp(-e.x / 0.075) + exp(-e.y / 0.075) + bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
     float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
-    a = mix(a, SNOW, uSky.y * out_ * max(on, water ? 0.0 : 0.16));
+    a = mix(a, SNOW, uSky.y * out_ * max(on, water ? 0.0 : 0.16) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
   }
   a *= 1.0 - 0.22 * uSky.x * out_;
   float shade = 1.0, open = 1.0;
@@ -277,7 +277,7 @@ void main() {
   float worn = smoothstep(0.35, 0.65, n.z) * (1.0 - smoothstep(0.75, 0.95, n.z));
   a = mix(a, uEdge, worn * 0.5);
   float open = mix(0.55, 1.0, high);
-  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 2.5 ? 0.6 : 1.0) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)));
+  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 3.5 ? k < 2.5 ? 0.6 : 0.35 : 1.0) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)));
   a *= 1.0 - 0.3 * uSky.x;
   shine += 0.5 * uSky.x;
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * shine * gloss(n, vP, 30.0) + more * 0.45;
