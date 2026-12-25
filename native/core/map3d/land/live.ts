@@ -43,6 +43,9 @@ const BANK = { every: 96, wide: 0.42, speed: 0.75 } as const;
 /** Birds: a flock each so many seconds, and how fast it flies, rooms a second. */
 const FLOCK = { every: 70, speed: 1.5 } as const;
 
+/** Fish that come up, three by turns: one each so many seconds, how long its rings are seen at most, and how far they go, rooms. */
+const FISH = { every: 20, last: 8.5, far: 0.78 } as const;
+
 /** Drops in a damp cave: every so many seconds and up to so many more, how long one falls, how long its ring is seen. */
 export const DRIP = { every: 5, more: 7, falls: '0.38', ring: '0.95' } as const;
 /** In how many ms the next of these drops is in the picture (0: one is), by their seeds; as the puffs' shader has it. */
@@ -71,7 +74,8 @@ float cloudy(vec2 p) {
   if (open <= 0.0) return 1.0;
   vec2 q = p - uCloud.zw * uCloud.y;
   float n = tiled(q * 0.031).b * 0.62 + tiled(q * 0.083 + 0.31).b * 0.38;
-  return 1.0 - uCloud.x * smoothstep(0.5, 0.64, n * (0.55 + 0.5 * open));
+  // (Faint, and wide at its rim: the ground darkens as one breathes, not as a lamp goes out.)
+  return 1.0 - uCloud.x * smoothstep(0.38, 0.76, n * (0.55 + 0.5 * open));
 }
 `;
 
@@ -108,7 +112,7 @@ uniform vec3 uRight, uTop, uSunCol, uSkyCol;
 uniform vec3 uWind; // its way, its strength
 uniform float uTime;
 uniform vec2 uDot; // a screen's pixel, rooms; whether what flies throws light on the ground
-uniform sampler2D uCells;
+uniform sampler2D uCells, uFlow;
 ${GUST_GLSL}
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
@@ -241,13 +245,12 @@ void main() {
   } else if (what == ${Puff.SHADE} && n < 0.5) {
     p += vec3(aC.xy * aJ.y * 0.72, 0.0);
     vInk = vec4(0.0, 0.0, 0.0, -0.24);
-  } else if (what == ${Puff.RING} && n < 1.5) {
-    // A fish has been up: two rings that widen.
-    float age = aJ.y * 1.25 - n * 0.25;
-    if (age > 0.0 && age < 1.0) {
-      p += vec3(aC.xy * mix(0.05, 0.42, age), 0.02);
-      vInk = vec4(vec3(0.5, 0.55, 0.6) * (1.0 - age) * (uSunCol * 0.3 + uSkyCol), 0.0);
-    }
+  } else if (what == ${Puff.RING} && n < 0.5) {
+    // A fish has been up: all its rings are on one quad (aJ.x: how far they go, rooms). A stream takes them along and draws them out.
+    vec2 way = texelFetch(uFlow, clamp(ivec2(floor(aI.xy - uGrid.xy)), ivec2(0), ivec2(uGrid.zw) - 1), 0).rg * 2.0 - 1.0;
+    p += vec3(aC.xy * aJ.x * 1.15, 0.02);
+    p.xy += way * dot(aC.xy, way) * aJ.x * 0.25 + way * aJ.y * 0.35;
+    vInk = vec4(vec3(0.31, 0.35, 0.39) * (uSunCol * 0.3 + uSkyCol), 0.0);
   } else if (what == ${Puff.DRIP} && n < 2.5) {
     // A drop from the roof now and then, each at a pace of its own (dripsIn), and its ring on the wet floor.
     float every = ${DRIP.every}.0 + ${DRIP.more}.0 * aJ.x, t = fract(uTime / every + aJ.x * 7.0) * every;
@@ -300,7 +303,7 @@ void main() {
     }
   }
   vC = aC.xy;
-  vS = vec2(aJ.x + n * 0.37, what == ${Puff.RING} || (what == ${Puff.DRIP} && n > 0.5) ? 1.0 : glint ? 0.25 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
+  vS = what == ${Puff.RING} ? vec2(aJ.x, 2.0 + aJ.y) : vec2(aJ.x + n * 0.37, what == ${Puff.DRIP} && n > 0.5 ? 1.0 : glint ? 0.25 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
   p += (uRight * aC.x + uTop * aC.y) * size;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
@@ -309,8 +312,9 @@ void main() {
 }`;
 const PUFF_FS = /* glsl */ `#version 300 es
 precision highp float;
-uniform sampler2D uNoise;
+uniform sampler2D uNoise, uPaint;
 uniform float uTime;
+uniform vec4 uGrid;
 ${LIGHT_GLSL}
 in vec3 vP;
 in vec2 vC;
@@ -318,11 +322,27 @@ in vec4 vInk;
 flat in vec2 vS;
 out vec4 o;
 ${HIDDEN}
+// Rings on water: three after each other, not evenly, each slower, thinner and fainter the farther out, bent and broken by the ripples, and none on the shore.
+float rings(float age, float far) {
+  float r = length(vC) * 1.15 * far, dot_ = fwidth(r), s = 0.0, lot = fract(far * 57.3);
+  float bent = texture(uNoise, vP.xy * 0.21 + uTime * 0.004).b * 0.65 + texture(uNoise, vP.xy * 0.63 - uTime * 0.006).b * 0.35 - 0.5;
+  for (float i = 0.0; i < 3.0; i++) {
+    float late = i * (0.13 + 0.05 * lot) + (i > 1.5 ? 0.09 * (1.0 - lot) : 0.0), u = (age - late) / (1.0 - late);
+    if (u <= 0.0 || u >= 1.0) continue;
+    float at = far * (1.0 - 0.22 * i) * pow(u, 0.8), thin = mix(0.034, 0.018, u), wide = max(thin, 0.9 * dot_);
+    float d = (r - at + bent * 0.24 * at) / wide;
+    s += exp(-d * d) * thin / wide * smoothstep(0.0, 0.10, u) * (1.0 - u) * (1.0 - 0.28 * i);
+  }
+  float broken = texture(uNoise, vP.xy * 0.9 + uTime * 0.008).b;
+  float water = smoothstep(0.58, 0.82, texture(uPaint, (vP.xy - uGrid.xy) / uGrid.zw).a);
+  return s * (0.35 + 1.0 * smoothstep(0.36, 0.62, broken)) * (0.8 + 0.3 * dot(vC, normalize(uSunDir.xy + 1e-4))) * water;
+}
 void main() {
   float r = dot(vC, vC);
   if (r > 1.0 || hidden()) discard;
   float soft = (1.0 - r) * (1.0 - r);
-  if (vS.y > 0.5) soft = smoothstep(0.16, 0.0, abs(sqrt(r) - 0.82));
+  if (vS.y > 1.5) soft = rings(vS.y - 2.0, vS.x);
+  else if (vS.y > 0.5) soft = smoothstep(0.16, 0.0, abs(sqrt(r) - 0.82));
   else if (vS.y > 0.1) soft *= 0.5 + 1.8 * smoothstep(0.42, 0.72, texture(uNoise, vP.xy * vec2(0.31, 0.83) + uTime * 0.006).b);
   float gone = 1.0 - unseen(vP.xy);
   if (vInk.a < 0.0) o = vec4(0.0, 0.0, 0.0, -vInk.a * soft * gone);
@@ -544,9 +564,14 @@ export class Life {
   private readonly lamps = new Map<number, number[]>();
   /** The land's cells (bake.ts), for what must know where there is water. */
   cells: WebGLTexture | null = null;
+  /** Which way it runs (flow.ts), and the land's colours, with how much water there is. */
+  flow: WebGLTexture | null = null;
+  paint: WebGLTexture | null = null;
   /** Places with a lot under `last` have their fireflies; when that was so, s. */
   private lot = { at: -1, last: ALL };
   private seen: number[] = [];
+  /** Where the last fish came up. */
+  private readonly risen: ({ turn: number; at: readonly [number, number] | null; until: number } | undefined)[] = [];
   private pigeons: { turn: number; at: readonly number[] | null } | null = null;
   /** The flock that flies: when it came, where from and whereto. */
   private flock: { turn: number; from: readonly [number, number]; to: readonly [number, number]; n: number; far: number; who: Flock } | null = null;
@@ -641,7 +666,7 @@ export class Life {
     const [lo, hi] = [Math.min(...at), Math.max(...at)];
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
-    const cloud = [0.62 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
+    const cloud = [0.33 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
     // (From high up they go so slowly that they need fewer pictures.)
     const steps = (1000 * STEP) / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale * f.cam.dpr);
     if (next - half <= hi) return { cloud, wait: Math.max(f.beat, steps) };
@@ -709,7 +734,7 @@ export class Life {
     const bats = under && known ? open : 0;
     const flies = under ? this.bats(f, o, bats) : this.birds(f, o, box);
     const asks = this.p.n > along * PUFF || moves || flies === 0;
-    if (asks || along || stands) this.now = { asks, fair, box, light, ground, noise, moves, still: this.p.n, under, wind, sight, drips, dusty, bats, far, grey };
+    if (asks || along || stands || (!under && cam.scale > 24 && this.ringing(f.time))) this.now = { asks, fair, box, light, ground, noise, moves, still: this.p.n, under, wind, sight, drips, dusty, bats, far, grey };
     return flies || Infinity;
   }
   /** Something of it is in the picture (Style.airy). */
@@ -729,8 +754,9 @@ export class Life {
     // (What stands where it stood is there already.)
     this.p.n = now.still;
     this.t[Thing.BIRD].clear();
-    if (!under && cam.scale > 24) this.fish(o, box, time);
     const flies = under ? this.bats(f, o, now.bats) : this.birds(f, o, box);
+    if (!under && cam.scale > 24) this.fish(o, box, time, now.moves || flies === 0);
+    const rings = !under && cam.scale > 24 && this.ringing(time);
     if (!under && now.moves && now.fair && light.night < 0.4 && cam.scale > 24) this.lift(time);
 
     const common = (p: Program): Program => {
@@ -753,13 +779,14 @@ export class Life {
         const l = Math.hypot(a, b, c) || 1;
         return [a / l, b / l, c / l];
       };
-      common(this.puffs).tex('uNoise', 2, now.noise).tex('uCells', 5, this.cells).set('uDot', 1 / cam.scale, f.level.pools ? 1 : 0).set('uRight', ...unit(m[0]!, m[4]!, m[8]!)).set('uTop', ...unit(m[1]!, m[5]!, m[9]!));
+      common(this.puffs).tex('uNoise', 2, now.noise).tex('uCells', 5, this.cells).tex('uFlow', 6, this.flow).tex('uPaint', 4, this.paint).set('uDot', 1 / cam.scale, f.level.pools ? 1 : 0).set('uRight', ...unit(m[0]!, m[4]!, m[8]!)).set('uTop', ...unit(m[1]!, m[5]!, m[9]!));
       this.soft.give(this.p.data).draw();
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
     // (What flies goes far between two pictures. Where only water drips nothing is asked for until the next drop, and then no more than a beat.)
     const drips = dripsIn(now.drips, time % 3600);
+    if (rings) return f.beat;
     if (!now.asks) return flies || Infinity;
     return Math.min(flies === 0 ? f.beat : flies, now.moves || now.dusty ? f.beat : Math.max(f.beat, drips));
   }
@@ -803,18 +830,38 @@ export class Life {
     }
   }
 
-  /** Fish that come up, where water moves the picture anyhow: one of the cells now and then. */
-  private fish(o: World, box: Box, time: number): void {
+  /** A fish's rings are still on their way: they go out in peace, though nothing else moves any more. */
+  private ringing(time: number): boolean {
+    return this.risen.some((r) => r?.at && time < r.until && time > r.until - FISH.last);
+  }
+  /** Fish that come up, where something moves the picture anyhow (`begin`): one of the cells now and then. */
+  private fish(o: World, box: Box, time: number, begin: boolean): void {
     for (let k = 0; k < 3; k++) {
-      const t = time / 7 + k * 0.31;
-      const [turn, gone] = [Math.floor(t), (t % 1) * 3.2];
-      if (gone >= 1) continue;
+      const t = time / FISH.every + k * 0.31;
+      const turn = Math.floor(t);
+      const [lot, when] = [chance(turn, k, 86), chance(turn, k, 87)];
+      const last = FISH.last * (0.65 + 0.35 * lot);
+      const gone = ((t % 1) * FISH.every - when * (FISH.every - FISH.last)) / last;
+      if (gone <= 0 || gone >= 1) continue;
+      // (Where it came up it stays, however the view goes.)
+      const was = this.risen[k];
+      if (was?.turn === turn) {
+        if (was.at) this.p.push(...was.at, 0, Puff.RING, FISH.far * (0.45 + 0.55 * lot * lot), gone);
+        continue;
+      }
+      if (!begin) continue;
+      this.risen[k] = { turn, at: null, until: time + (1 - gone) * last };
+      // (One that would be there all at once, half grown, is not there.)
+      if (gone > 0.08) continue;
       for (let go = 0; go < 8; go++) {
         const x = Math.floor(box.minX + chance(turn, k + go * 4, 84) * (box.maxX - box.minX));
         const y = Math.floor(box.minY + chance(turn, k + go * 4, 85) * (box.maxY - box.minY));
         const [u, v] = [x - o.x0, y - o.y0];
         if (u < 0 || v < 0 || u >= o.w || v >= o.h || o.kind[v * o.w + u] !== T.WATER) continue;
-        this.p.push(x + 0.5, y + 0.5, 0, Puff.RING, 0.5, gone);
+        // (Out on open water anywhere, else in the middle of it.)
+        const open = [1, -1, o.w, -o.w].every((s) => isWet(o.kind[v * o.w + u + s] ?? 0)) ? 0.6 : 0.15;
+        this.risen[k]!.at = [x + 0.5 + open * (chance(turn, k, 88) - 0.5), y + 0.5 + open * (chance(turn, k, 89) - 0.5)];
+        k--; // (Now it is there.)
         break;
       }
     }
@@ -909,6 +956,7 @@ export class Life {
     this.spots.clear();
     this.roofs.clear();
     this.lamps.clear();
+    this.risen.length = 0;
     this.seen = [];
     this.pigeons = null;
     this.still.clear();
