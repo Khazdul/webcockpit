@@ -41,7 +41,8 @@ void main() {
   float strata = noise(vec2(g.x * 7.0 + n2 * 3.0, n1 * 6.0));
   vec3 rock = mix(vec3(0.105, 0.102, 0.105), vec3(0.235, 0.215, 0.195), strata * 0.65 + n3 * 0.35);
   rock = mix(rock, vec3(0.17, 0.135, 0.1), 0.35 * smoothstep(0.5, 0.75, n1));
-  rock *= soil.rock;
+  // (Lichen and rust in it: grey is land without rooms, grey.ts.)
+  rock *= soil.rock * mix(vec3(1.10, 1.0, 0.80), vec3(1.0, 1.02, 0.74), smoothstep(0.42, 0.62, n2));
   float bare = smoothstep(0.45, 1.0, steep + (n3 - 0.5) * 0.7);
   vec3 c = grass * l.w[0] + brush * l.w[1] + floor_ * l.w[2] + mix(heath, rock, bare * 0.8) * l.w[3];
   vec3 alp = mix(rock, heath * 0.85, 0.45 * (1.0 - bare) * smoothstep(0.35, 0.6, n2));
@@ -87,9 +88,9 @@ void main() {
     vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.74, 0.70, 0.66), min(1.0, l.w[5] * 1.4)) * mix(vec3(1.0), soil.rock, 0.35);
     // On pale ground a road is paler still, on sand and snow it is trodden dark: it is to be seen in every land.
     float light = dot(c, vec3(0.3, 0.6, 0.1));
-    dirt *= 1.0 + 0.28 * smoothstep(0.13, 0.20, light) * (1.0 - smoothstep(0.26, 0.32, light)) - 0.60 * smoothstep(0.26, 0.34, light);
+    dirt *= 1.0 + 0.50 * smoothstep(0.11, 0.18, light) * (1.0 - smoothstep(0.32, 0.38, light)) - 0.60 * smoothstep(0.34, 0.42, light);
     float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
-    c = mix(c, mix(vec3(0.085, 0.075, 0.035), c * 0.42, smoothstep(0.13, 0.20, light)), verge * (1.0 - water));
+    c = mix(c, mix(vec3(0.085, 0.075, 0.035), c * 0.34, smoothstep(0.11, 0.18, light)), verge * mix(1.0, 1.2, smoothstep(0.11, 0.18, light)) * (1.0 - water));
     c = mix(c, dirt, rd * (1.0 - water * 0.6));
   }
   if (k.b == 2) {

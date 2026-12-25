@@ -98,19 +98,19 @@ vec3 soiled(vec3 c, Soil s, vec2 p, float n1, float n2, float n3, float n4) {
   }
   // Marsh: sedge, and black earth that is never dry.
   if (s.b.x > 0.004) {
-    vec3 v = mix(vec3(0.056, 0.070, 0.024), vec3(0.128, 0.118, 0.046), dry) * fine;
-    sum += s.b.x * mix(v, vec3(0.030, 0.027, 0.019) * (0.8 + 0.4 * n4), 0.85 * smoothstep(0.50, 0.60, n2 * 0.65 + n3 * 0.35));
+    vec3 v = mix(vec3(0.054, 0.082, 0.018), vec3(0.142, 0.132, 0.036), dry) * fine;
+    sum += s.b.x * mix(v, vec3(0.040, 0.030, 0.014) * (0.8 + 0.4 * n4), 0.85 * smoothstep(0.50, 0.60, n2 * 0.65 + n3 * 0.35));
   }
   // Stony: thin grass between scree and gravel.
   if (s.b.y > 0.004) {
-    vec3 v = mix(vec3(0.098, 0.110, 0.056), vec3(0.165, 0.155, 0.095), dry) * fine;
-    sum += s.b.y * mix(v, vec3(0.300, 0.288, 0.268) * sqrt(s.rock) * (0.55 + 0.9 * n4), 0.9 * smoothstep(0.46, 0.56, n2 * 0.55 + n3 * 0.45));
+    vec3 v = mix(vec3(0.092, 0.118, 0.042), vec3(0.178, 0.165, 0.074), dry) * fine;
+    sum += s.b.y * mix(v, vec3(0.350, 0.285, 0.190) * mix(vec3(1.0), sqrt(s.rock), 0.4) * (0.55 + 0.9 * n4), 0.9 * smoothstep(0.46, 0.56, n2 * 0.55 + n3 * 0.45));
   }
   // Moss, deep and cool, in cushions.
   if (s.b.z > 0.004) sum += s.b.z * mix(vec3(0.028, 0.064, 0.032), vec3(0.082, 0.128, 0.036), smoothstep(0.35, 0.65, n2 * 0.45 + n3 * 0.55)) * (0.8 + 0.4 * n4);
   // Needles and old leaves, brown, a little green left.
   if (s.b.w > 0.004) {
-    vec3 v = mix(vec3(0.064, 0.049, 0.030), vec3(0.128, 0.092, 0.054), n3 * 0.55 + n4 * 0.45);
+    vec3 v = mix(vec3(0.074, 0.049, 0.023), vec3(0.150, 0.099, 0.046), n3 * 0.55 + n4 * 0.45);
     sum += s.b.w * mix(v, vec3(0.050, 0.066, 0.026), 0.75 * smoothstep(0.50, 0.64, n2));
   }
   if (s.c.x > 0.004) sum += s.c.x * mix(vec3(0.60, 0.65, 0.73) * (0.9 + 0.2 * n3), c * 1.1, 0.8 * smoothstep(0.58, 0.68, n2 * 0.6 + n3 * 0.4));
@@ -119,10 +119,12 @@ vec3 soiled(vec3 c, Soil s, vec2 p, float n1, float n2, float n3, float n4) {
     float wave = 0.5 + 0.5 * sin(dot(p, vec2(5.0, 9.0)) + n2 * 9.0);
     sum += s.c.y * mix(mix(vec3(0.40, 0.335, 0.225), vec3(0.54, 0.465, 0.335), wave * 0.5 + n3 * 0.5), vec3(0.175, 0.185, 0.085) * fine, 0.8 * smoothstep(0.56, 0.68, n2));
   }
-  // Blighted: ash and cracked earth, and what is left of the grass is dead.
+  // Blighted: cracked earth of brown and violet, scorched here and there, and sick yellow grass.
   if (s.c.z > 0.004) {
-    vec3 v = mix(vec3(0.072, 0.064, 0.056), vec3(0.158, 0.136, 0.110), n1 * 0.4 + n3 * 0.6);
-    v = mix(v, vec3(0.175, 0.148, 0.080), 0.5 * smoothstep(0.56, 0.7, n2));
+    // (Never near grey: that is land without rooms, grey.ts.)
+    vec3 v = mix(vec3(0.096, 0.058, 0.050), vec3(0.194, 0.130, 0.096), n1 * 0.4 + n3 * 0.6);
+    v = mix(v, vec3(0.158, 0.148, 0.044) * fine, 0.7 * smoothstep(0.50, 0.68, n2 * 0.7 + n3 * 0.3));
+    v = mix(v, vec3(0.046, 0.029, 0.024), 0.75 * smoothstep(0.62, 0.72, n1 * 0.45 + n4 * 0.55));
     sum += s.c.z * v * mix(0.5, 1.0, smoothstep(0.0, 0.10, abs(noise(p * 4.3 + 7.0) - 0.5)));
   }
   // Tilled land: fresher and more even than a meadow.
