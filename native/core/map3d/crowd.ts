@@ -4,12 +4,11 @@
 // and then a beat of the game (0.25 s) or two later (notes/lab/walking.md): so a
 // place is kept through that, or the whole company would form up anew at every
 // step. Where two would lie on each other they make way at once, but softly. Pure.
-import { FAN_SHOWN } from '../../../src/map/render/token-layout';
 import { Stride } from './stride';
 
 /** A place that others have come to or left is changed after so long (s): longer than one who lags is behind. */
 const KEEPS = 0.6;
-/** Where nobody has the large place: just longer than one beat, or who walks off alone goes about small. (Who lies under the disc of those not shown, or leaves the large one behind, does not wait there at all.) */
+/** Where nobody has the large place: just longer than one beat. Who walks off alone is soon large, but who goes a beat ahead of the others does not swell and shrink at every step. */
 const ALONE = 0.3;
 /** Making way takes so long (s). */
 const WAY = 0.22;
@@ -35,8 +34,8 @@ export class Walker {
   readonly push = { x: 0, y: 0 };
   /** So long it has had another place than would be its own now (s). */
   other = 0;
-  /** It went away from the large one, who stayed: it does not lag, it has left. */
-  left = false;
+  /** By itself with a small place still: it may be with the others again in a moment, so it has no name yet. */
+  waits = false;
   /** Not drawn yet: nothing to come from. */
   fresh = true;
   seen = 0;
@@ -48,7 +47,6 @@ export class Walker {
     if (!same && (now || still || this.fresh)) {
       this.place = want;
       this.other = 0;
-      this.left = false;
       Object.assign(this.from, this.drawn);
       this.come = this.fresh || still ? 1 : 0;
     }
@@ -77,13 +75,10 @@ export class Crowd {
     this.turn++;
     let on = false;
     const rooms = new Map<number, Walker[]>();
-    /** Rooms where the large one stays. */
-    const stays = new Set(who.filter(({ id, room }) => this.all.get(id)?.room === room && this.all.get(id)!.place[0] === 0).map((q) => q.room));
     for (const { id, room } of who) {
       let w = this.all.get(id);
       if (!w) this.all.set(id, (w = new Walker()));
       w.seen = this.turn;
-      if (w.room !== room) w.left = w.place[0] > 0 && stays.has(w.room);
       w.room = room;
       on = w.stride.step(room, ...middle(room), dt, still) || on;
       const here = rooms.get(room);
@@ -93,10 +88,12 @@ export class Crowd {
     for (const [id, w] of this.all) if (w.seen !== this.turn) this.all.delete(id);
     for (const here of rooms.values()) {
       const taken = new Set(here.filter((w) => !w.fresh).map((w) => w.place[0]));
-      const keeps = here.some((w) => w.place[0] === 0) ? KEEPS : here.every((w) => w.left || w.place[0] > FAN_SHOWN) ? 0 : ALONE;
+      const keeps = here.some((w) => w.place[0] === 0) ? KEEPS : ALONE;
       // (All at once, or one would come to lie on another who still waits. One who has just appeared takes the place that is theirs: if somebody has it, all make way.)
-      const crossed = taken.size < here.filter((w) => !w.fresh).length || here.some((w, i) => (w.fresh && taken.has(i)) || w.other > keeps || (!keeps && !w.fresh));
+      const crossed = taken.size < here.filter((w) => !w.fresh).length || here.some((w, i) => (w.fresh && taken.has(i)) || w.other > keeps);
       here.forEach((w, i) => (on = w.settle([i, here.length], crossed, dt, still) || on));
+      const alone = here.every((w) => w.place[0] > 0);
+      for (const w of here) w.waits = alone;
     }
     return on;
   }

@@ -618,28 +618,29 @@ void main() {
         if (this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       }
       // (No names in one's own room.)
-      const names = q.you ? 0 : Math.min(4, q.list.length);
-      const over = names * 6.5;
+      const names = q.you ? [] : q.list.flatMap(({ w, name }, n) => (w.waits ? [] : [{ name: name!, at: at[n]! }])).slice(0, 4);
+      const over = names.length * 6.5;
       taken.push({ x: p.x, y: p.y - lift - over, r: Math.max(s * 0.5, q.you ? s * 0.36 + 22 : 0) + over });
       const from = quads.length;
-      let hidden = 0;
-      let last = p;
+      // (Behind the disc: not who is by itself, nor who comes or goes by itself.)
+      const behind = q.list.map(({ w }, n) => w.place[0] > FAN_SHOWN && Math.hypot(at[n]!.x - p.x, at[n]!.y - p.y) < 1);
+      if (q.list[0]!.w.waits && behind.filter(Boolean).length === 1) behind.fill(false);
+      const hidden = behind.filter(Boolean).length;
       q.list.forEach(({ w, token }, n) => {
         const quad = placeIn(w.place, token, s, arc);
-        if (w.place[0] > FAN_SHOWN) [hidden, last] = [hidden + 1, hidden ? last : at[n]!];
         const d = w.draw(quad.x - 0.5, quad.y - 0.5, quad.r / s);
         // (Who is behind the disc is drawn on the way there.)
-        if (w.place[0] > FAN_SHOWN && w.come >= 1) return;
+        if (behind[n] && w.come >= 1) return;
         quads.push({ ...quad, x: at[n]!.x + d.x * s, y: at[n]!.y - lift - d.y * s, r: d.r * s, aw: arcWidth(d.r * s * 2), plus: 0 });
       });
       // Back to front: the last of the fan first.
       quads.splice(from, quads.length - from, ...quads.slice(from).reverse());
       if (hidden) {
-        const n = q.list.find(({ w }) => w.place[0] > FAN_SHOWN)!.w.place[1];
+        const n = q.list[behind.indexOf(true)]!.w.place[1];
         const disc = fan(Math.max(n, FAN_SHOWN + 2), s, arc)[0]!;
-        quads.splice(from, 0, { ...disc, x: last.x + (disc.x - 0.5) * s, y: last.y - lift - (disc.y - 0.5) * s, plus: hidden });
+        quads.splice(from, 0, { ...disc, x: p.x + (disc.x - 0.5) * s, y: p.y - lift - (disc.y - 0.5) * s, plus: hidden });
       }
-      for (let i = 0; i < names; i++) tags.push({ x: at[i]!.x, y: at[i]!.y - lift - s * 0.56 - 8 - i * 13, text: q.list[i]!.name!, hand: 'someone', r: s * 0.36 });
+      names.forEach(({ name, at }, i) => tags.push({ x: at.x, y: at.y - lift - s * 0.56 - 8 - i * 13, text: name, hand: 'someone', r: s * 0.36 }));
     }
     for (const m of scene.marks ?? []) {
       if (m.alpha <= 0.01) continue;

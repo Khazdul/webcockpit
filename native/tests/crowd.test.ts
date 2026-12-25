@@ -46,15 +46,17 @@ describe('everybody on the map', () => {
     expect(seen).toEqual(['0,2', '0,1', '0,2']);
     expect(most).toBeLessThan(0.15);
   });
-  it('shows one who is alone: at once who was not shown in the company, and large soon', () => {
-    play(3, (t) => company(t < 1 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 1]), (c, t) => {
-      if (t > 1.02) expect(c.all.get(5)!.place).toEqual([0, 1]);
+  it('shows one who walks off alone large soon, with a name then', () => {
+    for (const n of [2, 6]) play(3, (t) => company([...Array<number>(n - 1).fill(0), t < 1 ? 0 : 1]), (c, t) => {
+      const w = c.all.get(n - 1)!;
+      if (t > 1.02 && t < 1.25) expect([w.place, w.waits]).toEqual([[n - 1, n], true]);
+      if (t > 1.35) expect([w.place, w.waits]).toEqual([[0, 1], false]);
     });
-    play(3, (t) => company(t < 1 ? [0, 0] : [1, 0]), (c, t) => {
-      if (t > 1.35) expect(c.all.get(1)!.place).toEqual([0, 1]);
-    });
-    play(3, (t) => company(t < 1 ? [0, 0] : [0, 1]), (c, t) => {
-      if (t > 1.02) expect(c.all.get(1)!.place).toEqual([0, 1]);
+  });
+  it('leaves one who goes a beat ahead as small as they are, and without a name', () => {
+    for (const pace of [0.5, 0.75]) play(6, (t) => company([t, t + 0.25].map((v) => Math.floor(v / pace))), (c, t) => {
+      const w = c.all.get(1)!;
+      if (t > pace) expect([w.place, w.waits]).toEqual([[1, 2], w.room !== c.all.get(null)!.room]);
     });
   });
   it('never has two in the same place', () => {

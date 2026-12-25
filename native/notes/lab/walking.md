@@ -19,7 +19,7 @@
   under 0.2 s (likely packets that the net held up), the quickest hundredth at 0.24: 8 rooms a second, which
   earlier measurings used, does not happen. Try walking with these, not with that.
 - **Everybody else hops too** (`crowd.ts`; the owner, 2026-12-25), each by the same `Stride`, in all three styles. Each has a place of its own in the fan of those who share
-  a room, and takes it along: it is changed only when the company has been another for 0.6 s (`KEEPS`; 0.3 s where nobody is large, at once for one who leaves the large one standing), or at once when two would lie on each other, and always softly (0.22 s), all
+  a room, and takes it along: it is changed only when the company has been another for 0.6 s (`KEEPS`; 0.3 s where nobody is large, and no name till then: one who goes a beat ahead would swell and shrink at every step), or at once when two would lie on each other, and always softly (0.22 s), all
   in the room together. So nobody changes places in a company on the march, though one lags.
 - **How far apart they come** (the owner's own runs, 28 with GMCP: `Room.Info` against `Group.Update` `mapid`): NPCs who follow in the same packet as one's own room in 99 of 100
   steps (17739). Other players who come to one's room about then: 88 of 100 in the same packet (1279), nearly all others a whole beat or more off (0.25, 0.5, 0.75 s).
