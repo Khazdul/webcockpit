@@ -526,6 +526,8 @@ const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
 /** Of leaves, threads or boards that are seen from both sides (as every tree's leaves are quite near by); the rest is closed, and its backs are not drawn. */
 const OPEN: ReadonlySet<Kind> = new Set<Kind>(['fern', 'web', 'boat']);
 
+/** So much of a crown's leaves throw a shadow: many lie over each other, and the sheet is coarser than a leaf. */
+const SHADED = 0.4;
 /** So much of the stretch in which leaves come (levels.ts `leafy` to `leaves`) each card of them takes. */
 const EACH_CARD = 0.6;
 
@@ -857,7 +859,7 @@ class Land implements Style {
         this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.backs(!OPEN.has(kind));
         // (The finest crowns throw the shadow of their leaves.)
-        if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, level.cards).loose) {
+        if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, level.cards * SHADED).loose) {
           const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
           stand(this.dark.stand);
           all.each(t.start, t.steps, share, t.solid);
