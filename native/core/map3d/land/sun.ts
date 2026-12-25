@@ -119,15 +119,15 @@ class Sheet {
   }
 }
 
-/** The sheet over a box of the land, seen along the light. Only a few sizes, and its dots at whole numbers from the land's own middle: however the box goes, they fall on the same places. */
+/** The sheet over a box of the land. Only a few sizes, and its dots at whole numbers from the land's own middle: however the box goes, they fall on the same places. */
 export function lay(m: Float32Array, s: { dir: V3; readonly dots: number; dot: number }, box: Box, top: number): void {
   const { dir } = s;
-  // The picture seen along the light: `u` across, `v` up.
-  const l = Math.hypot(dir[0], dir[1]) || 1;
-  const u = [-dir[1] / l, dir[0] / l, 0];
-  const v = [-dir[2] * (dir[0] / l), -dir[2] * (dir[1] / l), l];
+  // The sheet lies flat on the land and everything is pushed down on it along the light. (Turned to face the light its dots would turn
+  // with it, and fall on other places of an edge at each step: an edge then goes back a little now and then.)
+  const u = [1, 0, -dir[0] / dir[2]];
+  const v = [0, 1, -dir[1] / dir[2]];
   const lim = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
-  const axes = [u, v, dir.map((d) => -d)];
+  const axes = [u, v, [0, 0, -1]];
   for (const x of [box.minX, box.maxX]) for (const y of [box.minY, box.maxY]) for (const z of [-1, top]) axes.forEach((a, i) => {
     const p = x * a[0]! + y * a[1]! + z * a[2]!;
     [lim[i * 2], lim[i * 2 + 1]] = [Math.min(lim[i * 2]!, p), Math.max(lim[i * 2 + 1]!, p)];
