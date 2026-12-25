@@ -14,7 +14,8 @@ interface Host {
   close(): void;
   /** Files under the app's own folder; `null` when missing. Writing replaces the file whole. */
   read(path: string): string | null;
-  write(path: string, text: string): void;
+  /** `soon`: this thread does not wait until the disk has it. */
+  write(path: string, text: string, soon?: boolean): void;
   list(dir: string): string[];
   remove(path: string): void;
   /** When a file was last written, ms since 1970; 0: not known. */

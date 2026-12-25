@@ -18,7 +18,7 @@ import { LAY, edgeOf, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf } from './folk';
+import { FOLK, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf, wasteAt } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
 import type { Fall } from '../flow';
@@ -38,14 +38,14 @@ export type Key = string;
 
 const SKINS: Readonly<Record<Home, readonly number[]>> = {
   timber: [0, 1, 2, 15], gabled: [15, 0, 1, 2], cottage: [3, 4], shop: [0, 2, 1, 15], barn: [14], smial: [5], burrowed: [5], elven: [6, 7, 17, 18], pavilion: [6, 17], flet: [6], dwarven: [8], thatched: [9], hut: [14, 3],
-  tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12],
+  tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12], fallen: [7, 6],
 };
 /** What a town's roofs are of in a land (skins, by the atlas's word for it). */
 const TILED: Partial<Record<Roofs, readonly number[]>> = { tile: [0, 15, 0, 2], slate: [1, 1, 2], shingle: [2, 0] };
 const TOWN: ReadonlySet<Home> = new Set<Home>(['timber', 'gabled', 'shop']);
 const of = (l: readonly number[], v: number): number => l[Math.min(l.length - 1, Math.floor(v * l.length))]!;
-const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken'];
-const GATES: readonly Yard[] = ['gatePale', 'gateBloom', 'gateSlim', 'gateHewn', 'gatePale', 'gatePale', 'gatePale'];
+const WALLS: readonly Yard[] = ['drystone', 'picket', 'arches', 'kerb', 'rail', 'palisade', 'broken', 'broken'];
+const GATES: readonly Yard[] = ['gatePale', 'gateBloom', 'gateSlim', 'gateHewn', 'gatePale', 'gatePale', 'gatePale', 'gatePale'];
 /** What a door is called says what it is in. */
 const CALLED: readonly (readonly [RegExp, Yard])[] = [
   [/hedge|bush|brush|scrub|shrub|thorn|bramble|bri[ae]r|branch|thicket|tangle|foliage|vegetation|growth|vine|creeper|fern|gorse|lea(f|ves)|trunk|tree|bark|root|green|reed|twig|forest|oak|birch|bough|moss|grass|turf/i, 'gateHedge'],
@@ -55,7 +55,7 @@ const CALLED: readonly (readonly [RegExp, Yard])[] = [
 /** A seed with which a door is plain brown wood (glsl.ts `DOORS`). */
 const WOODEN = 0.0433;
 /** What a wall out of doors is of, by people. */
-const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10];
+const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10, 7];
 /** As a house's front is turned (it looks to −y): N S E W. */
 const FACE = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
 /** A skin whose floor is of flags (glsl.ts: the Dwarves'). */
@@ -242,6 +242,13 @@ export class Placing {
     }
     return all;
   }
+  /** What a single room is. (Where the map says that somebody lives or sells nothing has fallen.) */
+  private home(r: number, folk: number, v: number): Home {
+    const { map } = this.o;
+    const kept = keptUp(map.mobFlags[r]!);
+    const home = homeOf(map.names[r]!, folk, v, wasteAt(this.o, r) && !kept);
+    return kept && home === 'fallen' ? 'elven' : home;
+  }
   private house(g: number, l: readonly number[]): void {
     const { o } = this;
     const id = g + 1;
@@ -251,7 +258,7 @@ export class Placing {
     const seed = Math.floor(chance(g, 9, 21) * 250) / 255;
     let folk = 0;
     {
-      const votes = [0, 0, 0, 0, 0, 0, 0];
+      const votes = [0, 0, 0, 0, 0, 0, 0, 0];
       for (const r of l) votes[folkAt(o, r)]!++;
       folk = votes.indexOf(Math.max(...votes));
     }
@@ -270,7 +277,7 @@ export class Placing {
     if (l.length === 1) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = hole ? 'smial' : (hall ?? homeOf(map.names[l[0]!]!, folk, v));
+      const home = hole ? 'smial' : (hall ?? this.home(r, folk, v));
       dug = home === 'smial' || home === 'burrowed';
       shell = SHELLS.find((q) => q === home) ?? null;
       const own = TILED[landOf(o.atlas, r).roof];
@@ -462,7 +469,7 @@ export class Placing {
     };
     const mobs = this.o.map.mobFlags[r]!;
     const use = useOf(this.o.map.names[r]!, mobs);
-    if (folk === FOLK.RUIN && keptUp(mobs)) folk = FOLK.MEN;
+    if (keptUp(mobs)) folk = folk === FOLK.RUIN ? FOLK.MEN : folk === FOLK.FALLEN ? FOLK.ELF : folk;
     const had = new Set<Inner>();
     const hung = new Set<number>();
     // (What says what the room is comes first, and to the north, where it is best seen: they are taken from the end.)
@@ -592,7 +599,7 @@ export class Placing {
     const skin = YARDS[folk]!;
     const seed = Math.floor(chance(x, y, 21) * 250) / 255;
     if (isFlet(map, o, r)) return this.flet(r, seed);
-    if (t === T.CITY) this.spot(x + 0.5, y + 0.5, 0, 0.66, 0.66, SPOT.PAVED, folk === FOLK.ORC || folk === FOLK.HOBBIT ? 0.62 : folk === FOLK.RUIN ? 0.8 : 1, folk === FOLK.ELF || folk === FOLK.DWARF ? 1 : 0);
+    if (t === T.CITY) this.spot(x + 0.5, y + 0.5, 0, 0.66, 0.66, SPOT.PAVED, folk === FOLK.ORC || folk === FOLK.HOBBIT ? 0.62 : folk === FOLK.RUIN || folk === FOLK.FALLEN ? 0.8 : 1, folk === FOLK.ELF || folk === FOLK.DWARF ? 1 : 0);
     if (folk === FOLK.ELF) this.walks(r, t === T.CITY);
     const shut: number[] = [];
     for (let d = 0; d < 4; d++) {
@@ -624,7 +631,7 @@ export class Placing {
       const lane = t === T.ROAD || b === T.ROAD || chance(x >> 3, y >> 3, 7) < 0.4;
       const edge = !town && !wood && !lane ? edgeOf(o, r) : null;
       if (!town && (wood || !lane) && edge !== 'hedge' && edge !== 'bank') continue;
-      const w = edge === 'hedge' || edge === 'bank' ? edge : !town && folk !== FOLK.ELF && folk !== FOLK.DWARF && folk !== FOLK.RUIN ? (folk === FOLK.HOBBIT ? 'hedge' : chance(x >> 2, y >> 2, 8) < 0.5 ? 'rail' : 'drystone') : !town && folk === FOLK.ELF ? 'hedge' : folk === FOLK.HOBBIT && chance(x >> 2, y >> 2, 9) < 0.35 ? 'drystone' : WALLS[folk]!;
+      const w = edge === 'hedge' || edge === 'bank' ? edge : !town && folk !== FOLK.ELF && folk !== FOLK.DWARF && folk !== FOLK.RUIN && folk !== FOLK.FALLEN ? (folk === FOLK.HOBBIT ? 'hedge' : chance(x >> 2, y >> 2, 8) < 0.5 ? 'rail' : 'drystone') : !town && folk === FOLK.ELF ? 'hedge' : folk === FOLK.HOBBIT && chance(x >> 2, y >> 2, 9) < 0.35 ? 'drystone' : WALLS[folk]!;
       this.add(`yard:${w}`, mx, my, turn, 1, 1, skin, 0, seed);
       this.spot(mx, my, turn, 0.5, 0.03, SPOT.BOX, 0.62);
     }
@@ -677,7 +684,7 @@ export class Placing {
       return set(what[Math.floor(chance(x, y, 153) * what.length)]!, corner(3), 0.13);
     }
     if (t === T.CITY) {
-      if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
+      if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.FALLEN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
         const p = corner(2) ?? any(2);
         if (!p) return;
         const q = QUARTER[Math.round(p[2] / (Math.PI / 2))]!;
@@ -686,12 +693,12 @@ export class Placing {
         this.add(`yard:${elf ? 'lampElf' : folk === FOLK.DWARF ? 'lampHewn' : 'lamp'}`, lx, ly, p[2] + Math.PI * 1.25, 1, 1, skin, 0, 1);
         this.spot(lx - q[0] * 0.07, ly - q[1] * 0.07, 0, elf ? 0.85 : 0.75, elf ? 0.85 : 0.75, SPOT.GLOW, 0.72, 1);
       } else if (v < 0.62) {
-        const what: readonly Yard[] = folk === FOLK.HOBBIT ? ['flowers', 'bench', 'flowers', 'logs'] : folk === FOLK.ELF ? ['flowers', 'flowers', 'bench', 'statue'] : folk === FOLK.DWARF ? ['crates', 'statue', 'crates'] : folk === FOLK.ORC ? ['logs', 'crates'] : folk === FOLK.RUIN ? ['crates'] : ['crates', 'cart', 'logs', 'crates', 'bench', 'flowers', 'stall'];
+        const what: readonly Yard[] = folk === FOLK.HOBBIT ? ['flowers', 'bench', 'flowers', 'logs'] : folk === FOLK.ELF ? ['flowers', 'flowers', 'bench', 'statue'] : folk === FOLK.DWARF ? ['crates', 'statue', 'crates'] : folk === FOLK.ORC ? ['logs', 'crates'] : folk === FOLK.RUIN ? ['crates'] : ['crates', 'cart', 'washing', 'crates', 'bench', 'flowers', 'stall', 'washing', 'logs'];
         set(what[Math.floor(chance(x, y, 151) * what.length)]!, corner(3), 0.13);
       }
     } else if (nearHouse && v < 0.42) {
       const farm = /\b(farm|barn|field|mill|yard)\b/i.test(name);
-      const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench'];
+      const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench', 'washing'];
       set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
     } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
     else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12 && !tilled(lay)) set('bales', any(6), 0.14);
@@ -740,11 +747,12 @@ export class Placing {
     const high = heightAt(o, x, y);
     if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
     const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
-    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
-    // (Which end is its left one hangs on which way it looks.)
+    // (Which end is its left one hangs on which way it looks. The seed says where along the river a piece lies, so that its threads fit the next one's.)
     const right = Math.cos(turn) + Math.sin(turn) > 0;
-    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
-    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
+    const put = (key: Key, i: number): void => { const [px, py] = at(i); this.add(key, px, py, turn, 1, 1, 13, 0, (right ? 1 : -1) * (f.way < 2 ? px : py), high, 0); };
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) put('span:sill', i);
+    put(right ? 'span:sillRight' : 'span:sillLeft', f.wide[1] + 0.5);
+    put(right ? 'span:sillLeft' : 'span:sillRight', -f.wide[0] - 0.5);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {

@@ -568,8 +568,17 @@ export class Grown {
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
       const [a, b] = [terrainOf(o, r), terrainOf(o, to)];
       if (isWet(a) || isWet(b)) {
-        // Stones in the stream.
-        for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
+        // Stones in the stream; in the middle of the water a few that stand together, somewhere along the side: three in a row on every side were beads on a string.
+        if (isWet(a) && isWet(b)) {
+          const at = 0.22 + 0.56 * chance(x, y, 60 + d);
+          for (let k = 0; k < 3; k++) {
+            const t = at + (k ? (k - 1.5) * 0.22 + 0.08 * (chance(x, y, k + d * 9 + 62) - 0.5) : 0);
+            const off = (chance(x, y, k * 5 + d + 9) - 0.5) * 0.18;
+            const s = [0.11, 0.05, 0.07][k]! * (0.75 + 0.6 * chance(x, y, k + d * 9));
+            const v = chance(x, y, k * 11 + d) * 0.99;
+            this.add('rock', d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t, v * 6.28, s * 1.25, s, s * 0.8, TONE.rock + v);
+          }
+        } else for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
       } else if (a === T.MOUNTAINS || b === T.MOUNTAINS || (a === T.HILLS && b === T.HILLS)) {
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.15 + 0.1 * chance(x, y, k + d * 9), TONE.rock);
       } else if (a === T.CITY || b === T.CITY) continue;

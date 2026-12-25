@@ -131,7 +131,7 @@ pub struct Focus {
 pub struct Panes {
     pub layout: Layout,
     scenes: HashMap<String, Vec<Op>>,
-    fields: HashMap<String, Vec<Field>>,
+    pub fields: HashMap<String, Vec<Field>>,
     pub focus: Option<Focus>,
     /// The last word to the core about a field.
     pub seq: u32,
@@ -175,6 +175,11 @@ impl Panes {
 
     pub fn own(&self) -> impl Iterator<Item = &PaneBox> {
         self.layout.boxes.iter().filter(|b| b.win)
+    }
+
+    /// The window a pane is in: its own, or '' the client's.
+    pub fn window_of(&self, pane: &str) -> String {
+        self.own().find(|b| b.id == pane).map_or(String::new(), |b| b.id.clone())
     }
 
     pub fn focused(&self) -> Option<&Field> {
