@@ -10,12 +10,14 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
-import { LAY, REEDS, layOf } from './lay';
+import { LAY, REEDS, ROWS, edgeOf, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
+import { burning, gapes, perils, stirring } from './peril';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
 import { pillarsOf, smial } from './hall';
+import { ROCKS, isTunnel, lookOf } from './rock';
 import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt, shipOf } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
@@ -251,7 +253,7 @@ export class Grown {
     const c = j * o.w + i;
     const r = o.room[c]!;
     const [x, y] = [o.x0 + i, o.y0 + j];
-    if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
+    if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
@@ -362,6 +364,7 @@ export class Grown {
     const far = o.dist[c]!;
     if (r < 0 && far > 17) return;
     this.reeds(c, r, x, y);
+    if (r >= 0 && tilled(this.lay[c]!)) return this.crops(r, x, y, this.lay[c]!);
     // Elves live among trees: birches and beeches stand round what they have built.
     const grove = r < 0 && far < 3 && t === T.FIELD && /^(elves|galadhrim)$/.test(folkOf(o.atlas, o.atlas.near[c]!));
     let trees = 0;
@@ -370,7 +373,13 @@ export class Grown {
     if (t === T.FOREST) [trees, bushes] = [r < 0 ? 9 : 12, 1];
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
-    else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
+    else if (t === T.MOUNTAINS) {
+      // Stones lie in heaps where it is steep, and hardly any on a smooth slope: sown evenly they were pebbles on a dune.
+      const i = c + Math.floor(c / o.w);
+      const q = [o.corner[i]!, o.corner[i + 1]!, o.corner[i + o.w + 1]!, o.corner[i + o.w + 2]!];
+      const steep = Math.max(...q) - Math.min(...q);
+      [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, steep > 0.15 ? 4 : steep > 0.06 ? 1 : chance(x, y, 3) < 0.12 ? 1 : 0];
+    }
     else if (t === T.FIELD) [trees, bushes] = [grove ? [2, 1, 1, 0][Math.floor(chance(x, y, 1) * 4)]! : chance(x, y, 1) < 0.07 ? 1 : 0, chance(x, y, 2) < (grove ? 0.45 : 0.16) ? 1 : 0];
     else if (t === T.ROAD) bushes = chance(x, y, 2) < 0.25 ? 1 : 0;
     if (t === T.MOUNTAINS && o.corner[c + Math.floor(c / o.w)]! > 4.4) trees = 0;
@@ -387,7 +396,8 @@ export class Grown {
         const s = t === T.ROAD ? 0.09 : 0.11 + 0.08 * v;
         this.add('bush', p[0], p[1], v * 6.28, s * 1.2, s * 1.2, s, (t === T.HILLS || (t === T.BRUSH && v > 0.6) ? TONE.heather : TONE.bush) + v * 0.99);
       } else {
-        const s = 0.12 + 0.16 * v * v;
+        const nth = k - trees - bushes;
+        const s = t === T.MOUNTAINS ? (rocks < 4 ? 0.13 + 0.1 * v : [0.24, 0.15, 0.08, 0.07][nth]! * (0.85 + 0.4 * v)) : 0.12 + 0.16 * v * v;
         this.add('rock', p[0], p[1], v * 6.28, s, s, s * 1.1, TONE.rock + v * 0.99);
       }
     }
@@ -447,6 +457,22 @@ export class Grown {
     }
   }
 
+  /** Vines on their rows, fruit trees in lines. (Corn, furrows and cabbages are painted: dusk/paint.ts.) */
+  private crops(r: number, x: number, y: number, lay: number): void {
+    const [vines, orchard] = [tilled(lay) === LAY.VINES, tilled(lay) === LAY.ORCHARD];
+    if (!vines && !orchard) return;
+    const n = vines ? 5 : 2;
+    for (let i = 0; i < ROWS; i++) for (let k = 0; k < n; k++) {
+      if (orchard && i === 1) continue;
+      const [a, b] = [(i + 0.5) / ROWS, (k + 0.5) / n];
+      const [u, v] = lay & LAY.ALONG ? [a, b] : [b, a];
+      if (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.19 || !this.open(r, u, v, vines ? 0.02 : 0.06) || !this.dry(x + u, y + v)) continue;
+      const q = chance(x, y, 230 + i * 8 + k) * 0.99;
+      const s = vines ? 0.075 + 0.015 * q : 0.25 + 0.05 * q;
+      if (vines) this.add('bush', x + u, y + v, q * 6.28, s * 1.25, s * 1.25, s * 1.7, TONE.bush + 0.35 * q);
+      else this.add('oak', x + u, y + v, q * 6.28, s * 1.05, s * 1.05, s, (q > 0.8 ? TONE.beech : TONE.oak) + 0.5 * q);
+    }
+  }
   /** Reeds in a marsh, thick at its rim, and some along a still shore that is told to have them. */
   private reeds(c: number, r: number, x: number, y: number): void {
     const { o } = this;
@@ -514,11 +540,24 @@ export class Grown {
       else if (a === T.FOREST || b === T.FOREST) {
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'bush', 0.15 + 0.06 * chance(x, y, k + d * 9), TONE.bush);
       } else if (a === T.ROAD || b === T.ROAD || chance(x >> 3, y >> 3, 7) < 0.4) continue;
-      else for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'bush', 0.1 + 0.03 * chance(x, y, k + d * 9), TONE.bush);
+      else {
+        const edge = edgeOf(o, r);
+        const v = chance(x, y, 170 + d);
+        // (A way may go out there and not to the room beside.)
+        const way = (s & 7) !== SIDE.WALL || (back & 7) !== SIDE.WALL;
+        if (edge === 'grass') for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'reed', 0.17 + 0.06 * chance(x, y, k + d * 9), TONE.reed, way);
+        // Some bushes, each of its own size: no string of beads. (A bank has a gorse here and there, or none.)
+        const [n, large] = edge === 'hedge' ? [0, 0] : edge === 'bank' ? [v < 0.35 ? 0 : v < 0.8 ? 1 : 2, 0.10] : edge === 'grass' ? [1, 0.07] : [v < 0.5 ? 2 : 3, 0.08];
+        for (let k = 0; k < n; k++) {
+          const s = chance(x, y, 180 + k + d * 9);
+          this.on(d, x, y, n === 1 ? Math.floor(v * 40) % 3 : k, Math.max(3, n), 'bush', large + 0.09 * s * s, edge === 'bushes' ? TONE.bush : s < 0.5 ? TONE.heather : TONE.bush, way);
+        }
+      }
     }
   }
-  private on(d: number, x: number, y: number, k: number, n: number, kind: Kind, s: number, tone: number): void {
+  private on(d: number, x: number, y: number, k: number, n: number, kind: Kind, s: number, tone: number, way = false): void {
     const t = (k + 0.5 + (chance(x, y, k * 3 + d) - 0.5) * 0.5) / n;
+    if (way && Math.abs(t - 0.5) < 0.2) return;
     const off = (chance(x, y, k * 5 + d + 9) - 0.5) * 0.08;
     const v = chance(x, y, k * 11 + d) * 0.99;
     if (kind === 'bush' && !this.dry(d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t)) return;
@@ -531,14 +570,13 @@ export class Grown {
   }
 
   private dig(r: number, x: number, y: number): void {
-    const t = this.o.map.terrain[r]!;
-    this.walls(r, x, y, 'crag', t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
+    this.walls(r, x, y, 'crag', ROCKS.ROUGH + lookOf(this.o, r), 0.2, isTunnel(this.o, r) ? 0.33 : 0.36);
   }
   /** A hall hewn in the rock. */
   private hall(r: number, x: number, y: number): void {
-    this.walls(r, x, y, 'hewn', smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
+    this.walls(r, x, y, 'hewn', smial(this.o, r) ? TONE.clay : ROCKS.HEWN + lookOf(this.o, r), 0.15, 0.36);
     const v = chance(x, y, 78);
-    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99, this.cave[r]! + 1);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, ROCKS.PILLAR + lookOf(this.o, r) + v * 0.99, this.cave[r]! + 1);
   }
   /** Round a room with a roof: every closed side, once for two rooms, and pieces beside the openings. */
   private walls(r: number, x: number, y: number, kindHere: Kind, toneHere: number, wideHere: number, high: number): void {
@@ -551,20 +589,25 @@ export class Grown {
       const same = to >= 0 && (o.inside[to] === o.inside[r] || (inRock(o.inside[to]!) && inRock(o.inside[r]!)));
       if (same && (d === 1 || d === 3)) continue;
       // (Between a hall and a cave the wall is the hall's, whichever of them puts it up.)
-      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', TONE.hewn, 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
+      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', ROCKS.HEWN + lookOf(o, to), 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5];
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
       const h = high * (0.92 + 0.16 * v);
+      const [mine, its] = [perils(o)[r]!, to < 0 ? 0 : perils(o)[to]!];
+      // (The light of lava lies on the walls round it.)
+      const lit = burning(mine) || burning(its) ? tone + ROCKS.HOT : tone;
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
       if (open === SIDE.WALL) {
-        this.add(kind, mx, my, turn, 1 + wide, wide, h, tone + v, group);
+        this.add(kind, mx, my, turn, 1 + wide, wide, h, lit + v, group);
         continue;
       }
+      // (Nothing stands between a bridge and what it goes over.)
+      if (gapes(mine) && gapes(its)) continue;
       // An opening, 0.36 wide, with or without a door.
-      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
+      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, lit + v, group);
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
   }
