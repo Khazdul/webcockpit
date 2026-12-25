@@ -10,7 +10,7 @@ import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
 import { edges } from './grey';
 import { soilOf } from './soil';
-import { type Slow, until } from '../slow';
+import { type Slow, part, until } from '../slow';
 import { flowOf } from './flow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
@@ -416,7 +416,9 @@ export class Baked {
       for (let v = y; v < Math.min(o.h, y + TILE); v++) for (let u = x; u < Math.min(o.w, x + TILE); u++) near = Math.min(near, o.dist[v * o.w + u]!);
       if (near < SEEN) this.tiles.push(i);
     }
+    part('waiting for paint');
     yield* until(() => this.progs.every((p) => p.done));
+    part('painting');
     while (!this.step()) yield;
     for (const t of this.soil) gl.deleteTexture(t);
     this.soil = [];

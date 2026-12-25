@@ -221,6 +221,14 @@ const LIT = 2;
 
 /** What burns in a room under the rock. */
 export function burns(map: Pick<MapData, 'names' | 'descs' | 'light'>, r: number): 'fire' | 'torch' | null {
+  // (A room's words are read once: many ask, and it is a lot to read.)
+  let had = BURNS.get(map);
+  if (!had) BURNS.set(map, (had = []));
+  const was = had[r];
+  return was === undefined ? (had[r] = read(map, r)) : was;
+}
+const BURNS = new WeakMap<object, ('fire' | 'torch' | null)[]>();
+function read(map: Pick<MapData, 'names' | 'descs' | 'light'>, r: number): 'fire' | 'torch' | null {
   const name = map.names[r]!;
   const desc = map.descs[r]!.replace(/\s+/g, ' ');
   const dead = /burnt|shattered|abandoned|ruin|cold|disused/i.test(name);

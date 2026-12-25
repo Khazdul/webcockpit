@@ -487,9 +487,11 @@ export class Grown {
     }
   }
 
+  /** Where there is water near (shore.ts `known`): from when it is known what the river goes on under. */
+  private damp: Uint8Array | null = null;
   /** No water there, or less than so much. */
   dry(x: number, y: number, much = 0.3): boolean {
-    return waterNear(this.o, x, y, this.over) < much;
+    return waterNear(this.o, x, y, this.over, (this.damp ??= new Uint8Array(this.o.w * this.o.h))) < much;
   }
   /** Nobody walks there: off the middle, the ways out and the stairs. */
   private open(r: number, u: number, v: number, wide: number, middle = 0): boolean {

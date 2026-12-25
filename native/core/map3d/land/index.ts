@@ -9,7 +9,7 @@ import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import type { Way } from '../stairs';
 import { T, type World, heightAt, inRock } from '../world';
-import { type Slow, some } from '../slow';
+import { type Slow, part, some } from '../slow';
 import { Baked, painters } from './bake';
 import { PIER_UP, SHIP_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
@@ -588,14 +588,19 @@ class Land implements Style {
   }
   private *make(o: World): Slow {
     const { gl } = this;
+    part('noise');
     this.noise ??= yield* noiseTile(gl);
     yield;
     const grown = (this.grown = new Grown(o));
+    part('growing');
     yield* grown.grow();
+    part('houses');
     yield* this.dusk.make(o, grown);
+    part('shapes of trees');
     const of = (made ??= { ...shapes(), ...woodShapes() });
     const crowns: Partial<Record<Kind, Float32Array>> = { ...nearTrees(), ...nearWoods() };
     yield;
+    part('trees');
     for (const kind of [...KINDS].reverse()) {
       const s = of[kind];
       const { data, start } = yield* grown.slowly(kind);
@@ -604,16 +609,20 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
+    part('stairs, ties, layer');
     this.stairs.make(o, (w) => (grown.cave[w.room]! >= 0 ? grown.cave[w.room]! + 1 : grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
     this.layer.make(o);
     yield;
+    part('shade');
     yield* this.dusk.finish(o);
+    part('weather, life');
     yield* this.weather.setWorld(o);
     yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
+    part('cells');
     this.baked = new Baked(gl, o, this.painters);
     yield* this.baked.bake(grown);
   }

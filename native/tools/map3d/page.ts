@@ -176,6 +176,8 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** How long each part of the making took: work and time, ms. */
+  parts?: boolean;
   /** The scale changes too, picture by picture. */
   benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
@@ -448,7 +450,8 @@ Object.assign(window, {
     const t0 = performance.now();
     let n = 0;
     do (r.render(view), await new Promise((f) => setTimeout(f, 4))); while (!r.settled && ++n < 9000);
-    const { longest, all } = r.held;
+    const { longest, all, parts } = r.held;
+    const parted = parts.slice(0, -1).map((q, i) => [q.name, Math.round(parts[i + 1]!.work - q.work), Math.round(parts[i + 1]!.at - q.at)]);
     if (o.bare) {
       const { overlay } = (r as unknown as { on: { overlay: Record<string, unknown> } }).on;
       Object.assign(overlay, { ground: () => {}, top: () => false });
@@ -521,7 +524,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
   /**
    * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.

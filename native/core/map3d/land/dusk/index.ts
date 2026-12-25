@@ -5,7 +5,7 @@
 
 import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
-import type { Slow } from '../../slow';
+import { type Slow, part } from '../../slow';
 import type { World } from '../../world';
 import { type Grown, KINDS, TREES } from '../grow';
 import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
@@ -133,11 +133,13 @@ export class Dusk {
   *make(o: World, grown: Grown): Slow {
     const { gl } = this;
     yield* this.matter.make();
+    part('placing');
     const placing = (this.placing = new Placing(o, grown));
     yield* placing.all();
     this.bare = placing.bare;
     const chunks = grown.cols * grown.rows;
     const { spots, smoke, lists } = placing.out;
+    part('shapes of houses');
     for (const [key, of] of lists) {
       yield;
       const s = shapeOf(key);

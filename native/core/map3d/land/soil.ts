@@ -42,14 +42,17 @@ export function* soilOf(o: World): Slow<Soil> {
     for (let k = 0; k < CHANNELS; k++) v[c * CHANNELS + k] = own[k]! * (1 - part) + next[k]! * part;
   }
   // Softly, over some three rooms: the mean of the five about it, along and across.
-  for (const by of [1, w]) {
+  // (A column of rows at a time: the numbers beside each other are added together.)
+  const row = w * CHANNELS;
+  for (const [step, end, size] of [[CHANNELS, w, h], [row, h, 1]] as const) {
     const to = new Float32Array(v.length);
-    for (let c = 0; c < n; c++) {
-      if (c % 8192 === 0) yield;
-      const at = by === 1 ? c % w : Math.floor(c / w), end = by === 1 ? w : h;
+    const long = step === row ? row : CHANNELS;
+    for (let y = 0; y < size; y++) for (let at = 0; at < end; at++) {
+      if (at % 64 === 0 && (step === row || y % 16 === 0)) yield;
+      const first = y * row, o = first + at * step;
       for (let d = -2; d <= 2; d++) {
-        const q = (c + (Math.min(end - 1, Math.max(0, at + d)) - at) * by) * CHANNELS;
-        for (let k = 0; k < CHANNELS; k++) to[c * CHANNELS + k]! += v[q + k]! * 0.2;
+        const q = first + Math.min(end - 1, Math.max(0, at + d)) * step;
+        for (let k = 0; k < long; k++) to[o + k] = to[o + k]! + v[q + k]! * 0.2;
       }
     }
     v = to;
