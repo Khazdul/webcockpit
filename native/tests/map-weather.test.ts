@@ -5,6 +5,7 @@ import { BoardWeather } from '../core/map3d/board-weather';
 import { SheetWeather } from '../core/map3d/parchment/weather';
 import { valley } from '../core/map3d/land/weather';
 import { hollows } from '../core/map3d/land/weather/hollows';
+import { boltAfter } from '../core/lightning';
 import { Fall, Weather, flashAt } from '../core/map3d/land/weather/state';
 import { whole } from '../core/map3d/slow';
 import { T } from '../core/map3d/world';
@@ -65,17 +66,33 @@ describe('the weather on the Landscape', () => {
     expect(w.wet).toBe(1);
     expect(w.airy).toBe(false);
   });
-  it('flashes now and then in a storm, and when the game tells of it, never often', () => {
-    const w = new Weather(() => 0.5);
+  it('flashes in a storm the game has told of, when the sky behind the text does, never often', () => {
+    const from = 1_798_000_000_000;
+    let now = from;
+    const w = new Weather(() => 0.5, () => now);
     w.step(sky({ weather: '"' }), 0);
     const starts: number[] = [];
     let was = 0;
-    run(w, sky({ weather: '"' }), 120, (t) => {
-      if (w.flash > 0 && was === 0) starts.push(t);
-      was = w.flash;
-    });
-    expect(starts.length).toBeGreaterThan(4);
-    expect(starts.length).toBeLessThan(14);
+    const go = (strikes: number, s: number): void => {
+      for (let t = 0; t < s; t += 0.05) {
+        now += 50;
+        w.step(sky({ weather: '"', strikes }), 0.05);
+        if (w.flash > 0 && was === 0) starts.push(now);
+        was = w.flash;
+      }
+    };
+    go(0, 60);
+    expect(starts).toEqual([]); // (Heavy rain alone is no thunderstorm.)
+    const since = now + 50;
+    go(1, 120);
+    expect(starts.length).toBeGreaterThan(5);
+    expect(starts.length).toBeLessThan(11);
+    // The same, one by one, that the clock gives to all who ask.
+    const all: number[] = [];
+    for (let b = boltAfter(since, since); b; b = boltAfter(since, b.at)) all.push(b.at);
+    expect(starts.length).toBe(1 + all.length);
+    starts.slice(1).forEach((at, i) => expect(Math.abs(at - all[i]!)).toBeLessThan(101));
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThan(2500);
     // Told of in clear weather, five times in a second: one flash.
     const told = new Weather();
     told.step(sky({}), 0);

@@ -50,6 +50,23 @@ describe('the state', () => {
     expect(g).toBeGreaterThan(b * 1.4);
     expect(s.turn!.glow).toBeGreaterThan(0.3);
   });
+  it('hides the moon when clouds cover all', () => {
+    const { state: s, run } = sky({ clock: 'night', moonUp: true, moonPhase: 0.9, moonU: 0.6 });
+    run(3);
+    expect(s.moon.show).toBeGreaterThan(0.5);
+    expect(s.moon.veil).toBe(0);
+    s.set({ weather: '*' }, false, false);
+    run(90);
+    expect(s.moon.veil).toBeGreaterThan(0.95);
+  });
+  it('has its dark band by the window, and by the lines of 80 in a very wide one', () => {
+    const { state: s } = sky({});
+    expect(s.band).toBeCloseTo(1700 * 0.7, 5);
+    s.lay({ ...geom(), W: 3440 });
+    expect(s.band).toBeLessThan(3440 * 0.7 - 500);
+    expect(s.bandK(s.band)).toBe(1);
+    expect(s.bandK(s.band * 0.5)).toBe(0);
+  });
   it('has the place as shares that change softly and are one together', () => {
     const { state: s, run } = sky({});
     s.placeTo = 'cave';

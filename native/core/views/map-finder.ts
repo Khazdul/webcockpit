@@ -404,13 +404,18 @@ export class MapFinder {
   get hurried(): boolean {
     return (this.open && this.hasty.length > 0) || (this.opens && this.then !== null);
   }
-  /** Nobody waits for it any more: an answer that comes now moves no keys. */
+  /** Nobody waits for it any more: the search or the card goes, the input line has the keys again, and an answer
+      that comes now does nothing. */
   giveUp(): void {
-    this.hasty = [];
-    if (!this.opens || !this.then) return;
-    this.then = null;
-    this.abouts++;
-    this.env.sys('The map did not answer. Try #map note again.');
+    if (!this.hurried) return;
+    if (this.opens && this.then) {
+      this.then = null;
+      this.abouts++;
+    }
+    this.asked++;
+    this.shut();
+    this.env.focus(null);
+    this.env.sys('The map did not answer in time. What you typed since then is in the input line, not sent.');
     this.env.changed();
   }
   /** A card is on its way or there: the map is to be seen. */

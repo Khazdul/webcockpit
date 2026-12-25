@@ -403,13 +403,12 @@ void main() {
     red = max(red, (1.0 - smoothstep(7.0, 8.0, uMid)) * smoothstep(-0.7, 0.5, (road - mix(0.4, 0.585, smoothstep(2.5, 6.0, uMid))) / gr) * press);
   }
 
-  if (uSky.y > 0.0) {
-    // (Three looks of different size, one bent by the other: no pattern that comes again.)
+  if (uSky.y > 0.0 && cave < 1.0 && !(room && ((t.r >> 5) & 3u) != 0u)) {
+    // (Looks of different size, one bent by the other: no pattern that comes again.)
     float wide = texture(uNoise, mat2(0.54, 0.84, -0.84, 0.54) * p * 0.0087 + 0.13).a;
     float drift = texture(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.0231 + 0.31 + 0.25 * wide).a;
-    float cloud = 0.4 * wide + 0.35 * drift + 0.25 * texture(uNoise, mat2(0.28, 0.96, -0.96, 0.28) * p * 0.0379 + vec2(0.25, -0.2) * drift).a;
-    bool in1 = room && ((t.r >> 5) & 3u) != 0u;
-    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, texture(uNoise, mat2(0.88, 0.47, -0.47, 0.88) * p * 0.093 + 0.45 * vec2(wide, -drift)).a, near), cloud);
+    float cloud = 0.45 * wide + 0.55 * drift;
+    sheet = snowed(sheet, p, (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, texture(uNoise, mat2(0.88, 0.47, -0.47, 0.88) * p * 0.093 + 0.45 * vec2(wide, -drift)).a, near), cloud);
   }
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
