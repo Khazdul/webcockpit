@@ -311,20 +311,25 @@ export class Dusk {
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   /** What stands over the land on a layer (aloft.ts), `much` of it there: it grows out of the ground. */
-  aloft(v: View, common: (p: Program) => Program, layer: number, much: number): void {
-    const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uDrape', 2).set('uIndoors', 0).set('uAlone', 0).set('uOutside', 1).set('uAloft', risenTo(much), 1);
+  aloft(v: View, set: (p: Program) => Program, common: (p: Program) => Program, layer: number, much: number): void {
     const { gl } = this;
     const each = (): void => {
       for (const t of this.made) if (t.key.startsWith(`up${layer}:`) && v.css >= t.steps.none) v.seen.each(t.start, t.steps, 1, t.draw);
     };
-    // Whatever stands there, one sees it: where it comes, what was before it goes to the back first.
+    const stand = (p: Program): Program => this.sight.set(p).set('uDrape', 2).set('uIndoors', 0).set('uAlone', 0);
+    // Whatever stands there, one sees it: where it comes, what was before it goes to the back first. Then how deep it is, and its colours last.
+    const p = stand(set(this.dark.use())).set('uCasts', 0).set('uAloft', risenTo(much), 1);
     gl.colorMask(false, false, false, false);
     gl.depthFunc(gl.ALWAYS);
     each();
-    gl.colorMask(true, true, true, true);
     gl.depthFunc(gl.LEQUAL);
     p.set('uAloft', risenTo(much), 0);
     each();
+    gl.colorMask(true, true, true, true);
+    gl.depthFunc(gl.EQUAL);
+    stand(this.dress(common(this.prog), v.light)).set('uOutside', 1).set('uAloft', risenTo(much), 0);
+    each();
+    gl.depthFunc(gl.LEQUAL);
   }
   /** Last of all, over the land. */
   glows(v: View, common: (p: Program) => Program, right: readonly number[], up: readonly number[], eye: readonly number[]): void {
