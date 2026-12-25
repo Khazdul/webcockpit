@@ -197,15 +197,15 @@ void main() {
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
     vec3 land = round_ * round_;
     float verdant = smoothstep(0.0, 0.22, (land.g - max(land.r, land.b)) / (land.g + 1e-3));
-    r = r * 1.15 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
+    r = r * 0.66 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
     r *= 0.72 + 0.56 * smoothstep(0.30, 0.70, d3.b * 0.5 + d2.a * 0.5); // (its lumps and cracks)
     r = mix(r, turf, 0.42 * verdant * smoothstep(0.50, 0.66, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
     vec4 crag = mix(d3, d2, 0.4);
-    r = mix(r, vec3(0.180, 0.172, 0.155) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
+    r = mix(r, vec3(0.128, 0.122, 0.110) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
     r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a) + (lastLight(r, n, g.a) + flashed(r, n, vP)) * (1.0 - 0.7 * hole);
     // (Bare stone takes little of the night's blue.)
-    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(0.98, 1.0, 1.06), 0.7 * uNow.x);
+    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {
@@ -236,7 +236,7 @@ void main() {
     // Where the floor is gone (peril.ts): lava's light on what is left of it, and the broken edge.
     int is = 0;
     float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
-    if (is == ${PERIL.LAVA}) l += vec3(5.0, 1.45, 0.24) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
+    if (is == ${PERIL.LAVA}) l += vec3(3.6, 0.88, 0.14) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
     col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
     if (mere > 0.45) {

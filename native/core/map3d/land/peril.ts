@@ -87,12 +87,12 @@ vec3 depths(vec2 at, vec2 down, vec2 n, int is, vec3 l, vec3 p) {
   if (is == ${PERIL.LAVA}) {
     // A crust that drifts slowly, and what glows in its cracks.
     vec2 w = q + (tiled(q * 0.45 + t * 0.0021).rg - 0.5) * 0.5;
-    float a = abs(tiled(w * 0.62 + vec2(t * 0.0031, -t * 0.0017)).b - 0.5), b = abs(tiled(w * 1.45 - vec2(t * 0.0026, t * 0.0039)).b - 0.5);
-    float crack = max(smoothstep(0.075, 0.0, a), 0.75 * smoothstep(0.06, 0.0, b));
-    float hot = smoothstep(0.42, 0.66, tiled(q * 0.31 - t * 0.0023).a) * (0.85 + 0.15 * sin(t * 0.7 + q.x * 3.0));
-    float heat = clamp(crack * (0.6 + 0.6 * hot) + 0.42 * hot, 0.0, 1.0);
-    vec3 crust = vec3(0.030, 0.020, 0.018) * (0.5 + tiled(q * 3.1).b) * (l + vec3(1.0, 0.35, 0.10));
-    return mix(crust, mix(vec3(0.95, 0.13, 0.012), vec3(2.7, 1.25, 0.24), heat * heat), smoothstep(0.08, 0.55, heat));
+    float a = abs(tiled(w * 0.21 + vec2(t * 0.0021, -t * 0.0012)).b - 0.5), b = abs(tiled(w * 0.47 - vec2(t * 0.0017, t * 0.0023)).b - 0.5);
+    float crack = max(smoothstep(0.050, 0.0, a), 0.7 * smoothstep(0.032, 0.0, b));
+    float hot = smoothstep(0.52, 0.74, tiled(q * 0.17 - t * 0.0015).a) * (0.85 + 0.15 * sin(t * 0.7 + q.x * 3.0));
+    float heat = clamp(crack * (0.62 + 0.5 * hot) + 0.30 * hot, 0.0, 1.0);
+    vec3 crust = vec3(0.030, 0.020, 0.018) * (0.5 + tiled(q * 3.1).b) * (l + vec3(1.6, 0.42, 0.10));
+    return mix(crust, mix(vec3(0.80, 0.085, 0.008), vec3(2.3, 0.80, 0.11), heat * heat), smoothstep(0.08, 0.55, heat));
   }
   if (is == ${PERIL.WATER}) {
     // Black water that turns round itself, torn white.

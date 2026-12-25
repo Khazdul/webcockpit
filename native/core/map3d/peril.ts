@@ -13,17 +13,19 @@ const FALLEN = /\b(has|have) collapsed\b/i;
 const SPANS = /\bbridge\b|\bplatform (over|above)\b/i;
 const GAPES = /\b(chasm|abyss|bottomless|large and deep pit)\b/i;
 
+/** (The map breaks its lines anywhere.) */
+const words = (map: MapData, r: number): string => (map.descs[r] ?? '').replace(/\s+/g, ' ');
 /** What a room is, wherever it lies: a PERIL, or -1. (A pool of lava one can wade out of is one too.) */
 export function perilOf(map: MapData, r: number): number {
   const name = map.names[r]!;
   if (/\bpool of lava\b/i.test(name)) return PERIL.LAVA;
   if (!(map.loadFlags[r]! & DEATH)) return -1;
-  const desc = map.descs[r] ?? '';
+  const desc = words(map, r);
   return FIRE.test(name) || FIRE.test(desc) ? PERIL.LAVA : FLOOD.test(name) ? PERIL.WATER : FALLEN.test(desc) ? PERIL.FALLEN : PERIL.DEPTH;
 }
 /** What a bridge in the rock goes over, by its words, or -1. */
 export function spanOver(map: MapData, r: number): number {
-  const desc = map.descs[r] ?? '';
+  const desc = words(map, r);
   if (!SPANS.test(map.names[r]!) || !GAPES.test(desc)) return -1;
   return FIRE.test(desc) ? PERIL.LAVA : PERIL.DEPTH;
 }
