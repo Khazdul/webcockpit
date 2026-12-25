@@ -170,7 +170,7 @@ guide.under = (x, y, w, h) => {
 guide.lights = (room) => styled?.point(room ?? -1, room !== null && fog.hides(room));
 guide.hides = (room) => fog.hides(room);
 guide.lens = () => styled?.lens ?? null;
-guide.over = (view) => styled?.leap(view);
+guide.over = (view) => (guide.company.leapt(), styled?.leap(view));
 guide.company.scene = () => styled?.drawn ?? null;
 guide.company.outside = () => styled?.lens?.outside ?? outsideFlat(core.view, ...guide.sides);
 
@@ -218,7 +218,7 @@ Object.assign(globalThis, {
     if (m.t !== 'ids') {
       guide.told(m);
       core.handle(m);
-      return m.t === 'events' ? guide.company.heard() : undefined;
+      return m.t === 'events' ? guide.company.heard(m.events.some((e) => e.k === 'conn' && e.state === 'disconnected' && !e.replay)) : undefined;
     }
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

@@ -284,6 +284,8 @@ export class OverMap extends FlatMap {
   over = -1;
   /** The same, also when it is in the fog: it is lit. */
   shone = -1;
+  /** The room of the one whom the view follows; null: the player's own. */
+  led: number | null = null;
   private line: Prog | null = null;
   private sign: Prog | null = null;
   private ring: Prog | null = null;
@@ -312,7 +314,7 @@ export class OverMap extends FlatMap {
       });
       // (And the arrows at the edge.)
       for (const q of labels) if (q.edge) tokens.push([q.x, q.y, 14]);
-      this.called.lay(letters, s < 20 ? labels.map((q) => ({ ...q, up: Math.max(q.up, s / 2 + 4) })) : labels, { w, h, dpr: this.ratio, s, tokens }, out);
+      this.called.lay(letters, s < 20 ? labels.map((q) => ({ ...q, up: Math.max(q.up, s / 2 + 4) })) : labels, { w, h, dpr: this.ratio, s, tokens, ...(this.led === null ? {} : { led: [m.x[this.led], m.y[this.led], m.z[this.led]].join() }) }, out);
     };
   }
   private readonly called = new GroupNames();

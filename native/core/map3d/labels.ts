@@ -148,6 +148,8 @@ export interface Tag {
   hand: HandName;
   /** How large is what it is the name of (it may go beside it, over it as it is). */
   r?: number;
+  /** It keeps its one place, whatever is there: of the one whom the view follows, or it would hop round them at every step. */
+  still?: boolean;
 }
 
 /** Boxes in the picture (CSS px) that something has taken; asked for by squares, for a town has hundreds. */
@@ -470,7 +472,7 @@ void main() {
       const at = [[0, 0], ...(t.r ? [[beside, t.r + 6], [-beside, t.r + 6]] : []), ...[1, 2, 3, 4, 5, 6].map((i) => [0, -13 * i]), ...[7, 8, 9, 10].flatMap((i) => [[beside, -13 * (i - 7)], [-beside, -13 * (i - 7)], [0, -13 * i]])] as [number, number][];
       const free = ([dx, dy]: [number, number], air = 0): boolean => busy.free(t.x + dx - hw - air, t.y + dy - hh - air, t.x + dx + hw + air, t.y + dy + hh + air);
       const was = this.stood.get(t.text);
-      const k = free(at[0]!, 6) ? 0 : was !== undefined && at[was] && free(at[was], -1) ? was : at.findIndex((q) => free(q));
+      const k = t.still || free(at[0]!, 6) ? 0 : was !== undefined && at[was] && free(at[was], -1) ? was : at.findIndex((q) => free(q));
       // (It covers no sign, a death trap's least of all: it waits.)
       if (k < 0) continue;
       now.set(t.text, k);

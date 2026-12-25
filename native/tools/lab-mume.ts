@@ -60,6 +60,7 @@ net.createServer((s) => {
   let here: { id: number }[] = [];
   let crowded = false;
   const mates = new Map<string, { id: number; at: number; way?: number; walks?: ReturnType<typeof setInterval> }>();
+  const member = (n: string, m: { id: number; at: number }): object => ({ id: m.id, name: n, type: 'ally', label: 0, 'hp-string': 'hurt', 'mp-string': 'rested', 'mana-string': 'full', position: 'standing', ride: false, room: map.names[m.at], mapid: map.serverId[m.at] });
   const nearest = (x: number, y: number, z: number): number => {
     let [best, far] = [at, Infinity];
     for (let r = 0; r < map.roomCount; r++) {
@@ -211,7 +212,8 @@ net.createServer((s) => {
         for (let i = 0; i + 2 < more.length; i += 3) mates.set(more[i]!, { id: 2 + i / 3, at: nearest(map.x[at]! + Number(more[i + 1]), map.y[at]! + Number(more[i + 2]), more[i]!.endsWith('_') ? -1 : 0) });
         gmcp('Group.Set', [
           { id: 1, name, type: 'you', hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
-          ...[...mates].map(([n, m]) => ({ id: m.id, name: n, type: 'ally', 'hp-string': 'hurt', 'mp-string': 'rested', position: 'standing', room: map.names[m.at], mapid: map.serverId[m.at] })),
+          ...[...mates].map(([n, m]) => member(n, m)),
+          { id: 99, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
         ]);
         return say('Your group is spread over the land.');
       }
@@ -221,6 +223,14 @@ net.createServer((s) => {
         const tell = (): void => gmcp('Group.Update', { id: m.id, room: map.names[m.at], mapid: map.serverId[m.at] });
         clearInterval(m.walks);
         if (more[1] === 'gone') return mates.delete(more[0]!), gmcp('Group.Remove', m.id), say(`${more[0]} leaves the group.`);
+        // (As MUME does: one who leaves, dies or logs out is a bare `Group.Remove`; back again they have another id.)
+        if (more[1] === 'back') return (m.id = nextId++), gmcp('Group.Add', member(more[0]!, m)), say(`${more[0]} is with you again.`);
+        if (more[1] === 'away') return gmcp('Group.Remove', m.id), say('');
+        if (more[1] === 'renamed') {
+          mates.delete(more[0]!);
+          mates.set(more[2]!, m);
+          return gmcp('Group.Update', { id: m.id, name: more[2] }), say('');
+        }
         if (more[1] === 'nowhere') return gmcp('Group.Update', { id: m.id, room: 'A Strange Place', mapid: 99999999 }), say('');
         if (more[1] === 'goto') {
           const to = more.slice(2).join(' ').toLowerCase();
@@ -273,6 +283,8 @@ net.createServer((s) => {
         return gmcp('Char.Vitals', { position: 'stunned' }), say("You're stunned.");
       case 'stand':
         return gmcp('Char.Vitals', { position: 'standing', opponent: null, hp: 240 }), say('You stand up.');
+      case 'cut':
+        return void s.destroy();
       case 'quit':
         return void s.end('Goodbye.\r\n');
       default:

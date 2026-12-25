@@ -15,6 +15,8 @@ export interface Around {
   dpr: number;
   s: number;
   tokens: readonly (readonly [x: number, y: number, reach: number])[];
+  /** The room (`SceneLabel.room`) of the one whom the view follows: the name there keeps its place over the token. */
+  led?: string;
 }
 
 interface Line {
@@ -66,7 +68,9 @@ export class GroupNames {
     }
     const high = (fm.lineHeight + 1) / e.dpr;
     const said: { text: string; l: number; t: number; r: number; b: number }[] = [];
-    for (const list of blocks.values()) {
+    const led = `g${e.led ?? ''}`;
+    const mine = blocks.get(led);
+    for (const [room, list] of mine ? new Map([[led, mine], ...blocks]) : blocks) {
       const all = list.map((t) => this.line(fm, e.dpr, t));
       const first = list[0]!;
       const wide = Math.max(...all.map((q) => q.w));
@@ -82,7 +86,7 @@ export class GroupNames {
       };
       const key = list.map((t) => t.text).join('|');
       const had = this.stood.get(key);
-      let k = had !== undefined && fits(had) ? had : SIDES.findIndex((_, i) => fits(i));
+      let k = room === led ? 0 : had !== undefined && fits(had) ? had : SIDES.findIndex((_, i) => fits(i));
       if (k < 0) k = 0;
       if (this.stood.size > 200) this.stood.clear();
       this.stood.set(key, k);

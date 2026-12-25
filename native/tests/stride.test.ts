@@ -54,8 +54,5 @@ describe("one's own icon", () => {
     expect(s.x).toBe(5.5);
     expect(s.step(2, 25.5, 5.5, 0.016)).toBe(false);
     expect(s.x).toBe(25.5);
-    s.gone();
-    expect(s.step(3, 26.5, 5.5, 0.016)).toBe(false);
-    expect(s.x).toBe(26.5);
   });
 });

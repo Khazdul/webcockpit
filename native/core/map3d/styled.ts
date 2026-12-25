@@ -24,7 +24,6 @@ import { Fade, type GL, Program, Stage } from './gl';
 import { HOLD_MS, OVER_MS, overAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
-import { Stride } from './stride';
 import { underSky } from './open-sky';
 import { Auto, LEVEL_NAMES, type LevelName, type Quality, SLOW, fineOf, levelAt } from './levels';
 import { LightNow, NOON, type SkyNow, mistShown, skyAt } from './light';
@@ -115,8 +114,6 @@ export class StyledRenderer implements Renderer {
   private stage: Stage | null = null;
   /** When the last picture was to be seen (Beat.seen). */
   private seen = -Infinity;
-  /** One's own icon. */
-  private readonly stride = new Stride();
   /** The room whose box is open (Frame.over). */
   private over = -1;
   /** The same, also when it is in the fog: its ground is lit. */
@@ -338,8 +335,17 @@ export class StyledRenderer implements Renderer {
   }
   /** The picture of `view` as it is seen now, to fade from. */
   private keep(view: View): void {
+    // (With everyone where they stood in it: one who is followed is not gone from it before it goes.)
+    const { scene, was } = this;
+    const then = was.room !== null && scene.room !== null;
+    if (then) {
+      this.show(was);
+      this.kept = { led: this.wasLed };
+    }
     if (this.on) this.draw(view);
     else this.renderFlat(view);
+    if (then) this.show(scene);
+    this.kept = null;
     const seen = this.fadeSeen();
     if (seen > 0) this.fade?.draw(seen);
     (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h);
@@ -471,6 +477,7 @@ export class StyledRenderer implements Renderer {
   };
 
   setMap(map: MapData | null): void {
+    this.was = EMPTY_SCENE;
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
@@ -486,6 +493,19 @@ export class StyledRenderer implements Renderer {
     this.flat.resize(w, h, dpr);
     this.size = { w: Math.max(1, w), h: Math.max(1, h), dpr: dpr > 0 ? dpr : 1 };
     this.cam.resize(w / this.size.dpr, h / this.size.dpr, this.size.dpr);
+  }
+  /** The scene of the last picture. */
+  private was: Scene = EMPTY_SCENE;
+  private wasLed: number | null = null;
+  /** Set while the picture that fades is drawn: whom the view followed in it. */
+  private kept: { led: number | null } | null = null;
+  /** The room of the one whom the view follows. */
+  private get led(): number | null {
+    return this.kept ? this.kept.led : (this.h.led?.() ?? null);
+  }
+  private show(scene: Scene): void {
+    this.scene = scene;
+    if (!this.on) this.flat.setScene(scene);
   }
   setScene(scene: Scene): void {
     this.scene = scene;
@@ -532,6 +552,7 @@ export class StyledRenderer implements Renderer {
     this.flat.still = this.still;
     this.flat.over = this.over;
     this.flat.shone = this.shone;
+    this.flat.led = this.led;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -602,6 +623,8 @@ export class StyledRenderer implements Renderer {
       }
       if (this.on) this.draw(view);
       else this.renderFlat(view);
+      this.was = this.scene;
+      this.wasLed = this.led;
       if (this.stands !== null) {
         const now = this.h.now();
         if (this.allThere || now - this.stands > HOLD_MS) this.stands = null;
@@ -656,19 +679,16 @@ export class StyledRenderer implements Renderer {
     cam.lift = style.lift?.(cam.scale) ?? 1;
     // (Nor when the view begins to move: at rest the pictures lie further apart than when it goes.)
     const go = this.moving ? by : Math.min(by, Math.max(this.beat.screen, this.beat.took) / 1000);
-    const { stride } = this;
-    const here = this.scene.room !== null && this.scene.room >= 0 && this.scene.room < world.map.roomCount ? this.scene.room : -1;
-    if (here < 0) stride.gone();
-    let on = here >= 0 && stride.step(here, world.map.x[here]! + 0.5, world.map.y[here]! + 0.5, go, this.still || this.fresh);
-    on = cam.step(view, go, this.still || this.fresh) || on;
+    const still = this.still || this.fresh;
+    let on = cam.step(view, go, still);
     this.fresh = false;
     const held = now - this.hand;
     this.moving = !this.still && (on || held < REST);
     const { moving } = this;
-    on = overlay.walk(this.scene, this.still ? 1 : go, cam.lift, stride) || on;
+    on = overlay.walk(this.scene, go, cam.lift, still) || on;
     on = this.tie(this.on!.name, dt) || on;
     // (The light is that of the place one looks at.)
-    const led = this.h.led?.() ?? null;
+    const led = this.led;
     const at = led ?? this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);
     const open = this.asked[0] === world && this.asked[1] === at ? this.open : at !== null && underSky(world, at);
@@ -735,7 +755,7 @@ export class StyledRenderer implements Renderer {
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
     overlay.symbols.hover = this.over;
-    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog);
+    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog, led ?? -1);
     this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

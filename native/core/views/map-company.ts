@@ -16,6 +16,8 @@ import { HOME_KEY } from './map-home';
 
 /** The arrow turns in such steps, degrees. */
 const TURN = 5;
+/** A plate goes no further than this at once, px. */
+const LEAP = 8;
 
 export interface CompanyAt {
   w: number;
@@ -33,13 +35,18 @@ export interface CompanyAt {
 export class CompanyView {
   private readonly parts = new Parts();
   private list: readonly Beacon[] = [];
+  /** Where each plate was drawn last. */
+  private readonly stood = new Map<number, { x: number; y: number }>();
   led: Led | null = null;
   private state: LedState = 'with';
 
-  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void; /** What the pointer rested on is gone. */ hush(): void }) {}
+  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void; /** What the pointer rested on is gone. */ hush(): void; wake(ms: number): void }) {}
 
   take(m: FromCompany): void {
-    if (m.t === 'beacons') this.list = m.list;
+    if (m.t === 'beacons') {
+      this.list = m.list;
+      if (m.cut) this.stood.clear();
+    }
     else {
       [this.led, this.state] = [m.led, m.state];
       this.env.changed();
@@ -50,9 +57,9 @@ export class CompanyView {
     this.list = [];
     if (this.led) this.take({ t: 'company', led: null, state: 'with' });
   }
-  /** Who the map goes with now; null: the player. */
+  /** Whom the map goes with now, though nobody knows where they are just then; null: the player. */
   get follows(): number | null {
-    return this.state === 'with' ? (this.led?.id ?? null) : null;
+    return this.state === 'left' ? null : (this.led?.id ?? null);
   }
   /** The pointer is on something of this. */
   static over(name: string | null): boolean {
@@ -68,6 +75,8 @@ export class CompanyView {
       const box = { x: 0, y: at.top, w: at.w, h: at.h - at.top };
       // (All that takes the pointer on the map lies there already.)
       const taken = [...at.taken.filter((q): q is Rect => !!q), ...s.hots.map((q) => ({ x: q.x * cell.w, y: q.y * cell.h, w: q.w * cell.w, h: q.h * cell.h }))];
+      // (Over the plates: one that slides past it goes under.)
+      let sign: Scene['above'][number] | null = null;
       if (this.led) {
         const { name, color } = this.led;
         const h = ui.signHeight(k);
@@ -81,13 +90,14 @@ export class CompanyView {
         for (const q of [...taken].sort((a, b) => a.y - b.y)) if (r.x < q.x + q.w + 5 && r.x + w + 5 > q.x && r.y < q.y + q.h + 5 && r.y + h + 5 > q.y && q.y + q.h + 5 + h <= at.h) r.y = Math.round(q.y + q.h + 5);
         const over = s.over === 'mate-end';
         const quiet = this.state !== 'with';
-        s.above.push({ ...this.parts.get('following', `${text}|${w}|${color}|${quiet}|${over}|${ink}`, () => ui.following(k, w, text, color, quiet, over)), at: { x: r.x, y: r.y } });
+        sign = { ...this.parts.get('following', `${text}|${w}|${color}|${quiet}|${over}|${ink}`, () => ui.following(k, w, text, color, quiet, over)), at: { x: r.x, y: r.y } };
         const x = 2 * em;
         s.spot(r.x, r.y, w - x, h, 'mate-sign', quiet ? `${long}. The map goes back to you in a moment.` : `The map goes where ${name} goes, also while you walk.`);
         s.spot(r.x + w - x, r.y, x, h, 'mate-end', `Back to your character${at.key ? ` (${HOME_KEY})` : ''}`, () => this.env.follow(null));
         taken.push(r);
       }
       this.plates(s, k, ink, box, taken);
+      if (sign) s.above.push(sign);
     }
     if (CompanyView.over(s.over) && !s.hots.some((q) => q.name === s.over)) this.env.hush();
     this.parts.sweep();
@@ -102,7 +112,18 @@ export class CompanyView {
     const brief = (): typeof whole => this.list.map((b) => ({ b, text: short.get(b.name)!, w: ui.plateWidth(k, short.get(b.name)!, b.up) }));
     let laid = layPlates(roomy(whole.map((q) => q.w), h, box) ? whole : brief(), h, box, taken);
     if (laid.length < whole.length) laid = layPlates(brief(), h, box, taken);
+    const { stood } = this;
+    for (const id of stood.keys()) if (!laid.some((p) => p.id === id)) stood.delete(id);
     for (const p of laid) {
+      // (Pushed aside by something, it slides there: it follows the picture, but does not leap.)
+      const was = stood.get(p.id);
+      const far = was ? Math.hypot(p.x - was.x, p.y - was.y) : 0;
+      if (was && far > LEAP) {
+        const by = Math.max(LEAP, far * 0.3) / far;
+        [p.x, p.y] = [Math.round(was.x + (p.x - was.x) * by), Math.round(was.y + (p.y - was.y) * by)];
+        this.env.wake(16);
+      }
+      stood.set(p.id, { x: p.x, y: p.y });
       const b = this.list.find((q) => q.id === p.id)!;
       const name = `mate-${b.id}`;
       const over = s.over === name;
