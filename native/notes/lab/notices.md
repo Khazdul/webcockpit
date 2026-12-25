@@ -55,6 +55,8 @@ Notices on Windows and macOS.
 - Mapper: three pages under the tab (`MAP_PAGES`, `mapper-rows.ts`), the same in the Map pane's Gear. Map: the style on four pictures, Landscape first
   (`app/pictures/map-*.jpg`, 480 x 300, drawn by `tools/map3d/look.mjs`, in the program as `style:<name>`), fog, and all that is changed often.
   Layers. Tiles and file: what one sets once. A popup opens on Map. What the chosen style does not use is pale, not away: nothing jumps.
+  Whether the map shows at all is said in the panes' menu and by `#panes map`, not here. A row whose name does not fit beside its control has the control
+  under it, over all of the width (`Pen.setting`; `popup-rows.test.ts` looks at every popup at five sizes of text and three widths).
 - The popup is never higher than in `main` at be9960d6 (777 px at 1716 x 1056 and 1400 x 860, 560 at 900 x 600): a test holds it (`settings-popup.test.ts`).
   Before the pages it was 878, 820 and 560. A new row goes on the page where it belongs, and the test says when there is no room.
 - Landscape is the default (`core/lab.ts`); a style that is in `lab.json` stays. When a look throws, made or drawn, the flat map is there and the text says so

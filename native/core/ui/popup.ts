@@ -75,7 +75,7 @@ export class Pen {
   listAt: Rect | null = null;
   /** The next free place. */
   y: number;
-  constructor(readonly s: Svg, readonly p: Popup, readonly at: Rect, readonly em: number, readonly sf: SurfaceColors, readonly light: boolean) {
+  constructor(public s: Svg, readonly p: Popup, readonly at: Rect, readonly em: number, readonly sf: SurfaceColors, readonly light: boolean) {
     this.y = at.y;
   }
   e = (n: number): number => n * this.em;
@@ -133,6 +133,26 @@ export class Pen {
     this.ring(id, r);
   }
 
+  /** The control being drawn stands under its name, in a row so wide, px; 0: beside it. */
+  private spread = 0;
+  /** What a row's control takes from its right end and from its middle down, px. It is drawn on nothing for it. */
+  private sizeOf(ctl: (x: number, mid: number) => void): { w: number; under: number } {
+    const own = { s: this.s, listAt: this.listAt, y: this.y };
+    const [c, h, o] = [this.controls.length, this.hots.length, this.over.length];
+    this.s = new Svg(own.s.area);
+    ctl(0, 0);
+    const all = [...this.controls.splice(c), ...this.hots.splice(h)].map((q) => q.rect);
+    this.over.length = o;
+    Object.assign(this, own);
+    return { w: -Math.min(0, ...all.map((r) => r.x)), under: Math.max(0, ...all.map((r) => r.y + r.h)) };
+  }
+  /** Draws it under its name: a row of buttons over all of the width, the rest at the right. */
+  private beneath(ctl: (x: number, mid: number) => void, right: number, mid: number, room: number): void {
+    this.spread = room;
+    ctl(right, mid);
+    this.spread = 0;
+  }
+
   /** How wide a segmented control is. */
   segments(options: readonly { label: string }[]): number {
     return options.reduce((w, o, i) => w + width(this.font(), o.label) + 2 * this.e(0.77) + (i ? 1 : 0), 2);
@@ -140,8 +160,14 @@ export class Pen {
   segmented<T>(id: string, x: number, mid: number, options: readonly Option<T>[], value: T, set: (v: T) => void, whole = 0): void {
     const { e, sf } = this;
     const f = this.font();
-    // (`whole`: as wide as that, shared alike.)
-    const wide = options.map((o, i) => (whole ? (whole - 2) / options.length : width(f, o.label) + 2 * e(0.77) + (i ? 1 : 0)));
+    // `whole`: as wide as that, shared alike. Under its name (`spread`) it has the row's width too, and each what its word
+    // needs: with less air about them, then in smaller letters, where that is narrow.
+    const names = options.map((o) => width(f, o.label));
+    const [sum, n] = [names.reduce((q, w) => q + w, 0), options.length];
+    const to = this.spread - 1 - n;
+    const air = this.spread ? Math.max(e(0.3), (to - sum) / (2 * n)) : e(0.77);
+    const k = this.spread ? Math.min(1, (to - 2 * n * air) / sum) : 1;
+    const wide = names.map((w, i) => (whole ? (whole - 2) / n : w * k + 2 * air + (i ? 1 : 0)));
     const h = e(1.69);
     const r = { x: x - wide.reduce((a, b) => a + b, 0) - 2, y: mid - h / 2 - 1, w: wide.reduce((a, b) => a + b, 0) + 2, h: h + 2 };
     const at = options.findIndex((o) => o.value === value);
@@ -152,8 +178,8 @@ export class Pen {
         const hot = this.hot(`${id}-${i}`);
         if (i === at || hot) this.s.box(cell, { fill: [i === at ? sf.raised : sf.hover] });
         if (i) this.s.box({ ...cell, w: 1 }, { fill: [sf.border] });
-        const pad = whole ? (cell.w - width(f, o.label)) / 2 : (i ? 1 : 0) + e(0.77);
-        this.text(cell.x + pad, cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim);
+        const pad = whole ? (cell.w - names[i]!) / 2 : (i ? 1 : 0) + air;
+        this.text(cell.x + pad, cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim, { k });
         sx += wide[i]!;
       });
     }, 3);
@@ -278,13 +304,13 @@ export class Pen {
   }
   /**
    * A row of a pane's own settings: label and help in the middle of its
-   * height, the control, `cw` px wide, right of them. `wrap`: one that
-   * leaves the label less than 9 em goes under it.
+   * height, the control, `cw` px wide, right of them. A row of buttons that the
+   * label does not fit beside goes under it. `wrap`: all that leaves the label less than 9 em does.
    */
   line(label: string, cw: number, ctl: (x: number, mid: number) => void, o: { help?: string; wrap?: boolean; dim?: boolean } = {}): void {
     const { e, sf, at } = this;
     const [x, right, gap, k] = [at.x + e(1.077), at.x + at.w - e(1.077), e(0.92), 0.846];
-    const under = !!o.wrap && e(9.1) + gap + cw > right - x;
+    const under = cw > right - x - gap - (o.wrap ? e(9.1) : cw > e(4) ? width(this.font(), label) : 0);
     const max = under ? right - x : right - x - cw - gap;
     const pad = o.wrap ? e(0.2) : 0;
     const names = wrap(this.font(), label, max);
@@ -304,34 +330,77 @@ export class Pen {
       y += e(1.27 * k);
     }
     const mid = under ? this.y + (h + high) / 2 - ch / 2 : this.y + h / 2;
-    if (o.dim) this.s.group('opacity="0.55"', () => ctl(right, mid));
-    else ctl(right, mid);
+    const draw = (): void => (under ? this.beneath(ctl, right, mid, right - x) : ctl(right, mid));
+    if (o.dim) this.s.group('opacity="0.55"', draw);
+    else draw();
     this.y += h;
   }
-  /** A setting's row (`.wc-ck-row`): label and help on the left, the control's right end and middle to `ctl`. */
+  /**
+   * A setting's row (`.wc-ck-row`): label and help on the left, the control's right end and middle to `ctl`. A control
+   * that the label does not fit beside goes under it.
+   */
   setting(label: string, ctl: (x: number, mid: number) => void, o: { help?: string; helpColor?: string; high?: number; from?: number; wide?: number } = {}): void {
     const { e, sf } = this;
     const x = (o.from ?? this.at.x) + e(1.077);
     const right = (o.from ?? this.at.x) + (o.wide ?? this.at.w) - e(1.077);
-    const color = mix(sf.dim, sf.fg, 0.3);
+    const [room, gap, k] = [right - x, e(0.92), 0.846];
+    const name = (y: number, h: number): void => void this.text(x, y, h, label, mix(sf.dim, sf.fg, 0.3), { max: room });
+    const help = (y: number, lines: readonly string[]): number => {
+      for (const l of lines) {
+        this.text(x, y, e(1.27 * k), l, o.helpColor ?? sf.faint, { k });
+        y += e(1.27 * k);
+      }
+      return y;
+    };
+    const said = (w: number): string[] => (o.help ? wrap(this.font(k), o.help, w, true) : []);
+    const { w, under } = this.sizeOf(ctl);
+    if (width(this.font(), label) + gap + w > room + 0.5) {
+      const top = this.y + e(0.46);
+      name(top, e(LINE));
+      const ch = Math.max(e(1.69) + 2, 2 * under);
+      const mid = top + e(LINE + 0.31) + ch / 2;
+      this.beneath(ctl, right, mid, room);
+      const end = Math.max(mid + ch / 2, mid + under);
+      this.y = (o.help ? help(end + e(0.2), said(room)) : end) + e(0.46);
+      return;
+    }
     if (o.help === undefined) {
       const h = e(2.46);
-      this.text(x, this.y, h, label, color);
+      name(this.y, h);
       ctl(right, this.y + h / 2);
       this.y += h;
       return;
     }
-    // Top-aligned, with a line of help.
+    // Top-aligned, with help under the name: beside the control, or under it too where that saves a line.
     const top = this.y + e(0.54);
-    this.text(x, top + e(0.3), e(LINE), label, color);
-    let hy = top + e(0.3 + LINE) + 2;
-    const k = 0.846;
-    for (const l of wrap(this.font(k), o.help, right - x - e(o.high ? 15.5 : 5))) {
-      this.text(x, hy, e(1.27 * k), l, o.helpColor ?? sf.faint, { k });
-      hy += e(1.27 * k);
-    }
-    ctl(right, top + e(1.846) / 2);
-    this.y = Math.max(hy, top + e(o.high ?? 1.846)) + e(0.54);
+    const mid = top + e(1.846) / 2;
+    name(top + e(0.3), e(LINE));
+    const [beside, over] = [said(room - w - gap), said(room)];
+    const long = !o.high && over.length < beside.length;
+    const hy = Math.max(top + e(0.3 + LINE) + 2, long ? mid + under + e(0.1) : 0);
+    const end = help(hy, long ? over : beside);
+    ctl(right, mid);
+    this.y = Math.max(end, top + e(o.high ?? 1.846)) + e(0.54);
+  }
+  /** Switches beside each other, as many in a row as have air between them, in columns. */
+  switches(all: readonly { label: string; id: string; on: boolean; set(on: boolean): void }[]): void {
+    const { e, at } = this;
+    const own = all.map((q) => width(this.font(), q.label) + e(0.92 + 2));
+    const [room, air] = [at.w - 2 * e(1.077), e(2)];
+    const row = (of: typeof all, wide: readonly number[], gap: number): void => {
+      const { y } = this;
+      let x = at.x;
+      of.forEach((q, i) => {
+        this.y = y;
+        this.setting(q.label, (r, m) => this.toggle(q.id, r, m, q.on, q.set), { from: x, wide: wide[i]! + 2 * e(1.077) });
+        x += wide[i]! + gap;
+      });
+    };
+    const more = (room - own.reduce((w, v) => w + v, 0)) / (all.length - 1);
+    const half = (room - air) / 2;
+    if (all.length > 2 && more >= air) row(all, own, more);
+    else if (own.every((w) => w <= half)) for (let i = 0; i < all.length; i += 2) row(all.slice(i, i + 2), [half, half], air);
+    else for (const q of all) row([q], [room], 0);
   }
 }
 

@@ -253,7 +253,7 @@ export class Menus {
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on), () => (ui.clear(), this.scripts())));
-    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files, h.events, this.update.able ? { get: h.updates.get, set: (on) => (h.updates.set(on), this.update.turned()) } : null));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.files, h.events, this.update.able ? { get: h.updates.get, set: (on) => (h.updates.set(on), this.update.turned()) } : null));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
       this.exit({

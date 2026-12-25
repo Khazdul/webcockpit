@@ -11,7 +11,6 @@ import { TILESET_CARDS, chooseTileset, tilesetChoice, tilesetPreviewPath } from 
 import type { SettingsStore } from '../../../src/settings/store';
 import type { MapHoverMode, MapHoverSize } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
-import type { Cockpit } from '../cockpit';
 import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
 import type { MapFiles } from '../map-files';
@@ -55,10 +54,10 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
 const FINE: readonly Option<Quality>[] = QUALITIES.map((value) => ({ value, label: titled(value) }));
 const FINE_IS: Readonly<Record<LevelName, string>> = {
   low: 'Light on the graphics card and the battery',
-  medium: 'A little softer on a large map. Not calmer on battery',
-  high: 'What Auto begins with. Not calmer on battery',
-  max: 'Wants a strong graphics card. Not calmer on battery',
-  extreme: 'Only for a desktop with a very strong graphics card',
+  medium: 'Softer than High. Keeps this level, on battery too',
+  high: 'Keeps this level, on battery too',
+  max: 'For a good gaming computer',
+  extreme: 'For a desktop with a very strong card',
 };
 
 /** What is changed often is on the first page; what one sets once, on the others. */
@@ -68,12 +67,12 @@ export type MapPage = (typeof MAP_PAGES)[number];
 const shown = new WeakMap<Popup, MapPage>();
 
 /** `only`: that page, to measure by. */
-export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles, only?: MapPage): void {
+export function mapperRows(p: Pen, store: SettingsStore, files: MapFiles, only?: MapPage): void {
   const page = only ?? shown.get(p.p) ?? 'map';
   pageTabs(p, page);
   if (page === 'layers') layersPage(p);
   else if (page === 'tiles') tilesPage(p, store, files);
-  else mapPage(p, store, cockpit);
+  else mapPage(p, store);
 }
 
 /** The pages' names over all of the width. */
@@ -103,9 +102,7 @@ function pageTabs(p: Pen, page: MapPage): void {
   p.y = box.y + box.h + e(0.62);
 }
 
-/** Where three switches beside each other begin, by what their names need. */
-const THREE = [0, 0.3, 0.7, 1];
-function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
+function mapPage(p: Pen, store: SettingsStore): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
   const { style, search, pins, grid, grey, connections, quality, auto } = lab.get().map;
@@ -117,22 +114,17 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
-  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `As this graphics card bears: ${titled(auto)} now. Calmer on battery` : FINE_IS[quality] }));
-  pale(p, style !== 'land' && style !== 'parchment', () => {
-    const { y } = p;
-    p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });
-    p.y = y;
-    p.setting('Grey empty land', (x, v) => p.toggle('map-grey', x, v, grey, (on) => (lab.update({ map: { grey: on } }), p.p.ui.changed())), { from: at.x + at.w * 0.4, wide: at.w * 0.6 });
-  });
+  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `Set by your graphics card: ${titled(auto)} now. Calmer on battery` : FINE_IS[quality] }));
+  const kept = (map: Parameters<typeof lab.update>[0]['map']): void => (lab.update({ map }), p.p.ui.changed());
+  pale(p, style !== 'land' && style !== 'parchment', () => p.switches([
+    { label: 'Room grid', id: 'map-grid', on: grid, set: (grid) => kept({ grid }) },
+    { label: 'Grey empty land', id: 'map-grey', on: grey, set: (grey) => kept({ grey }) },
+  ]));
   p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
-  const row = p.y;
-  const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {
-    p.y = row;
-    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + THREE[i]! * at.w, wide: (THREE[i + 1]! - THREE[i]!) * at.w });
-  };
-  toggle(0, 'Map pane', 'map', cockpit.isOn('map'), (on) => cockpit.setOn('map', on));
-  toggle(1, 'Search button', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
-  toggle(2, 'My pins', 'map-pins', pins, (on) => (lab.update({ map: { pins: on } }), p.p.ui.changed()));
+  p.switches([
+    { label: 'Search button', id: 'map-search', on: search, set: (search) => kept({ search }) },
+    { label: 'My pins', id: 'map-pins', on: pins, set: (pins) => kept({ pins }) },
+  ]);
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
   p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));
