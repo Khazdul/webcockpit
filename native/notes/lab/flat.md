@@ -44,3 +44,5 @@ On mains, 2026-12-25, 2400 x 1600 device px, three rounds by turns against nativ
 with the card waited for. Ten cases (drag and zoom; Bree near and at 14 px, the maze, a cave, all of the land): median 2.6 before, 3.4 now; the worst
 picture 14.4 and 16.1. The machine was not quite still (the same case differs by up to three times between rounds), so only the sum says something.
 At rest no pictures are asked for; the first room with signs asks for one more when their picture has come. Once per map: about 45 ms to lay out crowds and names.
+
+Cost of the four rounds, a picture's time on the card and all (base, new, turn about, one series): the ten views gave 3.45 and 3.95 ms at the median. A test for door names was then left out where none may show, and the four views that had differed most gave 3.5 and 3.2 ms (worst 8.5 and 7.8). The spread between two runs of one build is as large as the difference.
