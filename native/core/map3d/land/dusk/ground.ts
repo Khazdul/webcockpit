@@ -3,6 +3,7 @@
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
 import { DUSK_GLSL } from './glsl';
+import { DUG_AT_GLSL } from './sight';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
@@ -25,6 +26,7 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${glsl.LINES}
+${DUG_AT_GLSL}
 in vec3 vP;
 out vec4 o;
 
@@ -64,12 +66,17 @@ void main() {
   ivec4 k = ivec4(texelFetch(uCells, ci, 0) * 255.0 + 0.5);
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
+  // How far the rock is open here: only one's own cave is.
+  float dug = k.b == 3 || k.b == 5 ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
-  if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
+  bool earth = k.b == 5;
+  if (k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
-  if (k.b == 3 && uCave < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  if (k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  // (No grass grows on a floor that has earth over it.)
+  if (earth && k.b == 3) a = mix(vec3(0.105, 0.092, 0.076), vec3(0.215, 0.192, 0.160), d1.b * 0.5 + d2.b * 0.5);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
@@ -151,7 +158,7 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  if (k.b == 3 && uCave < 0.99) {
+  if (k.b == 3 && dug < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = 0.22 * odd.x * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
@@ -200,7 +207,7 @@ void main() {
     }
     // A lake in the rock: black and still, with a shore of its own.
     float mere = 0.0;
-    if (uCave > 0.01) {
+    if (dug > 0.01) {
       vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.30 + (d1.rg - 0.5) * 0.35, u = smoothstep(0.1, 0.9, fract(q));
       ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
       vec4 w;
@@ -209,7 +216,7 @@ void main() {
       a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
     }
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
-    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), uCave);
+    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
@@ -220,7 +227,7 @@ void main() {
       vec3 w = vec3(0.016, 0.040, 0.048) * (l + lantern(vP, wn) * 1.6) + vec3(0.075, 0.100, 0.125) * smoothstep(0.35, 0.8, above) * (0.35 + 1.6 * pow(1.0 - max(0.0, dot(wn, v)), 3.0));
       w += vec3(2.2, 1.1, 0.42) * uLantern.w * pow(max(0.0, dot(wn, normalize(d / max(r, 1e-3) + v))), 90.0) * smoothstep(6.0, 0.5, r);
       w += vec3(0.10, 0.12, 0.14) * smoothstep(0.62, 0.51, mere) * (0.4 + 0.6 * d3.b); // a pale line where it laps
-      col = mix(col, w, smoothstep(0.47, 0.53, mere) * uCave);
+      col = mix(col, w, smoothstep(0.47, 0.53, mere) * dug);
     }
   } else {
     vec3 bare = n;
