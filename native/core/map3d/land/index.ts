@@ -757,8 +757,10 @@ class Land implements Style {
       this.sprays.set(of, texture(gl, { w: SPRAY, h: SPRAY, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: yield* sprayOf(of), mips: true }));
       yield;
     }
+    // (What is leaves or threads only comes with the other leaves.)
+    const from = this.level.leafy * this.level.far, webs = { plain: from, far: from, none: from };
     for (const [kind, { data, start }] of land.things) {
-      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, of[kind], data, start, crowns[kind] && onHeart(crowns[kind], of[kind][0], kind === 'pine')));
+      if (data.length) this.made.set(kind, new Things(HOW[kind][0], HOW[kind][1] === STEPS.web ? webs : HOW[kind][1], gl, of[kind], data, start, crowns[kind] && onHeart(crowns[kind], of[kind][0], kind === 'pine')));
       yield;
     }
     part('stairs, ties, layer');
@@ -854,7 +856,7 @@ class Land implements Style {
       // (Never finer than what is drawn, or the land throws shadows on itself.)
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), darkOf, blocks.patches(all.blocks, null));
       for (const [kind, t] of this.made) {
-        if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
+        if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web' || kind === 'bower') continue;
         // (They stand as their trees do in this picture.)
         this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.backs(!OPEN.has(kind));
