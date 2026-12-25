@@ -189,3 +189,5 @@ two rounds, the last cut short): farmland 16.2 -> 17.1 ms, the Redhorn pass 16.2
   66 ms, and where nothing else moves they stand still.
 - Towns' streets are paved from side to side; the trodden road there is only a
   shade now.
+- Cost at rest, Bree at the opening zoom, 3456 x 2160, on mains, two runs each: 20 pictures a second before and after; busy 34-35 %
+  before, 36-37 % after; a picture of the air 3.0 -> 3.1-3.2 ms. (An earlier series was too noisy to say: 26-30 before, 35 after.)
