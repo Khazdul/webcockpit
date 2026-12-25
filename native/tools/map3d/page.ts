@@ -37,6 +37,11 @@ const drawing: Drawing = (svg, w, h) => {
   const sign = signs.get(svg);
   if (sign) pad.drawImage(sign, 0, 0, w, h);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  for (const t of doc.querySelectorAll('rect')) {
+    const [x, y, u, v] = ['x', 'y', 'width', 'height'].map((n) => Number(t.getAttribute(n))) as [number, number, number, number];
+    pad.fillStyle = t.getAttribute('fill')!;
+    pad.fillRect(x, y, u, v);
+  }
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
     pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
@@ -87,7 +92,15 @@ function frame(f: Film, i: number): string {
   const t = i / (f.fps ?? 30);
   tick = reel.from + (f.from ?? 60) * 1000 + t * 1000;
   r.still = false;
-  if (f.unroll && i === 0) (r as unknown as { on: { style: { began?: number } } }).on.style.began = tick / 1000;
+  if (f.unroll && i === 0) {
+    const { style } = (r as unknown as { on: { style: { began?: number; draw(q: { time: number }): number } } }).on;
+    const { draw } = style;
+    style.draw = (q) => {
+      style.began = q.time;
+      style.draw = draw;
+      return style.draw(q);
+    };
+  }
   if (f.sky) {
     const k = Math.max(0, f.sky.findLastIndex(([at]) => at <= t));
     const [a, b] = [f.sky[k]!, f.sky[k + 1] ?? f.sky[k]!];
