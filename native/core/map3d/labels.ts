@@ -497,7 +497,9 @@ void main() {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             const [up, side] = [w.h / dpr + 1, hw + 14];
-            const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2], [0, -1.5 * up], [0, 1.5 * up]] as const;
+            const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2], [0, -1.5 * up], [0, 1.5 * up], [0, -2.2 * up], [0, 2.2 * up], [0, -3 * up], [0, 3 * up], [0, -4 * up], [0, 4 * up], [0, -5 * up], [0, 5 * up]] as const;
+            // (Further off only where that is still by the place: a town among its signs has its name at its edge.)
+            const by = (i: number): boolean => i < 11 || (n.rank <= 10 && Math.abs(places[i]![1]) < 6 * s);
             const own = p;
             if (!great || this.fit) p = { ...p, x: inside(p.x, hw - 4, 0, cam.w), y: inside(p.y, hh - 2, 0, cam.h) };
             const { x, y } = p;
@@ -508,7 +510,7 @@ void main() {
               return Math.abs(inside(u, rx, edge[0], edge[2]) - u) < 0.01 && Math.abs(inside(v, ry, edge[1], edge[3]) - v) < 0.01;
             };
             const whole = (i: number): boolean => (great && !this.fit) || ((great || Math.abs(x + places[i]![0] - own.x) < Math.max(SLIDE, places[i]![0] && side + 1)) && Math.abs(x + places[i]![0] - cam.w / 2) <= cam.w / 2 - hw + 5 && Math.abs(y + places[i]![1] - cam.h / 2) <= cam.h / 2 - hh + 1);
-            const free = (i: number, air: number): boolean => onIt(i) && whole(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
+            const free = (i: number, air: number): boolean => by(i) && onIt(i) && whole(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
             // (Where it stood it stays as long as it can: nothing jumps about as one turns.)
             const at = free(0, 8) ? 0 : had && free(k, -2) ? k : places.findIndex((_, i) => free(i, had ? 2 : 1));
             if (at >= 0) {
