@@ -528,7 +528,7 @@ void main() {
   }
 
   /** In front of all: tokens, names, arrows to what is outside, the compass. The map's own picture is bound. True: something moves. */
-  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number; hides?(room: number): boolean } | null = null): boolean {
+  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number; hides?(room: number): boolean } | null = null, led = -1): boolean {
     const o = this.world;
     const { gl } = this;
     const c = this.counts;
@@ -574,7 +574,7 @@ void main() {
     const arrows: { x: number; y: number; color: number; a: number }[] = [];
     const moved = apart([...rooms.values()].map((q) => ({ p: cam.project(q.x, q.y, q.z), still: q.you })), (d) => tokenRoom(cam.scaleAt(d)));
     let i = 0;
-    for (const q of rooms.values()) {
+    for (const [room, q] of rooms) {
       const p = moved[i++]!;
       if (!p || p.x < 4 || p.y < 4 || p.x > cam.w - 4 || p.y > cam.h - 4) {
         continue; // (The pane points to them: ../beacons.ts.)
@@ -601,7 +601,7 @@ void main() {
         k.x = p.x + (k.x - 0.5) * s;
         k.y = p.y - lift - (k.y - 0.5) * s;
       }
-      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone', r: s * 0.36 }));
+      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone', r: s * 0.36, still: room === led }));
     }
     for (const m of scene.marks ?? []) {
       if (m.alpha <= 0.01) continue;

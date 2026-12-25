@@ -174,7 +174,7 @@ guide.under = (x, y, w, h) => {
 };
 guide.hides = (room) => fog.hides(room);
 guide.lens = () => styled?.lens ?? null;
-guide.over = (view) => styled?.leap(view);
+guide.over = (view) => (guide.company.leapt(), styled?.leap(view));
 guide.company.scene = () => styled?.drawn ?? null;
 guide.company.outside = () => styled?.lens?.outside ?? outsideFlat(core.view, ...guide.sides);
 

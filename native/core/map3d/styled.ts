@@ -335,8 +335,13 @@ export class StyledRenderer implements Renderer {
   }
   /** The picture of `view` as it is seen now, to fade from. */
   private keep(view: View): void {
+    // (With everyone where they stood in it: one who is followed is not gone from it before it goes.)
+    const { scene, was } = this;
+    const then = was.room !== null && scene.room !== null;
+    if (then) this.show(was);
     if (this.on) this.draw(view);
     else this.renderFlat(view);
+    if (then) this.show(scene);
     const seen = this.fadeSeen();
     if (seen > 0) this.fade?.draw(seen);
     (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h);
@@ -475,6 +480,7 @@ export class StyledRenderer implements Renderer {
   };
 
   setMap(map: MapData | null): void {
+    this.was = EMPTY_SCENE;
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
@@ -490,6 +496,12 @@ export class StyledRenderer implements Renderer {
     this.flat.resize(w, h, dpr);
     this.size = { w: Math.max(1, w), h: Math.max(1, h), dpr: dpr > 0 ? dpr : 1 };
     this.cam.resize(w / this.size.dpr, h / this.size.dpr, this.size.dpr);
+  }
+  /** The scene of the last picture. */
+  private was: Scene = EMPTY_SCENE;
+  private show(scene: Scene): void {
+    this.scene = scene;
+    if (!this.on) this.flat.setScene(scene);
   }
   setScene(scene: Scene): void {
     if (scene.room !== this.scene.room) this.over = -1;
@@ -535,6 +547,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setTies(this.ties, view.layer);
     this.flat.still = this.still;
     this.flat.over = this.over;
+    this.flat.led = this.h.led?.() ?? null;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -605,6 +618,7 @@ export class StyledRenderer implements Renderer {
       }
       if (this.on) this.draw(view);
       else this.renderFlat(view);
+      this.was = this.scene;
       if (this.stands !== null) {
         const now = this.h.now();
         if (this.allThere || now - this.stands > HOLD_MS) this.stands = null;
@@ -737,7 +751,7 @@ export class StyledRenderer implements Renderer {
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
-    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog);
+    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog, led ?? -1);
     this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

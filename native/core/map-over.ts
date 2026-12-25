@@ -282,6 +282,8 @@ export class OverMap extends FlatMap {
   private own: Pick<Scene, 'route' | 'pins' | 'found' | 'kept' | 'spot' | 'room'> & Partial<Pick<Scene, 'members' | 'color'>> = { room: null };
   /** The room the mouse rests on; -1: none. */
   over = -1;
+  /** The room of the one whom the view follows; null: the player's own. */
+  led: number | null = null;
   private line: Prog | null = null;
   private sign: Prog | null = null;
   private ring: Prog | null = null;
@@ -310,7 +312,7 @@ export class OverMap extends FlatMap {
       });
       // (And the arrows at the edge.)
       for (const q of labels) if (q.edge) tokens.push([q.x, q.y, 14]);
-      this.called.lay(letters, s < 20 ? labels.map((q) => ({ ...q, up: Math.max(q.up, s / 2 + 4) })) : labels, { w, h, dpr: this.ratio, s, tokens }, out);
+      this.called.lay(letters, s < 20 ? labels.map((q) => ({ ...q, up: Math.max(q.up, s / 2 + 4) })) : labels, { w, h, dpr: this.ratio, s, tokens, ...(this.led === null ? {} : { led: [m.x[this.led], m.y[this.led], m.z[this.led]].join() }) }, out);
     };
   }
   private readonly called = new GroupNames();

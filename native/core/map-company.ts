@@ -6,6 +6,7 @@
 import { Screen } from '../../src/map/render/characters';
 import type { SceneMember } from '../../src/map/scene';
 import type { View } from '../../src/map/view';
+import { OVER_MS } from './map3d/leap';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 
 /** The player's own number here (the group's begin at 1). */
@@ -27,7 +28,7 @@ export interface Led { id: number; name: string; color: number }
 /** `with`: the view goes where they go. `left`: they are no longer in the group; `lost`: in no room that the map knows; the view stays a while, then goes home. */
 export type LedState = 'with' | 'left' | 'lost';
 export type ToCompany = { t: 'company'; id: number | null };
-export type FromCompany = { t: 'beacons'; list: Beacon[] } | { t: 'company'; led: Led | null; state: LedState };
+export type FromCompany = { t: 'beacons'; list: Beacon[]; /** The picture is another now: nothing glides there from where it stood. */ cut?: true } | { t: 'company'; led: Led | null; state: LedState };
 
 /** The view stays so long at the place of one who has left the group, or is somewhere the map does not know, ms. */
 export const LEFT_MS = 5000;
@@ -154,11 +155,16 @@ export class Company {
   private last = -Infinity;
   private later: ReturnType<typeof setTimeout> | null = null;
 
+  private until = -Infinity;
+  /** The picture fades over into another: the plates are that one's when most of it is there. */
+  leapt(): void {
+    this.until = this.now() + OVER_MS * 0.55;
+  }
   /** A picture has been drawn. */
   looked(): void {
     const now = this.now();
     if (this.later !== null) return;
-    const wait = this.last + TELL_MS - now;
+    const wait = Math.max(this.last + TELL_MS, this.until) - now;
     if (wait > 0) {
       this.later = setTimeout(() => ((this.later = null), this.looked()), wait);
       return;
@@ -168,7 +174,9 @@ export class Company {
     if (key === this.told) return;
     this.told = key;
     this.last = now;
-    this.post({ t: 'beacons', list });
+    const cut = this.until > -Infinity;
+    this.until = -Infinity;
+    this.post({ t: 'beacons', list, ...(cut ? { cut } : {}) });
   }
   beacons(): Beacon[] {
     const { map, view } = this.core;

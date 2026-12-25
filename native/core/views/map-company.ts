@@ -16,6 +16,8 @@ import { HOME_KEY } from './map-home';
 
 /** The arrow turns in such steps, degrees. */
 const TURN = 5;
+/** A plate goes no further than this at once, px. */
+const LEAP = 8;
 
 export interface CompanyAt {
   w: number;
@@ -33,13 +35,18 @@ export interface CompanyAt {
 export class CompanyView {
   private readonly parts = new Parts();
   private list: readonly Beacon[] = [];
+  /** Where each plate was drawn last. */
+  private readonly stood = new Map<number, { x: number; y: number }>();
   led: Led | null = null;
   private state: LedState = 'with';
 
-  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void; /** What the pointer rested on is gone. */ hush(): void }) {}
+  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void; /** What the pointer rested on is gone. */ hush(): void; wake(ms: number): void }) {}
 
   take(m: FromCompany): void {
-    if (m.t === 'beacons') this.list = m.list;
+    if (m.t === 'beacons') {
+      this.list = m.list;
+      if (m.cut) this.stood.clear();
+    }
     else {
       [this.led, this.state] = [m.led, m.state];
       this.env.changed();
@@ -102,7 +109,18 @@ export class CompanyView {
     const brief = (): typeof whole => this.list.map((b) => ({ b, text: short.get(b.name)!, w: ui.plateWidth(k, short.get(b.name)!, b.up) }));
     let laid = layPlates(roomy(whole.map((q) => q.w), h, box) ? whole : brief(), h, box, taken);
     if (laid.length < whole.length) laid = layPlates(brief(), h, box, taken);
+    const { stood } = this;
+    for (const id of stood.keys()) if (!laid.some((p) => p.id === id)) stood.delete(id);
     for (const p of laid) {
+      // (Pushed aside by something, it slides there: it follows the picture, but does not leap.)
+      const was = stood.get(p.id);
+      const far = was ? Math.hypot(p.x - was.x, p.y - was.y) : 0;
+      if (was && far > LEAP) {
+        const by = Math.max(LEAP, far * 0.3) / far;
+        [p.x, p.y] = [Math.round(was.x + (p.x - was.x) * by), Math.round(was.y + (p.y - was.y) * by)];
+        this.env.wake(16);
+      }
+      stood.set(p.id, { x: p.x, y: p.y });
       const b = this.list.find((q) => q.id === p.id)!;
       const name = `mate-${b.id}`;
       const over = s.over === name;
