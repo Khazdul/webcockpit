@@ -11,11 +11,12 @@ import type { Way } from '../stairs';
 import { T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
-import { deckAt } from './crossing';
+import { PIER_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
+import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
@@ -81,7 +82,7 @@ void main() {
   gl_Position = uView * vec4(vP, 1.0);
 }`;
 
-const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
+const thingVs = (how: 'stand' | 'drape', rough: boolean): string => /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
@@ -93,10 +94,13 @@ uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
 uniform vec2 uYou;
 uniform float uDug; // how high the walls of caves are
 ${GRID}
+uniform sampler2D uFar;
+${GREY_AT}
 ${RISEN}
 out vec3 vP;
 out vec3 vN;
 out float vHigh;
+flat out float vGrey;
 flat out vec2 vPart;
 flat out vec4 vSeed;
 out vec3 vLeaf; // on a card of leaves or needles: where, and which
@@ -115,6 +119,8 @@ void main() {
   float card = step(99.0, aPart) + step(399.0, aPart), on = aPart - (card > 1.5 ? 400.0 : 100.0);
   vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
   vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
+  // (All of a thing by where it stands: no tree is half grey.)
+  vGrey = uGrey > 0.0 ? greyAt(textureLod(uFar, (aI.xy - uGrid.xy) / uGrid.zw, 0.0).r * 32.0) : 0.0;
   vSeed = vec4(fract(aJ.z), fract(aI.xy * 7.31), 0.0);
   vec3 p = vec3(aI.xy + r, q.z);
   ${rough ? /* glsl */ `
@@ -128,8 +134,7 @@ void main() {
   p.z -= 0.3 * (1.0 - uDug); // (from outside there is no wall: the ground itself is the rock over it)
   p.z *= dressed + (1.0 - uDug) * (1.0 - dressed) + uDug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w > 0.2 && aJ.w < 0.3 ? p.z * uDug - 0.3 * (1.0 - uDug) : p.z; // a door in the rock' : ''}
-  // (Aloft, a bridge: its height goes with the land, and it slopes.)
-  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
+  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
   p.xy += sway * 0.05 * vec2(sin(uHow.z * 1.7 + aI.x * 1.3 + aI.y * 0.7), sin(uHow.z * 1.3 + aI.y * 1.1));
   if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
@@ -208,6 +213,9 @@ const vec3 TONE[26] = vec3[26](
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
 ${ENDED}
+${LINE_GLSL}
+${GREY_GLSL}
+flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
@@ -270,7 +278,7 @@ void main() {
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, uOutside);
   }
-  o = vec4(ended(col, vP), 1.0);
+  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * seenGrey(unseen(vP.xy)) : 0.0), 1.0);
 }`;
 /** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
 const STANDS = {
@@ -371,13 +379,12 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
   return texture(gl, { w: n, h: n, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d, mips: true, repeat: true });
 }
 
-type How = 'tree' | 'afloat' | 'door' | 'crag' | 'span';
+type How = 'tree' | 'afloat' | 'door' | 'crag';
 /** How each kind stands, and from where on it is plainer (rank.ts). */
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
-  boat: ['afloat', STEPS.small], ferry: ['afloat', STEPS.small], door: ['door', STEPS.small],
+  boat: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
-  bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
 };
 
 /** All of a kind: its three shapes, on one list of places. */
@@ -412,10 +419,10 @@ class Land implements Style {
   readonly look: Look = { plane: true };
   private readonly gl: GL;
   private readonly dusk: Dusk;
-  private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
   private readonly leaves: Program;
-  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
   readonly holes = true;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
@@ -437,6 +444,8 @@ class Land implements Style {
   private made = new Map<Kind, Things>();
   private work: Slow | null = null;
   private clock = 0;
+  /** How much of the grey over land without rooms (grey.ts) there is: it comes and goes softly. */
+  private grey = 1;
   /** `lift` of this frame. */
   private up = 1;
 
@@ -447,7 +456,7 @@ class Land implements Style {
     this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
-      crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
+      crag: new Program(gl, name, thingVs('drape', true), fs),
     });
     this.things = make(THING_FS.replace(CUT, ''), 'things');
     // (No leaves to cut out: `discard` keeps the card from leaving out what is hidden.)
@@ -471,6 +480,7 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
+    if (o && this.grown?.piers.has(room)) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
   };
@@ -481,7 +491,7 @@ class Land implements Style {
     const o = this.world;
     if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
     if (inRock(o.inside[w.room]!) && !this.grown.hole(w.room)) return this.dug < 0.5;
-    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
+    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room);
   };
   setWorld(o: World): void {
     this.clear();
@@ -510,7 +520,7 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
-    this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room), (w) => grown.hole(w.room));
+    this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
     this.layer.make(o);
@@ -538,6 +548,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
+    this.grey = greyNow(this.grey, f);
     const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     // (From under it or over it the land steps back as it does from a house.)
     const less = 1 - this.layer.step(f, now);
@@ -557,7 +568,7 @@ class Land implements Style {
     const giving = this.dusk.sight.step(o, this.grown!, open, cam.eye, f.dt);
     const within = this.dusk.sight.seen;
     const how = [open, 1, this.clock, 1] as const;
-    const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
+    const pick = (p: { stand: Program; drape: Program; crag: Program }, t: Things): Program => (t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     const near = px > 34;
     const what: View = { seen: view, px, css: cam.scale, light };
@@ -573,7 +584,7 @@ class Land implements Style {
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave)) continue;
-        setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
       this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
@@ -590,6 +601,7 @@ class Land implements Style {
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
+      setGrey(setLines(p, light), this.grey, light, this.weather.lying);
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
@@ -619,7 +631,7 @@ class Land implements Style {
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const ground = px > 40 ? this.dusk.ground : this.dusk.plain;
-    setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+    setGrid(this.dusk.dress(common(ground), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
     const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
@@ -641,7 +653,7 @@ class Land implements Style {
     f.ground();
     this.airy = this.weather.airy(f);
     // (A bird's every beat is not worth a picture where the land has stepped back.)
-    return this.layer.goes || giving ? 0 : Math.min(less < 1 ? Math.max(66, lives) : lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    return this.layer.goes || giving || this.grey !== (f.grey ? 1 : 0) ? 0 : Math.min(less < 1 ? Math.max(66, lives) : lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;

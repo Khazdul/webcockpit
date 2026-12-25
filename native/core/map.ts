@@ -28,8 +28,8 @@ type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'dr
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 /** The layers to light over the map, by id (map-layers.ts). */
 type Layers = { t: 'layers'; ids: string[] };
-/** Lines between the rooms on the landscape. */
-type Grid = { t: 'grid'; on: boolean };
+/** On the landscape: lines between the rooms; land without rooms greyed. */
+type Grid = { t: 'grid'; on: boolean; grey: boolean };
 /** Which connections each kind of map shows; the mouse has left the map. */
 type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
@@ -79,6 +79,7 @@ let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
 let grid = true;
+let grey = true;
 let ties: Record<MapStyle, Ties> = LAB.map.connections;
 /** Under what roof the character is. */
 let under: PlaceKind = 'unknown';
@@ -121,6 +122,7 @@ const core = new MapWorkerCore({
     });
     styled.setSky(sky);
     styled.setGrid(grid);
+    styled.setGrey(grey);
     styled.setTies(ties);
     styled.setUnder(under, lamp);
     styled.choose(look);
@@ -161,7 +163,7 @@ Object.assign(globalThis, {
     if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'ties') return (ties = m.modes), styled?.setTies(ties);
     if (m.t === 'away') return styled?.point(-1);
-    if (m.t === 'grid') return (grid = m.on), styled?.setGrid(grid);
+    if (m.t === 'grid') return (grid = m.on), (grey = m.grey), styled?.setGrid(grid), styled?.setGrey(grey);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));

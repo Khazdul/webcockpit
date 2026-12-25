@@ -19,7 +19,7 @@ const ALL = 74;
 /** So much of the disc's half width is the picture's half width: its shapes are round about, and fill the board. */
 const FILLS = 1.2;
 /** What each kind looks like, as the shader has it: its picture, disc, paint and accent. */
-const LOOKS = FLAGS.map((f) => {
+export const LOOKS = FLAGS.map((f) => {
   const b = BADGES[f];
   const at = SHAPE_AT[b.shape];
   return [at % ACROSS, Math.floor(at / ACROSS), ...discOf(b), ...paintOf(b), ...(b.accent ?? paintOf(b))];
@@ -27,6 +27,36 @@ const LOOKS = FLAGS.map((f) => {
 
 /** Ms the pen works at a time; the pause after it is a ms at least. */
 const WORK_MS = 2;
+
+/** The sheet of pictures, drawn a little at a time; null: `gone` came first. */
+export async function sheetOf(gl: GL, gone: () => boolean): Promise<WebGLTexture | null> {
+  const [w, h] = [CELL * ACROSS, CELL * DOWN];
+  const sheet = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
+  const steps = drawAll();
+  for (let done = false; !done; ) {
+    await new Promise((f) => setTimeout(f, 1));
+    if (gone()) {
+      gl.deleteTexture(sheet);
+      return null;
+    }
+    const end = performance.now() + WORK_MS;
+    while (!done && performance.now() < end) {
+      const n = steps.next();
+      done = !!n.done;
+      if (!n.value) continue;
+      const { at, data } = n.value;
+      const rgba = new Uint8Array(CELL * CELL * 4);
+      for (let i = 0; i < CELL * CELL; i++) [rgba[i * 4], rgba[i * 4 + 1]] = [data[i * 2]!, data[i * 2 + 1]!];
+      gl.bindTexture(gl.TEXTURE_2D, sheet);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, (at % ACROSS) * CELL, Math.floor(at / ACROSS) * CELL, CELL, CELL, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    }
+  }
+  gl.bindTexture(gl.TEXTURE_2D, sheet);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
+  return sheet;
+}
 
 /** `quiet`: how much of the land's signs is seen from another layer; `own`: the player's room, and where its signs stand, k by k, half their size; `taken`: told where they are. */
 export interface SignsMore { quiet?: number; own?: { room: number; at(k: number, s: number): [number, number] } | null; taken?: Taken }
@@ -97,31 +127,8 @@ void main() {
 
   /** The pictures are drawn, a little at a time; done when they are there. */
   async load(): Promise<void> {
-    const { gl } = this;
-    const [w, h] = [CELL * ACROSS, CELL * DOWN];
-    const sheet = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
-    const steps = drawAll();
-    for (let done = false; !done; ) {
-      await new Promise((f) => setTimeout(f, 1));
-      if (this.gone) return gl.deleteTexture(sheet);
-      const end = performance.now() + WORK_MS;
-      while (!done && performance.now() < end) {
-        const n = steps.next();
-        done = !!n.done;
-        if (!n.value) continue;
-        const { at, data } = n.value;
-        const rgba = new Uint8Array(CELL * CELL * 4);
-        for (let i = 0; i < CELL * CELL; i++) [rgba[i * 4], rgba[i * 4 + 1]] = [data[i * 2]!, data[i * 2 + 1]!];
-        gl.bindTexture(gl.TEXTURE_2D, sheet);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, (at % ACROSS) * CELL, Math.floor(at / ACROSS) * CELL, CELL, CELL, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-      }
-    }
-    gl.bindTexture(gl.TEXTURE_2D, sheet);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
-    this.tex = sheet;
-    this.changed();
+    this.tex = await sheetOf(this.gl, () => this.gone);
+    if (this.tex) this.changed();
   }
 
   *setWorld(o: World): Slow {

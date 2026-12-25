@@ -309,7 +309,8 @@ void main() {
     this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
     this.symbols.shown = !look.signs;
-    this.stairs.shown = !look.stairs;
+    this.stairs.shown = look.stairs !== true;
+    this.stairs.until = typeof look.stairs === 'number' ? look.stairs : 0;
     this.covers = style.covers ?? (() => true);
     yield* this.labels.setWorld(o, heightOf ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
     this.walkers.clear();
