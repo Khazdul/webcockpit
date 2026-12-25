@@ -100,7 +100,7 @@ vec3 riftSeen(vec2 at, vec2 down, vec3 p) {
   vec3 n = normalize(vec3(in_ / (length(in_) + 1e-3), mix(0.25, 2.2, ledge)));
   // (Into a cleft little light comes.)
   float open = exp(-h * (narrow ? 3.6 : 1.25)), sunny = narrow ? 0.22 : 1.0;
-  rock *= 1.0 + 0.45 * ledge;
+  rock *= (1.0 + 0.45 * ledge) * (narrow ? 0.55 : 1.0);
   // The sun reaches down on the side over against it; (the air far down there is a little blue by day).
   return lit(rock * open, n, p, 1.0 - smoothstep(0.30 * sunny, 0.95 * sunny, h + (s - 0.5) * 0.3 * sunny), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
 }

@@ -341,6 +341,7 @@ vec4 within(vec3 q, vec3 d, bool flight, int m) {
 void main() {
   int part = int(vPart + 0.5), m = int(vHow.x + 0.5) & 3;
   bool hidden = (int(vHow.x + 0.5) & 4) != 0, down = (int(vHow.w + 0.5) & 1) != 0, rocky = vHow.w > 1.5;
+  if (rocky && m == 3 && !down) m = 2; // (its steps are hewn in it)
   vec3 n = normalize(vN), v = normalize(uEye.xyz - vP);
   vec4 g1 = tiled(vP.xy * 2.3 + vP.z * 1.7 + vHow.y), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0 + vHow.y);
   vec3 g = vec3(mix(g1.b, g2.b, 0.6), g1.b, g2.a);
