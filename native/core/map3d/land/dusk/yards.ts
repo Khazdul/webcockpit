@@ -81,7 +81,8 @@ export function yardModel(what: Yard, fine: boolean): Model {
       const at = (i: number, j: number): V => {
         const [a, q] = [(i / n) * 2 * Math.PI, 1 - j / m];
         const x = Math.cos(a) * 0.23 * (1 + 0.05 * Math.sin(a * 3)) * q;
-        return [x, Math.sin(a) * 0.155 * q, j ? (0.185 + 0.16 * x) * Math.cos((q * Math.PI) / 2) ** 0.8 : -0.06];
+        // (Before the door its end is cut off straight.)
+        return [what === 'barrowDoor' ? Math.min(0.17, x) : x, Math.sin(a) * 0.155 * q, j ? (0.175 + 0.14 * x) * Math.cos((q * Math.PI) / 2) ** 0.45 : -0.06];
       };
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j + 1 < m) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), M.TURF, { soft: 0.3 }); else k.tri(at(i, j), at(i + 1, j), at(i, m), M.TURF, undefined, 0.3); }
       if (what === 'barrowDoor') {
