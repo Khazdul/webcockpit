@@ -1,7 +1,7 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `menu x y` (a click of it), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `until words` (stand in the text), `slow ms` (the map's thread answers nothing for so long), `keys off` (another program has them), `close`, `held on` (the keys after it repeat), `unsaved` (it leaves with something not on the disk), `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `until words` (stand in the text), `slow ms` (the map's thread answers nothing for so long), `hang ms` (the core does nothing), `keys off` (another program has them), `close`, `held on` (the keys after it repeat), `unsaved` (it leaves with something not on the disk), `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
 use std::sync::{
     Mutex,
@@ -36,6 +36,8 @@ pub enum Step {
     Over(String),
     /// The map's thread answers nothing for so long, ms.
     Slow(u64),
+    /// The core does nothing for so long, ms.
+    Hang(u64),
     /// The computer has slept, as the app sees it.
     Woke,
     /// The window is asked to close.
@@ -98,6 +100,7 @@ pub fn parse(text: &str) -> Vec<Step> {
             "burst" => out.push(Step::Pace(if rest == "off" { 0 } else { 100 })),
             "to" => out.push(Step::To(rest.into())),
             "until" => out.push(Step::Until(rest.into())),
+            "hang" => out.push(Step::Hang(n[0] as u64)),
             "slow" => out.push(Step::Slow(n[0] as u64)),
             "wait" => out.push(Step::Wait(n[0] as u64)),
             "keys" => out.push(Step::Keys(rest == "on")),
@@ -139,9 +142,19 @@ fn press(name: &str) -> Step {
 /// `until`: its words are there.
 pub static FOUND: AtomicBool = AtomicBool::new(false);
 static SLOW: Mutex<Option<Instant>> = Mutex::new(None);
+static HUNG: Mutex<Option<Instant>> = Mutex::new(None);
 /// The map's thread waits here before it answers (`slow`, in checks only).
 pub fn hold_answer() {
-    if let Some(end) = *SLOW.lock().unwrap() {
+    sleep_out(&SLOW);
+}
+/// And the core's before it takes what came (`hang`).
+pub fn hold_core() {
+    sleep_out(&HUNG);
+}
+fn sleep_out(until: &Mutex<Option<Instant>>) {
+    // (Not with the lock held: the steps go on.)
+    let end = *until.lock().unwrap();
+    if let Some(end) = end {
         std::thread::sleep(end.saturating_duration_since(Instant::now()));
     }
 }
@@ -163,6 +176,10 @@ pub fn run(steps: Vec<Step>, send: impl Fn(Step, Instant) + Send + 'static) {
                     send(s.clone(), Instant::now());
                     std::thread::sleep(Duration::from_millis(100));
                 }
+                continue;
+            }
+            if let Step::Hang(ms) = s {
+                *HUNG.lock().unwrap() = Some(Instant::now() + Duration::from_millis(ms));
                 continue;
             }
             if let Step::Slow(ms) = s {

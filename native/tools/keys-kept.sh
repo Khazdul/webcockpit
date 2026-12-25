@@ -142,6 +142,17 @@ type say after
 key Enter
 wait 500
 S
+# Nothing typed for five seconds: the next line is a command like any other.
+try later "LATE,say one" <<'S'
+slow 2500
+type #map note
+key Enter
+until did not answer
+wait 5300
+type say one
+key Enter
+wait 500
+S
 # Typed in two windows: two lines.
 try windows "LATE,MARKED,for map,say client,more" <<'S'
 type #panes map window
@@ -200,19 +211,16 @@ burst off
 until say eight
 wait 500
 S
-# The core hangs (a pattern that takes seconds), then opens the search: the keys stay in the input line.
-try hang "say evil,BUSY,MARKED,hidden words,say on,say after" <<'S'
-type #alias {{(a|a)+c}} {say evil}
-key Enter
-wait 300
+# The core hangs, then opens the search: the keys stay in the input line.
+try hang "BUSY,MARKED,hidden words,say on,You did: hidden words,say after" <<'S'
+hang 5000
 burst on
-type aaaaaaaaaaaaaaaaaaaaaaaaaaaab;mapsearch fish
+type mapsearch fish
 key Enter
 type hidden words
 key Enter
 burst off
-until You did: aaa
-wait 1500
+wait 6500
 type say on
 key Enter
 key Enter

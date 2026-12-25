@@ -130,6 +130,12 @@ impl Input {
             self.kept = if self.selection().is_some() { vec![] } else { self.text.clone() };
         }
     }
+    /// Nothing was kept, and no line has been begun since: what comes now is an ordinary command.
+    pub fn forget_late(&mut self) {
+        if self.unsent == Unsent::Wait && self.kept.is_empty() && (self.text.is_empty() || self.selection() == Some((0, self.text.len()))) {
+            self.unsent = Unsent::No;
+        }
+    }
     pub fn waits(&self) -> bool {
         self.unsent != Unsent::No
     }
@@ -417,6 +423,12 @@ mod tests {
         i.hold_enter();
         i.insert("a note");
         assert_eq!(i.enter(MAP), Enter::Marked);
+        // Begun long after: a command like any other.
+        let mut i = Input::default();
+        i.hold_enter();
+        i.forget_late();
+        i.insert("look");
+        assert_eq!(i.enter(MAP), Enter::Send("look".into(), false));
     }
 
     #[test]

@@ -215,6 +215,8 @@ struct App {
     asking: bool,
     /// Since when that question has been seen.
     asked: Option<Instant>,
+    /// When what was asked for last did not come in time.
+    gave_up: Option<Instant>,
     /// The key that goes through now is held down.
     repeat: bool,
     /// The core was told that the window is to close, and whether it has asked the player.
@@ -344,6 +346,8 @@ enum Kept {
 const TOOL: &str = "\0tool";
 /// No answer from the core keeps the keys longer than this (its own limit, core/main.ts, is shorter).
 const HOLD: Duration = Duration::from_millis(2500);
+/// A line begun so soon after the core gave up may still be meant for what did not come.
+const BLIND: Duration = Duration::from_secs(5);
 /// A question is not answered by a key pressed before one can have seen it.
 const SEEN: Duration = Duration::from_millis(300);
 
@@ -1646,7 +1650,7 @@ impl App {
                     play::FOUND.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
-            Wait(_) | Pace(_) | Slow(_) => {}
+            Wait(_) | Pace(_) | Slow(_) | Hang(_) => {}
         }
     }
 
@@ -1790,6 +1794,7 @@ impl App {
         }
         // (Also with nothing typed yet: the next line may be the note that the card did not come for.)
         self.input.hold_enter();
+        self.gave_up = Some(Instant::now());
         if any && !self.input.masked {
             self.say("What you typed since then is in the input line, not sent. Enter marks it, Enter once more sends it.");
         }
@@ -1892,6 +1897,9 @@ impl App {
             return self.draw_soon(el);
         }
         self.still = Instant::now();
+        if self.gave_up.take_if(|t| t.elapsed() > BLIND).is_some() {
+            self.input.forget_late();
+        }
         if self.find.is_some() {
             self.on_find_key(key, text);
             return self.draw_soon(el);
@@ -2470,6 +2478,7 @@ fn main() {
         unsaved: false,
         asking: false,
         asked: None,
+        gave_up: None,
         repeat: false,
         shapes: vec![],
         closing: None,

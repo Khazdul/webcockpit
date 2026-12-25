@@ -693,6 +693,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
         } else {
             rx.recv_timeout(real(wait))
         };
+        crate::play::hold_core();
         match got {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,

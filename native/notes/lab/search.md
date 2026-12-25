@@ -189,10 +189,17 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 ## The keys, and two windows (25 December)
 
 - What may open the search or a menu is known before it is sent: any `#` line, `mapsearch`, and the player's own aliases and macros that say one of them (`core/openers.ts`, told with the macros).
-  Not held: an alias whose name is a pattern. `#map` is no command inside an alias.
+  An alias that begins with anything (`%1 inn`) is known by its plain parts (`keys::Shape`), which only those who have one pay for, well under a microsecond at Enter.
+  Not held: an alias with a `{regex}`, `%d` or a variable in its pattern, one that is all wildcard, and one made in Lua. What a Lua alias opens shows only
+  when its code has run: to be sure, the keys after every Lua alias would have to wait, and those are ordinary commands. `#map` is no command inside an alias.
 - `#map note` waits for its card, 1.5 s at most.
 - **When no answer comes in time** (1.5 s for the map, 2.5 s for a core that hangs) the search or the card goes, a line says so, and what was typed since stands in the input line, not sent: lines parted by `;`,
-  a macro's key left out (`keep_unsent`, `giveUp`). A late answer does nothing. In checks `slow ms` makes the map late and `until words` waits for a text (`play.rs`).
+  also those of two windows, a macro's key left out (`keep_unsent`, `giveUp`). A late answer does nothing. In checks `slow ms` makes the map late and `until words` waits for a text (`play.rs`).
+  - **Enter marks it, Enter once more sends it** (`Input::enter`), once: the line is empty then. Typing instead takes its place, and Arrow Up brings it back. An Enter held down does neither.
+    This holds also when nothing was typed yet, for a line begun within 5 s: it may be the note whose card did not come.
+  - `#map ...` typed after kept lines goes by itself at the first Enter, and they stay. `say hi;#map inn` works too (`typed` in main.ts); what follows `#map note` is the note's, `;` and all.
+  - A search that opens after the core hung has not the keys (`deaf`): a click in it gives them. A menu (`#settings`) that opens so late still takes them: it lies over all.
+- "Not saved, close anyway?" takes no Enter that is held down, or that was pressed within 0.3 s of the question being drawn.
   Pastes stand in the row too.
 - **A field belongs to its window** (`change_win`): when another window gets the keys the field is left, and has them again with its window. Ctrl+F in the client still types in the map's own window, until the next change.
   `tools/keys-kept.sh` (played) and `platforms/linux/tools/own-windows.sh` (real focus) try it.
