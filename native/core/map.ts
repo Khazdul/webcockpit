@@ -223,7 +223,7 @@ Object.assign(globalThis, {
     if (m.t !== 'ids') {
       guide.told(m);
       core.handle(m);
-      return m.t === 'events' ? guide.company.heard() : undefined;
+      return m.t === 'events' ? guide.company.heard(m.events.some((e) => e.k === 'conn' && e.state === 'disconnected' && !e.replay)) : undefined;
     }
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

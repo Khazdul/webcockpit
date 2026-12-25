@@ -119,10 +119,11 @@ export class Company {
     return room !== null && room >= 0 && room < (this.core.map?.roomCount ?? 0);
   }
 
-  /** The game has said something: is the one who is followed elsewhere now? */
-  heard(): void {
+  /** The game has said something: is the one who is followed elsewhere now? `cut`: the line is gone, and with it all that is known of others. */
+  heard(cut = false): void {
     const { led } = this;
     if (!led) return;
+    if (cut) return this.mover.home();
     const all = this.core.tracker.current.members;
     const m = all.find((q) => q.id === led.id && q.text === led.name) ?? all.find((q) => !q.npc && q.text === led.name);
     const state: LedState = !m ? 'left' : this.known(m.room) ? 'with' : 'lost';

@@ -121,6 +121,16 @@ describe('the map with one of the group', () => {
     expect(at(w.core.view)).toEqual(place(here));
     expect(w.guide.company.on).toBe(false);
   });
+  it('goes home when the line is lost, and does not say that they have left', async () => {
+    const w = world(far);
+    w.guide.handle({ t: 'company', id: 2 });
+    await w.settle();
+    w.members.length = 0;
+    w.guide.company.heard(true);
+    await w.settle();
+    expect(at(w.core.view)).toEqual(place(here));
+    expect(w.said.some((m) => m.t === 'company' && m.state === 'left')).toBe(false);
+  });
   it('comes back to them, not to where they were, after a look at another room', async () => {
     const w = world(here);
     w.guide.handle({ t: 'company', id: 2 });
