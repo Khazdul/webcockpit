@@ -11,6 +11,7 @@ import { cornerTexture, gridOf } from '../style';
 import { edges } from './grey';
 import { soilOf } from './soil';
 import { type Slow, until } from '../slow';
+import { flowOf } from './flow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
 import { KEEP_GLSL, keptDry } from './shore';
@@ -271,14 +272,13 @@ void main() {
 }`;
 
 /** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[] }> {
+function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
   const sides = new Uint8Array(n * 4);
   const far = new Uint8Array(n);
-  const flow = new Float32Array(n * 2);
-  const corners = edges(o, sides, (r) => grown.bridges.has(r) || grown.ferries.has(r));
+  const corners = edges(o, sides, (r) => grown.over(r));
   yield;
   const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
   for (let c = 0; c < n; c++) {
@@ -324,39 +324,20 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
       const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
-      if (isWet(t) && map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.FLOW) {
-        flow[c * 2]! += [0, 0, 1, -1][d]!;
-        flow[c * 2 + 1]! += [1, -1, 0, 0][d]!;
-      }
-    }
-  }
-  // The stream goes on where the map does not say how.
-  for (let s = 0; s < 6; s++) {
-    yield;
-    for (let c = o.w; c < n - o.w; c++) {
-      if (c % 65536 === 0) yield;
-      if (!isWet(o.kind[c]!) || (flow[c * 2] !== 0 || flow[c * 2 + 1] !== 0) && s < 5) continue;
-      for (const k of [0, 1]) flow[c * 2 + k] = 0.5 * flow[c * 2 + k]! + 0.24 * (flow[(c - 1) * 2 + k]! + flow[(c + 1) * 2 + k]! + flow[(c - o.w) * 2 + k]! + flow[(c + o.w) * 2 + k]!);
     }
   }
   const { sheets } = yield* soilOf(o);
-  const fl = new Uint8Array(n * 4);
-  for (let c = 0; c < n; c++) {
-    if (c % 65536 === 0) yield;
-    const [x, y] = [flow[c * 2]!, flow[c * 2 + 1]!];
-    const l = Math.max(1, Math.hypot(x, y));
-    fl[c * 4] = 128 + (x / l) * 127;
-    fl[c * 4 + 1] = 128 + (y / l) * 127;
-    fl[c * 4 + 2] = o.kind[c] === T.RAPIDS ? 255 : 0;
-    fl[c * 4 + 3] = sheets[3]![c * 4 + 3]!; // how many flowers stand there
-  }
+  const { data: fl, deep } = yield* flowOf(o);
+  const wide = new Uint8Array(n * 2);
+  const waters = Uint8Array.from(o.kind, (k, c) => (!isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
+  for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   yield;
   const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
   yield;
   const soil = sheets.map((data) => texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data }));
   yield;
-  return { ...one, soil, far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
+  return { ...one, soil, waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: wide }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -368,6 +349,8 @@ export class Baked {
   sides!: WebGLTexture;
   far!: WebGLTexture;
   flow!: WebGLTexture;
+  /** By cell: 1: water that runs, 2: that stands. */
+  waters!: Uint8Array;
   /** What the ground is like (soil.ts): only while it is painted. */
   private soil: WebGLTexture[] = [];
   ground!: WebGLTexture;
