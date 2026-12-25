@@ -551,6 +551,7 @@ export class MapView implements Pane {
     follow: (id) => this.follow(id),
     names: () => this.env.game.group.displayed({ showPlayers: true, npcMode: 'off' }).map((m) => m.name),
     changed: () => this.env.finder?.followed(),
+    hush: () => this.env.finder?.tip(''),
   });
   /** The map goes to one of the group and stays with them; null: back to the character. */
   follow(id: number | null): void {

@@ -45,7 +45,7 @@ export interface Plate extends Rect {
 
 /** Whether whole names have room: by how many there are, not by where, so that they do not come and go while the map moves. */
 export const roomy = (widths: readonly number[], h: number, box: Rect): boolean =>
-  Math.max(...widths) <= 0.4 * box.w && widths.reduce((a, w) => a + w + GAP, 0) <= 1.3 * box.w && widths.length * (h + GAP) <= 0.6 * box.h;
+  Math.max(...widths) <= 0.4 * box.w && widths.reduce((a, w) => a + w + GAP, 0) <= 1.3 * box.w && widths.length * (h + GAP) <= 0.85 * box.h;
 
 const meet = (a: Rect, b: Rect, m: number): boolean => a.x < b.x + b.w + m && a.x + a.w + m > b.x && a.y < b.y + b.h + m && a.y + a.h + m > b.y;
 

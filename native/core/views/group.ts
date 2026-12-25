@@ -118,7 +118,7 @@ export class GroupView implements Pane {
       s.spot(p.lead.x, p.lead.y + y, p.lead.w, p.lead.h, `${key}:mk`, tipText(v.marker.title, p.token && this.openLook ? `${v.marker.tip} Click to choose a look.` : v.marker.tip), p.token && this.openLook ? () => this.openLook!({ name: m.name, self: false }) : null);
       // (Animals and hirelings are only known in the player's own room.)
       const go = this.map && v.player ? () => this.map!.follow(m.id) : null;
-      s.spot(p.name.x, p.name.y + y, p.name.w, p.name.h, `${key}:name`, tipText(v.title, go ? `${v.nameTip} ${led ? 'The map follows: press to go back to yourself.' : 'Press to follow on the map.'}` : v.nameTip), go);
+      s.spot(p.name.x, p.name.y + y, p.name.w, p.name.h, `${key}:name`, tipText(v.title, go ? `${v.nameTip} ${led ? 'The map follows: press to end it.' : 'Press to follow on the map.'}` : v.nameTip), go);
       if (p.where) spot(y, p.where, `${key}:room`, tipText('Not in your room', `At ${v.room}.`));
       p.bars.forEach((b, i) => {
         const hot = p.one ? { ...b.b, y: 0, h: l.h } : b.num ? { x: b.b.x, y: b.num.y - 2, w: b.num.x + b.num.w - b.b.x, h: b.num.h + 4 } : { ...b.b, y: ch, h: l.h - ch };

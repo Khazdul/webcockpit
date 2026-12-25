@@ -36,7 +36,7 @@ export class CompanyView {
   led: Led | null = null;
   private state: LedState = 'with';
 
-  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void }) {}
+  constructor(private readonly env: { follow(id: number | null): void; /** Everyone's names, for the shortest that tell them apart. */ names(): readonly string[]; /** Another is followed, or none. */ changed(): void; /** What the pointer rested on is gone. */ hush(): void }) {}
 
   take(m: FromCompany): void {
     if (m.t === 'beacons') this.list = m.list;
@@ -89,6 +89,7 @@ export class CompanyView {
       }
       this.plates(s, k, ink, box, taken);
     }
+    if (CompanyView.over(s.over) && !s.hots.some((q) => q.name === s.over)) this.env.hush();
     this.parts.sweep();
   }
 
@@ -97,7 +98,7 @@ export class CompanyView {
     const h = ui.plateHeight(k);
     const cut = (n: string): string => (n.length > NAME_MAX ? `${n.slice(0, NAME_MAX - 1)}…` : n);
     const whole = this.list.map((b) => ({ b, text: cut(b.name), w: ui.plateWidth(k, cut(b.name), b.up) }));
-    const short = shortNames([...this.env.names(), ...this.list.map((b) => b.name)]);
+    const short = shortNames([...this.env.names(), ...this.list.map((b) => b.name)]).set('You', 'You');
     const brief = (): typeof whole => this.list.map((b) => ({ b, text: short.get(b.name)!, w: ui.plateWidth(k, short.get(b.name)!, b.up) }));
     let laid = layPlates(roomy(whole.map((q) => q.w), h, box) ? whole : brief(), h, box, taken);
     if (laid.length < whole.length) laid = layPlates(brief(), h, box, taken);
