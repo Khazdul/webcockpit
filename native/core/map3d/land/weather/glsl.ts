@@ -16,7 +16,8 @@ ${VEIL_GLSL}
 vec3 openSky(vec3 r) { return mix(uMist.rgb * 1.3, uSkyCol * 0.8, clamp(r.z * 1.3, 0.0, 1.0)); }
 
 // Rain on it: darker, the more it drinks. drinks: 1 earth, 0 water.
-vec3 soaked(vec3 a, float drinks) { return a * mix(1.0, 0.66, uWeather.x * drinks); }
+// (Less from far up: the lands keep their colours there.)
+vec3 soaked(vec3 a, float drinks) { return a * mix(1.0, mix(0.84, 0.66, smoothstep(30.0, 80.0, uPx)), uWeather.x * drinks); }
 
 // How much of a place is under a puddle. flat_: level ground; much: how readily (a road, a yard).
 float puddle(vec2 p, float grain, float flat_, float much) {
