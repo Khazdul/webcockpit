@@ -16,7 +16,7 @@ import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
 import { Grown, KINDS, TREES } from '../core/map3d/land/grow';
-import { Blocks, STEPS } from '../core/map3d/land/rank';
+import { Blocks, STEPS, shareAt } from '../core/map3d/land/rank';
 import { shapes as landShapes } from '../core/map3d/land/shapes';
 import { woodShapes } from '../core/map3d/land/woods';
 import { Camera } from '../core/map3d/camera';
@@ -261,7 +261,7 @@ describe('the near view, the film at dusk', () => {
       cam.step(v, 0, true);
       const seen = blocks.seen(cam);
       let [t, h] = [0, 0];
-      for (const { k, start } of land) seen.each(start, stepOf(k), 1, (rank, _, m) => (t += (m * shapeOfKind[k][rank].length) / 21));
+      for (const { k, start } of land) seen.each(start, stepOf(k), /^(boat|door|crag|hewn|pillar)$/.test(k) ? 1 : shareAt(cam.scale * 2), (rank, _, m) => (t += (m * shapeOfKind[k][rank].length) / 21));
       for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
       return Math.round((t + h) / 1000);
     });

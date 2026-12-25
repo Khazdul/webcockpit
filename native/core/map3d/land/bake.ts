@@ -12,9 +12,10 @@ import { edges } from './grey';
 import { soilOf } from './soil';
 import { type Slow, until } from '../slow';
 import { flowOf } from './flow';
-import { type Grown, chance } from './grow';
+import { CHUNK, type Grown, chance } from './grow';
 import { hallCell } from './hall';
 import { perils, stirring } from './peril';
+import { PATCH } from './rank';
 import { KEEP_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
@@ -287,8 +288,22 @@ void main() {
 export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
 /** Those that are in the rock. */
 export const ROCKS = [3, 5] as const;
+/** By patch: 1 where there is water or rock to go into. (A shore is not the room's square, `landAt`: some of the water may be in the room beside.) */
+export function wildPatches(w: number, h: number, of: (cell: number) => 'rock' | 'wet' | null): Uint8Array {
+  const [cols, rows] = [w, h].map((n) => Math.ceil(n / CHUNK) * (CHUNK / PATCH)) as [number, number];
+  // (Past the map's end the ground is as its last room.)
+  const wild = Uint8Array.from({ length: cols * rows }, (_, i) => (((i % cols) + 1) * PATCH > w || (Math.floor(i / cols) + 1) * PATCH > h ? 1 : 0));
+  for (let c = 0; c < w * h; c++) {
+    const is = of(c);
+    if (!is) continue;
+    const [x, y, r] = [c % w, Math.floor(c / w), is === 'wet' ? 1 : 0];
+    for (const v of [Math.max(0, y - r), Math.min(h - 1, y + r)]) for (const u of [Math.max(0, x - r), Math.min(w - 1, x + r)]) wild[Math.floor(v / PATCH) * cols + Math.floor(u / PATCH)] = 1;
+  }
+  return wild;
+}
+
 /** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
+function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array; wild: Uint8Array }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
@@ -350,12 +365,13 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
   const waters = Uint8Array.from(o.kind, (k, c) => (o.room[c]! >= 0 && stirring(perils(o)[o.room[c]!]!) ? 2 : !isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
   for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
+  const wild = wildPatches(o.w, o.h, (c) => ((ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) ? 'rock' : isWet(cells[c * 4]!) ? 'wet' : null));
   yield;
   const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
   yield;
   const soil = sheets.map((data) => texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data }));
   yield;
-  return { ...one, soil, waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: wide }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
+  return { ...one, soil, waters, wild, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: wide }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -369,6 +385,8 @@ export class Baked {
   flow!: WebGLTexture;
   /** By cell: 1: water that runs, 2: that stands. */
   waters!: Uint8Array;
+  /** By patch (rank.ts): 1: there is water or rock to go into (dusk/ground.ts `easy`). */
+  wild!: Uint8Array;
   /** What the ground is like (soil.ts): only while it is painted. */
   private soil: WebGLTexture[] = [];
   ground!: WebGLTexture;

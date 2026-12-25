@@ -12,7 +12,14 @@ import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
-export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
+/** The same with none of it falling, lying, flashing or drifting. */
+const fair = (weather: string): string => weather.replace(/^uniform (vec4 (?:uWeather|uFlash|uValley));/gm, 'const $1 = vec4(0.0);');
+
+/**
+ * `easy`: for a block with neither water nor rock to go into, in fair weather. What is left is small enough for the card to work out
+ * sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
+ */
+export const groundFs = (glsl: Glsl, far = false, easy = false): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -26,7 +33,7 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
-${glsl.WEATHER}
+${easy ? fair(glsl.WEATHER) : glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
@@ -63,6 +70,7 @@ bool flagged(vec2 uv) {
   return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
 }
 
+const bool WILD = ${easy ? 'false' : 'true'}; // water and rock
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
@@ -76,20 +84,20 @@ void main() {
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
   // How far the rock is open here: only one's own cave is.
-  float dug = k.b == 3 || k.b == 5 ? dugAt(uGrid.xy + vec2(ci)) : uCave;
+  float dug = WILD && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
-  bool earth = k.b == 5;
-  if (k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
+  bool earth = WILD && k.b == 5;
+  if (earth) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
-  if (k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   // (No grass grows on a floor that has earth over it.)
   if (earth && k.b == 3) a = mix(vec3(0.105, 0.092, 0.076), vec3(0.215, 0.192, 0.160), d1.b * 0.5 + d2.b * 0.5);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
-  float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
+  float water = WILD ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
@@ -171,7 +179,7 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  if (k.b == 3 && dug < 0.99) {
+  if (WILD && k.b == 3 && dug < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = 0.22 * odd.x * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
@@ -208,7 +216,7 @@ void main() {
     low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (k.b == 3) {
+  if (WILD && k.b == 3) {
     // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
     vec2 f = fract(at) - 0.5;
     float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
