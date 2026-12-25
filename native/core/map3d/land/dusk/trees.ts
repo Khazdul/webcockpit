@@ -119,6 +119,42 @@ export class Tree {
   }
 }
 
+/** So far inside the plain crown its heart is, when it has all its leaves (the crown's own size). */
+export const DEEP = 0.12;
+/**
+ * The leafy tree with the plain one's crown for a heart, `DEEP` inside where it was: grown out again (uFull) it is the plain tree, so that
+ * none jumps where leaves begin. Stem and heart come first, then the cards of its leaves (`bodyOf`): any share of them is spread over it all.
+ */
+export function onHeart(leafy: Float32Array, plain: Float32Array, needles = false): Float32Array {
+  const [body, cards]: [number[], Float32Array[]] = [[], []];
+  let hearted = needles;
+  for (let i = 0; i < leafy.length; ) {
+    const card = leafy[i + 6]! >= CARD;
+    const end = i + (card ? 42 : 7);
+    if (card) cards.push(leafy.subarray(i, end));
+    else if (leafy[i + 6] !== P.LEAF) body.push(...leafy.subarray(i, end));
+    else hearted = true;
+    i = end;
+  }
+  if (!hearted && body.length) return leafy; // (What is bare.)
+  if (hearted) for (let i = 0; i < plain.length; i += 7) if (plain[i + 6] === P.LEAF) {
+    const [x, y, z, a, b, c, part] = plain.subarray(i, i + 7) as unknown as [number, number, number, number, number, number, number];
+    body.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
+  }
+  // By height, and from there by the golden ratio: each share has as much of the top, which is what one sees, as of the rest.
+  const high = (c: Float32Array): number => c[2]! + c[9]! + c[16]! + c[23]! + c[30]! + c[37]!;
+  const order = [...cards].sort((a, b) => high(a) - high(b)).map((c, i) => [(i * 0.6180339887) % 1, c] as const);
+  for (const [, card] of order.sort((a, b) => a[0] - b[0])) body.push(...card);
+  return new Float32Array(body);
+}
+/** How many corners come before its first card of leaves; 0: it is not of stem and heart first. */
+export function bodyOf(d: Float32Array): number {
+  let n = 0;
+  while (n * 7 < d.length && d[n * 7 + 6]! < CARD) n++;
+  for (let i = n; i * 7 < d.length; i++) if (d[i * 7 + 6]! < CARD) return 0;
+  return n;
+}
+
 export interface Near { oak: Float32Array; pine: Float32Array; birch: Float32Array; gnarl: Float32Array; bush: Float32Array }
 export function nearTrees(): Near {
   const oak = new Tree(3).limb([0, 0, -0.1], [0.01, 0.01, 0.34], 0.07, 0.045, 6).limb([0.01, 0, 0.28], [0.2, 0.09, 0.52], 0.034, 0.014, 4).limb([0, 0.01, 0.26], [-0.18, -0.13, 0.52], 0.034, 0.014, 4)

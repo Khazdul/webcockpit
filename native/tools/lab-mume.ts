@@ -12,6 +12,8 @@
 //   crowd [few|many]   who is in the room (Room.Chars); arrive, leave: one more, one less
 //   flood [n]       n blows of a fight, 200 a second
 //   tell, group, hurt, fight, stun, stand        a few things ready made
+// For a measuring, where nobody types: IN=Gittan: that character is logged in at once; DO='sky "' (several with ; between): said so after
+// four seconds, when the client has asked what it asks at a login (a line ends a walk); SEED=1: a `walk` that wanders goes the same way each time.
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -33,6 +35,8 @@ const DIRS = 'nsewud';
 const NAMES = ['north', 'south', 'east', 'west', 'up', 'down'];
 const [port = 4713, secs = 0] = process.argv.slice(2).map(Number);
 const pace = Number(process.env.PACE ?? 250);
+let seed = Number(process.env.SEED ?? 0);
+const random = (): number => (process.env.SEED === undefined ? Math.random() : (seed = (seed * 16807 + 11) % 2147483647) / 2147483647);
 const to = (r: number, d: number): number | undefined => map.outTo.subarray(map.outStart[r * 7 + d], map.outStart[r * 7 + d + 1])[0];
 const first = (f: (r: number) => boolean, n = 0): number => {
   for (let r = 0; r < map.roomCount; r++) if (f(r) && n-- <= 0) return r;
@@ -96,7 +100,7 @@ net.createServer((s) => {
     gmcp('Comm.Channel.List', [{ name: 'tales', caption: 'Tales' }, { name: 'tells', caption: 'Tells' }, { name: 'says', caption: 'Says' }]);
   };
   s.write(Buffer.from([255, 251, 201]));
-  s.write(Buffer.concat([Buffer.from('A stand-in for MUME, on the real map.\r\n\r\nBy what name do you wish to be known? '), GA]));
+  if (!process.env.IN) s.write(Buffer.concat([Buffer.from('A stand-in for MUME, on the real map.\r\n\r\nBy what name do you wish to be known? '), GA]));
   const line = (l: string): void => {
     process.stdout.write(`< ${JSON.stringify(l)}\n`);
     if (step === 0) {
@@ -138,7 +142,7 @@ net.createServer((s) => {
           const on = open.filter((d) => d !== (last ^ 1));
           const from = on.length ? on : open;
           if (!from.length) return clearInterval(walking);
-          last = from.includes(last) && Math.random() < 0.7 ? last : from[Math.floor(Math.random() * from.length)]!;
+          last = from.includes(last) && random() < 0.7 ? last : from[Math.floor(random() * from.length)]!;
           go(last);
         }, pace);
         return;
@@ -228,6 +232,11 @@ net.createServer((s) => {
         return say(`You did: ${l}`);
     }
   };
+  if (process.env.IN) {
+    [name, step] = [process.env.IN, 1];
+    line('');
+    if (process.env.DO) setTimeout(() => process.env.DO!.split(';').forEach(line), 4000);
+  }
   s.on('close', () => clearInterval(walking));
   s.on('data', (d) => {
     buf = Buffer.concat([buf, d]);

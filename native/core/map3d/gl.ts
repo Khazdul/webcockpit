@@ -123,6 +123,8 @@ export class Mesh {
   private inst: WebGLBuffer | null = null;
   private instBytes = 0;
   count = 0;
+  /** The first corner of its index that is drawn. */
+  from = 0;
   instances = 0;
   constructor(private readonly gl: GL, private readonly layout: Layout, data: Float32Array, index: Uint16Array | Uint32Array | null = null, private readonly each: Layout | null = null) {
     this.vao = gl.createVertexArray()!;
@@ -200,7 +202,7 @@ export class Mesh {
     if (this.each) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
       this.point(this.each, 1, first);
-      if (this.ibo) gl.drawElementsInstanced(gl.TRIANGLES, this.count, this.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0, n);
+      if (this.ibo) gl.drawElementsInstanced(gl.TRIANGLES, this.count, this.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, this.from * (this.wide ? 4 : 2), n);
       else gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, n);
     } else if (this.ibo) gl.drawElements(gl.TRIANGLES, this.count, this.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     else gl.drawArrays(gl.TRIANGLES, 0, this.count);

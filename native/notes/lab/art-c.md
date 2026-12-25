@@ -37,10 +37,10 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 
 ## No step as one zooms
 
-What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws nine places from 210 to 3 px a room and
+What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws ten places from 210 to 3 px a room and
 back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change stands out from those beside it, or when a place is another when one comes back to it. What it found, and what is there instead:
 
-- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown stays as the leafy tree's heart, tufts come at its edge (`uTufts`), then the heart shrinks and darkens (`uFull`, `uDark`), all between `LEAFY` 70 and `LEAVES` 90. Never two trees drawn at once: that cost 14 ms.
+- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 70 px tufts grow at its edge (`uCards`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 90. A fir is its three cones with boughs that grow out of them. Of a tree's leaves only the share that size calls for is drawn (`grow`; in an order that spreads any share over the crown): at 70 px it has hardly more than a plain one. Stem and heart are drawn as what is solid (`Things.solid`: culled, the small program, no depth first); only the cards go the dear way (depth first, `discard`, both sides). Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
 - The shadows of the houses' small parts went at 75 px: now at `FINE_SHADE` 40, where nobody sees them go.
 - The clouds' shadows went at 13 px: now less and less from 33 down. The tussocks came at 110 dots: now from 90 to 190.
 - A shadow map made from far away stayed when one came near: it is made anew when it is for more than 1.6 times as wide a picture.
@@ -52,6 +52,9 @@ back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change s
 - `Life` (`live.ts`: smoke, flames, flags, sails, birds, glow-worms, fish) is drawn as the rain is, on the land that is kept (`Style.air`), 15 pictures a second and 30 with birds. A picture with one sample a dot: cloth and sails have soft edges of their own (`edge()`).
 - What changes the land itself (clouds' shadows, water, crowns) asks at one beat, `BEAT` in `live.ts`; on the battery at half of it. Never a time of one's own.
 - Crowns ask only from 40 px a room, with a wood in the picture and while a gust blows (`wind.ts`: in fair weather about half of the time, in a storm always).
+- The clouds' shadows ask when they have gone some 4 CSS px, at most ten times a second and at least four.
+- The card's share of the time at rest, before and now by turns, 3456 x 2160, on mains (25 December, `rest` in `look.mjs`): Bree at 60 px 43 and 25 %, at 15 px 36 and 21, a wood at 45 px 39 and 30, Bree by night 52 and 31.
+  At the battery's pace (the switch, still on mains): 35 and 20, 37 and 16, 50 and 17. A small sample, 3 s each: some points up or down mean nothing.
 - A picture that has not been on the screen (`mapShown`, `app/src/main.rs`: the compositor says when) is the last one until somebody sees it: `platforms/linux/tools/map-rest.sh`.
 
 ## One wind (`wind.ts`)
@@ -106,3 +109,31 @@ snow lay thinner on roads in squares (now it goes over from room to room), and t
 - The outsides of large caves are a flat field of rock with a kerb.
 - Rivendell still has many marks of ways up and down: they are what the map knows, and are left.
 - Not looked at on Windows or macOS.
+
+## The sun creeps (25 December, in native/lab as 57b8d5de)
+
+The hour goes on in steps of 0.004 of the day and the light creeps there with the pictures the land draws anyway, one a
+second at the least (one in two on battery). Card's share at rest, Bree 60 px, 3456 x 2160: 40 and 43 % before, 37 and
+39 now; at battery's pace (set by hand, on mains) 34 and 35 before, 34 now.
+
+## The leaves, 70 to 90 px (25 December)
+
+Stem and heart are drawn solid, the cards of leaves by themselves, and only so many as have come. They come one after the other
+(`Things.grow`), each over 0.6 of the stretch (`EACH_CARD`), in an order that gives every share as much of the crown's top as of the rest:
+before, each kind's trees all got the same handful at one step, and that was what showed in Lorien whatever the curve was. `steps.mjs`: no step at
+any of the ten places, with limits of 2/6/20 instead of 4/9/85. (Its first picture was of another moment of the wind; mended.)
+
+Card's ms at 1400 MHz by turns in the same page, native/lab / this, 3456 x 2160, mains:
+
+| px | Lorien | Mirkwood | pines |
+|---|---|---|---|
+| 45 | 17.7 / 17.8 | 16.5 / 16.3 | 16.9 / 16.9 |
+| 55 | 16.3 / 16.3 | 14.9 / 14.8 | 15.4 / 15.3 |
+| 65 | 15.2 / 15.2 | 13.6 / 13.7 | 14.0 / 14.1 |
+| 72 | 18.7 / 15.3 | 24.1 / 16.3 | 20.1 / 14.6 |
+| 76 | 18.2 / 15.3 | 23.8 / 17.8 | 19.4 / 15.1 |
+| 80 | 17.9 / 15.9 | 23.3 / 18.9 | 19.0 / 16.4 |
+| 84 | 17.1 / 15.7 | 22.9 / 19.1 | 18.4 / 16.8 |
+| 90 | 15.5 / 14.6 | 21.5 / 18.2 | 18.1 / 16.9 |
+
+(Lorien at 76 and the pines at 90: the clock was lower, 1 to 3 pictures counted; in cycles they are 25.0 / 21.2 and 23.8 / 22.0 million.)

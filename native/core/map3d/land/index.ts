@@ -34,7 +34,7 @@ import { Has } from './dusk/ground';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
-import { nearTrees } from './dusk/trees';
+import { bodyOf, DEEP, nearTrees, onHeart } from './dusk/trees';
 import { aloftAt, floorAt } from './dusk/aloft';
 import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
@@ -103,6 +103,7 @@ uniform mat4 uView;
 uniform vec4 uHow; // the group that is open, size, seconds, whether it sways
 uniform vec2 uYou;
 ${how === 'stand' ? GUST_GLSL : ''}
+uniform vec4 uCards; // its cards of leaves: the first one's corner, 1 / how many corners, how far along they are, 1 / how long each takes (Things.grow)
 uniform float uFull; // how much of a crown's heart is as large as the whole crown (dusk/trees.ts)
 ${GRID}
 ${how === 'stand' ? SIGHT_GLSL : DUG_GLSL}
@@ -124,7 +125,7 @@ void main() {
   float dug = ${how === 'drape' ? 'dugOf(aJ.w)' : '0.0'};
   vDug = dug;
   float up = risen(aI.xy);
-  vec3 at = aAt${how === 'stand' ? ' + (aPart == 1.0 ? aN * (0.12 * uFull) : vec3(0.0))' : ''};
+  vec3 at = aAt${how === 'stand' ? ` + (aPart == 1.0 ? aN * (${DEEP} * uFull) : vec3(0.0))` : ''};
   vec3 q = at * vec3(aI.w, aJ.xy) * uHow.y * by;
   q.z *= up;
   float c = cos(aI.z), s = sin(aI.z);
@@ -133,7 +134,8 @@ void main() {
   vN = normalize(vec3(c * m.x - s * m.y, s * m.x + c * m.y, m.z));
   vHigh = aAt.z;
   float card = step(99.0, aPart) + step(399.0, aPart) + step(699.0, aPart), on = aPart - (card > 2.5 ? 700.0 : card > 1.5 ? 400.0 : 100.0);
-  vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
+  // (Which card it is, and in what is left of that number how far out its leaves are.)
+  vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card + 0.45 * step(0.5, card) * clamp((uCards.z - (float(gl_VertexID) - uCards.x) * uCards.y) * uCards.w, 0.0, 1.0));
   vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
   // (All of a thing by where it stands: no tree is half grey.)
   vGrey = uGrey > 0.0 ? greyAt(textureLod(uFar, (aI.xy - uGrid.xy) / uGrid.zw, 0.0).r * 32.0) : 0.0;
@@ -176,21 +178,22 @@ void main() {
 
 /**
  * What stands, as it mostly is: in fair weather, no house open, no tree with its leaves yet. The same picture from smaller programs:
- * what is asked of each corner and each dot otherwise is a number here.
+ * what is asked of each corner and each dot otherwise is a number here. `leaves`: for the stems and hearts of trees with leaves.
  */
-const quiet = (glsl: string): string => fair(glsl)
+const quiet = (glsl: string, leaves = false): string => fair(glsl)
   .replace('uniform vec4 uOpenBox;', 'const vec4 uOpenBox = vec4(0.0);')
-  .replace(/^uniform float (uFull|uTufts|uDark);/gm, 'const float $1 = 0.0;')
+  .replace(/^uniform float (uFull|uDark);/gm, leaves ? '$&' : 'const float $1 = 0.0;')
   .replace(/^out vec3 vLeaf;/m, 'vec3 vLeaf;').replace(/^in vec3 vLeaf;/m, 'const vec3 vLeaf = vec3(0.0);')
   .replace(/float card = [^;]*;/, 'const float card = 0.0; float on = 0.0;');
 
 /** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
 const CUT = /* glsl */ `
+  float tufts = 0.35 + 0.65 * min(1.0, fract(vLeaf.z) * 2.2223);
   if (vLeaf.z > 2.5) {
     // A web: spokes that are not quite even, threads that sag between them, torn here and there.
     vec2 q = vLeaf.xy * 2.0 - 1.0;
     float r = length(q), t = atan(q.y, q.x) * 2.2282 + 0.35 * sin(atan(q.y, q.x) * 3.0 + vSeed.x * 6.0), s = abs(fract(t) - 0.5) * 2.0;
-    float ring = r * (1.0 + 0.16 * (1.0 - s * s)) * 7.0, w = 0.030 * uTufts;
+    float ring = r * (1.0 + 0.16 * (1.0 - s * s)) * 7.0, w = 0.030 * tufts;
     float torn = step(0.93, fract(sin(floor(t) * 12.9 + floor(ring) * 78.2 + vSeed.x * 9.0) * 437.5));
     if (r > 0.97 || ((1.0 - s) * r * 0.45 > w && (abs(fract(ring) - 0.5) * 0.286 > w || ring > 6.0 || torn > 0.5))) discard;
   } else if (vLeaf.z > 1.5) {
@@ -198,18 +201,17 @@ const CUT = /* glsl */ `
     float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
     float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
     leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
-    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
+    if (y > 0.35 + 0.65 * tufts || x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
   } else if (vLeaf.z > 0.5) {
     vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
     vec2 q = vLeaf.xy * 2.0 - 1.0;
-    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62 + 1.1 * (1.0 - uTufts)) discard;
+    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62 + 1.1 * (1.0 - tufts)) discard;
     leaf = l.b;
   }`;
 /** How deep the picture is where leaves are, and no colour: then each dot of them is coloured once, however many lie behind each other. */
 const FIRST_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform highp sampler2DArray uStuff;
-uniform float uTufts;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 void main() {
@@ -235,7 +237,6 @@ vec3 ended(vec3 col, vec3 p) {
 const THING_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx;
-uniform float uTufts; // how much a crown is tufts of leaves round a dark heart (0: only a crown)
 uniform float uDark; // how dark that heart is
 uniform highp sampler2DArray uStuff;
 uniform sampler2D uFar;
@@ -488,11 +489,17 @@ const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
 /** Of leaves, threads or boards that are seen from both sides (as every tree's leaves are quite near by); the rest is closed, and its backs are not drawn. */
 const OPEN: ReadonlySet<Kind> = new Set<Kind>(['fern', 'web', 'boat']);
 
+/** So much of the stretch in which leaves come (`LEAFY` to `LEAVES`) each card of them takes. */
+const EACH_CARD = 0.6;
+
 /** All of a kind: its three shapes, on one list of places. */
 class Things {
   private readonly meshes: Trio<Mesh>;
   /** Quite near: a tree with its leaves (dusk/trees.ts). */
   private readonly fine: Mesh;
+  /** Its corners, and those before its leaves (0: it is leaves only). */
+  private readonly corners: number;
+  private readonly body: number;
   constructor(readonly how: How, readonly steps: Steps, gl: GL, of: Trio<Float32Array>, data: Float32Array, readonly start: Int32Array, fine?: Float32Array) {
     const made = new Map<Float32Array, Mesh>();
     const mesh = (d: Float32Array): Mesh => {
@@ -508,9 +515,41 @@ class Things {
     };
     this.meshes = [mesh(of[0]), mesh(of[1]), mesh(of[2])];
     this.fine = fine ? mesh(fine) : this.meshes[0];
+    [this.corners, this.body] = [this.fine.count, fine ? bodyOf(fine) : this.fine.count];
+    if (fine && this.body < this.corners) {
+      const { data: at, index } = joined(turnedOut(fine, 7), 7);
+      this.along[0] = index[this.body]!;
+      this.along[1] = 1 / Math.max(1, at.length / 7 - this.along[0]);
+    }
   }
-  readonly draw = (rank: Rank, first: number, n: number): void => this.meshes[rank].draw(first, n);
-  readonly leafy = (rank: Rank, first: number, n: number): void => (rank === FULL ? this.fine : this.meshes[rank]).draw(first, n);
+  /** Stem and heart near by, or all of what has no loose leaves: solid, and drawn as such. */
+  readonly solid = (rank: Rank, first: number, n: number): void => {
+    if (rank !== FULL) return this.draw(rank, first, n);
+    [this.fine.from, this.fine.count] = [0, this.body];
+    if (this.body) this.fine.draw(first, n);
+  };
+  /** Its cards of leaves, so far along (0 to 1): they come one after the other, each little by little, and what is not seen yet is not paid for. */
+  grow(share: number): this {
+    this.along[2] = Math.min(1, Math.max(0, share)) * (1 + EACH_CARD);
+    this.cards = 6 * Math.ceil(((this.corners - this.body) / 6) * Math.min(1, this.along[2]));
+    return this;
+  }
+  /** `uCards`. */
+  readonly along: [number, number, number, number] = [0, 0, 0, 1 / EACH_CARD];
+  private cards = 0;
+  get loose(): boolean {
+    return this.cards > 0;
+  }
+  readonly draw = (rank: Rank, first: number, n: number): void => {
+    const m = this.meshes[rank];
+    if (m === this.fine) [m.from, m.count] = [0, this.corners];
+    m.draw(first, n);
+  };
+  readonly leafy = (rank: Rank, first: number, n: number): void => {
+    if (rank !== FULL || !this.cards) return;
+    [this.fine.from, this.fine.count] = [this.body, this.cards];
+    this.fine.draw(first, n);
+  };
   dispose(): void {
     for (const m of new Set([...this.meshes, this.fine])) m.dispose();
   }
@@ -549,7 +588,7 @@ class Land implements Style {
   private readonly first: Program;
   private readonly leaves: Program;
   /** `quiet`: built when the map is there, not before it. */
-  private calm: Program | null = null;
+  private readonly calm: (Program | null)[] = [null, null]; // (without and with leaves near by)
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
   readonly holes = true;
   readonly tilt = 44;
@@ -660,7 +699,7 @@ class Land implements Style {
     const crowns: Partial<Record<Kind, Float32Array>> = { ...near, ...nearWoods() };
     yield;
     for (const [kind, { data, start }] of land.things) {
-      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, of[kind], data, start, crowns[kind]));
+      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, of[kind], data, start, crowns[kind] && onHeart(crowns[kind], of[kind][0], kind === 'pine')));
       yield;
     }
     part('stairs, ties, layer');
@@ -775,27 +814,32 @@ class Land implements Style {
     const leafy = cam.scale > LEAFY;
     // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
     const leaves = (cam.scale - LEAFY) / (LEAVES - LEAFY);
-    const [tufts, thins] = [Math.min(1, Math.max(0, leaves * 1.7)), Math.min(1, Math.max(0, leaves * 2 - 1))];
+    const thins = Math.min(1, Math.max(0, (leaves - 0.2) / 0.8));
     const deep = (p: Program): Program => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground);
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
-        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(leaves).loose) this.first.set('uCards', ...t.along).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
       this.dusk.deep(what, deep);
       gl.colorMask(true, true, true, true);
     }
-    const calm = !leafy && this.weather.none && !this.dusk.sight.any ? (this.calm ??= new Program(gl, 'things, quiet', quiet(thingVs('stand', false)), quiet(THING_FS.replace(CUT, '')))) : null;
-    const things = { ...this.things, stand: leafy ? this.leaves : calm?.done ? calm : this.things.stand };
+    const calm = this.weather.none && !this.dusk.sight.any ? (this.calm[leafy ? 1 : 0] ??= new Program(gl, 'things, quiet', quiet(thingVs('stand', false), leafy), quiet(THING_FS.replace(CUT, ''), leafy))) : null;
+    const things = { ...this.things, stand: calm?.done ? calm : this.things.stand };
+    const ready = (p: Program, kind: Kind, t: Things): void => void this.dusk.sight.set(this.dusk.dress(common(p), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uCards', ...t.along).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
     for (const [kind, t] of this.made) {
       if (this.away(kind, light.cave)) continue;
-      this.dusk.sight.set(this.dusk.dress(common(pick(things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
-      const again = leafy && t.how === 'tree';
-      this.backs(!again && !OPEN.has(kind));
-      if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
-      view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);
-      if (again) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
+      ready(pick(things, t), kind, t);
+      this.backs(!OPEN.has(kind));
+      const tree = leafy && t.how === 'tree';
+      view.each(t.start, t.steps, t.how === 'tree' ? share : 1, tree ? t.solid : t.draw);
+      if (!tree || !t.grow(leaves).loose) continue;
+      ready(this.leaves, kind, t);
+      this.backs(false);
+      gl.depthFunc(gl.EQUAL), gl.depthMask(false);
+      view.each(t.start, t.steps, share, t.leafy);
+      gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     }
     this.backs(false);
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
@@ -904,7 +948,7 @@ class Land implements Style {
   dispose(): void {
     this.clear();
     this.plane.dispose();
-    for (const p of [...this.painters, this.mist, this.first, this.leaves, ...(this.calm ? [this.calm] : []), ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    for (const p of [...this.painters, this.mist, this.first, this.leaves, ...this.calm.flatMap((p) => p ?? []), ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.stairs.dispose();

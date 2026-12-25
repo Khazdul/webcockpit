@@ -619,6 +619,8 @@ Object.assign(window, {
     tick = performance.now(); // (Nothing moves meanwhile.)
     const kept = new Map<number, Uint8ClampedArray>();
     const paint = (): Uint8ClampedArray => was.getImageData(0, 0, was.canvas.width, was.canvas.height).data;
+    // (The land that stands on the screen is not drawn anew at the same zoom: it would be of before the clock stood.)
+    r.render({ ...last!.view, zoom: (all[0]! * 1.01) / pxPerRoom(1, 0) });
     const l = all.map((px, at) => {
       const view = { ...last!.view, zoom: px / pxPerRoom(1, 0) };
       // (Trees do not sway meanwhile.)
