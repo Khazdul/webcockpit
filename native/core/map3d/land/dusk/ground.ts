@@ -2,6 +2,7 @@
 // light, earth with stones in it, the shade round what stands on it and the
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
+import { ROCKS } from '../bake';
 import { DUSK_GLSL } from './glsl';
 import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
@@ -221,7 +222,7 @@ void main() {
       vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.30 + (d1.rg - 0.5) * 0.35, u = smoothstep(0.1, 0.9, fract(q));
       ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
       vec4 w;
-      for (int j = 0; j < 4; j++) { ivec4 r = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5); w[j] = r.r >= 7 && r.r <= 10 && r.b == 3 ? 1.0 : 0.0; }
+      for (int j = 0; j < 4; j++) { ivec4 r = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5); w[j] = r.r >= 7 && r.r <= 10 && (${ROCKS.map((b) => `r.b == ${b}`).join(' || ')}) ? 1.0 : 0.0; }
       mere = mix(mix(w.x, w.y, u.x), mix(w.z, w.w, u.x), u.y);
       a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
     }
