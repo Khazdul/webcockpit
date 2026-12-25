@@ -25,6 +25,31 @@ function run(b: Beat, hz: number, ms: number, s: number, fps = 60, share = 0.4):
 const gaps = (on: number[]): number[] => [...new Set(on.slice(1).map((v, i) => v - on[i]!))];
 
 describe('the beat of the map', () => {
+  it('makes fewer pictures of a view on its way, and even ones, when too many come late; and more again later', () => {
+    const b = new Beat();
+    const screen = 1000 / 60;
+    let shown = 1000;
+    const go = (n: number, late: (i: number) => boolean): void => {
+      for (let i = 0; i < n; i++) {
+        b.screened((shown += screen * (b.stride + (late(i) ? 1 : 0))), 60);
+        const at = b.next(shown + 1, true);
+        b.began(at);
+        b.ended(at + 6);
+      }
+    };
+    go(200, (i) => i % 10 === 0);
+    expect(b.stride).toBe(1);
+    go(200, (i) => i % 2 === 0);
+    expect(b.stride).toBe(2);
+    // (Two of the screen's from one beginning to the next.)
+    const at = b.next(shown + 1, true);
+    b.began(at);
+    expect(b.next(at + 7, true) - at).toBeGreaterThan(1.5 * screen);
+    go(150, () => false);
+    expect(b.stride).toBe(2);
+    go(400, () => false);
+    expect(b.stride).toBe(1);
+  });
   it('says when what is begun now will be seen: by the screen, however uneven the beginnings are', () => {
     const b = new Beat();
     b.took = 5;

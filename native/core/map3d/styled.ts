@@ -177,7 +177,7 @@ export class StyledRenderer implements Renderer {
   /** The picture that was drawn last took so long, till the card was done with it, ms. */
   took(ms: number): void {
     this.beat.ended(this.h.now());
-    if (this.on && this.moving) this.pace.took(ms);
+    if (this.on && this.moving) this.pace.took(ms, this.beat.missed);
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;

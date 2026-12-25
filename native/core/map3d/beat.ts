@@ -14,6 +14,10 @@ const AGAIN = 250;
 const LONG = 45;
 const REST = 0.8;
 
+/** While the view goes: so large a share of pictures that come late makes them fewer, for so long (ms; twice that each time it was tried too early, at the most). */
+const MANY = 0.35;
+const FEWER = [6000, 60000] as const;
+
 /** A timer is a little late, parts of the screen's picture: that is still the same beat. */
 const LATE = 0.12;
 
@@ -26,6 +30,13 @@ export class Beat {
   private usual = 6;
   /** What moves by itself is drawn at every so many of the screen's pictures. */
   every = 1;
+  /** Of a view on its way: how many of the screen's pictures went without one of ours, to each that had it. */
+  missed = 0;
+  /** While it goes, every so many of the screen's pictures: fewer and even is better than now one, now two. */
+  stride = 1;
+  private goes = false;
+  private since = 0;
+  private hold: number = FEWER[0];
   private shown = 0;
   private begun = -Infinity;
   private low = Infinity;
@@ -34,13 +45,27 @@ export class Beat {
 
   /** The screen has shown one of ours at `at`; it has so many pictures a second (0: not known). */
   screened(at: number, hz: number): void {
-    if (at > 0) this.shown = at;
     if (hz > 20) this.screen = 1000 / hz;
+    const n = (at - this.shown) / this.screen;
+    // (That one was shown is sometimes heard a picture late: then the next says two. Only the mean is true.)
+    if (this.goes && n < 6) this.count(Math.max(at, this.shown), Math.max(0, n) - this.stride);
+    if (at > 0) this.shown = at;
   }
   /** When what is begun now will be seen: what moves is drawn as it is then, for a picture's beginning is not in time to the ms, but the screen is. */
   seen(now: number): number {
     if (!this.shown || now - this.shown > 1000) return now + this.screen;
     return this.shown + Math.ceil((now + this.took + HAND_OVER - this.shown) / this.screen - LATE) * this.screen;
+  }
+  private count(now: number, over: number): void {
+    this.missed += (over - this.missed) / 100;
+    if (this.missed > MANY && (this.stride + 1) * this.screen < 34.5) {
+      this.stride++;
+      this.hold = Math.min(FEWER[1], now - this.since < 2 * this.hold ? this.hold * 2 : FEWER[0]);
+      [this.since, this.missed] = [now, MANY / 2];
+    } else if (this.stride > 1 && this.missed < 0.08 && now - this.since > this.hold && this.usual + HAND_OVER < 0.95 * (this.stride - 1) * this.screen) {
+      this.stride--;
+      [this.since, this.missed] = [now, MANY / 2];
+    }
   }
   began(now: number): void {
     this.begun = now;
@@ -59,10 +84,11 @@ export class Beat {
   }
   /** When a picture that is asked for now may begin: in time for one of the screen's, and never two for the same one. `goes`: the view does, at every one. */
   next(now: number, goes = false): number {
-    const from = Math.max(now, this.begun + 0.6 * this.screen);
+    this.goes = goes;
+    const from = Math.max(now, this.begun + ((goes ? this.stride : 1) - 0.4) * this.screen);
     // (After a rest there is nothing to be in time with, and a hand waits.)
     if (now - this.begun > 6 * this.screen || !this.shown) return Math.max(now, this.begun + this.screen);
-    const at = this.shown - this.lead(goes ? 1 : this.every);
+    const at = this.shown - this.lead(goes ? this.stride : this.every);
     return at + Math.ceil((from - at) / this.screen - LATE) * this.screen;
   }
   /** When what moves by itself, and wants a picture `wait` ms after the last one began, asks again: just when that one may begin. */

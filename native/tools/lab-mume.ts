@@ -3,7 +3,7 @@
 // (seconds 0: until stopped). Any name and password: the character is called so. Then:
 //   n s e w u d      a step, as the map has it (closed and hidden doors too)
 //   goto <text>      the first room of that name (goto #<index>: that room; goto terrain cavern [n])
-//   walk <moves>     several, one each PACE ms (default 250): walk 20 wanders so far, walk nnee goes so
+//   walk <moves>     several, one each PACE ms (default 250; UNEVEN=0.3: up to so much sooner or later, as over the net): walk 20 wanders so far, walk nnee goes so
 //   sky <w> <f>      Char.Vitals weather (' ~ " * or -) and fog (- = or .): `sky "`, `sky * =`, `sky none` (indoors)
 //   time [hour[:minute]]  the date and the hour, from which the client knows its clock; at the start it is `HOUR` (default 11:48; `none`: no date is told) of the 12th of Wedmath, when it is day from 5 to 22. An hour is a minute.
 //   sun <what>       Event.Sun rise|light|set|dark;  moon rise|set;  darkness start|grow|shrink|end
@@ -35,6 +35,8 @@ const DIRS = 'nsewud';
 const NAMES = ['north', 'south', 'east', 'west', 'up', 'down'];
 const [port = 4713, secs = 0] = process.argv.slice(2).map(Number);
 const pace = Number(process.env.PACE ?? 250);
+const uneven = Number(process.env.UNEVEN ?? 0);
+let paces = 0;
 let seed = Number(process.env.SEED ?? 0);
 const random = (): number => (process.env.SEED === undefined ? Math.random() : (seed = (seed * 16807 + 11) % 2147483647) / 2147483647);
 const to = (r: number, d: number): number | undefined => map.outTo.subarray(map.outStart[r * 7 + d], map.outStart[r * 7 + d + 1])[0];
@@ -52,7 +54,7 @@ net.createServer((s) => {
   let step = 0;
   let name = 'Gittan';
   let buf = Buffer.alloc(0);
-  let walking: ReturnType<typeof setInterval> | undefined;
+  let walking: ReturnType<typeof setTimeout> | undefined;
   const say = (text: string): void => void s.write(Buffer.concat([Buffer.from(`${text}\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`), GA]));
   const gmcp = (pkg: string, data: unknown): void => void s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
   let here: { id: number }[] = [];
@@ -117,7 +119,7 @@ net.createServer((s) => {
     }
     const [word = '', ...more] = l.trim().split(/\s+/);
     const rest = l.trim().slice(word.length).trim();
-    clearInterval(walking);
+    clearTimeout(walking);
     if (word === '') return say('');
     if (word.length === 1 && DIRS.includes(word)) return void go(DIRS.indexOf(word));
     switch (word) {
@@ -135,16 +137,18 @@ net.createServer((s) => {
         const moves = /^\d+$/.test(rest) ? null : rest;
         let i = 0;
         let last = -1;
-        walking = setInterval(() => {
-          if (left-- <= 0) return clearInterval(walking);
+        const step = (): void => {
+          if (left-- <= 0) return;
+          walking = setTimeout(step, pace * (1 + uneven * (2 * Math.abs(Math.sin(++paces * 12.9898) * 43758.5453 % 1) - 1)));
           if (moves) return void go(DIRS.indexOf(moves[i++]!));
           const open = [0, 1, 2, 3, 4, 5].filter((d) => map.exitFlags[at * 7 + d]! & 1 && to(at, d) !== undefined);
           const on = open.filter((d) => d !== (last ^ 1));
           const from = on.length ? on : open;
-          if (!from.length) return clearInterval(walking);
+          if (!from.length) return clearTimeout(walking);
           last = from.includes(last) && random() < 0.7 ? last : from[Math.floor(random() * from.length)]!;
           go(last);
-        }, pace);
+        };
+        walking = setTimeout(step, pace);
         return;
       }
       case 'sky':
@@ -237,7 +241,7 @@ net.createServer((s) => {
     line('');
     if (process.env.DO) setTimeout(() => process.env.DO!.split(';').forEach(line), 4000);
   }
-  s.on('close', () => clearInterval(walking));
+  s.on('close', () => clearTimeout(walking));
   s.on('data', (d) => {
     buf = Buffer.concat([buf, d]);
     if (buf.includes('\xff\xfa\xc9Core.Ping', 0, 'latin1')) gmcp('Core.Ping', '');
