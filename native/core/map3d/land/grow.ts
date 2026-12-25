@@ -148,6 +148,7 @@ export const AFLOAT = 1e6;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
+export type GrownKept = Pick<Grown, 'wet' | 'group' | 'cave' | 'bridges' | 'ferries' | 'falls' | 'ship' | 'plunges' | 'piers' | 'lay'> & { size: number[] };
 export class Grown {
   /** Per kind and chunk, the most needed first. */
   private readonly lists = new Map<Kind, Map<number, Floats>>();
@@ -173,10 +174,17 @@ export class Grown {
   /** By cell (lay.ts). */
   lay: Uint8Array = new Uint8Array(0);
 
-  constructor(private readonly o: World) {
+  /** `was`: what `kept` gave of one that has grown. */
+  constructor(private readonly o: World, was?: GrownKept) {
     this.cols = Math.ceil(o.w / CHUNK);
     this.rows = Math.ceil(o.h / CHUNK);
     this.wet = new Uint8Array(this.cols * this.rows);
+    if (was) Object.assign(this, was);
+  }
+  /** What it is asked for once its things are handed out (`slowly`): only facts, no functions. */
+  kept(): GrownKept {
+    const { wet, group, cave, bridges, ferries, falls, ship, plunges, piers, size, lay } = this;
+    return { wet, group, cave, bridges, ferries, falls, ship, plunges, piers, size, lay };
   }
   /** All of it. */
   *grow(): Slow {
@@ -513,9 +521,11 @@ export class Grown {
     }
   }
 
+  /** Where there is water near (shore.ts `known`): from when it is known what the river goes on under. */
+  private damp: Uint8Array | null = null;
   /** No water there, or less than so much. */
   dry(x: number, y: number, much = 0.3): boolean {
-    return waterNear(this.o, x, y, this.over) < much;
+    return waterNear(this.o, x, y, this.over, (this.damp ??= new Uint8Array(this.o.w * this.o.h))) < much;
   }
   /** Nobody walks there: off the middle, the ways out and the stairs. */
   private open(r: number, u: number, v: number, wide: number, middle = 0): boolean {

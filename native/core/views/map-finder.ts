@@ -43,6 +43,12 @@ export interface FinderEnv {
   say(m: ToGuide): void;
   changed(): void;
   wake(ms: number): void;
+  /** Brings the map to be seen, if it is not; false: it cannot be, and the player has been told why. */
+  show(): boolean;
+  /** A way is shown: the map is to be seen for some seconds more. */
+  glance(): void;
+  /** The view goes back to the character, on a map that is seen. */
+  home(): void;
   /** Gives a field of the pane the keys, or the game's line. */
   focus(field: number | null): void;
   copy(text: string): void;
@@ -71,9 +77,9 @@ export function cardInkOf(s: Scene, st: Readonly<Settings>, t: PaneTheme, size: 
   return ui.cardInk(commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), paneEffectiveBg(look.color, st.appearance.bg), s.cell, size));
 }
 export const stepsText = (n: number): string => (n === 1 ? '1 step' : `${n} steps`);
+const LOOKS = ['land', 'board', 'parchment', 'flat'] as const;
+const lookName = (l: (typeof LOOKS)[number]): string => (l === 'land' ? 'Landscape' : `${l[0]!.toUpperCase()}${l.slice(1)}`);
 const inBox = (r: Rect | null, x: number, y: number): boolean => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-/** How a quick choice may be written after `#map`. */
-const pickOf = (word: string): Pick | null => PICK_IDS.find((id) => id === word || PICKS[id].label.toLowerCase() === word) ?? ({ rent: 'inn', inns: 'inn', shops: 'shop', stables: 'stable', armor: 'armour' } as Record<string, Pick>)[word] ?? null;
 
 export class MapFinder {
   private readonly parts = new Parts();
@@ -199,6 +205,7 @@ export class MapFinder {
   // ------------------------------------------------------------ the search
 
   start(text = '', pick: Pick | null = null, scope: Scope = 'all'): void {
+    if (!this.env.show()) return;
     this.close(true);
     this.open = true;
     this.text = text;
@@ -277,7 +284,12 @@ export class MapFinder {
     if (!h) return;
     if (act === 'mark') return this.mark(h);
     if (this.chosen === null) return this.choose(this.sel);
-    if (leads(h)) this.go(h);
+    // (They stand in it: there is nowhere to go, and the game has the keys again.)
+    if (h.room === this.here) {
+      this.shut();
+      return this.env.focus(null);
+    }
+    this.go(h);
   }
   /** A result is chosen: its room is shown, and what can be done with it. Nothing is done yet. */
   private choose(i: number): void {
@@ -331,6 +343,7 @@ export class MapFinder {
   }
   lead(room: number, name: string): void {
     this.goal = name;
+    this.env.glance();
     this.env.say({ t: 'way', to: room, look: true, ...(this.whole ? { free: this.whole } : {}) });
   }
   stop(): void {
@@ -383,6 +396,18 @@ export class MapFinder {
 
   get listOpen(): boolean {
     return this.open || this.about !== null;
+  }
+  /** Something was pressed that waits for what the map's thread finds. */
+  get hurried(): boolean {
+    return this.open && this.hasty.length > 0;
+  }
+  /** A card is on its way or there: the map is to be seen. */
+  get wanted(): boolean {
+    return this.listOpen || this.then !== null;
+  }
+  /** The search has the keys, also when its pane has just come to another place. */
+  refocus(): void {
+    if (this.open) this.env.focus(FIND);
   }
   /** The search is open. */
   get searching(): boolean {
@@ -495,18 +520,36 @@ export class MapFinder {
         return this.stop();
       case 'center':
       case 'centre':
-        if (!rest) return env.say({ t: 'home' });
+        if (!rest) return env.home();
         return this.look(args);
-      // (Only so: `#map grey` alone looks for the Grey Havens.)
+      // (`#map grey` alone looks for the Grey Havens, and fog with other words for those.)
       case 'grid':
-      case 'grey': {
+      case 'grey':
+      case 'fog': {
+        const id = word.toLowerCase() as 'grid' | 'grey' | 'fog';
         const on = /^(on|off)$/i.exec(rest)?.[1]?.toLowerCase();
-        if (!on) return this.look(args);
-        const grid = word.toLowerCase() === 'grid';
-        lab.update({ map: { [grid ? 'grid' : 'grey']: on === 'on' } });
-        return env.sys(grid ? `The room grid is ${on}.` : `Land without rooms is ${on === 'on' ? 'greyed out' : 'not greyed out'}.`);
+        if (!on && (id === 'grey' || (id === 'fog' && rest))) return this.look(args);
+        if (on) lab.update({ map: { [id]: on === 'on' } });
+        const now = lab.get().map[id];
+        const state = { grid: `The room grid is ${now ? 'on' : 'off'}.`, grey: `Land without rooms is ${now ? 'greyed out' : 'not greyed out'}.`, fog: `The fog of war is ${now ? 'on' : 'off'}.` }[id];
+        return env.sys(on ? state : `${state} #map ${id} ${now ? 'off' : 'on'} changes it.`);
       }
+      case 'look': {
+        const to = LOOKS.find((l) => l === (rest.toLowerCase() === 'landscape' ? 'land' : rest.toLowerCase()));
+        if (to) lab.update({ map: { style: to } });
+        return env.sys(`The map's look is ${lookName(lab.get().map.style)}.${to ? '' : ` #map look ${LOOKS.map(lookName).join(' | ').toLowerCase()} chooses another.`}`);
+      }
+      case 'connections': {
+        const { style, connections } = lab.get().map;
+        const to = (['off', 'near', 'all'] as const).find((l) => l === rest.toLowerCase());
+        if (to) lab.update({ map: { connections: { [style]: to } } });
+        return env.sys(`Connections on ${lookName(style)}: ${to ?? connections[style]}.${to ? '' : ' #map connections off | near | all.'}`);
+      }
+      case 'light':
+        if (rest) return this.look(args);
+        return env.sys("The light on the map follows the game's hour and weather.");
       case 'note':
+        if (!rest && !env.show()) return;
         return this.ask('here', (a) => {
           if (!a) return env.sys('The map does not know where you are.');
           if (!rest) {
@@ -532,8 +575,7 @@ export class MapFinder {
     const only = placeOf(`${word}:`)?.scope;
     // (Two of them have something to show without a word.)
     if (only === 'herb' || word === 'notes') return this.start('', null, only);
-    const pick = pickOf(word);
-    this.start(pick ? '' : text, pick);
+    this.start(text);
   }
 
   // ------------------------------------------------------------ drawing
@@ -649,7 +691,7 @@ export class MapFinder {
     const lead = 0.35 * em;
     const { canAll } = this;
     if (picking) {
-      this.cols = Math.max(3, Math.min(6, Math.floor(inner.w / (4.5 * em))));
+      this.cols = Math.max(3, Math.min(6, Math.floor(inner.w / (5.6 * em))));
       this.body.row = ui.chipHeight(k) + 0.15 * em;
       all = label + Math.ceil(PICK_IDS.length / this.cols) * this.body.row;
     } else {
@@ -657,7 +699,7 @@ export class MapFinder {
       all = this.hits.length ? this.hits.length * this.body.row : this.known ? this.lines(k, inner.w).length * 1.35 * em + 0.5 * em : 0;
     }
     // Without room beside it, the map keeps its lower part.
-    const most = Math.max(2.9 * em, (picking ? box.h : beside ? Math.min(box.h, 34 * em) : 0.6 * box.h) - headH - 2 * lead);
+    const most = Math.max(2.9 * em, picking ? 0 : Math.min(2.5 * this.body.row, box.h - headH - 2 * lead), (picking ? box.h : beside ? Math.min(box.h, 34 * em) : 0.6 * box.h) - headH - 2 * lead);
     const h = Math.min(all, most);
     this.body.h = h;
     this.body.all = all;
@@ -733,6 +775,7 @@ export class MapFinder {
       if (this.known) this.lines(k, inner.w).forEach((l, i) => see(`none${i}`, l, { ...inner, y: y0 + (0.25 + 1.35 * i) * em, h: 1.35 * em }, null, '', (p) => ui.word(k, p, l, inner.w, 1.35 * em)));
       return;
     }
+    const subOf = this.subs();
     this.hits.forEach((hit, i) => {
       const at = { ...inner, y: y0 + i * this.body.row, h: this.body.row };
       if (at.y > view.y + view.h || at.y + at.h < view.y) return;
@@ -741,7 +784,7 @@ export class MapFinder {
       const lit = i === this.sel || !!under;
       const on = this.marks.has(hit.room);
       const r: ui.Row = {
-        name: hit.name, sub: hit.why ? hit.why.text : hit.area, ...(hit.why?.at ? { at: hit.why.at } : {}), own: hit.why?.k === 'own',
+        name: hit.name, sub: subOf(hit), ...(hit.why?.at ? { at: hit.why.at } : {}), own: hit.why?.k === 'own',
         far: hit.room === this.here ? 'You are here' : hit.steps !== null ? farWord(hit.steps) : this.here === null ? '' : 'No known way',
         deadly: !!hit.deadly, leads: leads(hit), led: this.way?.to === hit.room, marked: on,
       };
@@ -766,6 +809,14 @@ export class MapFinder {
     }
   }
 
+  /** The second line of each result; of those that would look alike, with how far. */
+  private subs(): (h: Hit) => string {
+    const of = (h: Hit): string => (h.why ? h.why.text : h.area);
+    const key = (h: Hit): string => `${h.name}\n${of(h)}`;
+    const n = new Map<string, number>();
+    for (const h of this.hits) n.set(key(h), (n.get(key(h)) ?? 0) + 1);
+    return (h) => (n.get(key(h))! > 1 && h.steps ? [of(h), stepsText(h.steps)].filter(Boolean).join(', ') : of(h));
+  }
   /** What stands under the field when there is no result. */
   private lines(k: ui.CardInk, w: number): string[] {
     const { scope } = this;

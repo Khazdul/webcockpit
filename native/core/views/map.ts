@@ -57,7 +57,7 @@ export interface MapEnv extends PaneEnv {
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
   /** The search, the way to a room and the player's own notes; none in a played run. */
-  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
+  finder?: { show(): boolean; home(): void; glance(): void; own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
 }
 
 /** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
@@ -450,8 +450,17 @@ export class MapView implements Pane {
         // (The way back stands over the compass, or in its place.)
         return this.homing.away ? this.env.changed(this) : undefined;
       case 'away':
-        this.homing.away = m.on;
-        return this.env.changed(this);
+        clearTimeout(this.strays);
+        if (!m.on) {
+          this.homing.away = false;
+          return this.env.changed(this);
+        }
+        // (For a moment while a look takes over from another it is nowhere.)
+        this.strays = setTimeout(() => {
+          this.homing.away = true;
+          this.env.changed(this);
+        }, 300);
+        return;
       case 'fell':
         // The flat map is there already, whole: nothing stands over it.
         this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
@@ -492,6 +501,7 @@ export class MapView implements Pane {
       if (s.over === 'home') this.unhover();
     }
   }
+  private strays: ReturnType<typeof setTimeout> | undefined;
   private readonly homing: HomeButton = new HomeButton({ wake: (ms) => this.env.wake(this, this.env.now() + ms), press: () => this.goHome(), hush: () => this.env.finder?.tip('') });
   /** The view goes back to the character. */
   goHome(): void {

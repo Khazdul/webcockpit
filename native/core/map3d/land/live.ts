@@ -423,8 +423,9 @@ export class Life {
       put(this.spots, x!, y!, x! + c * u - s * v, y! + s * u + c * v, sz!, Puff.SMOKE, chance(Math.floor(x!), Math.floor(y!), 77), group!);
     }
     for (let i = 0; i < mills.length; i += 7) put(this.still, mills[i]!, mills[i + 1]!, Thing.SAILS, ...mills.subarray(i, i + 7));
+    perils(o);
     for (let r = 0; r < map.roomCount; r++) {
-      if (r % 1024 === 0) yield;
+      if (r % 256 === 0) yield;
       if (map.z[r] !== 0) continue;
       const [x, y] = [map.x[r]!, map.y[r]!];
       const name = map.names[r]!;
@@ -575,10 +576,10 @@ export class Life {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    // (What flies goes far between two pictures. Where only water drips nothing is asked for until the next drop.)
+    // (What flies goes far between two pictures. Where only water drips nothing is asked for until the next drop, and then no more than a beat.)
     const calm = light.live > 0.9 ? 1 : 2;
     const drips = dripsIn(now.drips, time % 3600);
-    return Math.min(flies === 0 ? 33 * calm : flies, now.moves || drips === 0 ? 66 * calm : Math.max(33, drips), now.dusty ? 200 : Infinity);
+    return Math.min(flies === 0 ? 33 * calm : flies, now.moves ? 66 * calm : Math.max(BEAT * calm, drips), now.dusty ? 2 * BEAT : Infinity);
   }
 
   /** A bat or two through one's own cave, seldom: 0: it flies; else in how many ms it may come. */

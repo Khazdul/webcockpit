@@ -20,6 +20,7 @@ import { findRooms, placeOf, wayTo } from '../../core/map-find';
 import { PINS, PIN_COLORS } from '../../core/own-notes';
 import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
+import { passes, passesOf } from './passes';
 
 const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 /** The signs of guide.ts, drawn beforehand (a page draws an SVG in its own time). */
@@ -176,6 +177,16 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** How long each part of the making took: work and time, ms. */
+  parts?: boolean;
+  /** A hand turns the view to and fro for so many seconds: pictures a second, how long each took, the dots there was time for (pace.ts); then how long until all are there. */
+  turn?: number;
+  /** And the picture kept is one of those from the turning, not one at rest. */
+  turned?: boolean;
+  /** Draws so many frames and says how long the card had each pass of them (./passes.ts). */
+  passes?: number;
+  /** Ways to draw it that take turns meanwhile: `globalThis.TRY` says which. */
+  tries?: string[];
   /** The scale changes too, picture by picture. */
   benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
@@ -448,7 +459,8 @@ Object.assign(window, {
     const t0 = performance.now();
     let n = 0;
     do (r.render(view), await new Promise((f) => setTimeout(f, 4))); while (!r.settled && ++n < 9000);
-    const { longest, all } = r.held;
+    const { longest, all, parts: pieces } = r.held;
+    const parted = pieces.slice(0, -1).map((q, i) => [q.name, Math.round(pieces[i + 1]!.work - q.work), Math.round(pieces[i + 1]!.at - q.at)]);
     if (o.bare) {
       const { overlay } = (r as unknown as { on: { overlay: Record<string, unknown> } }).on;
       Object.assign(overlay, { ground: () => {}, top: () => false });
@@ -484,7 +496,39 @@ Object.assign(window, {
     }
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    let moved = 0; // (Every picture is of another view: one that is as the last is not drawn anew.)
+    const parts = o.passes ? await (o.tries ? passesOf(gl, o.passes, o.tries, () => r.render({ ...view, x: view.x + (moved += 0.01) })) : passes(gl, o.passes, () => r.render({ ...view, x: view.x + (moved += 0.01) }))) : null;
     const lines = o.lines ? contrast(view) : null;
+    let turning = {};
+    if (o.turn) {
+      const inner = r as unknown as { pace: { coarse: number }; moving: boolean };
+      r.still = false;
+      const took: number[] = [];
+      const coarse: number[] = [];
+      const one = (): void => {
+        const a = performance.now();
+        r.render(view);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const ms = performance.now() - a;
+        r.took(ms);
+        took.push(ms);
+        coarse.push(inner.pace.coarse);
+      };
+      const from = performance.now();
+      for (let to = 1; performance.now() - from < o.turn * 1000; to = Math.floor((performance.now() - from) / 500) % 2 ? -1 : 1) {
+        r.turn(4 * to, 0);
+        one();
+        await new Promise((f) => setTimeout(f, 0));
+      }
+      const pictures = took.length / ((performance.now() - from) / 1000);
+      const last = performance.now();
+      if (!o.turned) {
+        while (inner.moving && performance.now() - last < 3000) (r.render(view), gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), await new Promise((f) => setTimeout(f, 4)));
+        r.still = true;
+      }
+      const s = [...took].sort((a, b) => a - b);
+      turning = { pictures: pictures.toFixed(0), half: s[s.length >> 1]!.toFixed(1), slowest: s[Math.floor(s.length * 0.95)]!.toFixed(1), coarse: coarse.filter((_, i) => i % Math.ceil(coarse.length / 12) === 0).map((c) => c.toFixed(2)).join(' '), least: Math.min(...coarse.slice(coarse.length >> 1)).toFixed(2), sharp: Math.round(performance.now() - last) };
+    }
     let rest = {};
     if (o.rest) {
       r.still = false;
@@ -521,7 +565,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(o.turn ? { turning } : {}), ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
   /**
    * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.

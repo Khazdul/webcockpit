@@ -40,7 +40,8 @@ export interface WeatherHost {
   playing(): boolean;
   post(m: ToSky): void;
   /** The place the character has come to (settled), for the map's light; told with the weather off too. */
-  placed?(look: Readonly<Look>): void;
+  /** For the map: the room one is in, at once. */
+  under?(look: Readonly<Look>): void;
   /** A line for the player, later than the command's answer (the demo's). */
   sys(text: string): void;
   /** The run's kills, for the balloons. */
@@ -219,7 +220,16 @@ export class Weather {
       this.settle.jump(told, at);
       if (!this.triedPlace) this.sendPlace();
     } else this.settle.say(told, { weather: vit.weather !== null, blind: ['sleeping', 'stunned', 'incapacitated', 'dying'].includes(vit.position) }, at);
+    this.sayUnder();
     this.stepPlace();
+  }
+  private heardKey = '';
+  private sayUnder(): void {
+    const look = this.triedPlace ?? this.settle.heard;
+    const key = JSON.stringify(look);
+    if (key === this.heardKey) return;
+    this.heardKey = key;
+    this.h.under?.(look);
   }
   private stepPlace(): void {
     clearTimeout(this.placeTimer);
@@ -230,7 +240,6 @@ export class Weather {
   private wasInside = false;
   private sendPlace(): void {
     const look = this.told();
-    this.h.placed?.(look);
     const inside = isInside(look.kind);
     // In at a door or out of it the sky goes along at once: it has waited for the place already.
     if (this.signals) this.h.post({ t: 'place', look });
@@ -243,6 +252,7 @@ export class Weather {
   private goTo(look: Look | null): void {
     if (!look && !this.triedPlace) return;
     this.triedPlace = look;
+    this.sayUnder();
     this.sendPlace();
   }
   /** A place of `#weather`'s or the demo's, with no weather under a roof and some out of doors. */

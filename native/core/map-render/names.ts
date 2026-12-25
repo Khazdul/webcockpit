@@ -235,7 +235,7 @@ export class FlatNames {
       if (z !== layer || x < box.l || x > box.r || y < box.b || y > box.t) continue;
       const had = this.seen.get(n);
       // (A little slack, so that one that has come stays while the scale trembles.)
-      const from = n.kind === 'door' && s < DOORS_ALL && about(x, y) ? DOORS_FROM : n.from;
+      const from = n.kind === 'door' && s < DOORS_ALL && s >= DOORS_FROM * 0.97 && about(x, y) ? DOORS_FROM : n.from;
       if (s < from * (had?.want ? 0.97 : 1) || s > n.to) continue;
       if (e.fog && e.fog.at(x, y) <= 0.55) continue;
       const w = this.of(fm, n);

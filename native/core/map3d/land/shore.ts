@@ -64,16 +64,22 @@ function keep(bits: number, u: number, v: number): number {
   return KEEP.least + (1 - KEEP.least) * t * t * (3 - 2 * t);
 }
 
-/** How much water there is at a place: from 0.3 on it begins, from 0.46 on it is all water. `over`: rooms the river goes on under. */
-export function waterNear(o: World, x: number, y: number, over: (room: number) => boolean): number {
+/** How much water there is at a place: from 0.3 on it begins, from 0.46 on it is all water. `over`: rooms the river goes on under; `known`: kept for the next to ask, by cell: 1: no water near, 2: some. */
+export function waterNear(o: World, x: number, y: number, over: (room: number) => boolean, known?: Uint8Array): number {
   const [cx, cy] = [Math.floor(x - o.x0), Math.floor(y - o.y0)];
   const wet = (i: number, j: number): boolean => {
     const c = Math.min(o.h - 1, Math.max(0, j)) * o.w + Math.min(o.w - 1, Math.max(0, i));
     const r = o.room[c]!;
     return r >= 0 && over(r) ? true : isWet(o.kind[c]!) && !(r >= 0 && o.inside[r] === CAVE);
   };
-  let any = false;
-  for (let j = -2; j <= 2 && !any; j++) for (let i = -2; i <= 2 && !any; i++) any = wet(cx + i, cy + j);
+  // (Asked some hundred thousand times while a wood grows, and most of the land has no water near.)
+  const cell = cx >= 0 && cy >= 0 && cx < o.w && cy < o.h ? cy * o.w + cx : -1;
+  let any = cell >= 0 && known?.[cell] ? known[cell] === 2 : null;
+  if (any === null) {
+    any = false;
+    for (let j = -2; j <= 2 && !any; j++) for (let i = -2; i <= 2 && !any; i++) any = wet(cx + i, cy + j);
+    if (known && cell >= 0) known[cell] = any ? 2 : 1;
+  }
   if (!any) return 0;
   const u = x - o.x0 + (fbm(x * 1.3, y * 1.3) - 0.5) * 0.85 - 0.5;
   const v = y - o.y0 + (fbm(x * 1.3 + 40, y * 1.3 + 40) - 0.5) * 0.85 - 0.5;

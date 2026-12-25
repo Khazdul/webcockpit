@@ -238,3 +238,26 @@ it("a pane of the app's own opens docked under its neighbour where there is room
   expect(b.w).toBeLessThanOrEqual(26);
   expect(b.h).toBeLessThanOrEqual(12);
 });
+
+it('a pane that has no room in a small window can stand over the text for a while', () => {
+  const small = (cols: number, rows: number): void => (cockpit.resize(cols, rows, { w: 10, h: 18, dpr: 1, W: cols * 10, H: rows * 18 }), cockpit.flush());
+  const { layout } = store.get();
+  small(60, 26);
+  expect(cockpit.size('map').cols).toBe(0);
+  expect(cockpit.bring('map')).toBe(true);
+  cockpit.flush();
+  expect([cockpit.isLifted, cockpit.size('map').cols > 20]).toEqual([true, true]);
+  // The newest lines are seen under it.
+  expect(cockpit.game.y + cockpit.game.h - box('map').y - box('map').h).toBeGreaterThanOrEqual(6);
+  // It is not dragged about, and the settings do not hear of it.
+  drag(title('map'), [10, 20]);
+  expect(store.get().layout).toEqual(layout);
+  cockpit.lower();
+  cockpit.flush();
+  expect(cockpit.size('map').cols).toBe(0);
+  small(28, 8);
+  expect(cockpit.bring('map')).toBe(false);
+  small(170, 58);
+  expect(cockpit.bring('map')).toBe(true);
+  expect(cockpit.isLifted).toBe(false);
+});

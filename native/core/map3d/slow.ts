@@ -2,6 +2,10 @@
 // generator that stops at each `yield` (a millisecond or so apart), and
 // something that goes on with it for as long as there is time.
 
+/** For checks: told as each part of a long work begins. */
+export const clock: { said: ((part: string) => void) | null } = { said: null };
+export const part = (name: string): void => clock.said?.(name);
+
 /** `yield true`: nothing more can be done just now (something is made elsewhere). */
 export type Slow<T = void> = Generator<boolean | undefined, T, undefined>;
 
