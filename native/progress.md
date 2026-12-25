@@ -315,3 +315,9 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - An error line that cannot be written no longer ends the app. The tilesets in Settings are cut to the popup.
 - glibc has two heaps, not one for each thread: here some 30 MB less in the sky's demo (460 to 426); the large gain is the lab's.
 - 223 native tests, the Rust tests and the six scenes pass on Linux. Not pushed, not released.
+
+### 2026-12-25 (0.1.2: Comm's reply field, on the owner's word)
+
+- With a pane in a window of its own and the caret in its field, going to the client without a click left the keys in the field: a
+  command went out as a tell. Each window now keeps its own field (`change_win`), and a window that closes takes its field along.
+- `own-windows.sh` has it with real keys: it fails on 0.1.1's code, 34 of 34 pass now. 223 native and 73 Rust tests and the six scenes pass on Linux.
