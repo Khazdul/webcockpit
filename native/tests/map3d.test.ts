@@ -7,7 +7,7 @@ import { drape } from '../core/map3d/guide';
 import { whole } from '../core/map3d/slow';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
-import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
+import { EACH, Grown, KINDS, TREES } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
@@ -200,7 +200,7 @@ describe('what grows and stands in the landscape', () => {
   });
   it('leaves the middle of a room and its ways out open', () => {
     const all = grown();
-    for (const k of ['oak', 'pine', 'birch', 'gnarl'] as const) {
+    for (const k of TREES) {
       const d = all.get(k)!.data;
       for (let i = 0; i < d.length; i += EACH) {
         const [x, y] = [d[i]!, d[i + 1]!];
@@ -301,7 +301,7 @@ describe('what people have made by the water and under the rock', () => {
     whole(g.grow());
     const over = (r: number): boolean => g.bridges.has(r);
     let n = 0;
-    for (const kind of ['oak', 'pine', 'birch', 'gnarl'] as const) {
+    for (const kind of TREES) {
       const { data } = g.of(kind);
       for (let i = 0; i < data.length; i += EACH * 5, n++) expect(waterNear(o, data[i]!, data[i + 1]!, over)).toBeLessThan(0.21);
     }

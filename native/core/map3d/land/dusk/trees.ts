@@ -16,7 +16,7 @@ const unit = (p: V): V => {
 };
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-class Tree {
+export class Tree {
   readonly d: number[] = [];
   private readonly next: () => number;
   constructor(seed: number) {
@@ -96,6 +96,15 @@ class Tree {
       const up = face[2] < 0 ? ([-face[0], -face[1], -face[2]] as V) : face;
       this.card([along[0] * l * 0.5, along[1] * l * 0.5, z + along[2] * l * 0.5], up, unit([x * 0.75, y * 0.75, 0.75]), l * 0.62, l, NEEDLE, along);
     }
+    return this;
+  }
+  /** A curtain of leaves that hangs from there. */
+  hang(from: V, wide: number, long: number): this {
+    const t = Math.atan2(from[1], from[0]) + (this.next() - 0.5) * 0.7;
+    const out: V = [Math.cos(t), Math.sin(t), 0];
+    const down = unit([out[0] * 0.18, out[1] * 0.18, -1]);
+    const face = unit([out[0], out[1], 0.18]);
+    this.card([from[0] + down[0] * long * 0.5, from[1] + down[1] * long * 0.5, from[2] + down[2] * long * 0.5], face, unit([out[0], out[1], 0.5]), wide, long, CARD, down);
     return this;
   }
   get data(): Float32Array {

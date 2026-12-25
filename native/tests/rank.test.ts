@@ -4,7 +4,8 @@ import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
 import { Camera } from '../core/map3d/camera';
-import { CHUNK, Grown, KINDS } from '../core/map3d/land/grow';
+import { CHUNK, Grown, KINDS, TREES } from '../core/map3d/land/grow';
+import { woodShapes } from '../core/map3d/land/woods';
 import { Blocks, FAR, FULL, PLAIN, STEPS, Seen, joined, rankAt } from '../core/map3d/land/rank';
 import { shapes } from '../core/map3d/land/shapes';
 import { stairLists, stairShapes } from '../core/map3d/land/stairs';
@@ -32,6 +33,7 @@ const look = (notches: number, yaw = 0): Camera => {
   return cam;
 };
 
+const all = { ...shapes(), ...woodShapes() };
 describe('what a thing is drawn with', () => {
   it('goes by how large a room is', () => {
     expect([40, 17, 16, 6.5, 6, 1].map((px) => rankAt(STEPS.tree, px))).toEqual([FULL, FULL, PLAIN, PLAIN, FAR, FAR]);
@@ -61,7 +63,7 @@ describe('what a thing is drawn with', () => {
     }
   });
   it('joins corners and loses none', () => {
-    for (const k of KINDS) for (const d of shapes()[k]) {
+    for (const k of KINDS) for (const d of all[k]) {
       const { data, index } = joined(d, 7);
       expect(data.length).toBeLessThanOrEqual(d.length);
       for (let i = 0; i < index.length; i++) for (let q = 0; q < 7; q++) if (data[index[i]! * 7 + q] !== d[i * 7 + q]) throw new Error(`${k} ${i}`);
@@ -70,8 +72,8 @@ describe('what a thing is drawn with', () => {
   it('has under a million triangles on the land, however far out', () => {
     const g = new Grown(o);
     whole(g.grow());
-    const [of, start] = [shapes(), KINDS.map((k) => g.of(k).start)];
-    const step = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'small', rock: 'small', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
+    const [of, start] = [all, KINDS.map((k) => g.of(k).start)];
+    const step = { ...Object.fromEntries(TREES.map((k) => [k, 'tree'])), log: 'log', fern: 'fern', bush: 'small', rock: 'small', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
     const [ways, way] = [stairLists(o, () => 0, () => false), stairShapes()];
     const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
       const seen = blocks.seen(look(n));
@@ -80,6 +82,7 @@ describe('what a thing is drawn with', () => {
       for (const [k, l] of ways) seen.each(l.start, STEPS.inside, 1, (rank, _, m) => (t += (m * way[k][rank].length) / 21));
       return Math.round(t / 1000);
     });
+    if (process.env.SAY) console.log(most.join(' '));
     expect(Math.max(...most)).toBeLessThan(1000);
   });
 });

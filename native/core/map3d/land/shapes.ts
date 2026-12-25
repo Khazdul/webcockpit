@@ -6,7 +6,7 @@
 // stands on z = 0 and is about 1 high; walls lie along x from -0.5 to 0.5.
 
 import { SPAN } from './crossing';
-import type { Kind } from './grow';
+import type { Kind, Wood } from './grow';
 import { type Trio, trio } from './rank';
 
 export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3, RING: 4 } as const;
@@ -107,6 +107,8 @@ function norm(p: V): V {
 }
 
 export type Shapes = Readonly<Record<Kind, Trio<Float32Array>>>;
+/** Those made here; the rest: woods.ts. */
+export type Common = Omit<Shapes, Wood>;
 
 /** A crown seen as some dots: a tent of four sides, its light a ball's. */
 const crown = (r: number, z0: number, z1: number, part: number): Float32Array => {
@@ -116,6 +118,21 @@ const crown = (r: number, z0: number, z1: number, part: number): Float32Array =>
     const [a, b] = [at(i), at(i + 1)];
     s.tri(a, b, [0, 0, z1], norm([a[0], a[1], 0.35 * r]), norm([b[0], b[1], 0.35 * r]), [0, 0, 1], part);
   }
+  return s.data;
+};
+/** And of a tree with leaves: round, as it was a moment nearer (a tent there made firs of a whole wood in one step of the zoom). */
+export const ball = (r: number, z0: number, z1: number): Float32Array => {
+  const s = new Shape();
+  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 1.5 + f) * r * h, Math.sin(i * Math.PI / 1.5 + f) * r * h, 0];
+  const low = (i: number): V => { const p = ring(i, 0.6, 1.1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
+  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 3, 0.75); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
+  const out = (p: V, up: number): V => norm([p[0], p[1], up * r]);
+  for (let i = 0; i < 3; i++) {
+    const [a, b, c, d] = [low(i), low(i + 1), high(i), high(i + 1)];
+    s.tri(a, b, c, out(a, 0.15), out(b, 0.15), out(c, 0.9), P.LEAF).tri(b, d, c, out(b, 0.15), out(d, 0.9), out(c, 0.9), P.LEAF);
+  }
+  const top = [0, 1, 2].map(high) as [V, V, V];
+  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF);
   return s.data;
 };
 /** A wall along x: its two sides and its top, in `n` pieces that follow the ground. */
@@ -128,7 +145,7 @@ const bar = (n: number, half: number, z0: number, z1: number, part: number): Flo
   return s.data;
 };
 
-export function shapes(): Shapes {
+export function shapes(): Common {
   const oak = new Shape().stem(0.075, 0.045, 0.45, P.BARK)
     .lump([0, 0, 0.62], [0.36, 0.35, 0.34], 1, 0.13, 3, P.LEAF)
     .lump([0.24, 0.1, 0.48], [0.22, 0.22, 0.2], 0, 0.1, 5, P.LEAF)
@@ -275,7 +292,7 @@ export function shapes(): Shapes {
   const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
   return {
     bridge: trio(stone([[0, 0.36]])), arches: trio(stone([[-0.41, 0.15], [0, 0.19], [0.41, 0.15]])), planks: trio(planks.data), boat: trio(boat.data), ferry: trio(ferry.data),
-    oak: trio(oak, oak2, crown(0.44, 0.24, 0.98, P.LEAF)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, crown(0.26, 0.2, 1.02, P.LEAF)), gnarl: trio(gnarl, gnarl2, crown(0.52, 0.32, 0.94, P.LEAF)),
+    oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
     door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
