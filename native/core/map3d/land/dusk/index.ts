@@ -103,6 +103,9 @@ export interface View {
   light: Readonly<Light>;
 }
 
+/** What burns on a post, and how high. */
+const LAMPS: Readonly<Record<string, number>> = { 'yard:lamp': 0.35, 'yard:lampElf': 0.42, 'yard:lantern': 0.36 };
+
 /** All that stands of houses, as numbers for the card: it hangs on the map alone (../../kept.ts). */
 export interface Housed {
   list: { key: Key; start: Int32Array; data: Float32Array; steps: Steps; shapes: Joined[]; by: Trio<number>; gleams: Float32Array | null }[];
@@ -231,6 +234,8 @@ export class Dusk {
   /** Washing on its lines: x, y, turned, size; weathercocks: x, y, over the ground, seed, house. */
   cloths: Float32Array = new Float32Array(0);
   cocks: Float32Array = new Float32Array(0);
+  /** Lamps on posts: x, y, how high they burn. */
+  lamps: Float32Array = new Float32Array(0);
   /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
   bare: ReadonlySet<number> = new Set();
 
@@ -266,6 +271,7 @@ export class Dusk {
     this.mills = mills;
     this.cloths = cloths;
     this.cocks = cocks;
+    this.lamps = new Float32Array(list.flatMap(({ key, data }) => (LAMPS[key] ? Array.from({ length: data.length / EACH }, (_, i) => [data[i * EACH]!, data[i * EACH + 1]!, LAMPS[key]!]).flat() : [])));
     for (const { key, start, data, steps, shapes, by, gleams } of list) {
       yield;
       const meshes: Mesh[] = [];
