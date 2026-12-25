@@ -78,11 +78,15 @@ impl Input {
         self.back = false;
     }
 
-    fn cut(&mut self) -> bool {
-        let Some((a, b)) = self.selection() else { return false };
-        if self.unsent == Unsent::Marked && b - a == self.text.len() {
+    /// A line that the player has emptied is an ordinary one again.
+    fn emptied(&mut self) {
+        if self.text.is_empty() {
             self.unsent = Unsent::No;
         }
+    }
+
+    fn cut(&mut self) -> bool {
+        let Some((a, b)) = self.selection() else { return false };
         self.text.drain(a..b);
         self.caret = a;
         self.anchor = None;
@@ -90,8 +94,12 @@ impl Input {
     }
 
     pub fn insert(&mut self, s: &str) {
+        // (The command that asked for a note's card stands here still, marked: typing over it is no choice.)
+        let asked = self.kept.is_empty() && self.unsent == Unsent::Wait && self.history.last().is_some_and(|h| h.chars().eq(self.text.iter().copied()));
         self.own();
-        self.cut();
+        if self.cut() && !asked {
+            self.emptied();
+        }
         self.anchor = None;
         for c in s.chars().filter(|c| !c.is_control()) {
             self.text.insert(self.caret, c);
@@ -191,6 +199,7 @@ impl Input {
             self.text.drain(to..self.caret);
             self.caret = to;
         }
+        self.emptied();
     }
     /// Ctrl+W: back to the space before.
     pub fn rub_out(&mut self) {
@@ -200,6 +209,7 @@ impl Input {
             self.text.drain(to..self.caret);
             self.caret = to;
         }
+        self.emptied();
     }
     pub fn delete(&mut self, word: bool) {
         self.own();
@@ -207,6 +217,7 @@ impl Input {
             let to = if word { self.word(1) } else { self.caret + 1 };
             self.text.drain(self.caret..to);
         }
+        self.emptied();
     }
     /// To the start or the end of a word: it ends at signs too.
     fn word(&self, dir: i32) -> usize {
@@ -284,9 +295,7 @@ impl Input {
         self.text.clear();
         self.caret = 0;
         self.anchor = None;
-        if self.unsent == Unsent::Marked {
-            self.unsent = Unsent::No;
-        }
+        self.emptied();
         self.own();
     }
     /// Another text, the caret at its end (a pane's field).
@@ -319,7 +328,6 @@ impl Input {
     pub fn set_masked(&mut self, on: bool) {
         if self.masked != on {
             self.masked = on;
-            self.unsent = Unsent::No;
             self.clear();
         }
     }
@@ -432,6 +440,31 @@ mod tests {
         i.forget_late();
         i.insert("look");
         assert_eq!(i.enter(MAP), Enter::Send("look".into(), false));
+    }
+
+    #[test]
+    fn a_line_that_the_player_emptied_is_an_ordinary_one() {
+        let ways: [fn(&mut Input); 6] = [
+            |i| (i.select_all(), i.delete(false)).1,
+            |i| (0..9).for_each(|_| i.backspace(false)),
+            |i| i.clear(),
+            |i| (i.select_all(), i.backspace(false)).1,
+            |i| (0..3).for_each(|_| i.rub_out()),
+            |i| i.select_all(), // (and typed over)
+        ];
+        for (n, way) in ways.iter().enumerate() {
+            let mut i = late("say a");
+            way(&mut i);
+            i.insert("flee");
+            assert_eq!(i.enter(MAP), Enter::Send("flee".into(), false), "{n}");
+        }
+        // The command that asked for a card is typed over: that is the note.
+        let mut i = Input::default();
+        i.insert("#map note");
+        i.submit();
+        i.hold_enter();
+        i.insert("trolls");
+        assert_eq!(i.enter(MAP), Enter::Marked);
     }
 
     #[test]

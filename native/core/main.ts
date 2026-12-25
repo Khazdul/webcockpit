@@ -414,7 +414,7 @@ async function profileCommand(args: string): Promise<void> {
 function typed(text: string): void {
   // (Between others, as in tt++: `say hi;#map inn`. What a note says may have a `;` in it.)
   const parts = splitCommands(text);
-  const note = parts.findIndex((p) => /^#map\s+note\b/i.test(p));
+  const note = parts.findIndex((p) => /^#map\s+note(\s|$)/i.test(p));
   if (note >= 0) parts.push(parts.splice(note).join('; '));
   if (parts.length > 1 && parts.some((p) => /^#(runs|weather|map|notice)\b/i.test(p))) return parts.forEach(typed);
   // (Not commands of the shared engine's.)

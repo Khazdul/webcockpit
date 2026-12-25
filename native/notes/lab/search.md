@@ -196,7 +196,8 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 - **When no answer comes in time** (1.5 s for the map, 2.5 s for a core that hangs) the search or the card goes, a line says so, and what was typed since stands in the input line, not sent: lines parted by `;`,
   also those of two windows, a macro's key left out (`keep_unsent`, `giveUp`). A late answer does nothing. In checks `slow ms` makes the map late and `until words` waits for a text (`play.rs`).
   - **Enter marks it, Enter once more sends it** (`Input::enter`), once: the line is empty then. Typing instead takes its place, and Arrow Up brings it back. An Enter held down does neither.
-    This holds also when nothing was typed yet, for a line begun within 5 s: it may be the note whose card did not come.
+    With nothing typed yet only after `#map note`, for a line begun within 5 s: it may be the note. Else the next line is a command and goes at once.
+    A line that the player empties is an ordinary one again.
   - `#map ...` typed after kept lines goes by itself at the first Enter, and they stay. `say hi;#map inn` works too (`typed` in main.ts); what follows `#map note` is the note's, `;` and all.
   - A search that opens after the core hung has not the keys (`deaf`): a click in it gives them. A menu (`#settings`) that opens so late still takes them: it lies over all.
 - "Not saved, close anyway?" takes no Enter that is held down, or that was pressed within 0.3 s of the question being drawn.

@@ -217,6 +217,8 @@ struct App {
     asked: Option<Instant>,
     /// When what was asked for last did not come in time.
     gave_up: Option<Instant>,
+    /// It was a note's card.
+    for_note: bool,
     /// The key that goes through now is held down.
     repeat: bool,
     /// The core was told that the window is to close, and whether it has asked the player.
@@ -1701,6 +1703,7 @@ impl App {
     fn settle(&mut self) {
         if !self.raw && !self.deaf {
             (self.settling, self.held_since) = (true, Instant::now());
+            self.for_note = false;
             (self.to_core)(UiEvent::Settle);
         }
     }
@@ -1792,9 +1795,12 @@ impl App {
         if any && new_line {
             self.input.put_unsent("", true);
         }
-        // (Also with nothing typed yet: the next line may be the note that the card did not come for.)
-        self.input.hold_enter();
-        self.gave_up = Some(Instant::now());
+        any &= !self.input.text().is_empty();
+        // (With nothing typed yet only for a note's card: the next line may be the note. Else it is a command, and is sent.)
+        if any || self.for_note {
+            self.input.hold_enter();
+            self.gave_up = Some(Instant::now());
+        }
         if any && !self.input.masked {
             self.say("What you typed since then is in the input line, not sent. Enter marks it, Enter once more sends it.");
         }
@@ -1918,9 +1924,12 @@ impl App {
                 };
                 // Send first: nothing is drawn before the command is on its way.
                 let of_client = !secret && self.opens(&text);
+                // (With words after it no card comes.)
+                let note = text.rsplit(';').next().is_some_and(|t| t.split_whitespace().map(str::to_lowercase).eq(["#map", "note"]));
                 (self.to_core)(UiEvent::Submit { text, secret });
                 if of_client {
                     self.settle();
+                    self.for_note = note;
                 }
                 // The split shows the answer already (ADR 0117).
             }
@@ -2479,6 +2488,7 @@ fn main() {
         asking: false,
         asked: None,
         gave_up: None,
+        for_note: false,
         repeat: false,
         shapes: vec![],
         closing: None,

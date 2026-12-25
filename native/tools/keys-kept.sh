@@ -153,6 +153,45 @@ type say one
 key Enter
 wait 500
 S
+# Nothing typed and no note: the next line is a command like any other, at once.
+try bare "LATE,say flee,say flee,say look" <<'S'
+slow 2500
+burst on
+type #map inn
+key Enter
+key Enter
+burst off
+until did not answer
+type say flee
+key Enter
+wait 500
+key Enter
+wait 300
+type say look
+key Enter
+wait 500
+S
+# The kept lines deleted: so is the one after.
+try emptied "LATE,say flee,say look" <<'S'
+slow 2500
+burst on
+type #map inn
+key Enter
+key Enter
+type say a
+key Enter
+burst off
+until did not answer
+wait 500
+key Ctrl+A
+key Delete
+type say flee
+key Enter
+wait 300
+type say look
+key Enter
+wait 500
+S
 # Typed in two windows: two lines.
 try windows "LATE,MARKED,for map,say client,more" <<'S'
 type #panes map window

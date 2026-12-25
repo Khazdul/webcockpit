@@ -25,6 +25,7 @@ const OWN: readonly HelpSection[] = [
     'How far: Very near is at most 15 steps, Near 60, Far away 200. Rest on the word for the number.',
     '#map center brings the view back to your character, as Ctrl+G and the button at the map\'s lower right do. It comes back by itself when you walk.',
     '#map note writes a note of your own on the room you stand in. A right-click on the map does the same for any room.',
+    'A ; ends the search and begins the next command, also after name: and the others (#map name: inn;look). Only in a note is it part of the text: all that follows #map note is the note.',
     '#map look, connections, grid and fog say how it is when nothing follows, and change it with the word after them, as the switches in Settings, Mapper do. #map grey on greys the land without rooms.',
     'In a window with no room for the map it stands over the upper part of the text while you search.',
     'For a large map, open the pane in a window of its own (its top right button, or #panes map window). F11 there fills the screen, and Esc goes back.',
