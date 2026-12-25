@@ -643,7 +643,11 @@ impl App {
     fn map_shown_in(&mut self, id: WindowId) -> bool {
         let due = self.map_awaited.remove(&id);
         if due && !self.unseen {
-            map::SHOWN.store(true, Relaxed);
+            let window = self.own.get(&id).map(|o| &o.window).or(self.win.as_ref().map(|w| &w.window));
+            if let Some(hz) = window.and_then(|w| w.current_monitor()).and_then(|m| m.refresh_rate_millihertz()) {
+                map::SCREEN.store(hz, Relaxed);
+            }
+            map::shown();
         }
         due
     }
@@ -895,7 +899,7 @@ impl App {
             self.sky_awaited = true;
         }
         if map && self.playing {
-            map::SHOWN.store(true, Relaxed);
+            map::shown();
         } else if map {
             win.window.request_redraw();
             self.map_awaited.insert(win.window.id());
@@ -912,7 +916,9 @@ impl App {
             // A check's windows are never shown: they would come up where somebody works.
             let map = std::mem::take(&mut own.gfx.map_drawn) && !map::SHOWN.load(Relaxed);
             if self.playing {
-                map::SHOWN.fetch_or(map, Relaxed);
+                if map {
+                    map::shown();
+                }
                 continue;
             }
             if map {

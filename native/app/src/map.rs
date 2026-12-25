@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -37,6 +37,14 @@ pub struct Picture {
 
 /// The map's last picture has been on the screen (the window says so, `main.rs`).
 pub static SHOWN: AtomicBool = AtomicBool::new(false);
+/// When that was, µs since the clock began (0: never), and the screen's pictures in a thousand seconds.
+static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
+pub static SCREEN: AtomicU32 = AtomicU32::new(0);
+/// It is on the screen now.
+pub fn shown() {
+    SHOWN_AT.store(clock().0.elapsed().as_micros() as u64, Relaxed);
+    SHOWN.store(true, Relaxed);
+}
 
 /// The picture the window shows and the one after it; neither is drawn in.
 pub struct Pictures<T> {
@@ -281,7 +289,7 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "kept" kept "keep" keep "unkeep" unkeep);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "mapScreen" map_screen "kept" kept "keep" keep "unkeep" unkeep);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
@@ -323,6 +331,11 @@ fn post(_: &mut Scope, a: Args, _: Ret) {
 }
 fn map_shown(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_bool(SHOWN.load(Relaxed));
+}
+fn map_screen(scope: &mut Scope, _: Args, mut r: Ret) {
+    let at = SHOWN_AT.load(Relaxed) as f64 / 1000.0 * speed_now();
+    let both = [at, SCREEN.load(Relaxed) as f64 / 1000.0].map(|n| v8::Number::new(scope, n).into());
+    r.set(v8::Array::new_with_elements(scope, &both).into());
 }
 fn sha256(scope: &mut Scope, a: Args, mut r: Ret) {
     let d = ring::digest::digest(&ring::digest::SHA256, &bytes(&a, 0));

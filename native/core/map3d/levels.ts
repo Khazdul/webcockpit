@@ -7,8 +7,9 @@ export type LevelName = (typeof LEVEL_NAMES)[number];
 export type Quality = LevelName | 'auto';
 
 export interface Level {
-  /** Pictures a second of what moves by itself, on mains; the screen's own rate is always the most there is. On the battery half, when `auto` chose. */
+  /** Pictures a second of what moves by itself, at most (never more than the screen's own; half on the battery, when `auto` chose), and how much of the card's time they may take before it is 30 (beat.ts). */
   fps: number;
+  share: number;
   /** So many dots at most are drawn in 3D, and how many each way to one of the screen's (over 1: more than are seen, put together after). */
   dots: number;
   over: number;
@@ -38,10 +39,17 @@ export interface Level {
   falling: number;
 }
 
+const WOODS = {
+  low: { leafy: 100, leaves: 125, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  medium: { leafy: 80, leaves: 102, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  high: { leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  max: { leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
+  extreme: { leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
+} as const;
 export const LEVEL: Readonly<Record<LevelName, Readonly<Level>>> = {
-  low: { fps: 30, dots: 1.6e6, over: 1, coarse: 0.5, samples: 4, sheet: 1536, trees: 768, treesEvery: 2, taps: 4, far: 0.75, leafy: 100, leaves: 125, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  medium: { fps: 30, dots: 3e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1024, treesEvery: 2, taps: 4, far: 1, leafy: 80, leaves: 102, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  high: { fps: 30, dots: 4.4e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1536, treesEvery: 1, taps: 4, far: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  max: { fps: 60, dots: 8.3e6, over: 1, coarse: 0.7, samples: 4, sheet: 4096, trees: 3072, treesEvery: 1, taps: 9, far: 1.5, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
-  extreme: { fps: 1000, dots: 34e6, over: 1.5, coarse: 1, samples: 8, sheet: 8192, trees: 6144, treesEvery: 1, taps: 16, far: 2.5, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
+  low: { fps: 30, share: 0.25, dots: 1.6e6, over: 1, coarse: 0.5, samples: 4, sheet: 1536, trees: 768, treesEvery: 2, taps: 4, far: 0.75, ...WOODS.low },
+  medium: { fps: 60, share: 0.3, dots: 3e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1024, treesEvery: 2, taps: 4, far: 1, ...WOODS.medium },
+  high: { fps: 60, share: 0.4, dots: 4.4e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1536, treesEvery: 1, taps: 4, far: 1, ...WOODS.high },
+  max: { fps: 60, share: 0.8, dots: 8.3e6, over: 1, coarse: 0.7, samples: 4, sheet: 4096, trees: 3072, treesEvery: 1, taps: 9, far: 1.5, ...WOODS.max },
+  extreme: { fps: 1000, share: 1, dots: 34e6, over: 1.5, coarse: 1, samples: 8, sheet: 8192, trees: 6144, treesEvery: 1, taps: 16, far: 2.5, ...WOODS.extreme },
 };

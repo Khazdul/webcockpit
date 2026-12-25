@@ -31,6 +31,8 @@ export interface Frame {
   /** How fine it is to be drawn (levels.ts): 0 Low, 1 Medium, 2 High, 3 Max, 4 Extreme, and that one's row. */
   fine: number;
   level: Readonly<Level>;
+  /** Ms between two pictures of what moves by itself (beat.ts): all of it at the same one, or what lies side by side goes by turns. */
+  beat: number;
   /** A still picture (checks): all is as it will be. */
   still: boolean;
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */

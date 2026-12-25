@@ -125,10 +125,9 @@ export class LandWeather {
   }
   /** Ms until the land wants to be drawn again for it. */
   wait(f: Frame): number {
-    const calm = f.light.live > 0.9 ? 1 : 2;
-    const mist = this.mist.thick > 0.02 ? (f.cam.scale > 10 ? 120 : 250) * calm : Infinity;
+    const mist = this.mist.thick > 0.02 ? (f.cam.scale > 10 ? 1 : 4) * f.beat : Infinity;
     // (Clouds and rain seen from high up: they are drawn with the land.)
-    const veil = this.laid && f.light.live ? (this.now.rain.any ? 100 : 160) * calm : Infinity;
+    const veil = this.laid && f.light.live ? 2 * f.beat : Infinity;
     return Math.min(this.now.wait, mist, veil);
   }
   /** How much of the sky has clouds, seen from above: none in fair weather. */
@@ -146,8 +145,7 @@ export class LandWeather {
     const light = this.light ?? f.light;
     this.drops.draw(f, light, this.now.rain, this.now.snow, at, depth, this.seconds, this.flash[3]);
     if (!f.light.live) return Infinity;
-    const calm = f.light.live > 0.9 ? 1 : 2;
-    return (this.now.rain.any ? 33 : 45) * calm;
+    return f.beat;
   }
   clear(): void {
     if (this.hollow) this.gl.deleteTexture(this.hollow);

@@ -126,9 +126,9 @@ export class Grass {
     this.p = new Program(gl, 'grass', VS(vs), FS(fs));
     this.mesh = new Mesh(gl, [[0, 4]], room(most, falling), null, [[1, 2], [2, 3], [3, 3]]);
   }
-  /** `set`: all that lights the land, and its pictures. */
-  draw(o: World, cam: Camera, set: (p: Program) => Program): void {
-    if (cam.scale <= this.from || !this.p.done) return;
+  /** `set`: all that lights the land, and its pictures. Whether there is any. */
+  draw(o: World, cam: Camera, set: (p: Program) => Program): boolean {
+    if (cam.scale <= this.from || !this.p.done) return false;
     const box = cam.bounds();
     const m = cam.matrix;
     const stairs = stairsOf(o);
@@ -148,13 +148,14 @@ export class Grass {
         }
       }
     }
-    if (!rooms.length) return;
+    if (!rooms.length) return false;
     // From further up there are fewer and larger ones, and at first they come up out of the ground.
     const near = Math.min(1, cam.scale / 170);
     const n = this.most * near ** 1.3 * Math.min(1, (cam.scale - this.from) / (0.5 * this.from));
     this.mesh.count = 6 * this.falling + TUFT * Math.min(this.most, Math.ceil(n));
     set(this.p).set('uGrass', n, 1 / Math.max(1, 0.3 * n), near ** -0.45);
     this.mesh.give(new Float32Array(rooms)).draw();
+    return true;
   }
   dispose(): void {
     this.p.dispose();
