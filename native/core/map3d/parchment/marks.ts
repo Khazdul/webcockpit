@@ -276,3 +276,24 @@ export function* empties(o: World, edge: number): Generator<void, { x: number; y
   }
   return out;
 }
+
+/** Where there is room for something wide (`tall`: its height for its width), clear of the drawings round the rooms and of what lies there: its middle and half its width. */
+export function* wideEmpty(o: World, edge: number, tall: number, taken: readonly { x: number; y: number; w: number; h: number }[]): Generator<void, { x: number; y: number; w: number } | null> {
+  const CLEAR = 17;
+  for (const w of [56, 50, 45, 40, 36, 32, 28, 24]) {
+    const h = w * tall;
+    let best = { x: 0, y: 0, w, free: 0 };
+    for (let j = Math.ceil(edge + h); j < o.h - edge - h; j += 4) {
+      if (j % 24 === 0) yield;
+      for (let i = Math.ceil(edge + w); i < o.w - edge - w; i += 4) {
+        const [x, y] = [o.x0 + i, o.y0 + j];
+        if (taken.some((q) => Math.abs(q.x - x) < q.w + w + 3 && Math.abs(q.y - y) < q.h + h + 3)) continue;
+        let free = 1e9;
+        for (let v = -1; v <= 1 && free > CLEAR; v++) for (let u = -2; u <= 2; u++) free = Math.min(free, o.dist[Math.round(j + v * h) * o.w + Math.round(i + (u * w) / 2)]!);
+        if (free > Math.max(CLEAR, best.free)) best = { x, y, w, free };
+      }
+    }
+    if (best.free) return best;
+  }
+  return null;
+}

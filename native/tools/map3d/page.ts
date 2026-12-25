@@ -38,7 +38,7 @@ const drawing: Drawing = (svg, w, h) => {
     const a = (n: string) => t.getAttribute(n) ?? '';
     pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
     pad.letterSpacing = `${a('letter-spacing') || 0}px`;
-    pad.textAlign = 'center';
+    pad.textAlign = a('text-anchor') === 'start' ? 'left' : 'center';
     pad.lineJoin = 'round';
     if (a('fill') === 'none') {
       pad.strokeStyle = a('stroke');

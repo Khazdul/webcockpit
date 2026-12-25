@@ -13,9 +13,10 @@ import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
-import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
+import { type Marks, MARK, SCALES, TILE, empties, wideEmpty, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
+import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { crossingsOf } from './crossing';
 import { SheetWeather, WEATHER_GLSL } from './weather';
@@ -143,6 +144,8 @@ class Parchment implements Style {
   private noise: WebGLTexture | null = null;
   private atlas: WebGLTexture | null = null;
   private title: { tex: WebGLTexture; w: number; h: number } | null = null;
+  private legend: WebGLTexture | null = null;
+  private free: { x: number; y: number; w: number } | null = null;
   private corner: WebGLTexture | null = null;
   /** What is drawn on the sheet, for each floor (z) of the map. */
   private readonly floors = new Map<number, Floor>();
@@ -557,14 +560,21 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
-uniform float uText;
+uniform float uText;                        // 0: a drawing; 1: letters; 2: letters in a frame; 3: a drawing in red
 ${PAPER_GLSL}
 in vec2 vUv;
 out vec4 o;
 void main() {
   vec4 t = texture(uTex, vUv);
-  float ink = uText > 0.5 ? t.a : t.r, a = max(ink, t.a) * 0.82 * uAir.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
-  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), uText > 0.5 ? 1.0 : clamp(ink * 1.2, 0.0, 1.0));
+  bool letters = uText > 0.5 && uText < 2.5;
+  float ink = letters ? t.a : t.r;
+  if (uText > 1.5 && letters) {
+    vec2 e = min(vUv, 1.0 - vUv) * vec2(1.75, 1.0), w = fwidth(vUv) * vec2(1.75, 1.0);
+    float d = min(e.x, e.y), l = max(w.x, w.y);
+    ink = max(ink, max(1.0 - smoothstep(0.004, 0.004 + l, abs(d - 0.008)), 0.8 * (1.0 - smoothstep(0.0015, 0.0015 + l, abs(d - 0.024)))));
+  }
+  float a = max(ink, t.a) * 0.82 * uAir.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
+  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), letters ? 1.0 : uText > 2.5 ? 0.0 : clamp(ink * 1.2, 0.0, 1.0));
   o = vec4(warm(k, lamp(gl_FragCoord.xy)) * a, a);
 }`);
     // The signs: turned to the eye, never smaller than one can read.
@@ -735,12 +745,18 @@ void main() {
     yield;
     this.marks = yield* strew(o, this.floors.get(0)!.rock, over);
     this.spots = yield* empties(o, 22);
+    const [rose, title] = this.spots;
+    this.free = yield* wideEmpty(o, 24, LEGEND.h / LEGEND.w, rose && title ? [{ ...rose, w: Math.min(62, rose.r * 1.05), h: Math.min(62, rose.r * 1.05) }, { ...title, w: Math.min(70, title.r * 1.5), h: 14 }] : []);
     yield;
     yield;
     if (!this.title) {
       const [w, h] = [700, 130];
       const at = `x="${w / 2}" text-anchor="middle" fill="#fff"`;
       const p = this.h.drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} y="59" font-family="Cinzel" font-weight="700" font-size="56" letter-spacing="8">Middle-earth</text><text ${at} y="106" font-family="Cormorant Garamond" font-weight="700" font-style="italic" font-size="32" letter-spacing="1.5">as far as it has been walked</text></svg>`, w, h);
+      yield;
+      const q = this.h.drawing(legendSvg(), LEGEND.w, LEGEND.h);
+      yield;
+      this.legend = texture(gl, { ...bytes, w: q.width, h: q.height, data: q.data, mips: true });
       yield;
       this.title = { tex: texture(gl, { ...bytes, w: p.width, h: p.height, data: p.data, mips: true }), w, h };
     }
@@ -879,7 +895,7 @@ void main() {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    this.lying(common, b);
+    this.lying(common, b, cam.scale);
     // The drawings, those at the back first; one scale dries as the next is drawn, in a moment: whoever
     // stops there has one of them whole. (A little to and fro does not change it.)
     const s = cam.scale;
@@ -935,8 +951,9 @@ void main() {
     f.ground();
     return age < 1.9 || this.turned < 1 || this.grey !== greyTo ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
   }
-  private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
+  private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {
     const [one, two] = this.spots;
+    const three = this.free;
     if (!one || !two) return;
     const inside = (x: number, y: number, w: number, h: number): boolean => x + w > b.minX && x - w < b.maxX && y + h > b.minY && y - h < b.maxY;
     const r = Math.min(62, one.r * 1.05);
@@ -950,6 +967,19 @@ void main() {
     const w = Math.min(70, two.r * 1.5);
     if (inside(two.x, two.y, w, w)) {
       common(this.flat).set('uAt', two.x, two.y, w, (w * t.h) / t.w).set('uUvAt', 0, 0, 1, 1).set('uText', 1).tex('uTex', 5, t.tex);
+      this.page.draw();
+    }
+    if (!three || !this.legend) return;
+    const a = three.w;
+    const c = (a * LEGEND.h) / LEGEND.w;
+    if (!inside(three.x, three.y, a, c)) return;
+    common(this.flat).set('uAt', three.x, three.y, a, c).set('uUvAt', 0, 0, 1, 1).set('uText', 2).tex('uTex', 5, this.legend);
+    this.page.draw();
+    // (Too small to be told apart: the words' lines are enough.)
+    if (scale * a < 120) return;
+    const p = common(this.flat).tex('uTex', 5, this.atlas);
+    for (const s of legendSigns) {
+      p.set('uAt', three.x + (s.x * 2 - 1) * a, three.y - (s.y * 2 - 1) * c, s.w * 2 * a, s.h * 2 * c).set('uUvAt', (s.cell % COLS) / COLS, Math.floor(s.cell / COLS) / ROWS, 1 / COLS, 1 / ROWS).set('uText', s.red ? 3 : 0);
       this.page.draw();
     }
   }
@@ -995,7 +1025,7 @@ void main() {
     this.connections.dispose();
     for (const m of [...this.sheets, ...this.quads.map((q) => q.mesh), this.page, this.signs]) m.dispose();
     this.empty();
-    for (const t of [this.noise, this.atlas, this.title?.tex]) if (t) gl.deleteTexture(t);
+    for (const t of [this.noise, this.atlas, this.title?.tex, this.legend]) if (t) gl.deleteTexture(t);
   }
 }
 
