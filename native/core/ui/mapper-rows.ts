@@ -92,6 +92,8 @@ function pageTabs(p: Pen, page: MapPage): void {
   p.y = box.y + box.h + e(0.62);
 }
 
+/** Where three switches beside each other begin, by what their names need. */
+const THREE = [0, 0.3, 0.7, 1];
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
@@ -108,17 +110,16 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
     const { y } = p;
     p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });
     p.y = y;
-    p.setting('Grey out land without rooms', (x, v) => p.toggle('map-grey', x, v, grey, (on) => (lab.update({ map: { grey: on } }), p.p.ui.changed())), { from: at.x + at.w * 0.4, wide: at.w * 0.6 });
+    p.setting('Grey empty land', (x, v) => p.toggle('map-grey', x, v, grey, (on) => (lab.update({ map: { grey: on } }), p.p.ui.changed())), { from: at.x + at.w * 0.4, wide: at.w * 0.6 });
   });
   p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
-  const third = at.w / 3;
   const row = p.y;
   const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {
     p.y = row;
-    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + i * third, wide: third });
+    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + THREE[i]! * at.w, wide: (THREE[i + 1]! - THREE[i]!) * at.w });
   };
   toggle(0, 'Map pane', 'map', cockpit.isOn('map'), (on) => cockpit.setOn('map', on));
-  toggle(1, 'Search', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
+  toggle(1, 'Search button', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
   toggle(2, 'My pins', 'map-pins', pins, (on) => (lab.update({ map: { pins: on } }), p.p.ui.changed()));
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
@@ -143,7 +144,7 @@ function tilesPage(p: Pen, store: SettingsStore, files: MapFiles): void {
   const lw = p.text(left, p.y, e(1.23), 'Tileset', mix(sf.dim, sf.fg, 0.3));
   p.text(right, p.y, e(1.23), tilesetCreditNow(m.tileset), sf.faint, { k: 0.846, anchor: 'end', max: right - left - lw - e(0.92) });
   p.y += e(1.23 + 0.1);
-  p.text(left, p.y, e(1.07), 'All of Flat and Board; the signs of Landscape; nothing of Parchment', sf.faint, { k: 0.846, max: right - left });
+  p.text(left, p.y, e(1.07), 'The ground of Flat and Board only.', sf.faint, { k: 0.846, max: right - left });
   p.y += e(1.07 + 0.46);
   const chosen = tilesetChoice(m.tileset).id;
   cards(p, 'popup-tiles', TILESET_CARDS.length, 5, e(0.46), 1, (i) => {
