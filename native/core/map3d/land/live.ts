@@ -16,7 +16,7 @@ import { CAMP_AT, campAt, DX, DY, burns } from './crossing';
 import { FIRE_AT, torchSpot, torchesOf } from './rock';
 import { CHUNK, EACH, type Grown, chance } from './grow';
 import { WIND } from './weather/state';
-import type { Wind } from './wind';
+import { GUST_GLSL, type Wind } from './wind';
 import { isHall, torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 import { SIGHT_GLSL, type Sight } from './dusk/sight';
@@ -98,6 +98,7 @@ uniform mat4 uView;
 uniform vec3 uRight, uTop, uSunCol, uSkyCol;
 uniform vec3 uWind; // its way, its strength
 uniform float uTime;
+${GUST_GLSL}
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
 vec4 groundOf(vec2 p) { return texture(uGround, (p - uGrid.xy) / uGrid.zw); }
@@ -125,7 +126,9 @@ void main() {
     float hearth = odd(100.0), draught = odd(101.0);
     float age = fract(uTime * 0.085 * (0.75 + 0.5 * draught) + i / many + aJ.x);
     float t = age * (0.8 + 0.4 * uWind.z);
-    p.xy += uWind.xy * uWind.z * (0.35 * t + 1.5 * t * t);
+    // (The gust that is there where it has come to.)
+    float blows = uWind.z + 0.45 * gust(p.xy + uWind.xy * t);
+    p.xy += uWind.xy * blows * (0.35 * t + 1.5 * t * t);
     p.xy += vec2(sin(uTime * 0.5 + aJ.x * 40.0 + age * 5.0), cos(uTime * 0.41 + aJ.x * 23.0 + age * 4.0)) * 0.09 * age;
     p.z += (1.25 - 0.80 * smoothstep(0.4, 1.1, uWind.z)) * (0.85 + 0.3 * draught) * age * (1.35 - 0.6 * age) + 0.03 + (camp ? 0.12 : 0.0);
     size = mix(0.045, 0.30, pow(age, 0.75)) * (0.85 + 0.3 * odd(i));
@@ -297,7 +300,8 @@ uniform mat4 uView;
 uniform highp int uWhat;
 uniform vec3 uWind;
 uniform vec2 uBlown; // how far the sails have turned and a cloth's folds have run
-uniform vec2 uGust;  // how strong it is; how much of the washing is out
+uniform float uOut;  // how much of the washing is out
+${GUST_GLSL}
 uniform float uTime;
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
@@ -311,7 +315,7 @@ flat out vec2 vOf; // a bird's kind, or the part of a thing; its seed
 flat out float vGrey;
 void main() {
   vec3 q = aAt;
-  float turned = aI.w;
+  float turned = aI.w, blows = uWhat == ${Thing.BIRD} ? 0.0 : gust(aI.xy), now = uGust.w;
   vOf = vec2(aAt.y, aJ.y);
   vGrey = 0.0;
   if (uWhat == ${Thing.BIRD}) {
@@ -329,24 +333,24 @@ void main() {
     q.z += w * (0.16 + beat * 0.62 * sin(uTime * (kind == ${PIGEON}.0 ? 17.0 : kind == 0.0 ? 7.5 : 11.0) + own * 30.0 - w * 1.1));
   } else if (uWhat == ${Thing.FLAG}) {
     float along = q.x;
-    q.y += along * 0.42 * sin(uBlown.y - along * 7.0 + aJ.y * 9.0) * (0.35 + 0.5 * uWind.z);
+    q.y += along * 0.42 * sin(uBlown.y - along * 7.0 + aJ.y * 9.0) * (0.30 + 0.45 * uWind.z + 0.30 * blows);
     // It points the way the wind goes, and swings a little.
-    turned = atan(uWind.y, uWind.x) + 0.20 * sin(uTime * 0.7 + aJ.y * 20.0) + 0.09 * sin(uTime * 1.63 + aJ.y * 50.0);
-    q.z -= along * along * 0.35 * (1.0 - min(1.0, uWind.z));
+    turned = atan(uWind.y, uWind.x) + 0.20 * sin(now * 0.9 + aJ.y * 20.0) + 0.09 * sin(now * 2.1 + aJ.y * 50.0) + 0.12 * blows * sin(now * 1.37 + aJ.y * 33.0);
+    q.z -= along * along * 0.42 * (1.0 - min(1.0, uWind.z + 0.6 * blows));
   } else if (uWhat == ${Thing.WASH}) {
     // Clothes swing from the line, each a little after the other; in rain and at night they are in (each line at its own hour).
-    float line = 0.25 - 0.022 * (1.0 - q.x * q.x / 0.0289), low = max(0.0, line - q.z) * (aAt.y > 1.5 ? step(aJ.y * 0.8 + 0.1, uGust.y) : 1.0);
+    float line = 0.25 - 0.022 * (1.0 - q.x * q.x / 0.0289), low = max(0.0, line - q.z) * (aAt.y > 1.5 ? step(aJ.y * 0.8 + 0.1, uOut) : 1.0);
     q.y = 0.0;
     if (aAt.y > 1.5) {
-      float swing = (0.10 + 0.50 * uGust.x + 0.35 * uWind.z) * (0.75 + 0.45 * sin(uBlown.y + aAt.y * 1.7 + aJ.y * 20.0) + 0.25 * sin(2.0 * uBlown.y + aAt.y * 2.9 - low * 25.0));
+      float swing = (0.10 + 0.45 * blows + 0.35 * uWind.z) * (0.75 + 0.45 * sin(uBlown.y + aAt.y * 1.7 + aJ.y * 20.0) + 0.25 * sin(2.0 * uBlown.y + aAt.y * 2.9 - low * 25.0));
       vec2 side = vec2(-sin(turned), cos(turned));
       q.y = low * swing * (dot(side, uWind.xy) < 0.0 ? -1.0 : 1.0);
-      q.x += low * 0.14 * sin(uBlown.y + aAt.y * 2.3 + aJ.y * 9.0) * uGust.x;
+      q.x += low * 0.14 * sin(uBlown.y + aAt.y * 2.3 + aJ.y * 9.0) * blows;
       q.z = line - low * sqrt(max(0.2, 1.0 - min(0.8, swing * swing)));
     }
   } else if (uWhat == ${Thing.COCK}) {
     q.y = 0.0;
-    turned = atan(-uWind.y, -uWind.x) + (0.10 + 0.55 * uGust.x) * sin(uTime * 0.83 + aJ.y * 31.0) + 0.16 * uGust.x * sin(uTime * 2.7 + aJ.y * 17.0);
+    turned = atan(-uWind.y, -uWind.x) + (0.10 + 0.50 * blows) * sin(now * 1.03 + aJ.y * 31.0) + 0.15 * blows * sin(now * 3.1 + aJ.y * 17.0);
   } else {
     // (Its y is in rooms, so that small sails stand as far out. A ruin's stand still, and two of them have lost their canvas.)
     bool dead = aJ.y < 0.0;
@@ -672,7 +676,7 @@ export class Life {
     if (!under && now.moves && now.fair && light.night < 0.4 && cam.scale > 24) this.lift(time);
 
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uBlown', now.wind.sails, now.wind.folds).set('uGust', now.wind.gust, light.wet < 0.2 && light.snow < 0.2 ? Math.min(1, Math.max(0, (0.75 - light.night) * 3)) : 0).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
+      now.wind.give(p.use()).mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uBlown', now.wind.sails, now.wind.folds).set('uOut', light.wet < 0.2 && light.snow < 0.2 ? Math.min(1, Math.max(0, (0.75 - light.night) * 3)) : 0).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return now.sight.set(p).set('uAlone', 1);
     };
