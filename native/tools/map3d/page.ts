@@ -140,6 +140,8 @@ interface Shot {
   seen?: number | string[];
   enter?: number;
   back?: [number, number, number];
+  /** Nothing on top of the land: no token, signs, names. */
+  bare?: boolean;
   /** The room grid; as in the app, on when nothing is said. */
   grid?: boolean;
   /** Connections; as in the app when nothing is said. */
@@ -345,6 +347,10 @@ Object.assign(window, {
     let n = 0;
     do (r.render(view), await new Promise((f) => setTimeout(f, 4))); while (!r.settled && ++n < 9000);
     const { longest, all } = r.held;
+    if (o.bare) {
+      const { overlay } = (r as unknown as { on: { overlay: Record<string, unknown> } }).on;
+      Object.assign(overlay, { ground: () => {}, top: () => false });
+    }
     if (o.over) {
       const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
       r.projection?.roomAt(map, view, p.x, p.y);
@@ -408,6 +414,69 @@ Object.assign(window, {
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
     return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+  },
+  /**
+   * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.
+   * `mean`: of all of it, `most`: of the 5 % of its parts that changed most, 0..255; `bits`: small spots
+   * of a thousand that became quite others. `again`: dots of a
+   * thousand that are not as they were when it was here before (tools/map3d/steps.mjs).
+   */
+  zooms(o: Shot, all: number[]): { px: number; mean: number; most: number; bits: number; again: number }[] {
+    const small = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const was = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }).getContext('2d')!;
+    const look = (c: HTMLCanvasElement, part: number, W: number, H: number): Uint8ClampedArray => {
+      // (By halves: a picture made this much smaller in one go is a sample of its dots.)
+      let from = c;
+      let [sw, sh] = [c.width * part, c.height * part];
+      let [sx, sy] = [(c.width - sw) / 2, (c.height - sh) / 2];
+      while (sw > W * 2) {
+        const t = Object.assign(document.createElement('canvas'), { width: Math.ceil(sw / 2), height: Math.ceil(sh / 2) });
+        t.getContext('2d')!.drawImage(from, sx, sy, sw, sh, 0, 0, t.width, t.height);
+        [from, sx, sy, sw, sh] = [t, 0, 0, t.width, t.height];
+      }
+      [small.canvas.width, small.canvas.height] = [W, H];
+      small.imageSmoothingQuality = 'high';
+      small.drawImage(from, sx, sy, sw, sh, 0, 0, W, H);
+      return small.getImageData(0, 0, W, H).data;
+    };
+    let before = 0;
+    tick = performance.now(); // (Nothing moves meanwhile.)
+    const kept = new Map<number, Uint8ClampedArray>();
+    const paint = (): Uint8ClampedArray => was.getImageData(0, 0, was.canvas.width, was.canvas.height).data;
+    const l = all.map((px, at) => {
+      const view = { ...last!.view, zoom: px / pxPerRoom(1, 0) };
+      // (Trees do not sway meanwhile.)
+      for (let i = 0; i < 2; i++) ((r as unknown as { on: { style: { clock?: number } } }).on.style.clock = 7), r.render(view);
+      let [mean, most, bits] = [0, 0, 0];
+      if (before) {
+        const both = (W: number, H: number) => [look(was.canvas, Math.min(1, before / px), W, H), look(canvas, Math.min(1, px / before), W, H)] as const;
+        const [a, b] = both(36, 24);
+        const sum = [0, 0, 0], each: number[] = [];
+        for (let i = 0; i < a.length; i += 4) {
+          for (let k = 0; k < 3; k++) sum[k]! += b[i + k]! - a[i + k]!;
+          each.push(Math.max(...[0, 1, 2].map((k) => Math.abs(b[i + k]! - a[i + k]!))));
+        }
+        mean = (Math.max(...sum.map(Math.abs)) * 4) / a.length;
+        const [c, d] = both(225, 150);
+        for (let i = 0; i < c.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(c[i + k]! - d[i + k]!))) > 28) bits += 4000 / c.length;
+        each.sort((x, y) => y - x);
+        const n = Math.ceil(each.length / 20);
+        most = each.slice(0, n).reduce((x, y) => x + y, 0) / n;
+      }
+      was.drawImage(canvas, 0, 0);
+      before = px;
+      // (On the way back it is to be the same picture: every tenth is looked at dot by dot.)
+      let again = 0;
+      const old = kept.get(px);
+      if (old) {
+        const d = paint();
+        for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i + 1]! - old[i + 1]!) > 16) again += 4000 / d.length;
+        kept.delete(px);
+      } else if (at % 10 === 0) kept.set(px, paint());
+      return { px, mean, most, bits, again };
+    });
+    tick = 0;
+    return l;
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

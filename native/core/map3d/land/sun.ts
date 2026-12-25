@@ -34,7 +34,7 @@ export class Sun {
   readonly matrix = new Float32Array(16);
   readonly tex: WebGLTexture;
   private readonly fbo: WebGLFramebuffer;
-  private has: (Box & { dir: readonly number[]; key: string; up: number; at: number }) | null = null;
+  private has: (Box & { dir: readonly number[]; key: string; up: number; at: number; wide: number }) | null = null;
   private readonly leaning = new Float32Array(16);
   /** `matrix` for a land that stands up `up` times: the shadow may be of one that stood a little lower or higher. */
   for(up: number): Float32Array {
@@ -65,15 +65,17 @@ export class Sun {
 
   /**
    * The shadow is to cover `b`, of a land that stands up `up` times; true: it must be drawn anew, and is bound for it.
-   * `moving`: then one is kept a while that is only a little wrong, and a new one is for a larger part.
+   * `moving`: then one is kept a while that is only a little wrong, or a little coarse, and a new one is for a larger part.
    */
   begin(b: Box, dir: readonly [number, number, number], top: number, key: string, up: number, moving: boolean, now: number): boolean {
     const o = this.has;
     const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || (moving && now - o.at < KEEP));
-    if (o && same && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
-    const grow = (moving ? 0.3 : 0.16) * Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    // (Nor is one kept that was made for so much more of the land that its dots are too large here.)
+    const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY), fine = o && (o.wide <= wide * (moving ? 2 : 1.6) || (moving && now - o.at < KEEP));
+    if (o && same && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
+    const grow = (moving ? 0.3 : 0.16) * wide;
     const box = (this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow });
-    this.has = { ...box, dir: [...dir], key, up, at: now };
+    this.has = { ...box, dir: [...dir], key, up, at: now, wide: wide + 2 * grow };
     // The picture seen along the light: `u` across, `v` up.
     const l = Math.hypot(dir[0], dir[1]) || 1;
     const u = [-dir[1] / l, dir[0] / l, 0];

@@ -39,6 +39,10 @@ fs.mkdirSync(out, { recursive: true });
 for (const { name, ...o } of shots) {
   try {
     console.log(name, JSON.stringify(await page.evaluate((v) => window.shot(v), o)));
+    if (o.zooms) {
+      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await page.evaluate(([v, z]) => window.zooms(v, z), [o, o.zooms])));
+      continue;
+    }
     if (o.film) {
       const { seconds, fps = 30, mbit = 1.9 } = o.film;
       const to = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', `${fps}`, '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-b:v', `${mbit}M`, '-maxrate', `${mbit * 1.6}M`, '-bufsize', `${mbit * 3}M`, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] });

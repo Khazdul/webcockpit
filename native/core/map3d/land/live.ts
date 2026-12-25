@@ -337,8 +337,8 @@ export class Life {
     const { light } = f;
     const none = { cloud: [0, 0, ...WIND] as const, wait: Infinity };
     // (Under a sky that is grey all over nothing throws a shadow.)
-    const much = light.live * light.outside * (1 - light.night) * light.fair;
-    if (f.cam.scale < FROM || much < 0.05) return none;
+    const much = light.live * light.outside * (1 - light.night) * light.fair * Math.min(1, Math.max(0, (f.cam.scale - FROM) / 20));
+    if (much < 0.05) return none;
     const run = f.time * BANK.speed * (0.7 + 0.6 * light.wind);
     // Where in the band the picture's near and far edges are, against the wind.
     const at = [[box.minX, box.minY], [box.maxX, box.minY], [box.minX, box.maxY], [box.maxX, box.maxY]].map(([x, y]) => (x! * WIND[0] + y! * WIND[1] - run) / BANK.every);

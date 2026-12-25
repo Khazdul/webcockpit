@@ -21,7 +21,7 @@ import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } 
 import { Connections } from '../connections';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
-import { Dusk, type View } from './dusk';
+import { Dusk, FINE_SHADE, type View } from './dusk';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
@@ -130,27 +130,30 @@ void main() {
 
 /** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
 const CUT = /* glsl */ `
+  // (Between LEAFY and LEAVES the crown without tufts goes leaf by leaf while they come.)
+  if (uGoes > 0.0 && tiled(vP.xy * 2.9 + vP.z * 2.3).b < mix(0.12, 0.88, uGoes)) discard;
   if (vLeaf.z > 1.5) {
     // Needles: twigs out to both sides, shorter towards the end.
     float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
     float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
     leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
-    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
+    if (x > (1.05 - y) * uTufts * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
   } else if (vLeaf.z > 0.5) {
     vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
     vec2 q = vLeaf.xy * 2.0 - 1.0;
-    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62) discard;
+    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62 + 1.1 * (1.0 - uTufts)) discard;
     leaf = l.b;
   }`;
 /** How deep the picture is where leaves are, and no colour: then each dot of them is coloured once, however many lie behind each other. */
 const FIRST_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform highp sampler2DArray uStuff;
+uniform float uTufts;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 void main() {
   float leaf = 1.0;
-  ${CUT}
+  ${CUT.slice(CUT.indexOf('  if (vLeaf'))}
 }`;
 
 /** The end of every shader of what stands: haze, valley mist, the sea of mist where the land ends, the film's tone, clouds between. */
@@ -171,6 +174,9 @@ vec3 ended(vec3 col, vec3 p) {
 const THING_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx;
+uniform float uTufts; // how much a crown is tufts of leaves round a dark heart (0: only a crown)
+uniform float uDark; // how dark that heart is
+uniform float uGoes; // how much of a crown without them has gone
 uniform highp sampler2DArray uStuff;
 uniform sampler2D uFar;
 uniform vec4 uGrid;
@@ -216,7 +222,7 @@ void main() {
     a = mix(a, a * vec3(1.45, 1.05, 0.7), smoothstep(0.7, 1.0, vSeed.y));
     a *= (vLeaf.z > 0.5 ? mix(0.42, 1.42, leaf) : mix(1.0, 0.55 + 0.9 * g2.b, near * 0.8)) * (0.75 + 0.5 * g.b);
     // (The heart of a crown, behind its tufts, is dark.)
-    if (vLeaf.z < 0.5 && uPx > 34.0) a *= 0.42;
+    if (vLeaf.z < 0.5 && uDark > 0.0) a *= mix(1.0, 0.42, uDark);
     n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
     ao = mix(0.42, 1.0, smoothstep(0.1, 0.85, vHigh));
     thin = 0.3;
@@ -390,6 +396,10 @@ class Things {
     this.meshes = [mesh(of[0]), mesh(of[1]), mesh(of[2])];
     this.fine = fine ? mesh(fine) : this.meshes[0];
   }
+  /** It has tufts of its own near by: those of rank FULL alone, without them. */
+  readonly crowns = (rank: Rank, first: number, n: number): void => {
+    if (rank === FULL && this.fine !== this.meshes[FULL]) this.meshes[FULL].draw(first, n);
+  };
   readonly draw = (rank: Rank, first: number, n: number): void => this.meshes[rank].draw(first, n);
   readonly leafy = (rank: Rank, first: number, n: number): void => (rank === FULL ? this.fine : this.meshes[rank]).draw(first, n);
   dispose(): void {
@@ -545,7 +555,7 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
       const all = blocks.within(this.sun.box, cam.scale);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -575,11 +585,14 @@ class Land implements Style {
     // What stands comes first: it hides much of the ground, which is dear to draw.
     // Near by how deep it all is goes before its colours (FIRST_FS).
     const leafy = cam.scale > LEAFY;
+    // First they come on the crown there was, then that goes, and its heart gets dark.
+    const leaves = (cam.scale - LEAFY) / (LEAVES - LEAFY);
+    const [tufts, goes] = [Math.min(1, Math.max(0, leaves * 1.7)), Math.min(1, Math.max(0, leaves * 2 - 1))];
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.dress(this.first.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
-        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', tufts).set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
       this.dusk.deep(what, (p) => p.mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
@@ -590,11 +603,12 @@ class Land implements Style {
         if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), view.each(t.start, t.steps, 1, t.draw);
         continue;
       }
-      this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
+      this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1).set('uTufts', tufts).set('uDark', goes).set('uGoes', 0);
       const again = leafy && t.how === 'tree';
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);
       if (again) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
+      if (again && goes < 1) this.leaves.set('uDark', 0).set('uGoes', goes), view.each(t.start, t.steps, share, t.crowns);
     }
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
@@ -670,6 +684,7 @@ class Land implements Style {
   }
 }
 let made: Shapes | null = null;
-/** So many CSS px a room, and trees have leaves. */
-const LEAFY = 70;
+/** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
+const LEAFY = 60;
+const LEAVES = 82;
 export const land: MakeStyle = (h) => new Land(h);
