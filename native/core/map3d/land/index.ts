@@ -846,7 +846,7 @@ class Land implements Style {
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
     // (Trees sway, and their shadows with them.)
     const swaying = f.light.live > 0 && !f.still && sways > 0 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.sheetEvery === 0;
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, swaying)) {
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}|${this.fine ? Math.round(16 * Math.min(1.1, Math.max(0, leaves))) : 0}`, this.up, f.moving, f.time, swaying)) {
       const all = blocks.within(this.sun.box, cam.scale * this.level.far);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -868,7 +868,7 @@ class Land implements Style {
           all.each(t.start, t.steps, share, t.leafy);
           continue;
         }
-        all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
+        all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, this.fine && t.how === 'tree' ? FULL : PLAIN);
       }
       this.backs(false);
       this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
