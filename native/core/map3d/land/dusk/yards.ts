@@ -179,7 +179,10 @@ export function yardModel(what: Yard, fine: boolean): Model {
     case 'bales': k.put(0, 0, 0, 0.2, () => { k.lathe(-0.03, 0, [[0.085, -0.02], [0.105, 0.04], [0.095, 0.1], [0.07, 0.15], [0.03, 0.215], [0, 0.23]], 11, M.HAY, 0.2).beam([-0.03, 0, 0.2], [-0.025, 0.004, 0.27], 0.008); k.box(0.085, 0.16, -0.06, 0.05, -0.02, 0.055, M.HAY, 'b'); }); break;
     case 'flowers':
       // A bed with a kerb of stone all round, dark earth, and flowers in rows, each a tuft with its bloom.
-      for (const t of [-1, 1]) k.box(-0.17, 0.17, t * 0.094 - 0.011, t * 0.094 + 0.011, -0.015, 0.03, M.STONE, 'b').box(t * 0.159 - 0.011, t * 0.159 + 0.011, -0.083, 0.083, -0.015, 0.03, M.STONE, 'b');
+      // (Its sides slope, so that the sky reaches them.)
+      k.with((p) => [p[0] * (1 + (0.03 - p[2]) * 1.2), p[1] * (1 + (0.03 - p[2]) * 2.6), p[2]], () => {
+        for (const t of [-1, 1]) k.box(-0.17, 0.17, t * 0.094 - 0.011, t * 0.094 + 0.011, -0.015, 0.03, M.STONE, 'b').box(t * 0.159 - 0.011, t * 0.159 + 0.011, -0.083, 0.083, -0.015, 0.03, M.STONE, 'b');
+      });
       k.quad([-0.15, -0.085, 0.018], [0.15, -0.085, 0.018], [0.15, 0.085, 0.018], [-0.15, 0.085, 0.018], M.BARK);
       for (let i = 0; i < (fine ? 14 : 6); i++) {
         const [cols, rows] = fine ? [5, 3] : [3, 2];
