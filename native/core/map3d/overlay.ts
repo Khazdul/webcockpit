@@ -625,6 +625,7 @@ void main() {
       this.signV.push(cam.w / 2 + u * f, cam.h / 2 + v * f, 13, 1, ...rgb(a.color), a.a, Math.atan2(-v, u), 1);
     }
     const box = compassBox(cam.w, cam.h);
+    if (cam.turned) busy.round(box.x, box.y, box.r + 3);
 
     const draw = (v: Float32Array): void => {
       if (!v.length) return;
