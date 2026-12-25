@@ -7,8 +7,19 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
   shows is asked of the flat map's own code (`src/map/render/rooms.ts` `visitRoom`), so the two tell the same.
 - `board-shaders.ts`: how each kind of part looks. Shadows and dark corners are worked out from the walls beside; there is no shadow map.
 - `board.ts`: what it is made of (slate, iron and brass: the owner's choice of three; wood and a plain one are in git at a2aba584) and the drawing.
-- A door stands between two posts; a hidden one is a striped piece of the wall without posts. Down is a shaft, up is stairs, a door there a hatch.
-- Rooms that belong together far apart have a cord; those of one's own room are brighter. Floors below lie on the table, dim; those above are a faint grid.
+- A door stands between two posts; a hidden one is a piece of the wall with violet in its seams, without posts. Down is a shaft, up is stairs, a door there a hatch.
+- Rooms that belong together far apart have a cord; those of one's own room are brighter. They begin on Near; from 14 to 7 px a room they fade, and their ends never grow.
+- **Other layers** lie in the one board (`topsOf`): what is under the land is a pit in it, what is over it a block 0.3 higher. One sees the land and the layer one is
+  on; the land is dimmed (0.39 of its light from below, 0.55 from above), its pieces are left out where that layer has a room (`replaced`, by `cellsOf`), its names
+  stay, quieter. Layers above the land are a faint grid while one is on the land.
+- **Walls give way** (`givesWay`): one that stands before a floor sinks as one looks lower, so that at most a tenth of a room is hidden behind it, softly as one
+  turns; the last one behind, with no room beyond it, keeps its height. The shadows on the pieces sink with them.
+- **Signs** are enamel plates with a brass rim let into the pieces (`inlay`; the pictures are the Landscape's, badges.ts), turned to the eye, off the stairs (north-east)
+  and the shafts (south-west) by `signAt`: up to three in a room, the first alone under some 40 px, only what matters under 15. No riding is a small cross cut in
+  the south-east corner, seen from some 30 px. Of the tileset's own pictures of these only the streams are left.
+- What lies on a piece is drawn nearer the eye by a hundredth of a room along the line of sight (`lying`), never through a wall.
+- **At night** lanterns burn on the posts of doors, with a pool of light on both sides, and inns and shops have a warm floor (`FLOOR`); a death trap's is dark red at every hour.
+- Under 34 px a room the shared marks for up and down (stair-signs.ts, `Look.stairs` a number) stand where the stairs and shafts are too small.
 - Fog of war: table, pieces and walls go into the same dark banks (`fogged`), signs and cords go out. It has the one look, also when ink is chosen.
 - For every style: `Style.heightOf` (a room's own height), `Style.stepped` (the layers' cloth lies in steps), `Frame.cloth` (signs on top of the layers),
   `StyleHost.tiles`; names on all layers, how a door is locked after its name, and people's names over the tokens, never over each other.
@@ -30,8 +41,6 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 
 **Not done**
 - The middle of a cord from one's own room is thin over light tiles.
-- Under 10 px a room the tiles are busy; a plainer piece far out might be calmer.
-- Rooms of floors below show no names, and floors above no signs.
 - Tried on the integrated Intel card of this machine only.
 
 **Next, if the owner likes it**: calmer far out; a piece that rises a little under the mouse.
