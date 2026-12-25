@@ -183,3 +183,6 @@ meets a wood, seldom one alone, 2 to 4 on Low. They wander about a middle that d
 each firefly throws a faint light on the land under it, wider and fainter the higher it flies, broken by the ripples on water, and each fainter the larger the company is. It is one more puff, no light of its own.
 None in rain, snow or fog, fewer when clouds come.
 The small movements of fire, smoke, water, grass and leaves are as they were: the owner wants a say about them first (the reviewer has the list).
+The light on the ground was first a square laid flat, and where the land's own bumps came through it there were holes with sharp edges in the light: the owner saw
+shadows. Now each dot looks up where it meets the land in a small ball about the place. `node native/tools/map3d/pools.mjs` draws places with the light and without, and fails
+where a dot is darker for it or the light has an edge on even land.
