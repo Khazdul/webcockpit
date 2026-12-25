@@ -81,6 +81,14 @@ export function boatAt(o: World, r: number): number {
   return -1;
 }
 
+const CAMPS = /\bcamp(fire|site)?\b/i;
+/** Nobody is there now, or it is only near by. */
+const LEFT = /abandoned|deserted|discarded|empty|ruin|\bold\b|\b(west|east|north|south|edge|outside|before|behind|near|overlooking|above|entrance|leading|path|road|trail|track|front)\b/i;
+/** Is there a camp with a fire in that room under the sky? */
+export const campAt = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === OUTSIDE && CAMPS.test(o.map.names[r]!) && !LEFT.test(o.map.names[r]!) && !isWet(o.map.terrain[r]!);
+/** Where in the room it burns. */
+export const CAMP_AT = [0.22, 0.7] as const;
+
 const FIRE = /\b(camp ?fire|bonfire|hearth|fireplace|(cooking|central|small|tiny|large|low|crackling|sizzling|roaring) fire|fire (is )?(burning|in the (forge|middle|centre))|fire blazes|forge's fire)\b/i;
 const TORCH = /\btorch(es|lit)?\b/i;
 /** It burns no more, or is somewhere else, or is only spoken of. */

@@ -275,7 +275,7 @@ export class Grown {
   }
 
   /** No water there, or less than so much. */
-  private dry(x: number, y: number, much = 0.3): boolean {
+  dry(x: number, y: number, much = 0.3): boolean {
     return waterNear(this.o, x, y, (r) => this.bridges.has(r) || this.ferries.has(r)) < much;
   }
   /** A place for a thing in the cell that is in nobody's way, or null. */

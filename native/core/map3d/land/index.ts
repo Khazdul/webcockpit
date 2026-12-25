@@ -503,7 +503,7 @@ class Land implements Style {
     yield;
     yield* this.dusk.finish(o);
     yield* this.weather.setWorld(o);
-    yield* this.life.setWorld(o, grown, this.dusk.smoke);
+    yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     this.baked = new Baked(gl, o, this.painters);
