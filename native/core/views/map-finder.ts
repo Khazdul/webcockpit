@@ -394,6 +394,10 @@ export class MapFinder {
   get listOpen(): boolean {
     return this.open || this.about !== null;
   }
+  /** Something was pressed that waits for what the map's thread finds. */
+  get hurried(): boolean {
+    return this.open && this.hasty.length > 0;
+  }
   /** A card is on its way or there, or a way is shown: the map is to be seen. */
   get wanted(): boolean {
     return this.listOpen || this.then !== null;
@@ -687,7 +691,7 @@ export class MapFinder {
     const lead = 0.35 * em;
     const { canAll } = this;
     if (picking) {
-      this.cols = Math.max(3, Math.min(6, Math.floor(inner.w / (4.5 * em))));
+      this.cols = Math.max(3, Math.min(6, Math.floor(inner.w / (5.6 * em))));
       this.body.row = ui.chipHeight(k) + 0.15 * em;
       all = label + Math.ceil(PICK_IDS.length / this.cols) * this.body.row;
     } else {

@@ -779,6 +779,16 @@ const ready = (said: string | null): void => {
   setTimeout(() => void painted().then(() => out(['ready'])), 0);
 };
 
+/** The window waits for `settled`. */
+let owed = false;
+let waits: ReturnType<typeof setTimeout> | undefined;
+function settled(now = false): void {
+  if (!owed || (map.finder!.hurried && !now)) return;
+  owed = false;
+  clearTimeout(waits);
+  out(['settled']);
+}
+
 Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
@@ -911,11 +921,14 @@ Object.assign(globalThis, {
   coreLeft: (): number => Number(left),
   /** All that came before is done and told: the window gives out the keys it has kept since. */
   coreSettled(): void {
-    // (Whatever fails in it: without this answer the window would keep every key.)
+    owed = true;
+    // (What was found decides where the next keys go; but no answer keeps them for long.)
+    if (map.finder!.hurried) waits = setTimeout(() => settled(true), 1500);
+    // (Whatever fails in it: without the answer the window would keep every key.)
     try {
       (globalThis as unknown as { coreFlush(): void }).coreFlush();
     } finally {
-      out(['settled']);
+      settled();
       flush();
     }
   },
@@ -932,6 +945,7 @@ Object.assign(globalThis, {
     }
     menus.flush();
     menus.tools.flush();
+    settled();
     flush();
   },
 });

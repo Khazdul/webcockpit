@@ -92,6 +92,8 @@ function pageTabs(p: Pen, page: MapPage): void {
   p.y = box.y + box.h + e(0.62);
 }
 
+/** Where three switches beside each other begin, by what their names need. */
+const THREE = [0, 0.3, 0.7, 1];
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
@@ -111,11 +113,10 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
     p.setting('Grey empty land', (x, v) => p.toggle('map-grey', x, v, grey, (on) => (lab.update({ map: { grey: on } }), p.p.ui.changed())), { from: at.x + at.w * 0.4, wide: at.w * 0.6 });
   });
   p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
-  const third = at.w / 3;
   const row = p.y;
   const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {
     p.y = row;
-    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + i * third, wide: third });
+    p.setting(label, (x, y) => p.toggle(id, x, y, on, set), { from: at.x + THREE[i]! * at.w, wide: (THREE[i + 1]! - THREE[i]!) * at.w });
   };
   toggle(0, 'Map pane', 'map', cockpit.isOn('map'), (on) => cockpit.setOn('map', on));
   toggle(1, 'Search button', 'map-search', search, (on) => (lab.update({ map: { search: on } }), p.p.ui.changed()));
