@@ -651,7 +651,7 @@ export class StyledRenderer implements Renderer {
     const here = this.scene.room !== null && this.scene.room >= 0 && this.scene.room < world.map.roomCount ? this.scene.room : -1;
     if (here < 0) stride.gone();
     let on = here >= 0 && stride.step(here, world.map.x[here]! + 0.5, world.map.y[here]! + 0.5, go, this.still || this.fresh);
-    on = cam.step(view, go, this.still || this.fresh, here >= 0 ? stride : null) || on;
+    on = cam.step(view, go, this.still || this.fresh) || on;
     this.fresh = false;
     const held = now - this.hand;
     this.moving = !this.still && (on || held < REST);

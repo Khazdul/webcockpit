@@ -3,90 +3,59 @@ import { Camera } from '../core/map3d/camera';
 import { Stride } from '../core/map3d/stride';
 import { defaultView } from '../../src/map/view';
 
-/** Steps to the east at these times (s); what is seen in every picture. */
-const walk = (at: readonly number[], fps: number, more = 1.5): { t: number; room: number; icon: number; view: number; on: boolean }[] => {
+/** Steps to the east this far apart (s), from 0.5 s on; what is seen in every picture. */
+const walk = (apart: readonly number[], fps: number, zoom = 1): { t: number; since: number; room: number; icon: number; view: number; on: boolean }[] => {
   const s = new Stride();
   const cam = new Camera();
   cam.resize(500, 415, 2);
+  let t0 = 0.5;
+  const at = apart.map((d) => (t0 += d));
   const out = [];
-  for (let i = 0; i / fps < at[at.length - 1]! + more; i++) {
+  for (let i = 0; i / fps < t0 + 2; i++) {
     const t = i / fps;
-    const room = at.filter((a) => a <= t).length;
-    const goes = s.step(room, room + 0.5, 0.5, 1 / fps);
-    const on = cam.step({ ...defaultView(), x: room + 0.5, y: 0.5, zoom: 1 }, 1 / fps, i === 0, s) || goes;
-    out.push({ t, room: room + 0.5, icon: s.x, view: cam.x, on });
+    const k = at.filter((a) => a <= t).length;
+    const goes = s.step(k, k + 0.5, 0.5, 1 / fps);
+    const on = cam.step({ ...defaultView(), x: k + 0.5, y: 0.5, zoom }, 1 / fps, i === 0) || goes;
+    out.push({ t, since: t - (at[k - 1] ?? 0), room: k + 0.5, icon: s.x, view: cam.x, on });
   }
   return out;
 };
-const uneven = (rate: number, n = 60): number[] => {
-  let t = 0.5;
-  return Array.from({ length: n }, (_, i) => (t += (1 / rate) * (1 + 0.3 * Math.sin(i * 12.9 + 1))));
-};
-const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+/** As they come in the game: every quarter or half second, now and then one more (notes/lab/walking.md). */
+const RIDE = [0, 0.5, 0.49, 0.51, 0.5, 0.75, 0.5, 0.5, 0.48, 0.52, 0.5, 0.25, 0.5, 0.5];
+const TUNNEL = [0, 0.25, 0.25, 0.24, 0.26, 0.5, 0.25, 0.25, 0.25, 0.75, 0.25, 0.24, 0.26, 0.25];
+const FAST = Array.from({ length: 20 }, () => 0.125);
 
 describe("one's own icon", () => {
-  it('is through a single step within 90 ms, never past the room, and the view comes after', () => {
-    for (const fps of [30, 60]) {
-      const p = walk([0.5], fps);
-      const there = p.find((q) => q.icon > 1.45)!.t - 0.5;
-      expect(there).toBeLessThan(0.091);
-      expect(Math.max(...p.map((q) => q.icon))).toBeLessThanOrEqual(1.5);
-      expect(Math.max(...p.map((q) => q.view))).toBeLessThanOrEqual(1.52);
-      expect(p.find((q) => q.t > 0.58)!.view).toBeLessThan(1.1);
-      expect(p[p.length - 1]!.on).toBe(false);
-      expect(p[p.length - 1]!.view).toBeCloseTo(1.5, 5);
+  it('is in its room within 90 ms of every step, at every pace, and stands there', () => {
+    for (const apart of [RIDE, TUNNEL, FAST]) for (const fps of [30, 60]) for (const p of walk(apart, fps)) {
+      expect(p.icon).toBeLessThanOrEqual(p.room);
+      if (p.since >= 0.09) expect(p.icon).toBe(p.room);
     }
   });
-  it('trails little in a run, all but stands still on the screen, and stops in its room', () => {
-    for (const [rate, fps] of [[4, 60], [8, 60], [8, 30]] as const) {
-      const at = uneven(rate);
-      const p = walk(at, fps);
-      const run = p.filter((q) => q.t > at[8]! && q.t < at[59]!);
-      expect(mean(run.map((q) => q.room - q.icon))).toBeLessThan(0.85);
-      // (Not nothing: the view does not hang on the icon, or the land would jerk. These steps are always 30 % off at the most uneven.)
-      const ahead = run.map((q) => (q.icon - q.view) * 44);
-      const shake = ahead.slice(1).map((a, i) => Math.abs(a - ahead[i]!)).sort((a, b) => a - b);
-      expect(shake[shake.length >> 1]!).toBeLessThan(fps === 60 ? 0.4 : 0.8);
-      expect(Math.max(...p.map((q) => q.icon - q.room))).toBeLessThan(0.051);
+  it('has the land glide after it: evenly, never back, and to rest', () => {
+    for (const apart of [RIDE, TUNNEL]) {
+      const p = walk(apart, 60);
+      const by = p.slice(1).map((q, i) => (q.view - p[i]!.view) * 44);
+      expect(Math.min(...by)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!)))).toBeLessThan(1.1);
       const end = p[p.length - 1]!;
-      expect([end.icon, end.on]).toEqual([end.room, false]);
+      expect([end.view, end.on]).toEqual([end.room, false]);
     }
   });
-  it('moves the land softly: at the end of a run, where it never goes back, and at a walk by hand', () => {
-    const hand = (from: number, to: number): number[] => {
-      let t = 0.5;
-      return Array.from({ length: 24 }, (_, i) => (t += from + (to - from) * (0.5 + 0.5 * Math.sin(i * 12.9 + 1))));
-    };
-    for (const [at, most] of [[uneven(8, 30), 2], [uneven(4, 30), 1], [hand(0.4, 0.7), 0.5], [hand(0.33, 0.45), 0.5], [hand(0.25, 0.55), 0.7]] as const) {
-      // (From the second step: the first, out of rest, the view follows in 0.18 s.)
-      const p = walk(at, 60, 2).filter((q) => q.t > at[1]!);
-      const by = p.slice(1).map((q, i) => (q.view - p[i]!.view) * 60);
-      expect(Math.min(...by)).toBeGreaterThan(-0.15);
-      expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!)))).toBeLessThan(most);
+  it('stays inside the picture, however large the rooms are', () => {
+    for (const zoom of [0.5, 1, 2.5, 5]) for (const apart of [RIDE, TUNNEL]) {
+      const most = Math.max(...walk(apart, 60, zoom).map((q) => (q.icon - q.view) * 44 * zoom));
+      expect(most).toBeLessThan(0.85 * (415 / 2));
     }
   });
-  it('is in the room at once at every step of a walk by hand', () => {
-    const at = Array.from({ length: 12 }, (_, i) => 0.5 + i * 0.41 + (i % 2 ? 0.02 : 0));
-    const p = walk(at, 60);
-    for (const a of at) {
-      const q = p.find((r) => r.t > a + 0.09)!;
-      expect(q.room - q.icon).toBeLessThan(0.05);
-    }
-  });
-  it('comes back softly to the icon after a drag, with a step in between', () => {
+  it('is there at once when it is far, and where nobody was', () => {
     const s = new Stride();
-    const cam = new Camera();
-    cam.resize(500, 415, 2);
-    const go = (room: number): number => {
-      const was = cam.x;
-      s.step(room, room + 0.5, 0.5, 1 / 60);
-      cam.step({ ...defaultView(), x: room + 0.5, y: 0.5, zoom: 1 }, 1 / 60, false, s);
-      return cam.x - was;
-    };
-    for (let i = 0; i < 10; i++) go(0);
-    cam.pan({ ...defaultView(), x: 0.5, y: 0.5, zoom: 1 }, 200, 0);
-    const by = [...Array.from({ length: 20 }, () => go(0)), ...Array.from({ length: 200 }, () => go(1))];
-    expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!) * 60))).toBeLessThan(6.5); // (6.2, as when the view went by itself.)
-    expect(cam.x).toBeCloseTo(1.5, 5);
+    expect(s.step(1, 5.5, 5.5, 0.016)).toBe(false);
+    expect(s.x).toBe(5.5);
+    expect(s.step(2, 25.5, 5.5, 0.016)).toBe(false);
+    expect(s.x).toBe(25.5);
+    s.gone();
+    expect(s.step(3, 26.5, 5.5, 0.016)).toBe(false);
+    expect(s.x).toBe(26.5);
   });
 });

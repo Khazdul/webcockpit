@@ -368,8 +368,6 @@ void main() {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
   }
 
-  /** How much of a run one is in (Stride.even). */
-  private even = 0;
   /** Where one's own icon is. */
   private get self(): { x: number; y: number } | undefined {
     return this.you ? { x: this.you[0], y: this.you[1] } : undefined;
@@ -397,7 +395,6 @@ void main() {
       } else on = true;
       return w;
     };
-    this.even = own.even;
     if (this.valid(scene.room)) this.you = [own.x, own.y, this.height(scene.room, own.x, own.y)];
     else this.you = null;
     for (const m of scene.members) if (this.valid(m.room)) go(m.id, m.room);
@@ -437,9 +434,8 @@ void main() {
     if (this.valid(scene.room) && this.you) {
       const c = rgb(scene.color);
       const [x, y] = this.you;
-      // (A single step: round the room at once, and the icon comes into it. In a run it lies still under the icon: hopping on with every room it would flicker.)
-      const k = 1 - this.even;
-      const [rx, ry] = [x + (map.x[scene.room]! + 0.5 - x) * k, y + (map.y[scene.room]! + 0.5 - y) * k];
+      // (Round the room at once, in the first picture; the icon is in it a moment later.)
+      const [rx, ry] = [map.x[scene.room]! + 0.5, map.y[scene.room]! + 0.5];
       const ring: number[] = [];
       for (let i = 0; i < 28; i++) {
         const a = (i / 28) * 2 * Math.PI;
