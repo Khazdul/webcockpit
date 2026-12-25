@@ -78,6 +78,11 @@ Each fault in the reviewer's list was looked up in the code first. What there is
 - **Full screen** (3432 x 2112, by turns, alone, mains, the camera moving; the night's last code twice, the code before the night once): wood 10.0 and 10.1 ms (before 8.6), Bree 9.9 (8.4), snow 11.2 and 11.1
   (9.5), Moria in the fog 11.2 and 10.9 (8.4), Moria all known 9.9 and 9.8 (8.6). The slowest single frame 15.7. Getting ready 1221 and 1191 against 989. The moment
   when one scale's drawings give way to the next's (0.3 s, both drawn) is not measured.
+- **Ways** (`ways.ts`): the great roads by their terrain, as before; every other road by its exits (`EXIT_FLAG.ROAD`, said by either room): in the wild a broken line that
+  bends, in a town light paving. No drawing stands on a trail or before it. From afar streets go first (8 px), then trails (4 px), the great roads stay; a bridge
+  or gate with the same road on two sides is part of it there.
+- **What an exit does**, from 15 px, in the room it leads out of: rungs a climb, a red brink a fall, red thorns harm, rings a random or special one, an arrow the
+  current. Up and down: the stairs' sign in red (hidden ones stay violet). No-flee is one exit on the whole map, and goes up.
 - **Under the fog** a cave's rooms are lit by their own ink only, or their shape is given away.
 - **Left**: walls beside a soft shore stand as steps in the water; towns from afar have three drawings; the marks of a search are the green of all styles; loose lines between near lands.
 - **The map's layers** are washes of ink (`Look.paper`, `uInk` in `map-render/field.ts`): earthier, gathered at their edge. The other styles as before.
