@@ -28,7 +28,7 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|hide|dug:\w+|shell:\w+)$|^rock:(rug|hide)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
 const HOUSE: Steps = { plain: 36, far: 12.5, none: 0 };
 /** (What is round keeps its beds and its hoops longer.) */
@@ -167,7 +167,7 @@ export class Dusk {
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = key.startsWith('in:') || key.startsWith('on:');
+    const inner = /^(in|on|rock):/.test(key);
     if (inner) return;
     const house = /^(home|hall|hole:(?!garden))/.test(key);
     for (let i = 0; i < data.length; i += EACH) {
@@ -202,15 +202,16 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
-      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
-      if (how !== was) p.set('uDrape', how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', how >> 2), (was = how);
+      if (!this.sight.dug && t.key.startsWith('rock:')) continue;
+      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0) + (t.key.startsWith('rock:') ? 8 : 0);
+      if (how !== was) p.set('uDrape', how & 1).set('uIndoors', how & 8 ? 2 : (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
       go(t);
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
     const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
+      if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */

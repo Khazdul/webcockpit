@@ -4,8 +4,10 @@
 
 import { FOLK, type Use } from './folk';
 import { Kit, M, type Model, type V } from './kit';
+import { WARES, type Ware, wareModel } from './wares';
 
-export const INNER = ['floor', 'wallIn', 'wallGap', 'doorIn', 'table', 'round', 'bed', 'hearth', 'barrels', 'shelf', 'books', 'counter', 'rug', 'hay', 'anvil', 'pillar', 'chair', 'chest', 'plant'] as const;
+const OWN = ['floor', 'wallIn', 'wallGap', 'doorIn', 'table', 'round', 'bed', 'hearth', 'barrels', 'shelf', 'books', 'counter', 'rug', 'hay', 'anvil', 'pillar', 'chair', 'chest', 'plant'] as const;
+export const INNER = [...OWN, ...WARES] as const;
 export type Inner = (typeof INNER)[number];
 const HIGH = 0.25;
 
@@ -28,6 +30,7 @@ const barrel = (k: Kit, x: number, y: number, r: number, h: number): Kit => k.la
 
 /** Those against a wall have it behind them, at +y; those of a corner have the corner at (+x, +y) of their middle. */
 export function innerModel(what: Inner): Model {
+  if ((WARES as readonly string[]).includes(what)) return wareModel(what as Ware).done(what === 'hide');
   const k = new Kit();
   k.foot = [0, 0];
   switch (what) {
@@ -108,25 +111,56 @@ export function innerModel(what: Inner): Model {
   return k.done();
 }
 
-/** What stands in a room: against a wall ('w'), in a corner ('c') or in the middle, the most needed first. */
+/** What stands in a room: against a wall ('w'), in a corner ('c') or in the middle, the most needed first: the first says what the room is. */
 export const FURNISH: Readonly<Record<Use, readonly (readonly [Inner, 'w' | 'c' | 'm'])[]>> = {
   plain: [['chest', 'c'], ['barrels', 'c']],
-  tavern: [['hearth', 'w'], ['rug', 'm'], ['round', 'c'], ['round', 'c'], ['round', 'c'], ['counter', 'w'], ['barrels', 'c']],
-  kitchen: [['hearth', 'w'], ['shelf', 'w'], ['barrels', 'c'], ['counter', 'w'], ['chest', 'c']],
-  bedroom: [['rug', 'm'], ['bed', 'c'], ['chest', 'c'], ['bed', 'c'], ['hearth', 'w'], ['shelf', 'w']],
-  barracks: [['bed', 'c'], ['bed', 'c'], ['bed', 'c'], ['chest', 'c']],
-  study: [['books', 'w'], ['rug', 'm'], ['books', 'w'], ['chair', 'c'], ['chest', 'c'], ['books', 'w']],
-  store: [['barrels', 'c'], ['shelf', 'w'], ['barrels', 'c'], ['chest', 'c'], ['shelf', 'w']],
-  hall: [['rug', 'm'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['hearth', 'w']],
-  stable: [['hay', 'c'], ['hay', 'c'], ['hay', 'c'], ['barrels', 'c']],
-  smithy: [['hearth', 'w'], ['anvil', 'c'], ['shelf', 'w'], ['barrels', 'c']],
+  tavern: [['kegs', 'w'], ['round', 'c'], ['hearth', 'w'], ['rug', 'm'], ['round', 'c'], ['counter', 'w'], ['round', 'c']],
+  kitchen: [['hearth', 'w'], ['dresser', 'w'], ['loaves', 'w'], ['sacks', 'c'], ['barrels', 'c']],
+  bakery: [['loaves', 'w'], ['hearth', 'w'], ['sacks', 'c'], ['dresser', 'w'], ['sacks', 'c'], ['barrels', 'c']],
+  bedroom: [['bed', 'c'], ['rug', 'm'], ['chest', 'c'], ['hearth', 'w'], ['bed', 'c'], ['shelf', 'w']],
+  barracks: [['bed', 'c'], ['arms', 'w'], ['bed', 'c'], ['bed', 'c'], ['chest', 'c']],
+  study: [['desk', 'w'], ['books', 'w'], ['rug', 'm'], ['chair', 'c'], ['maps', 'w'], ['chest', 'c']],
+  library: [['books', 'w'], ['desk', 'w'], ['books', 'w'], ['rug', 'm'], ['chair', 'c'], ['books', 'w'], ['chair', 'c']],
+  store: [['barrels', 'c'], ['shelf', 'w'], ['sacks', 'c'], ['barrels', 'c'], ['chest', 'c']],
+  armoury: [['arms', 'w'], ['armour', 'c'], ['bow', 'w'], ['armour', 'c'], ['arms', 'w'], ['chest', 'c']],
+  treasury: [['hoard', 'c'], ['chest', 'c'], ['shelf', 'w'], ['hoard', 'c'], ['desk', 'w']],
+  hall: [['banner', 'w'], ['rug', 'm'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['pillar', 'c'], ['hearth', 'w'], ['banner', 'w']],
+  throne: [['throne', 'w'], ['rug', 'm'], ['brazier', 'c'], ['brazier', 'c'], ['banner', 'w'], ['pillar', 'c'], ['pillar', 'c'], ['banner', 'w']],
+  chapel: [['altar', 'w'], ['rug', 'm'], ['bench', 'w'], ['plant', 'c'], ['plant', 'c'], ['bench', 'w']],
+  stable: [['stall', 'w'], ['hay', 'c'], ['stall', 'w'], ['barrels', 'c']],
+  barn: [['hay', 'c'], ['hay', 'c'], ['sacks', 'c'], ['barrels', 'c']],
+  smithy: [['forge', 'w'], ['anvil', 'c'], ['arms', 'w'], ['barrels', 'c']],
   parlour: [['hearth', 'w'], ['rug', 'm'], ['chair', 'c'], ['round', 'c'], ['books', 'w'], ['chest', 'c']],
-  shop: [['counter', 'w'], ['shelf', 'w'], ['shelf', 'w'], ['barrels', 'c'], ['chest', 'c']],
+  cottage: [['hearth', 'w'], ['bed', 'c'], ['round', 'c'], ['shelf', 'w'], ['chest', 'c']],
+  lodge: [['antlers', 'w'], ['hide', 'm'], ['hearth', 'w'], ['bed', 'c'], ['bow', 'w'], ['barrels', 'c']],
+  watch: [['brazier', 'c'], ['bow', 'w'], ['arms', 'w'], ['chest', 'c']],
+  prison: [['chains', 'w'], ['pallet', 'c'], ['chains', 'w'], ['pallet', 'c']],
+  shop: [['counter', 'w'], ['shelf', 'w'], ['sacks', 'c'], ['shelf', 'w'], ['barrels', 'c'], ['chest', 'c']],
+  weapons: [['arms', 'w'], ['counter', 'w'], ['armour', 'c'], ['bow', 'w'], ['chest', 'c']],
+  armour: [['armour', 'c'], ['arms', 'w'], ['armour', 'c'], ['counter', 'w'], ['armour', 'c']],
+  cloth: [['bolts', 'w'], ['rug', 'm'], ['counter', 'w'], ['bolts', 'w'], ['chest', 'c']],
+  herbs: [['herbs', 'w'], ['counter', 'w'], ['plant', 'c'], ['shelf', 'w'], ['plant', 'c'], ['sacks', 'c']],
+  pets: [['cages', 'w'], ['hay', 'c'], ['counter', 'w'], ['cages', 'w'], ['sacks', 'c']],
+  mail: [['letters', 'w'], ['counter', 'w'], ['letters', 'w'], ['chest', 'c'], ['sacks', 'c']],
+  warriors: [['dummy', 'c'], ['arms', 'w'], ['banner', 'w'], ['rug', 'm'], ['dummy', 'c'], ['armour', 'c'], ['brazier', 'c']],
+  mages: [['orrery', 'c'], ['cauldron', 'c'], ['books', 'w'], ['rug', 'm'], ['books', 'w'], ['brazier', 'c'], ['desk', 'w']],
+  clerics: [['altar', 'w'], ['rug', 'm'], ['basin', 'c'], ['books', 'w'], ['bench', 'w'], ['plant', 'c']],
+  scouts: [['maps', 'w'], ['hoard', 'c'], ['round', 'c'], ['bow', 'w'], ['barrels', 'c'], ['chest', 'c']],
+  rangers: [['bow', 'w'], ['hide', 'm'], ['antlers', 'w'], ['herbs', 'w'], ['cauldron', 'c'], ['chest', 'c']],
 };
-/** A people has not everything. */
-export function instead(what: Inner, folk: number): Inner | null {
-  if (folk === FOLK.ELF) return what === 'barrels' ? 'plant' : what === 'hay' ? 'plant' : what;
-  if (folk === FOLK.ORC) return what === 'books' || what === 'rug' || what === 'chair' || what === 'counter' ? 'barrels' : what === 'bed' ? 'hay' : what;
-  if (folk === FOLK.RUIN) return what === 'rug' || what === 'books' || what === 'chair' || what === 'hearth' ? null : what;
-  return what;
+/** What a people has in its place; null: nothing. */
+const OTHERS: Partial<Record<number, Partial<Record<Inner, Inner | null>>>> = {
+  [FOLK.ELF]: { barrels: 'plant', hay: 'plant', sacks: 'plant', antlers: 'herbs', brazier: 'lantern', chest: 'lantern', pillar: 'pillar' },
+  [FOLK.DWARF]: { round: 'slab', plant: 'brazier', chair: 'slab', bow: 'arms' },
+  [FOLK.NORTH]: { hearth: 'longfire', rug: 'hide', plant: 'barrels' },
+  [FOLK.ORC]: { hearth: 'spit', books: 'chains', rug: 'hide', chair: 'bones', counter: 'barrels', bed: 'pallet', plant: 'bones', chest: 'bones', dresser: null, altar: 'cauldron', banner: 'bones', desk: 'maps', loaves: 'spit', kegs: 'spit', letters: null, round: 'bones', cages: 'chains', antlers: 'bones' },
+  [FOLK.RUIN]: { rug: null, books: null, chair: null, hearth: null, dresser: null, loaves: null, desk: null, banner: null, lantern: null, cages: null, bolts: null, letters: null, herbs: null, orrery: null, cauldron: null, basin: null, brazier: null, longfire: null, hide: null, maps: null, dummy: null, hoard: 'chest', armour: null, kegs: 'barrels', forge: null },
+};
+/** (An elves' room has one or two lamps, not one in every corner: the second time it is flowers.) */
+export function instead(what: Inner, folk: number, had: ReadonlySet<Inner> = new Set()): Inner | null {
+  const it = OTHERS[folk]?.[what];
+  const now = it === undefined ? what : it;
+  // (What one people has for several things it has once.)
+  if (now && it !== undefined && had.has(now) && now !== what) return folk === FOLK.ELF ? 'plant' : folk === FOLK.RUIN || folk === FOLK.ORC ? null : what;
+  return now;
 }
