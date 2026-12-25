@@ -28,6 +28,8 @@ function; watch that nothing costs the computer too much; keep only what truly n
 ## For the owner in the morning
 (filled in during the night)
 - Greyed land: the owner chose D1+6 themselves before going to bed (greyer, a rim round the rooms).
+- Board starts with connections on Near, not All.
+- Flat: should it show hour and weather? My advice: no.
 
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
@@ -36,3 +38,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 01:26 The owner chose D1+6 for the greyed land; the builder is told.
 - 01:30 Watch: all eleven at work, power on, /tmp 3.9 GB free. Merged: what lies on top, signs, mills and bridges. Parchment's review is written.
 - 01:34 Merged: weather and light (28e4169b), mills and bridges. Handed out: Parchment's list (track parchment), its and Board's weather (sky), bridges of every folk (art-b).
+- 01:39 Board and Flat reviewed. Board's list to track place (starts on Near: tell the owner), Flat's to track search. Hour and weather on Flat: not built, the owner's (advice: leave out).
