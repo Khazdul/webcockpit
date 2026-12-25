@@ -181,7 +181,8 @@ describe('the light', () => {
     l.set(NOON);
     expect(l.step(0.1)).toBe(true);
     expect(l.now.night).toBeGreaterThan(0.5);
-    for (let i = 0; i < 30; i++) l.step(0.1);
+    // (The moon goes out before the sun comes.)
+    for (let i = 0; i < 80; i++) l.step(0.1);
     expect(l.now.night).toBe(0);
     expect(l.step(0.1)).toBe(false);
   });

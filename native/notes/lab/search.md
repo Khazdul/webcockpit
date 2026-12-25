@@ -206,3 +206,6 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 - A name is whole or not there. It moves in from the pane's edge by 56 px at most.
 - Names keep off the signs, also Board's inlaid ones. A town whose middle is full has its name at its edge, six rooms off at most.
 - The Flat map keeps its old rule for the marks (`src/map-render/names.ts`).
+- A note or a person's name never leaves the square it is written in (`inCell`): the first place there that no sign has is its own from then on, and where it has no room it is not shown. Short ones begin at 28 px a room.
+- Door names come all at once from 40 px a room, great names and towns too at their zoom; the others where the picture is near enough. A land's greater name ends exactly where the lesser begins, also on Flat.
+- A person's or a mark's tag with no free place waits: it covers no sign.
