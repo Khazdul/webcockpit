@@ -143,7 +143,7 @@ void main() {
   p.z *= dressed + (1.0 - dug) * (1.0 - dressed) + dug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w < -0.5 ? p.z * dug - 0.3 * (1.0 - dug) : p.z; // a door in the rock' : ''}
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
-  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
+  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5) + step(3.5, aPart) * step(aPart, 5.5)) * aJ.y;
   if (sway > 0.0 && uGust.x > 0.0) {
     // Each at a pace and from a moment of its own, the large ones slower; it leans with the gust that goes by, and little across it.
     float odd = fract(sin(dot(aI.xy, vec2(12.9898, 78.233))) * 43758.5);
@@ -225,13 +225,13 @@ flat in float vDug;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 out vec4 o;
-const vec3 TONE[26] = vec3[26](
+const vec3 TONE[27] = vec3[27](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
   vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
   vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
-  vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150));
+  vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150), vec3(0.150, 0.158, 0.050));
 ${ENDED}
 ${LINE_GLSL}
 ${GREY_GLSL}
@@ -239,7 +239,7 @@ flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
-  vec3 t = TONE[min(tone, 25)];
+  vec3 t = TONE[min(tone, 26)];
   float near = smoothstep(14.0, 50.0, uPx);
   float leaf = 1.0;
   ${CUT}
@@ -258,7 +258,12 @@ void main() {
     n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
     ao = mix(0.42, 1.0, smoothstep(0.1, 0.85, vHigh));
     thin = 0.3;
-  } else if (part == 0) a = tone == 4 ? vec3(0.42, 0.4, 0.36) * (0.5 + 0.8 * step(0.45, g2.b)) : vec3(0.1, 0.07, 0.045);
+  } else if (part == 4) {
+    // Reeds: dark in the clump, dry at the tip.
+    a = mix(a, vec3(0.255, 0.205, 0.095), 0.75 * vSeed.x * smoothstep(0.3, 1.0, vHigh)) * mix(0.35, 1.15, smoothstep(0.0, 0.7, vHigh));
+    thin = 0.3;
+  } else if (part == 5) a = vec3(0.085, 0.045, 0.022);
+  else if (part == 0) a = tone == 4 ? vec3(0.42, 0.4, 0.36) * (0.5 + 0.8 * step(0.45, g2.b)) : vec3(0.1, 0.07, 0.045);
   else if (part == 2) {
     if (tone >= 14 && tone <= 16 || tone == 9) {
       vec3 f = normalize(cross(dFdx(vP), dFdy(vP)));
@@ -275,7 +280,6 @@ void main() {
     }
     if (tone == 14) a *= 0.8 + 0.4 * step(0.12, fract(vP.z * 14.0 + g.b));
   } else if (part == 3) a = tone == 18 ? t : vec3(0.15, 0.09, 0.045) * (0.8 + 0.4 * g2.b);
-  else if (part == 4) a = vec3(0.17, 0.15, 0.135) * (0.6 + 0.8 * g2.b);
 
   vec3 col;
   if (roofed) {
@@ -403,6 +407,7 @@ type How = 'tree' | 'afloat' | 'door' | 'crag';
 /** How each kind stands, and from where on it is plainer (rank.ts). */
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
+  reed: ['tree', { plain: 50, far: 30, none: 24 }],
   boat: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
 };
