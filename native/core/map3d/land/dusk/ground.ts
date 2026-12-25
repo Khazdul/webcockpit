@@ -10,18 +10,18 @@ import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { PERIL_GLSL, PERIL } from '../peril';
-import { fair } from '../weather/glsl';
+import { Damp, fair, wetOnly } from '../weather/glsl';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
-/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; anything. */
-export const enum Has { NOTHING, WATER, ALL }
+/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; caves too, while none is open; anything. */
+export const enum Has { NOTHING, WATER, ROCK, ALL }
 /**
- * A program a kind of patch (`has`; all but ALL: in fair weather only). With nothing to go into and no water it is small enough for the
+ * A program a kind of patch (`has`), each for the weather there is (`damp`). With nothing to go into and no water it is small enough for the
  * card to work out sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
  */
-export const groundFs = (glsl: Glsl, far = false, has = Has.ALL): string => /* glsl */ `#version 300 es
+export const groundFs = (glsl: Glsl, far = false, has = Has.ALL, damp = Damp.ANY): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -35,7 +35,7 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
-${has < Has.ALL ? fair(glsl.WEATHER) : glsl.WEATHER}
+${[fair, wetOnly, (s: string) => s][damp]!(glsl.WEATHER)}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
@@ -73,7 +73,8 @@ bool flagged(vec2 uv) {
   return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
 }
 
-const bool WILD = ${has === Has.ALL}; // rock, chasms
+const bool WILD = ${has >= Has.ROCK}; // rock
+const bool OPEN = ${has === Has.ALL}; // a cave that is open, chasms
 const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it. (a: what col was lit from.)
@@ -93,7 +94,7 @@ void main() {
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
   // How far the rock is open here: only one's own cave is.
-  float dug = WILD && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
+  float dug = OPEN && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
@@ -104,6 +105,7 @@ void main() {
   if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = WATER ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
+  float far = texture(uFar, uv).r * 32.0;
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
@@ -175,8 +177,6 @@ void main() {
     a = mix(a, rock * (0.7 + 0.6 * s2), steep * (1.0 - water) * smoothstep(1.2, 2.4, z));
   }
 
-  float far = texture(uFar, uv).r * 32.0;
-
   // From afar roads are drawn a little stronger than they are.
   if (k.r == 11) {
     vec2 f = abs(fract(at) - 0.5);
@@ -224,7 +224,8 @@ void main() {
     low = snowLit(low, r, sunAt(vP, n));
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (WILD && k.b == 3) {
+  if (WILD && !OPEN && k.b == 3) col = low;
+  else if (OPEN && k.b == 3) {
     // In the rock: no sun comes; a cold gleam from above, and the light of what burns or glows there (rock.ts, live.ts).
     vec2 f = fract(at) - 0.5;
     int look = min(k.g >> 3, ROCK.length() - 1);
@@ -323,7 +324,7 @@ void main() {
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
 ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
-    if (WILD && riftNear(ci) && water < 0.5) {
+    if (OPEN && riftNear(ci) && water < 0.5) {
       float g_ = rift(at, 0.0);
       if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
@@ -416,10 +417,11 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
     float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
     gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
   }
+  vec3 grey = greyOf(vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
   // (The light of a lamp keeps its colour: it falls out over the edge.)
-  col = greyLand(veiled(film(col)), vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  col = greyLand(veiled(film(col)), grey);
   o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 

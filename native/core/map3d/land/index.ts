@@ -806,7 +806,9 @@ class Land implements Style {
     // (Unit 7 is the fog's.)
     const patches = blocks.patches(seen, cam);
     const full = px > 40 ? this.dusk.ground : this.dusk.plain;
-    const own = [Has.NOTHING, Has.WATER].map((has) => (this.weather.none ? this.dusk.some(has as Has.NOTHING, px <= 40) : null));
+    // (Who is in a cave, or has just left it, sees into the rock.)
+    const shut = light.cave < 0.005 && !this.dusk.sight.dug;
+    const own = ([Has.NOTHING, Has.WATER, Has.ROCK] as const).map((has) => (has < Has.ROCK || shut ? this.dusk.some(has, px <= 40, this.weather.damp) : null));
     const by = new Map<Program, number[]>();
     for (const c of patches) {
       const p = own[b.wild[c]!] ?? full;

@@ -9,6 +9,11 @@ import { VEIL_GLSL } from './veil';
 /** A shader with none of it falling, lying, flashing or drifting (`LandWeather.none`): the compiler leaves out all that asks. */
 export const fair = (glsl: string): string => glsl.replace(/^uniform (vec4 (?:uWeather|uFlash|uValley));/gm, 'const $1 = vec4(0.0);');
 
+/** What of the weather there is: none of it, wet and no more, or any. */
+export const enum Damp { NONE, WET, ANY }
+/** The same where it is only wet: neither snow, a flash nor mist in the valleys (0.7 ms of a picture of Bree in rain). */
+export const wetOnly = (glsl: string): string => glsl.replace(/^uniform (vec4 (?:uFlash|uValley));/gm, 'const $1 = vec4(0.0);').replace(/uWeather\.y/g, '0.0');
+
 export const WEATHER_GLSL = /* glsl */ `
 uniform vec4 uWeather; // wet, white (0..1), moon- and starlight on water, seconds
 uniform vec4 uFlash;   // where, how bright

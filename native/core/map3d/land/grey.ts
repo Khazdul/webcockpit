@@ -112,16 +112,17 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
   float l = length(v);
   return vec4(l - R, v / l, shore ? -1.0 : 1.0);
 }
-// c: the ground as the screen has it; dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines;
-// grain: noise that lies still on the ground.
-vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
-  if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
+// How grey, how much light is left (the rooms' shadow), and how much the rim adds: for greyLand. Two of them, so that what they are made of
+// is not kept in mind through all of the ground's program: the card then has room to work out more dots at once.
+// dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines; grain: noise that lies still on the ground.
+vec3 greyOf(vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
+  if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return vec3(0.0, 1.0, 0.0);
   much *= uGrey;
   // (Water keeps its colour by the rooms, and loses it by and by out from them.)
   float off = smoothstep(1.2, 3.0, far);
-  if (far > 1.6) return dulled(c, much * mix(1.0, off, water));
+  if (far > 1.6) return vec3(much * mix(1.0, off, water), 1.0, 0.0);
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
-  if (e.x <= 0.0) return c;
+  if (e.x <= 0.0) return vec3(0.0, 1.0, 0.0);
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
   float dry = 1.0 - water, open = (e.w < 0.0 ? 0.0 : 1.0) * (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
   float soft = smoothstep(0.0, 0.29, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
@@ -131,18 +132,21 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
     ivec3 by = ivec3(vec3(texelFetch(uCells, clamp(cell + ivec2(to.x, 0), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + ivec2(0, to.y), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + to, ivec2(0), most), 0).b) * 255.0 + 0.5);
     if (any(greaterThan(by, ivec3(2)))) soft = 1.0;
   }
-  vec3 q = dulled(c, much * soft * max(dry, off));
+  vec3 q = vec3(much * soft * max(dry, off), 1.0, 0.0);
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);
   float rim = max(0.0, e.w) * much * dry * uOutside;
   float s = 1.0 - smoothstep(0.0, 0.50, d);
   // The played land lies on top: its shadow falls on what is under it, and its edge catches a little light.
-  q *= 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
+  q.y = 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
   float dot1 = length(dotIs * e.yz), dots = d / dot1, wide = min(${WIDE} * uLines.y, 0.16 / dot1);
   float line = smoothstep(0.0, 0.8, dots) * smoothstep(wide + 0.7, wide * 0.35, dots) * smoothstep(4.0, 12.0, 1.0 / (dot1 * uLines.y));
-  return q + line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x) * vec3(1.03, 1.0, 0.92);
+  q.z = line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x);
+  return q;
 }
+// c: the ground as the screen has it; g: greyOf.
+vec3 greyLand(vec3 c, vec3 g) { return dulled(c, g.x) * g.y + g.z * vec3(1.03, 1.0, 0.92); }
 `;
 
 /** `snow`: how much of it lies. The switch, on its way (0..1), for what stands in the land and for its ground. */

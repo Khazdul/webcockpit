@@ -291,7 +291,7 @@ void main() {
 export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
 /** Those that are in the rock. */
 export const ROCKS = [3, 5] as const;
-/** By patch what it has (`Has`); rock is what one goes into, or a chasm (marked round about itself, rift.ts). A shore is not the room's square (`landAt`): some of the water may be in the room beside. */
+/** By patch what it has (`Has`); a chasm is marked round about itself (rift.ts). A shore is not the room's square (`landAt`): some of the water may be in the room beside. */
 export function wildPatches(w: number, h: number, of: (cell: number) => Has): Uint8Array {
   const [cols, rows] = [w, h].map((n) => Math.ceil(n / CHUNK) * (CHUNK / PATCH)) as [number, number];
   // (Past the map's end the ground is as its last room.)
@@ -382,7 +382,7 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
     wide[c * 2 + 1] = deep[c]!;
   }
   yield;
-  const wild = wildPatches(o.w, o.h, (c) => ((ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) || sides[c * 4]! & RIFT_BIT ? Has.ALL : isWet(cells[c * 4]!) ? Has.WATER : Has.NOTHING));
+  const wild = wildPatches(o.w, o.h, (c) => (sides[c * 4]! & RIFT_BIT ? Has.ALL : (ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) ? Has.ROCK : isWet(cells[c * 4]!) ? Has.WATER : Has.NOTHING));
   return { cells, sides, wide, flow: fl, soil: sheets, waters, wild };
 }
 function* cellTextures(gl: GL, o: World, of: Cells): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array; wild: Uint8Array }> {
