@@ -171,6 +171,9 @@ export class Taken {
   }
 }
 
+/** How much of a name is seen, a while later: it comes, it goes, and it stops where it is to be (or the map never rests). */
+export const closer = (a: number, want: number, dt: number): number => (want > a ? Math.min(want, a + dt * 6) : Math.max(want, a - dt * 8));
+
 /** What the flat map says after a door's name: locked, cannot be picked, slow. */
 function lockOf(f: number): string {
   const s = `${f & DOOR_FLAG.NEED_KEY ? 'L' : ''}${f & DOOR_FLAG.NO_PICK ? '/NP' : ''}${f & DOOR_FLAG.DELAYED ? 'd' : ''}`;
@@ -394,7 +397,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
         }
       }
       if (want === 0 && a === 0) continue;
-      a = want === a ? a : want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
+      a = closer(a, want, dt);
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {
