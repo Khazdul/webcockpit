@@ -13,6 +13,8 @@ import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 import { CAMP_AT, campAt, DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
+import { WIND } from './weather/state';
+import type { Wind } from './wind';
 import { torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 
@@ -28,8 +30,6 @@ const FROM = 13;
  * that on the battery. Every picture is of all the land, so this is what a map costs that is only looked at.
  */
 export const BEAT = 100;
-/** The way the wind goes: as in the weather behind the text (core/sky2/state.ts), to the left. */
-const WIND = [-0.97, -0.24] as const;
 /** The clouds' shadows: bands of clouds this far apart and this wide, rooms, and how fast they go. */
 const BANK = { every: 96, wide: 0.42, speed: 0.75 } as const;
 /** Birds: a flock each so many seconds, and how fast it flies, rooms a second. */
@@ -87,13 +87,16 @@ void main() {
     bool camp = what == ${Puff.FIRE};
     float many = camp ? 5.0 : ${PUFFS}.0;
     float i = camp ? n - 6.0 : n;
-    float age = fract(uTime * 0.085 + i / many + aJ.x);
+    // Each house has a fire of its own: thin and blue or thick and dark, quick or slow, and some go out and are lit again.
+    float hearth = odd(100.0), draught = odd(101.0);
+    float age = fract(uTime * 0.085 * (0.75 + 0.5 * draught) + i / many + aJ.x);
     float t = age * (0.8 + 0.4 * uWind.z);
     p.xy += uWind.xy * uWind.z * (0.35 * t + 1.5 * t * t);
     p.xy += vec2(sin(uTime * 0.5 + aJ.x * 40.0 + age * 5.0), cos(uTime * 0.41 + aJ.x * 23.0 + age * 4.0)) * 0.09 * age;
-    p.z += (1.25 - 0.45 * min(1.0, uWind.z)) * age * (1.35 - 0.6 * age) + 0.03 + (camp ? 0.12 : 0.0);
+    p.z += (1.25 - 0.80 * smoothstep(0.4, 1.1, uWind.z)) * (0.85 + 0.3 * draught) * age * (1.35 - 0.6 * age) + 0.03 + (camp ? 0.12 : 0.0);
     size = mix(0.045, 0.30, pow(age, 0.75)) * (0.85 + 0.3 * odd(i));
     vInk.a = 0.5 * aJ.y * smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4);
+    if (!camp) vInk.a *= mix(0.55, 1.25, hearth) * (draught < 0.3 ? smoothstep(-0.55, 0.1, sin((uTime - age * 11.0) * 0.045 + aJ.x * 60.0)) : 1.0);
     if (camp) vInk.rgb = vec3(1.2, 0.42, 0.1) * 0.5 * pow(1.0 - age, 6.0);
   } else if (what == ${Puff.FIRE}) {
     if (n < 0.5) {
@@ -148,7 +151,7 @@ void main() {
     }
   }
   vC = aC.xy;
-  vS = vec2(aJ.x + n * 0.37, what == ${Puff.RING} ? 1.0 : 0.0);
+  vS = vec2(aJ.x + n * 0.37, what == ${Puff.RING} ? 1.0 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
   p += (uRight * aC.x + uTop * aC.y) * size;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
@@ -176,7 +179,7 @@ void main() {
     // Smoke: lit from the sun's side, eaten at its rim.
     float n = texture(uNoise, vC * 0.11 + vS.x).b;
     float a = clamp(soft * 1.5 * smoothstep(0.15, 0.75, n + soft * 0.5), 0.0, 1.0) * vInk.a;
-    vec3 c = vec3(0.62, 0.61, 0.6) * (uSkyCol * 1.25 + uSunCol * (0.24 + 0.2 * (vC.y * 0.5 + n))) + vInk.rgb;
+    vec3 c = mix(vec3(0.66, 0.68, 0.74), vec3(0.47, 0.45, 0.43), clamp(-vS.y, 0.0, 1.0)) * (uSkyCol * 1.25 + uSunCol * (0.24 + 0.2 * (vC.y * 0.5 + n))) + vInk.rgb;
     o = vec4(shown(misty(c, vP, 0.0)), 1.0) * a * gone;
   } else {
     vec3 c = vInk.rgb * soft;
@@ -193,6 +196,7 @@ layout(location = 2) in vec3 aJ; // size, seed, over the ground (0) or as high a
 uniform mat4 uView;
 uniform highp int uWhat;
 uniform vec3 uWind;
+uniform vec2 uBlown; // how far the sails have turned and a cloth's folds have run
 uniform float uTime;
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
@@ -200,6 +204,7 @@ out vec3 vP;
 out vec2 vAt;
 void main() {
   vec3 q = aAt;
+  float turned = aI.w;
   if (uWhat == ${Thing.BIRD}) {
     // It beats its wings some times, and glides.
     float t = uTime * 1.1 + aJ.y * 9.0;
@@ -208,18 +213,20 @@ void main() {
     q.z += w * (0.16 + beat * 0.62 * sin(uTime * 11.0 + aJ.y * 30.0 - w * 1.1));
   } else if (uWhat == ${Thing.FLAG}) {
     float along = q.x;
-    q.y += along * 0.42 * sin(uTime * 5.2 - along * 7.0 + aJ.y * 9.0) * (0.35 + 0.5 * uWind.z);
+    q.y += along * 0.42 * sin(uBlown.y - along * 7.0 + aJ.y * 9.0) * (0.35 + 0.5 * uWind.z);
+    // It points the way the wind goes, and swings a little.
+    turned = atan(uWind.y, uWind.x) + 0.20 * sin(uTime * 0.7 + aJ.y * 20.0) + 0.09 * sin(uTime * 1.63 + aJ.y * 50.0);
     q.z -= along * along * 0.35 * (1.0 - min(1.0, uWind.z));
   } else {
     // (Its y is in rooms, so that small sails stand as far out. A ruin's stand still, and two of them have lost their canvas.)
     bool dead = aJ.y < 0.0;
     vec2 k = abs(q.xz);
     if (dead && (k.x > k.y ? q.x : q.z) < 0.0) q.xz = clamp(q.xz, k.x > k.y ? vec2(-1.0, -0.02) : vec2(-0.02, -1.0), k.x > k.y ? vec2(1.0, 0.02) : vec2(0.02, 1.0));
-    float a = dead ? 0.35 - aJ.y : uTime * (0.35 + 0.55 * uWind.z) + aJ.y * 6.3;
+    float a = dead ? 0.35 - aJ.y : uBlown.x + aJ.y * 6.3;
     q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz;
     q.y /= aJ.x;
   }
-  float c = cos(aI.w), s = sin(aI.w);
+  float c = cos(turned), s = sin(turned);
   vAt = uWhat == ${Thing.BIRD} ? aAt.xy : aAt.xz;
   vec3 p = aI.xyz + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z) * aJ.x;
   if (aJ.z < 0.5) p.z += texture(uGround, (aI.xy - uGrid.xy) / uGrid.zw).r;
@@ -367,13 +374,13 @@ export class Life {
   }
 
   /** What the ground must know before it is drawn; and in how many ms it wants the next frame for it. */
-  clouds(f: Frame, box: Box): { cloud: readonly [number, number, number, number]; wait: number } {
+  clouds(f: Frame, box: Box, wind: Wind): { cloud: readonly [number, number, number, number]; wait: number } {
     const { light } = f;
     const none = { cloud: [0, 0, ...WIND] as const, wait: Infinity };
     // (Under a sky that is grey all over nothing throws a shadow.)
     const much = light.live * light.outside * (1 - light.night) * light.fair * Math.min(1, Math.max(0, (f.cam.scale - FROM) / 20));
     if (much < 0.05) return none;
-    const run = f.time * BANK.speed * (0.7 + 0.6 * light.wind);
+    const run = wind.clouds * BANK.speed;
     // Where in the band the picture's near and far edges are, against the wind.
     const at = [[box.minX, box.minY], [box.maxX, box.minY], [box.minX, box.maxY], [box.maxX, box.maxY]].map(([x, y]) => (x! * WIND[0] + y! * WIND[1] - run) / BANK.every);
     const half = Math.acos(1 - 2 * BANK.wide) / (2 * Math.PI);
@@ -390,7 +397,7 @@ export class Life {
   }
 
   /** What there is of it in the picture. It is drawn with the air (`draw`), on the land that is kept; in how many ms something may come that is not there yet. */
-  place(f: Frame, box: Box, chunks: readonly number[], ground: WebGLTexture, noise: WebGLTexture, open: number): number {
+  place(f: Frame, box: Box, chunks: readonly number[], ground: WebGLTexture, noise: WebGLTexture, open: number, wind: Wind): number {
     const { cam, light } = f;
     const o = this.world;
     // In a cave its fires burn; what is under the sky is not seen.
@@ -425,14 +432,14 @@ export class Life {
     }
     if (!under && light.night > 0.6 && light.fair > 0.2 && cam.scale > 20) moves = this.worms(o, box, near * light.fair * Math.min(1, (light.night - 0.6) * 3)) || moves;
     const flies = under ? Infinity : this.birds(f, o, box);
-    if (this.p.n || moves || flies === 0) this.now = { box, light, ground, noise, moves, still: this.p.n, under };
+    if (this.p.n || moves || flies === 0) this.now = { box, light, ground, noise, moves, still: this.p.n, under, wind };
     return flies || Infinity;
   }
   /** Something of it is in the picture (Style.airy). */
   get airy(): boolean {
     return this.now !== null;
   }
-  private now: { box: Box; light: Readonly<Light>; ground: WebGLTexture; noise: WebGLTexture; moves: boolean; still: number; under: boolean } | null = null;
+  private now: { box: Box; light: Readonly<Light>; ground: WebGLTexture; noise: WebGLTexture; moves: boolean; still: number; under: boolean; wind: Wind } | null = null;
 
   /** Draws it over the land, `depth` as in Style.air; in how many ms it wants to be drawn again. */
   draw(f: Frame, depth: WebGLTexture | null): number {
@@ -449,7 +456,7 @@ export class Life {
     const flies = under ? Infinity : this.birds(f, o, box);
 
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
+      p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uBlown', now.wind.sails, now.wind.folds).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
     };

@@ -18,6 +18,7 @@ import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
 import { LINE_GLSL, setLines } from './line';
 import { BEAT, CLOUD_GLSL, Life } from './live';
+import { GUST_GLSL, Wind } from './wind';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
 import { Connections } from '../connections';
 import { OtherLayer } from './layer';
@@ -89,9 +90,10 @@ layout(location = 2) in float aPart;
 layout(location = 3) in vec4 aI; // x, y, turned, size x
 layout(location = 4) in vec4 aJ; // size y, size z, tone, group
 uniform mat4 uView;
-uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
+uniform vec4 uHow; // the group that is open, size, seconds, whether it sways
 uniform vec2 uYou;
 uniform float uDug; // how high the walls of caves are
+${how === 'stand' ? GUST_GLSL : ''}
 uniform float uFull; // how much of a crown's heart is as large as the whole crown (dusk/trees.ts)
 ${GRID}
 ${RISEN}
@@ -133,7 +135,15 @@ void main() {
   // (Aloft, a bridge: its height goes with the land, and it slopes.)
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
-  p.xy += sway * 0.05 * vec2(sin(uHow.z * 1.7 + aI.x * 1.3 + aI.y * 0.7), sin(uHow.z * 1.3 + aI.y * 1.1));
+  if (sway > 0.0 && uGust.x > 0.0) {
+    // Each at a pace and from a moment of its own, the large ones slower; it leans with the gust that goes by, and little across it.
+    float odd = fract(sin(dot(aI.xy, vec2(12.9898, 78.233))) * 43758.5);
+    float blows = gust(aI.xy);
+    float t = uHow.z * (0.75 + 0.5 * odd) * clamp(1.2 - 0.35 * aJ.y, 0.6, 1.3) + 6.2832 * odd;
+    p.xy += sway * blows * (WAY * (0.040 + 0.042 * sin(t * 1.9)) + vec2(-WAY.y, WAY.x) * 0.020 * sin(t * 1.37 + 2.0 * odd));
+    // And the leaves tremble.
+    if (card > 0.5) p.xyz += blows * 0.007 * sin(uHow.z * (5.0 + 2.0 * odd) + dot(aAt, vec3(37.0, 23.0, 29.0)) + vec3(0.0, 2.1, 4.2));
+  }
   if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
 `}
   vP = p;
@@ -543,6 +553,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     // (Not `dt`: between two pictures of the land there may be some of the air.)
+    this.wind.step(f.time, f.light.wind, f.light.live <= 0.9);
     this.clock += Math.min(0.25, f.still ? f.dt : Math.max(0, f.time - this.drawn));
     this.drawn = f.time;
     const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
@@ -585,12 +596,12 @@ class Land implements Style {
       f.back();
     }
 
-    const sky = this.life.clouds(f, box);
+    const sky = this.life.clouds(f, box, this.wind);
     const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
       p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
-      this.weather.dress(p);
+      this.weather.dress(this.wind.give(p));
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
     };
@@ -603,7 +614,7 @@ class Land implements Style {
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
-        this.dusk.dress(setFog(this.first.use(), light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
+        this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
         for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', tufts).set('uFull', 1 - thins).set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
       this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
@@ -642,13 +653,18 @@ class Land implements Style {
     this.connections.draw(f);
     f.ground();
     // (What is small and moves is drawn on the land, not with it: when the land rests that costs a tenth.)
-    const lives = this.life.place({ ...f, light }, box, seen, b.ground, this.noise!, open);
+    const lives = this.life.place({ ...f, light }, box, seen, b.ground, this.noise!, open, this.wind);
     this.airy = this.weather.airy(f) || this.life.airy;
-    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity);
+    const beat = f.light.live ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity;
+    const water = px > 5 && this.waterIn(box, seen) ? beat : Infinity;
+    // (From further up nobody sees a crown move.)
+    const crowns = cam.scale > 40 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
+    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);
   }
 
   airy = false;
   air(f: Frame, depth: WebGLTexture | null): number {
+    this.wind.step(f.time, f.light.wind, f.light.live <= 0.9);
     const lives = this.life.draw(f, depth);
     return Math.min(lives, this.weather.airy(f) ? this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up }) : Infinity);
   }
@@ -658,6 +674,12 @@ class Land implements Style {
     return kind === 'pillar' && cave < 0.01;
   }
 
+  private woodIn(b: Box): boolean {
+    const o = this.world!;
+    for (let y = Math.max(0, Math.floor(b.minY - o.y0)); y <= Math.min(o.h - 1, Math.floor(b.maxY - o.y0)); y++)
+      for (let x = Math.max(0, Math.floor(b.minX - o.x0)); x <= Math.min(o.w - 1, Math.floor(b.maxX - o.x0)); x++) if (o.kind[y * o.w + x] === T.FOREST) return true;
+    return false;
+  }
   /** Water in the picture: then it flows, at a low rate. */
   private waterIn(b: Box, seen: readonly number[]): boolean {
     const o = this.world!;
@@ -668,6 +690,7 @@ class Land implements Style {
     return false;
   }
 
+  private readonly wind = new Wind();
   /** When the land was last drawn, s. */
   private drawn = 0;
   private clear(): void {
