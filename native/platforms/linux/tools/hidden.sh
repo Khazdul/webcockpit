@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts a program on hidden workspace 8 of the owner's Hyprland, floating, and
 # comes back at once: hidden.sh <WxH, device px> <log> <program> [arguments...]. For ../../../tools/scenes.mjs.
+"$(dirname "$0")/../../../tools/measure.sh" wait # (Somebody measures: the card is theirs.)
 size=$1 log=$2; shift 2
 scale=$(hyprctl monitors -j | jq '.[0].scale')
 read -r w h < <(awk -v s="$scale" -F x '{ print $1 / s, $2 / s }' <<< "$size")
