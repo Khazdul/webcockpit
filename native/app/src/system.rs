@@ -134,8 +134,13 @@ pub fn slept() -> Duration {
     here::slept()
 }
 /// The computer is on mains, or has no battery: the weather is drawn at its best then. Asked every few seconds.
+/// (`MUMECOCKPIT_POWER=battery` or `mains`: a check that says it itself.)
 pub fn on_mains() -> bool {
-    here::on_mains()
+    match std::env::var("MUMECOCKPIT_POWER").as_deref() {
+        Ok("battery") => false,
+        Ok("mains") => true,
+        _ => here::on_mains(),
+    }
 }
 /// The system watches over a link: one where nothing sent is acknowledged for
 /// `dead` ends with `TimedOut`. It asks by itself after a silence of the first of `ask`, and then every second.

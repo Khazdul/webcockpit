@@ -170,7 +170,7 @@ def start(state):
     live.append(mume)
     if b'rooms' not in mume.stdout.readline():
         raise RuntimeError(f'the stand-in did not start: see {WORK}/{state}.log')
-    app = subprocess.Popen([f'{WORK}/{build}-app', '--enter', '--cloud', 'none', '--tcp', f'127.0.0.1:{port}', '--dir', home], stdout=log, stderr=log, start_new_session=True)
+    app = subprocess.Popen([f'{WORK}/{build}-app/mumecockpit', '--enter', '--cloud', 'none', '--tcp', f'127.0.0.1:{port}', '--dir', home], stdout=log, stderr=log, start_new_session=True)
     live.append(app)
     for _ in range(50):
         time.sleep(0.2)
@@ -216,6 +216,9 @@ def measure(state, there):
     b = now()
     if locked():
         bad.add('the screen was locked')
+    said = read(f'{WORK}/{state}.log') if app else ''
+    if 'no font' in said or (STATES[state][2] not in (None, 'flat') and 'was made in' not in said):
+        raise RuntimeError(f'the app had no map or no fonts, so its cost says nothing: see {WORK}/{state}.log')
     s, hz = b[0] - a[0], os.sysconf('SC_CLK_TCK')
     cpu = [100 * (y - x) / hz / s for x, y in zip(a[2], b[2])]
     gpu = [100 * (y - x) / s for x, y in zip(a[3], b[3])]
@@ -252,6 +255,8 @@ if '--dry' in args:
     sys.exit()
 if any(not os.path.exists(p) for p in BUILDS.values()):
     sys.exit('A build is missing: native/platforms/linux/tools/battery-builds.sh makes them (on mains).')
+if any(not os.environ.get(k.upper()) and not os.path.exists(f'{WORK}/assets-{k}/map/arda.mm2') for k in BUILDS):
+    sys.exit('The builds have no map beside them: native/platforms/linux/tools/battery-builds.sh again (on mains).')
 if mains() and not MAINS:
     sys.exit('On mains: pull the charger out first, and give it half a minute. (--mains: a try, whose watts say nothing.)')
 if os.path.exists('/tmp/webcockpit-lab-measuring') and 'LAB_MEASURING' not in os.environ:
@@ -261,8 +266,12 @@ if not MAINS and int(read(BAT + '/capacity', '100')) < 15:
 if others > 100 and not MAINS and '--busy' not in args:
     sys.exit('Other programs are at work: that costs more than what is to be measured. Let them end (agents, builds, tests), then again. (--busy: all the same.)')
 os.makedirs(WORK, exist_ok=True)
-for k, p in BUILDS.items():  # (New ones made in the middle of it change nothing.)
-    shutil.copy2(p, f'{WORK}/{k}-app')
+for k, p in BUILDS.items():  # (New ones made in the middle of it change nothing. The app reads `assets` beside itself: map, fonts.)
+    run('rm', '-r', '-f', f'{WORK}/{k}-app')
+    os.makedirs(f'{WORK}/{k}-app')
+    shutil.copy2(p, f'{WORK}/{k}-app/mumecockpit')
+    if os.path.isdir(f'{WORK}/assets-{k}') and not os.environ.get(k.upper()):
+        shutil.copytree(f'{WORK}/assets-{k}', f'{WORK}/{k}-app/assets')
 
 # --- all by turns ---
 
