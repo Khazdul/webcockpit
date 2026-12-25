@@ -6,8 +6,8 @@
 
 /** A single step takes so long (s). */
 const LONE = 0.08;
-/** Rooms that come closer together than this are a run (s); so many times the mean without one, and it is over. */
-const RUN = 0.6;
+/** Rooms that come closer together than the first of these begin a run (s), and one stays in it to the second; so many times the mean without one, and it is over. */
+const RUN = [0.33, 0.5] as const;
 const OVER = 1.6;
 /** The mean of the last so many steps. */
 const MEAN = 10;
@@ -50,6 +50,7 @@ export class Stride {
   private since = Infinity;
   private mean = 0;
   private steps = 0;
+  private top = 0;
 
   /** Nobody is anywhere. */
   gone(): void {
@@ -77,7 +78,7 @@ export class Stride {
         this.way.shift();
         this.at--;
       }
-      this.steps = this.since < RUN ? this.steps + 1 : 0;
+      this.steps = this.since < (this.steps ? RUN[1] : RUN[0]) ? this.steps + 1 : 0;
       this.mean = this.steps ? this.mean + (this.since - this.mean) / Math.min(MEAN, this.steps) : 0;
       this.since = 0;
     } else if (this.since > OVER * this.mean) this.mean = this.steps = 0;
@@ -113,8 +114,11 @@ export class Stride {
     }
     if (dt > 0) {
       const k = soon(dt, LATELY);
-      this.paceX += ((this.even * dx) / dt - this.paceX) * k;
-      this.paceY += ((this.even * dy) / dt - this.paceY) * k;
+      // (No faster than the run: a step alone, straight after one, would throw the land.)
+      if (mean) this.top = 1.3 / mean;
+      const part = this.even * Math.min(1, (this.top * dt) / Math.max(1e-9, far));
+      this.paceX += ((part * dx) / dt - this.paceX) * k;
+      this.paceY += ((part * dy) / dt - this.paceY) * k;
     }
     return this.speed !== 0 || this.at !== last || mean > 0;
   }

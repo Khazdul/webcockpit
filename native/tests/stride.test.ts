@@ -52,14 +52,41 @@ describe("one's own icon", () => {
       expect([end.icon, end.on]).toEqual([end.room, false]);
     }
   });
-  it('moves the land softly: at the end of a run, where it never goes back, and at a walk that is half a run', () => {
-    let n = 0;
-    const walks = [uneven(8, 30), uneven(4, 30), Array.from({ length: 24 }, () => (n += 0.4 + 0.3 * Math.abs(Math.sin(n * 7))))];
-    for (const at of walks) {
-      const p = walk(at, 60, 2);
+  it('moves the land softly: at the end of a run, where it never goes back, and at a walk by hand', () => {
+    const hand = (from: number, to: number): number[] => {
+      let t = 0.5;
+      return Array.from({ length: 24 }, (_, i) => (t += from + (to - from) * (0.5 + 0.5 * Math.sin(i * 12.9 + 1))));
+    };
+    for (const [at, most] of [[uneven(8, 30), 2], [uneven(4, 30), 1], [hand(0.4, 0.7), 0.5], [hand(0.33, 0.45), 0.5], [hand(0.25, 0.55), 0.7]] as const) {
+      // (From the second step: the first, out of rest, the view follows in 0.18 s.)
+      const p = walk(at, 60, 2).filter((q) => q.t > at[1]!);
       const by = p.slice(1).map((q, i) => (q.view - p[i]!.view) * 60);
       expect(Math.min(...by)).toBeGreaterThan(-0.15);
-      expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!)))).toBeLessThan(2);
+      expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!)))).toBeLessThan(most);
     }
+  });
+  it('is in the room at once at every step of a walk by hand', () => {
+    const at = Array.from({ length: 12 }, (_, i) => 0.5 + i * 0.41 + (i % 2 ? 0.02 : 0));
+    const p = walk(at, 60);
+    for (const a of at) {
+      const q = p.find((r) => r.t > a + 0.09)!;
+      expect(q.room - q.icon).toBeLessThan(0.05);
+    }
+  });
+  it('comes back softly to the icon after a drag, with a step in between', () => {
+    const s = new Stride();
+    const cam = new Camera();
+    cam.resize(500, 415, 2);
+    const go = (room: number): number => {
+      const was = cam.x;
+      s.step(room, room + 0.5, 0.5, 1 / 60);
+      cam.step({ ...defaultView(), x: room + 0.5, y: 0.5, zoom: 1 }, 1 / 60, false, s);
+      return cam.x - was;
+    };
+    for (let i = 0; i < 10; i++) go(0);
+    cam.pan({ ...defaultView(), x: 0.5, y: 0.5, zoom: 1 }, 200, 0);
+    const by = [...Array.from({ length: 20 }, () => go(0)), ...Array.from({ length: 200 }, () => go(1))];
+    expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!) * 60))).toBeLessThan(6.5); // (6.2, as when the view went by itself.)
+    expect(cam.x).toBeCloseTo(1.5, 5);
   });
 });

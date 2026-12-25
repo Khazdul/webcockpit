@@ -249,8 +249,8 @@ export class Camera {
     } else if (dt > 0) {
       const d = Math.min(0.1, dt);
       if (own && own.roomX === v.x && own.roomY === v.y) {
-        this.after(this.sx, v.x, own.x, own.paceX, own.toX, own.even, d);
-        this.after(this.sy, v.y, own.y, own.paceY, own.toY, own.even, d);
+        this.after(this.sx, v.x, own.x, own.paceX, own.toX, own.even, glide, d);
+        this.after(this.sy, v.y, own.y, own.paceY, own.toY, own.even, glide, d);
       } else {
         this.sx.step(v.x, glide, d);
         this.sy.step(v.y, glide, d);
@@ -278,11 +278,11 @@ export class Camera {
 
   /** The view after the icon at `at`: a spring that knows how fast the icon goes in a run (`pace`), so that it does not trail in one. It never hangs on the icon,
    *  or the land would jerk with each uneven step, in corners and at the end. */
-  private after(view: Spring, room: number, at: number, pace: number, way: number, even: number, dt: number): void {
+  private after(view: Spring, room: number, at: number, pace: number, way: number, even: number, glide: number, dt: number): void {
     const to = at - even * LEAD * way;
     this.behind.at = view.at - (to - pace * dt);
     this.behind.v = view.v - pace;
-    this.behind.step(0, GLIDE + (STEADY - GLIDE) * even, dt);
+    this.behind.step(0, glide + (STEADY - glide) * even, dt);
     const was = view.at;
     view.at = to + this.behind.at;
     view.v = pace + this.behind.v;

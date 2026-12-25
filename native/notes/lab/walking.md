@@ -6,8 +6,9 @@
   same time (`sun.ts` `hurry`). In a run (steps under 0.32 s apart, `Passing`) a house opens only when one is still in it 1.4 steps later, so that roofs do not
   come and go with every door. From house to house to house the third waits till the first has its roof again. Trees before the house still bow
   (0.35 s), and the rock of a cave still opens as it did.
-- **One's own icon** (`stride.ts`): a single step it is through in 80 ms, and the view comes softly after (0.18 s, `Camera.after`). In a run (rooms under 0.6 s
-  apart) it goes at the mean speed of the last ten steps, drawn only a little to where it should be by now, and slows before the last room.
+- **One's own icon** (`stride.ts`): a single step it is through in 80 ms, and the view comes softly after (`Camera.after`, in the time of `Gait`, so
+  the land flows on through a walk by hand; the icon is then up to 1.5 rooms ahead of the middle). In a run (into it under 0.33 s a room, out of it over 0.5:
+  one limit made a wavering pace flip between the two) it goes at the mean speed of the last ten steps, drawn only a little to where it should be by now, and slows before the last room.
 - **The view after it** is a spring that is told how fast the icon has gone of late, so it does not trail in a run, and keeps the icon a quarter of a
   room ahead of the middle. It must not hang on the icon: that held the icon still on the screen, but then the land stopped dead at the end of a run,
   turned in one picture in corners, and leapt at a walk of 0.4 to 0.7 s a step. So in a corner the icon drifts some px on the screen instead.
