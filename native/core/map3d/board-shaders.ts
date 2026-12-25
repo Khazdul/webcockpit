@@ -560,7 +560,7 @@ void main() {
   if (uSky.y > 0.01) {
     // Drifts about the pieces, and thin in the table's grain.
     float g = drift(vP.xy * 0.9 + 5.0);
-    a = mix(a, SNOW * 0.92, uSky.y * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.7 * (g - 0.5)) + 0.07 + 0.30 * smoothstep(0.38, 0.75, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
+    a = mix(a, SNOW * 0.92, uSky.y * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.45 * (g - 0.5)) + 0.08 + 0.17 * smoothstep(0.36, 0.78, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
   }
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;

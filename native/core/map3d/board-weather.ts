@@ -52,7 +52,7 @@ float drift(vec2 p) {
   return s / 0.9375;
 }
 // How the water stands about p: how much of a pool it is.
-float pool(vec2 p) { return smoothstep(0.58 - 0.10 * uSky.x, 0.74 - 0.10 * uSky.x, drift(p * 0.7 + 3.7)); }
+float pool(vec2 p) { return 0.8 * smoothstep(0.54 - 0.10 * uSky.x, 0.80 - 0.10 * uSky.x, drift(p * 0.7 + 3.7)); }
 // Rings where drops fall: how they lean the water.
 vec2 rings(vec2 p) {
   vec2 lean = vec2(0.0);
@@ -62,8 +62,8 @@ vec2 rings(vec2 p) {
     float t = uFalls.y * 0.75 + hash(c + 0.5) * 9.0, n = mod(floor(t), 97.0);
     t = fract(t);
     vec2 at = vec2(hash(c + n * 1.7), hash(c + n * 2.3 + 40.0)) * 0.4 + 0.3, d = g - c - at;
-    float r = length(d), w = r - t * 0.3;
-    lean += d / max(r, 1e-3) * sin(w * 70.0) * exp(-w * w * 900.0) * (1.0 - t) * step(hash(c + n * 3.1 + 9.0), uFalls.x);
+    float r = length(d), w = r - t * 0.34;
+    lean += d / max(r, 1e-3) * sin(w * 30.0) * exp(-w * w * 190.0) * (1.0 - t) * step(hash(c + n * 3.1 + 9.0), uFalls.x);
   }
   return lean * uFalls.z;
 }
