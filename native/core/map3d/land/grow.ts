@@ -11,14 +11,14 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
-import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
+import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 import { LAY, REEDS, ROWS, edgeOf, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
 import { burning, gapes, perils, stirring } from './peril';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
-import { pillarsOf, smial } from './hall';
+import { isHall, pillarsOf, smial } from './hall';
 import { ROCKS, isTunnel, lookOf } from './rock';
 import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt, shipOf } from './crossing';
 
@@ -272,8 +272,8 @@ export class Grown {
     if (this.gone(r)) return this.brink(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
+    if (r >= 0 && isHall(o, r)) return this.hole(r) ? undefined : this.hall(r, x, y);
     if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
-    if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
     this.wild(c, r, x, y);
     if (r >= 0) this.fences(r, x, y);
   }
@@ -634,7 +634,7 @@ export class Grown {
       const same = to >= 0 && (o.inside[to] === o.inside[r] || (inRock(o.inside[to]!) && inRock(o.inside[r]!)));
       if (same && (d === 1 || d === 3)) continue;
       // (Between a hall and a cave the wall is the hall's, whichever of them puts it up.)
-      const [kind, tone, wide] = same && kindHere === 'crag' && o.inside[to] === HALL ? (['hewn', ROCKS.HEWN + lookOf(o, to), 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
+      const [kind, tone, wide] = same && kindHere === 'crag' && isHall(o, to) ? (['hewn', ROCKS.HEWN + lookOf(o, to), 0.15] as const) : ([kindHere, toneHere, wideHere] as const);
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
       const [mx, my] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5];
       const turn = d < 2 ? 0 : Math.PI / 2;

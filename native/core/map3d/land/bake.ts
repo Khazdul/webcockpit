@@ -15,12 +15,12 @@ import { type Slow, part, until } from '../slow';
 import { flowOf, footOf } from './flow';
 import { CHUNK, type Grown, chance } from './grow';
 import { Has } from './dusk/ground';
-import { hallCell } from './hall';
+import { hallCell, isHall } from './hall';
 import { lookOf, shineOf } from './rock';
 import { perils, stirring } from './peril';
 import { PATCH } from './rank';
-import { KEEP_GLSL, keptDry } from './shore';
-import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
+import { KEEP_GLSL, WHOLE_GLSL, keptDry } from './shore';
+import { CAVE, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
 export const FINE = 4;
 const TILE = 20;
@@ -102,6 +102,7 @@ Land landAt(vec2 p) {
       if ((s.g & 64) != 0 && q.y < 0.0) away = min(away, abs(q.x));
       if ((s.b & 64) != 0 && q.x > 0.0) away = min(away, abs(q.y));
       if ((s.a & 64) != 0 && q.x < 0.0) away = min(away, abs(q.y));
+      if ((s.g & 128) != 0) away = min(away, ${WHOLE_GLSL});
       float left = ${KEEP_GLSL};
       l.w[6] *= left; l.w[7] *= left;
     }
@@ -350,7 +351,7 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
     const hole = r >= 0 && grown.hole(r);
     cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : coverOf(o, r);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
-    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : o.inside[r] === CAVE ? shineOf(o, r) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (isHall(o, r) ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : o.inside[r] === CAVE ? shineOf(o, r) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
     if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
@@ -360,11 +361,11 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;
       const to = o.room[q] ?? -1;
-      // 8: nobody comes through to the room beside. 32: a road goes on. 64: it stays above the water beside; 128: so does the middle.
+      // 8: nobody comes through to the room beside. 32: a road goes on. 64: it stays above the water beside; 128: so does the middle (N), and nearly all of it (S).
       const road = t === T.ROAD && to >= 0 && map.terrain[to] === T.ROAD && (s & 7) !== SIDE.WALL && (s & NEXT) !== 0;
       const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
       const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
-      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
+      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0) | (d === 1 && dry & 32 ? 128 : 0);
     }
   }
   markRifts(o, sides);

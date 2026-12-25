@@ -5,9 +5,22 @@
 
 import { DIR_COUNT } from '../../../../src/map/model';
 import { MOUND, isSmial } from '../earth';
-import { HALL, OUTSIDE, SIDE, T, type World } from '../world';
+import { perilOf } from '../peril';
+import { CAVE, HALL, OUTSIDE, SIDE, T, type World } from '../world';
 import { DX, DY, burns } from './crossing';
 import { FIRE_AT } from './rock';
+
+/**
+ * The one exception to the rule that nothing is told by a room's own name in
+ * this map alone: the map calls these a cavern, their words call them a hall
+ * and an avenue of granite and marble, and the owner wants them paved
+ * (2026-12-25). Those two, no others. In a map where nothing has the
+ * names they are caves like the rest: nothing breaks, and halls.test.ts says so.
+ */
+export const PAVED = { hall: /^First Hall of Moria$/, way: /^(Bend in )?Durin's Way$/ } as const;
+/** A cave on the map that the landscape has as a hall. (Only the landscape: `World.inside` stays, and so do its ways up and down and its signs.) */
+export const paved = (o: World, r: number): boolean => o.inside[r] === CAVE && !o.earth[r] && (PAVED.hall.test(o.map.names[r]!) || PAVED.way.test(o.map.names[r]!)) && perilOf(o.map, r) < 0;
+export const isHall = (o: World, r: number): boolean => o.inside[r] === HALL || paved(o, r);
 
 /** What a hall is laid with. */
 export const FLOOR = { GREY: 0, DARK: 1, PALE: 2, BOARDS: 3 } as const;
@@ -17,6 +30,9 @@ const PALE = /\b(marble|alabaster|white|crystal|silver|mithril|limestone|glitter
 const NARROW = /\b(passage\w*|corridor|hallway|tunnel|stair\w*|steps|closet|niche|alcove|cell|nook|shaft|chimney|ledge|crevice|crawl\w*|storage|store ?room|landing|doorway|bend|intersection|junction)\b/i;
 const GREAT = /\b(great|hall|halls|throne\w*|temple|court|chamber of|ceremonial|audience|avenue|dome|rotunda|assembly|banquet\w*|gallery|cathedral|vaulted|concourse|antechamber|city|market|square)\b/i;
 const DEAD = /\b(ruin\w*|abandoned|deserted|decayed|disused|collapsed|blackened|dreadful|pitch black|tomb|crypt|grave|forsaken|toppled)\b/i;
+
+/** Its words say that no light burns there. */
+const UNLIT = /\b(dark(ness)?|gloom\w*|blackness|broken lanterns|lanterns?\b[^.]{0,60}\b(broken|useless))\b/i;
 
 function laid(o: World, r: number): number {
   const name = o.map.names[r]!;
@@ -34,13 +50,15 @@ function floors(o: World): Uint8Array {
   const { map } = o;
   const seen = new Uint8Array(map.roomCount);
   for (let s = 0; s < map.roomCount; s++) {
-    if (seen[s] || o.inside[s] !== HALL) continue;
-    const all = [s];
-    seen[s] = 1;
+    if (seen[s] || !isHall(o, s)) continue;
+    // (What is paved by its name is one road, wherever it goes on; and the halls beside keep the floors they had.)
+    const road = paved(o, s);
+    const all = road ? [...map.names.keys()].filter((r) => paved(o, r)) : [s];
+    for (const r of all) seen[r] = 1;
     for (let q = 0; q < all.length; q++) {
       for (let k = map.outStart[all[q]! * DIR_COUNT]!; k < map.outStart[all[q]! * DIR_COUNT + 6]!; k++) {
         const to = map.outTo[k]!;
-        if (!seen[to] && o.inside[to] === HALL) (seen[to] = 1), all.push(to);
+        if (!seen[to] && !road && o.inside[to] === HALL) (seen[to] = 1), all.push(to);
       }
     }
     const holes = all.filter((r) => isSmial(o.map, r)).length;
@@ -76,7 +94,7 @@ export function torchOn(o: World, r: number, luck: number): number {
   if (d < 0) return -1;
   const says = burns(o.map, r);
   if (says === 'torch') return d;
-  if (says === 'fire' || DEAD.test(o.map.names[r]!)) return -1;
+  if (says === 'fire' || DEAD.test(o.map.names[r]!) || (paved(o, r) && UNLIT.test(o.map.descs[r]!))) return -1;
   return luck < (great(o, r) ? 0.5 : 0.3) ? d : -1;
 }
 
@@ -85,7 +103,7 @@ export const torchAlong = (o: World, r: number): number => (pillarsOf(o, r, 0).l
 const ALONG = 0.24;
 
 /** What the ground's shader is told of a cell: 64, the floor, 4 for a great one, 8 x the torch's side + 1 (5: a fire), 128 when it hangs beside the middle. */
-export const hallCell = (o: World, r: number, luck: number): number => (o.inside[r] === HALL ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((burns(o.map, r) === 'fire' ? 5 : torchOn(o, r, luck) + 1) << 3) | (torchAlong(o, r) ? 128 : 0) : 0);
+export const hallCell = (o: World, r: number, luck: number): number => (isHall(o, r) ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((burns(o.map, r) === 'fire' ? 5 : torchOn(o, r, luck) + 1) << 3) | (torchAlong(o, r) ? 128 : 0) : 0);
 
 /** Where the pillars of a hall stand: x, y, how wide; from the room's south-west corner. */
 export function pillarsOf(o: World, r: number, luck: number): [number, number, number][] {

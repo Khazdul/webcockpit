@@ -18,6 +18,7 @@ import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
 import { type Slow, whole } from './slow';
 import { type Shelf, kept } from './kept';
+import { waters } from './waters';
 import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
 /** Terrain ordinals (src/map/model.ts TERRAIN). */
@@ -74,7 +75,7 @@ export interface World {
   h: number;
   /** The room of layer 0 there, or -1. */
   room: Int32Array;
-  /** Terrain (T); where no room is: FIELD, BRUSH, FOREST, HILLS or MOUNTAINS, of what is around. */
+  /** Terrain (T); where no room is: FIELD, BRUSH, FOREST, HILLS or MOUNTAINS, of what is around, or water (waters.ts). */
   kind: Uint8Array;
   /** Cells to the nearest room, 0 in one. */
   dist: Float32Array;
@@ -150,6 +151,7 @@ function* slowWorld(map: MapData): Slow<World> {
   yield;
   const [island, islands] = yield* islandsOf(map, inside, room, x0, y0, w);
   const { kind, dist, wild } = yield* spread({ map, room, inside, earth, island, islands, w, h });
+  yield* waters(map, room, kind, (r) => inside[r] === OUTSIDE, x0, y0, w, h);
   yield;
   const cell = yield* heights(map, room, kind, wild, inside, earth, x0, y0, w, h);
 
@@ -530,8 +532,7 @@ function* heights(map: MapData, room: Int32Array, kind: Uint8Array, wild: Float3
       if (f && run(c - 1) === f) kx[c] = PULL * 4;
       if (f && run(c - w) === f) ky[c] = PULL * 4;
     } else {
-      wish[c] = wild[c]!;
-      much[c] = 0.2;
+      [wish[c], much[c]] = wet(kind[c]!) ? WISH[kind[c]!]! : [wild[c]!, 0.2];
     }
   }
   yield;
