@@ -73,3 +73,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 04:57 Code review done: beside the keys and the cache file nothing worse; web client unchanged (6595 tests), nothing new written to the account, no graphics objects leaked over style changes.
 - 05:00 Watch: eight tracks and the Landscape's reviewer at work, land is finished; queue down from ten to five; 3.6 GB free; on mains. Merged since 04:30: flaps by water, knolls, clefts, snow on roofs.
 - 05:00 One track saw the battery 'Discharging': the charger is in (15 V 4.5 A, performance profile, 99 %), the status flips under load. Numbers stand.
+- 05:01 Third review of the Landscape done: ten faults, five already mended or merging; the low falls (art-b), Ost-in-Edhil as an elvish ruin, ravines in snow (art-a), birds' size and small life in towns (land) handed out. Its good list: not to be touched.
