@@ -33,7 +33,7 @@ a smaller one a dot that is always 20 px. All of 935 herbs, or 500 oaks near: 0 
 
 **What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `core/map-guide.ts`): `rect` a room's square in the picture, `seen` the view that
 has a place at a point of the picture (`Camera.aim`), `fit` rooms in a part of it. The room under a point: `projection.roomAt`. All follow the style's ground.
-The right button: a drag turns, a click (under 4 px) is a room's card (`core/views/map.ts` `onTurn`).
+The right button: a drag turns, a click (under 4 px) opens the room's box (`core/views/map.ts` `onTurn`).
 
 **The light** (`light.ts`): `setLight(program, light, eye, you, distance)` and `LIGHT_GLSL`: `lit`, `misty`, `shown`. By the game's hour, moon and weather
 (`core/map-light.ts`). `uOutside`: how much of the world under the sky is seen (1; less in a cave or house): fade rooms with `inside` 0 by it.

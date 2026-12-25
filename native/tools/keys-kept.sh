@@ -76,6 +76,32 @@ burst off
 until say nine
 S
 # The map answers too late: what was typed since stands in the input line. Enter marks it, the next sends it, and one more does not again.
+# The room's box is open: every key is the game's, and Escape takes the box alone.
+try box "say one,say two,say three,say four" <<'S'
+burst on
+type #map note
+key Enter
+type trolls at night
+key Enter
+type say one
+key Enter
+type say t
+key Escape
+type wo
+key Enter
+wait 300
+type #map note
+key Enter
+type more trolls
+key Escape
+type say th
+key Escape
+type ree
+key Enter
+type say four
+key Enter
+S
+
 try late "LATE,MARKED,say three,say four,say five,LATE,MARKED,trolls at night,say six" <<'S'
 slow 2500
 burst on
