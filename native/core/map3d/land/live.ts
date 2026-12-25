@@ -681,7 +681,7 @@ export class Life {
     if (depth) gl.disable(gl.DEPTH_TEST);
     else gl.enable(gl.DEPTH_TEST);
     if (this.t.some((t) => t.n)) {
-      setGrey(common(this.things), now.grey, light, 0).tex('uFar', 4, now.far);
+      setGrey(common(this.things), now.grey, light, 0, cam.scale).tex('uFar', 4, now.far);
       this.t.forEach((t, i) => t.n && (this.things.int('uWhat', i), this.shapes[i]!.give(t.data).draw()));
     }
     if (this.p.n) {

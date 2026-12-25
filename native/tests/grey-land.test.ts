@@ -2,9 +2,10 @@
 // rooms goes, is open or stays away, and the switch in what is kept (lab.ts).
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, pxPerRoom } from '../../src/map/view';
 import { readMm2 } from '../../src/map/mm2';
 import { LAB, LabStore } from '../core/lab';
-import { CORNER_WET, EDGE, edges, greyNow } from '../core/map3d/land/grey';
+import { CORNER_WET, EDGE, edges, greyDeep, greyNow } from '../core/map3d/land/grey';
 import { OUTSIDE, SIDE, type World, isWet, worldOf } from '../core/map3d/world';
 
 let o: World;
@@ -107,4 +108,15 @@ it('comes and goes softly, and is there from the start', () => {
   let kept = '';
   new LabStore(null, (t) => (kept = t)).update({ map: { grey: false } });
   expect(new LabStore(kept, () => {}).get().map.grey).toBe(false);
+});
+
+it('is half as grey from far off as near by, with no step at a notch of the wheel', () => {
+  // (The map opens at 44 px a room.)
+  expect(greyDeep(pxPerRoom(1, 0))).toBe(greyDeep(300));
+  expect(greyDeep(4) / greyDeep(44)).toBeCloseTo(0.5, 5);
+  for (let zoom = ZOOM_MAX; zoom > ZOOM_MIN; zoom /= ZOOM_STEP) {
+    const by = greyDeep(pxPerRoom(zoom, 0)) - greyDeep(pxPerRoom(zoom / ZOOM_STEP, 0));
+    expect(by).toBeGreaterThanOrEqual(0);
+    expect(by).toBeLessThan(0.12);
+  }
 });
