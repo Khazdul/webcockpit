@@ -153,7 +153,7 @@ interface Gear {
   rows(p: Pen, h: GearHost): void;
 }
 const GEARS: Partial<Record<PaneId, Gear>> = {
-  map: { title: 'Map', wide: 31, rows: (p, h) => mapperRows(p, h.store, h.cockpit, h.files) },
+  map: { title: 'Map', wide: 31, rows: (p, h) => mapperRows(p, h.store, h.files) },
   comm: { title: 'Comm', wide: 21.5, rows: comm },
   group: { title: 'Group', wide: 25, rows: group },
   timers: { title: 'Spells', wide: 34, rows: timers },
@@ -204,10 +204,10 @@ export class GearPopup extends Popup {
   private high(p: Pen): number {
     const of = `${p.em}|${p.at.w}`;
     if (this.heights.of !== of) {
-      const { store, cockpit, files } = this.h;
+      const { store, files } = this.h;
       const most = MAP_PAGES.map((only) => {
         const q = new Pen(new Svg(p.at), this, { ...p.at, y: 0 }, p.em, p.sf, p.light);
-        mapperRows(q, store, cockpit, files, only);
+        mapperRows(q, store, files, only);
         return q.y + p.e(0.615 + 0.46);
       });
       this.heights = { of, most: Math.max(...most) };
