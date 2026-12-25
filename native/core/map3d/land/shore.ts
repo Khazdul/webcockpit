@@ -32,7 +32,7 @@ const spline = (t: number): readonly number[] => {
   return [g * g * g, 3 * t * t * t - 6 * t * t + 4, 3 * g * g * g - 6 * g * g + 4, t * t * t].map((v) => v / 6);
 };
 
-/** Where one walks beside water the ground stays above it: of a room its middle and its ways to others on land (bits 0 to 3: N S E W; bit 4: its middle). */
+/** Where one walks beside water the ground stays above it: of a room its middle and its ways to others on land (bits 0 to 3: N S E W; bit 4: its middle; bit 5: nearly all of it, for the water beside is none that the map has: waters.ts). */
 export function keptDry(o: World, r: number, over: (room: number) => boolean): number {
   if (r < 0 || o.map.z[r] !== 0 || o.inside[r] !== OUTSIDE || isWet(o.map.terrain[r]!) || over(r)) return 0;
   const c = (o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0;
@@ -47,10 +47,14 @@ export function keptDry(o: World, r: number, over: (room: number) => boolean): n
     const to = o.room[c + [o.w, -o.w, 1, -1][d]!] ?? -1;
     if ((o.side[r * 4 + d]! & 7) !== SIDE.WALL && to >= 0 && (over(to) || !isWet(o.map.terrain[to]!))) bits |= 1 << d;
   }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = c + j * o.w + i; if (o.room[q] === -1 && isWet(o.kind[q]!)) bits |= 32; }
   return bits;
 }
 /** How much of the water is left so far from where one walks, rooms. */
 const KEEP = { least: 0.4, from: 0.2, to: 0.44 } as const;
+/** Of a room by the sea that was poured round it: how far out one is, as `away`, in a square with round corners. */
+const WHOLE = { near: 0.38, wide: 0.24 } as const;
+export const WHOLE_GLSL = `(sqrt(sqrt(q.x * q.x * q.x * q.x + q.y * q.y * q.y * q.y)) - ${WHOLE.near}) * ${WHOLE.wide} / 0.12 + ${KEEP.from}`;
 export const KEEP_GLSL = `mix(${KEEP.least}, 1.0, smoothstep(${KEEP.from}, ${KEEP.to}, away))`;
 function keep(bits: number, u: number, v: number): number {
   if (!bits) return 1;
@@ -60,6 +64,7 @@ function keep(bits: number, u: number, v: number): number {
     const [along, across] = d < 2 ? [d ? -v : v, u] : [d === 2 ? u : -u, v];
     if (along > 0) away = Math.min(away, Math.abs(across));
   }
+  if (bits & 32) away = Math.min(away, ((u ** 4 + v ** 4) ** 0.25 - WHOLE.near) * WHOLE.wide / 0.12 + KEEP.from);
   const t = Math.min(1, Math.max(0, (away - KEEP.from) / (KEEP.to - KEEP.from)));
   return KEEP.least + (1 - KEEP.least) * t * t * (3 - 2 * t);
 }

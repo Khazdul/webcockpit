@@ -166,13 +166,22 @@ void main() {
   }
   /** It comes or goes. */
   goes = false;
-  /** A moment later; how much of the land steps back (0..1). */
-  step(f: Frame, light: Readonly<Light>): number {
+  /** So far the land steps back for what is over it: not at all for a flet or a boat, which are under the same sky. */
+  private away = OVER;
+  /** A moment later; how much of the land steps back (0..1). `deck`: one stands under the open sky. */
+  step(f: Frame, light: Readonly<Light>, deck = false): number {
     const to = f.layer === 0 ? 0 : 1;
     if (f.layer !== 0) this.layer = f.layer;
+    const was = this.much;
     this.much = f.still ? to : to > this.much ? Math.min(1, this.much + f.dt / SOFT) : Math.max(0, this.much - f.dt / SOFT);
     this.goes = this.much !== to;
-    return (this.layer > 0 ? OVER : UNDER) * this.much * (1 - 0.45 * light.night);
+    if (to) {
+      const away = deck ? 0 : OVER;
+      const by = (OVER * f.dt) / SOFT;
+      this.away = f.still || (this.much < 1 && was === 0) ? away : away > this.away ? Math.min(away, this.away + by) : Math.max(away, this.away - by);
+      if (this.away !== away) this.goes = true;
+    }
+    return (this.layer > 0 ? this.away : UNDER) * this.much * (1 - 0.45 * light.night);
   }
   /** What stands over the land: its layer (0: nothing does) and how much of it. */
   get over(): readonly [number, number] {

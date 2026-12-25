@@ -6,7 +6,7 @@ import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { Grown } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { whole } from '../core/map3d/slow';
-import { NEXT, OUTSIDE, SIDE, isWet, worldOf } from '../core/map3d/world';
+import { NEXT, OUTSIDE, SIDE, inRock, isWet, worldOf } from '../core/map3d/world';
 
 /** What an eye found wrong once, looked for on the whole of the real map. */
 describe('nothing stands where it cannot', async () => {
@@ -50,7 +50,7 @@ describe('nothing stands where it cannot', async () => {
     for (let i = 0; i < 3; i++) expect(deckAt(of[i]!, 0.5)).toBeCloseTo(deckAt(of[i + 1]!, -0.5), 3);
   });
   it('a pier stands in water, and no house in the river', () => {
-    expect(grown.piers.size).toBeGreaterThan(10);
+    expect(grown.piers.size).toBeGreaterThan(15);
     const beside = (r: number): boolean => [0, 1, 2, 3].some((d) => isWet(o.kind[(map.y[r]! + DY[d]! - o.y0) * o.w + map.x[r]! + DX[d]! - o.x0]!));
     for (const r of grown.piers.keys()) expect(beside(r), map.names[r]).toBe(true);
     const wet: string[] = [];
@@ -89,5 +89,23 @@ describe('nothing stands where it cannot', async () => {
     for (let r = 0; r < map.roomCount; r++) if (campAt(o, r)) n++;
     expect(n).toBeGreaterThan(20);
     expect(each(/^yard:campfire/, () => {})).toBe(n);
+  });
+  it('the water that the map has no rooms for takes no room: each is what it was, and land beside it is seen as land', () => {
+    const drowned: string[] = [];
+    let by = 0;
+    for (let c = 0; c < o.kind.length; c++) if (o.room[c]! >= 0 && !inRock(o.inside[o.room[c]!]!) && isWet(o.kind[c]!) !== isWet(map.terrain[o.room[c]!]!)) drowned.push(`${o.room[c]} itself`);
+    for (let r = 0; r < map.roomCount; r++) {
+      if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE || isWet(map.terrain[r]!) || over(r)) continue;
+      const [x, y] = [map.x[r]!, map.y[r]!];
+      const c = (y - o.y0) * o.w + x - o.x0;
+      if (![-2, -1, 0, 1, 2].some((i) => [-2, -1, 0, 1, 2].some((j) => o.room[c + i + j * o.w] === -1 && isWet(o.kind[c + i + j * o.w]!)))) continue;
+      by++;
+      let dry = 0;
+      for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (waterNear(o, x + (i + 0.5) / 10, y + (j + 0.5) / 10, over) < 0.38) dry++;
+      // (Small Cove lies in water that is the map's own.)
+      if (dry < (map.names[r] === 'Small Cove' ? 45 : 60)) drowned.push(`${r} ${map.names[r]} ${dry}`);
+    }
+    expect(by).toBeGreaterThan(200);
+    expect(drowned).toEqual([]);
   });
 });

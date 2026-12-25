@@ -13,6 +13,7 @@ import { hollowTexture, hollows } from './hollows';
 import { WIND, Weather } from './state';
 import { type Laid, Veil } from './veil';
 
+import { Damp } from './glsl';
 export { GLINT_GLSL, GLITTER_GLSL, NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
 export { VEIL_GLSL } from './veil';
 
@@ -103,7 +104,11 @@ export class LandWeather {
   }
   /** Nothing of WEATHER_GLSL is to be seen on dry land. */
   get none(): boolean {
-    return this.now.wet * this.light!.outside < 0.004 && this.now.lying < 0.004 && this.flash[3] < 0.003 && this.mist.thick < 0.005;
+    return this.damp === Damp.NONE;
+  }
+  get damp(): Damp {
+    if (this.now.lying >= 0.004 || this.flash[3] >= 0.003 || this.mist.thick >= 0.005) return Damp.ANY;
+    return this.now.wet * this.light!.outside < 0.004 ? Damp.NONE : Damp.WET;
   }
   /** How much snow lies, 0..1. */
   get lying(): number {

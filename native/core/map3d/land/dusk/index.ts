@@ -14,6 +14,7 @@ import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { spanModel } from './bridges';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
+import type { Damp } from '../weather/glsl';
 import { type Glsl, Has, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch, valley, tip } from './halls';
 import { type Hole, holeModel } from './hobbits';
@@ -218,7 +219,7 @@ export class Dusk {
   readonly ground: Program;
   /** The same without what is only seen near by (px <= 40). */
   readonly plain: Program;
-  private few: Program[][] | null = null;
+  private readonly few = new Map<number, Program>();
   private readonly matter: Matter;
   private readonly touch: Touch;
   /** What gives way before the house that is open. */
@@ -244,10 +245,16 @@ export class Dusk {
     this.sight = new Sight(gl);
   }
 
-  /** For patches with only so much in them, in fair weather (ground.ts `Has`): built when the map is there, not before it; null until then. */
-  some(has: Has.NOTHING | Has.WATER, far: boolean): Program | null {
-    this.few ??= [Has.NOTHING, Has.WATER].map((h) => [false, true].map((far) => new Program(this.gl, `dusk ground, ${h ? 'wet' : 'dry'}`, this.landVs, groundFs(this.glsl, far, h))));
-    const p = this.few[has]![far ? 1 : 0]!;
+  /** For patches with only so much in them (ground.ts `Has`), in such weather. Built when it is first asked for, one at a time (the card's compiler
+   *  may hold up the pictures); null until then. */
+  some(has: Exclude<Has, Has.ALL>, far: boolean, damp: Damp): Program | null {
+    const key = (has * 3 + damp) * 2 + (far ? 1 : 0);
+    let p = this.few.get(key);
+    if (!p) {
+      for (const q of this.few.values()) if (!q.done) return null;
+      p = new Program(this.gl, `dusk ground, ${['dry', 'wet', 'rock'][has]!}${['', ' in rain', ' in weather'][damp]!}`, this.landVs, groundFs(this.glsl, far, has, damp));
+      this.few.set(key, p);
+    }
     return p.done ? p : null;
   }
   /** Houses and all, as `Houses` reckoned them. */
@@ -357,7 +364,7 @@ export class Dusk {
   }
   dispose(): void {
     this.clear();
-    for (const p of [this.prog, this.dark, this.glow, this.ground, this.plain, ...(this.few ?? []).flat()]) p.dispose();
+    for (const p of [this.prog, this.dark, this.glow, this.ground, this.plain, ...this.few.values()]) p.dispose();
     this.matter.dispose();
     this.touch.dispose();
   }

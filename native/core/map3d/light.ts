@@ -27,6 +27,8 @@ export interface SkyNow {
   /** How many times the game's text has told of lightning. */
   strikes?: number;
 }
+/** The light is the rock's for one who is in it, and the sky's under the open sky (open-sky.ts), whatever the game calls the room. Only the look of the land: `s` itself is as the game says. */
+export const skyAt = (s: Readonly<SkyNow>, rock: boolean, open: boolean): Readonly<SkyNow> => (rock ? { ...s, place: 'cave' } : open && s.place === 'building' ? { ...s, place: 'open' } : s);
 export const NOON: Readonly<SkyNow> = { sun: 0.4, day: 1, moon: 0, moonU: 0, weather: ' ', fog: '', place: 'unknown' };
 
 export interface Light {

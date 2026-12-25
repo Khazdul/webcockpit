@@ -35,7 +35,7 @@ import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { bodyOf, DEEP, nearTrees, onHeart } from './dusk/trees';
-import { floorAt } from './dusk/aloft';
+import { aloftAt, floorAt } from './dusk/aloft';
 import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
@@ -737,7 +737,7 @@ class Land implements Style {
     this.grey = greyNow(this.grey, f);
     const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     // (From under it or over it the land steps back as it does from a house.)
-    const less = 1 - this.layer.step(f, now);
+    const less = 1 - this.layer.step(f, now, f.layer > 0 && f.scene.room !== null && f.scene.room >= 0 && o.map.z[f.scene.room] === f.layer && aloftAt(o, f.scene.room) !== null);
     const light = { ...now, outside: now.outside * less };
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
@@ -794,7 +794,7 @@ class Land implements Style {
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(this.wind.give(p));
       setLight(p, light, cam.eye, f.you, cam.distance);
-      setGrey(setLines(p, light), this.grey, light, this.weather.lying);
+      setGrey(setLines(p, light), this.grey, light, this.weather.lying, cam.scale);
       return p;
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
@@ -838,7 +838,9 @@ class Land implements Style {
     // (Unit 7 is the fog's.)
     const patches = blocks.patches(seen, cam);
     const full = px > 40 ? this.dusk.ground : this.dusk.plain;
-    const own = [Has.NOTHING, Has.WATER].map((has) => (this.weather.none ? this.dusk.some(has as Has.NOTHING, px <= 40) : null));
+    // (Who is in a cave, or has just left it, sees into the rock.)
+    const shut = light.cave < 0.005 && !this.dusk.sight.dug;
+    const own = ([Has.NOTHING, Has.WATER, Has.ROCK] as const).map((has) => (has < Has.ROCK || shut ? this.dusk.some(has, px <= 40, this.weather.damp) : null));
     const by = new Map<Program, number[]>();
     for (const c of patches) {
       const p = own[b.wild[c]!] ?? full;

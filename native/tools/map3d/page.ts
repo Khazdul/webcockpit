@@ -193,6 +193,8 @@ interface Shot {
   tries?: string[];
   /** The scale changes too, picture by picture. */
   benchZoom?: boolean;
+  /** Says of each of those pictures when it was done (ms since 1970) and how long it took: to lay beside the card's clock. */
+  each?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
   rest?: number;
   /** While it rests the hour goes on: so far of the day (`sun`) every so many seconds. */
@@ -492,6 +494,7 @@ Object.assign(window, {
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
     const px = new Uint8Array(4);
     let ms: number[] = [];
+    const at: number[] = [];
     // (What was asked for above is done first.)
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     for (let i = 0; i < (o.bench ?? 0); i++) {
@@ -499,7 +502,9 @@ Object.assign(window, {
       r.render({ ...view, x: view.x + i * 0.02, ...(o.benchZoom ? { zoom: view.zoom * (1 + 0.004 * i) } : {}) });
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
+      at.push(performance.timeOrigin + performance.now());
     }
+    const each = ms.map((v, i) => [Math.round(at[i]!), +v.toFixed(1)]);
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
     let moved = 0; // (Every picture is of another view: one that is as the last is not drawn anew.)
@@ -584,7 +589,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(o.turn ? { turning } : {}), ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(o.turn ? { turning } : {}), ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first, ...(o.each ? { each } : {}) } : {}), ...(errors.length ? { errors } : {}) };
   },
   /**
    * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.

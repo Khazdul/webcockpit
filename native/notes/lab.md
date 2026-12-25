@@ -156,3 +156,7 @@ Land that is no room, decided: D1+6, greyer than the first sketch, with a rim ro
 
 - `tools/scenes.mjs` fails `play` when MUME's season has turned since its picture was made (the map's tiles are of the season: only
   the field's tiles differ), and `settings` for the new tab. Neither is a fault. The pictures are made again when the owner has chosen.
+
+**The owner's answers, 2026-12-25 in the morning:** the grey from afar: B, half as grey when zoomed out, near as before. Moria's First Hall and
+Durin's Way: paved halls, by name. Water at the Grey Havens and Tharbad where the map has none: yes, looks only. Parchment's caves at middle
+distance: black, as now.

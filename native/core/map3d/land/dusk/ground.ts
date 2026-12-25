@@ -10,18 +10,18 @@ import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { PERIL_GLSL, PERIL } from '../peril';
-import { fair } from '../weather/glsl';
+import { Damp, fair, wetOnly } from '../weather/glsl';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
-/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; anything. */
-export const enum Has { NOTHING, WATER, ALL }
+/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; caves too, while none is open; anything. */
+export const enum Has { NOTHING, WATER, ROCK, ALL }
 /**
- * A program a kind of patch (`has`; all but ALL: in fair weather only). With nothing to go into and no water it is small enough for the
+ * A program a kind of patch (`has`), each for the weather there is (`damp`). With nothing to go into and no water it is small enough for the
  * card to work out sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
  */
-export const groundFs = (glsl: Glsl, far = false, has = Has.ALL): string => /* glsl */ `#version 300 es
+export const groundFs = (glsl: Glsl, far = false, has = Has.ALL, damp = Damp.ANY): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -35,7 +35,7 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
-${has < Has.ALL ? fair(glsl.WEATHER) : glsl.WEATHER}
+${[fair, wetOnly, (s: string) => s][damp]!(glsl.WEATHER)}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
@@ -73,7 +73,8 @@ bool flagged(vec2 uv) {
   return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
 }
 
-const bool WILD = ${has === Has.ALL}; // rock, chasms
+const bool WILD = ${has >= Has.ROCK}; // rock
+const bool OPEN = ${has === Has.ALL}; // a cave that is open, chasms
 const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it. (a: what col was lit from.)
@@ -93,7 +94,7 @@ void main() {
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
   // How far the rock is open here: only one's own cave is.
-  float dug = WILD && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
+  float dug = OPEN && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
@@ -104,6 +105,7 @@ void main() {
   if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = WATER ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
+  float far = texture(uFar, uv).r * 32.0;
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
@@ -175,8 +177,6 @@ void main() {
     a = mix(a, rock * (0.7 + 0.6 * s2), steep * (1.0 - water) * smoothstep(1.2, 2.4, z));
   }
 
-  float far = texture(uFar, uv).r * 32.0;
-
   // From afar roads are drawn a little stronger than they are.
   if (k.r == 11) {
     vec2 f = abs(fract(at) - 0.5);
@@ -224,7 +224,8 @@ void main() {
     low = snowLit(low, r, sunAt(vP, n));
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (WILD && k.b == 3) {
+  if (WILD && !OPEN && k.b == 3) col = low;
+  else if (OPEN && k.b == 3) {
     // In the rock: no sun comes; a cold gleam from above, and the light of what burns or glows there (rock.ts, live.ts).
     vec2 f = fract(at) - 0.5;
     int look = min(k.g >> 3, ROCK.length() - 1);
@@ -323,7 +324,7 @@ void main() {
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
 ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
-    if (WILD && riftNear(ci) && water < 0.5) {
+    if (OPEN && riftNear(ci) && water < 0.5) {
       float g_ = rift(at, 0.0);
       if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
@@ -341,14 +342,20 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       vec2 way = fl.rg * 2.0 - 1.0;
       float pace = length(way);
       vec2 dir = way * 0.5 + vec2(0.05, 0.03) * runs;
+      // (Water that is no room, waters.ts, is still and muted: it does with two looks at the ripples for ten.)
+      bool scene = k.b == 0 && k.r >= 7 && k.r <= 10;
       float t = uNow.w * 0.35;
       float p1 = fract(t), p2 = fract(t + 0.5), w = abs(p1 * 2.0 - 1.0);
-      vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
-      vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
-      vec4 big = mix(w1, w2, w), fine = mix(r1, r2, w);
+      vec4 big, fine;
+      if (scene) big = tiled(vP.xy * 1.1 - uNow.w * 0.009), fine = tiled(vP.xy * 3.7 + uNow.w * vec2(0.017, -0.012));
+      else {
+        vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
+        vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
+        big = mix(w1, w2, w); fine = mix(r1, r2, w);
+      }
       // A stream's ripples are drawn out along it, and white water lies in long threads.
       float thread = 0.0;
-      if (NEAR && pace > 0.15) {
+      if (NEAR && !scene && pace > 0.15) {
         vec2 l = way / pace, q = vP.xy - dir * (p1 - 0.5), q2 = vP.xy - dir * (p2 - 0.5);
         vec4 s = mix(tiled((q + l * 0.16) * 1.1) + tiled((q - l * 0.16) * 1.1), tiled((q2 + l * 0.16) * 1.1 + 0.37) + tiled((q2 - l * 0.16) * 1.1 + 0.37), w);
         big = mix(big, (big + s) / 3.0, 0.8 * smoothstep(0.15, 0.5, pace));
@@ -365,11 +372,12 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       vec3 h = normalize(uSunDir + v);
       // By the hour: a low sun strews its light over all of it.
       float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
-      vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
+      vec4 ripple = fine, rip2 = big;
+      if (!scene) ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
       // What glitters: the two ripples against each other; in a stream the one goes with it.
       float sparks = mix(rip2.b, fine.b * 0.6 + big.b * 0.4, 0.7 * smoothstep(0.08, 0.4, pace)) * 0.7 + rip2.a * 0.3 + ripple.b * 0.7 + ripple.a * 0.3;
       float glint = 0.0;
-      if (uNow.x < 0.98 && uPx > 18.0) glint = 0.20 * glitter(sparks, 0.70 * big.b + 0.35 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
+      if (!scene && uNow.x < 0.98 && uPx > 18.0) glint = 0.20 * glitter(sparks, 0.70 * big.b + 0.35 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
       float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + (1.0 - 0.9 * uNow.x) * mix(1.0, 0.7, low) * (pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14); // (The moon has a road of its own: nightWater.)
       // Far from its shore it is deep: greener, then dark.
       float depth = texture(uFar, uv).g * smoothstep(8.0, 30.0, uPx);
@@ -416,10 +424,11 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
     float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
     gone = max(gone, smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)));
   }
+  vec4 grey = greyOf(vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
   // (The light of a lamp keeps its colour: it falls out over the edge.)
-  col = greyLand(veiled(film(col)), vP.xy, dotIs, own, ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  col = greyLand(veiled(film(col)), grey);
   o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 

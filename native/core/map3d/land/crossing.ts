@@ -4,6 +4,7 @@
 
 import { DIR_COUNT, LOAD_FLAGS, type MapData } from '../../../../src/map/model';
 import { FOLK, folkAt } from './dusk/folk';
+import { BRIDGE, NOT } from '../waters';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 
 export const DX = [0, 0, 1, -1] as const;
@@ -45,10 +46,12 @@ export function rise(style: Style, part: Part, s: number): number {
   return ROAD * t * (2 - t);
 }
 
-const BRIDGE = /bridge/i;
-/** The room is beside the bridge, or below it; or it is no work of hands. */
-const NOT = /\b(under|beneath|below|near|nearing|before|behind|after|by|approaching|(north|south|east|west|end|path|trail|road|foot|top) (of|by|to|near)|overlook|natural|drawbridge)\b|bridgefields|crossing at|trail between|\binn\b/i;
 const WOOD = /wood|plank|rope|rickety|log\b|tree|trunk|flimsy|creaking|decrepit|rotten|hastily|web\b/i;
+/** Water on that side: a room's, or the land's own (waters.ts). */
+const wetBeside = (o: World, r: number, d: number): boolean => {
+  const to = next(o, r, d);
+  return to >= 0 ? wetRoom(o, to) : isWet(o.kind[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0]!);
+};
 /** What a bridge is of, by its name (first) and by what one sees on it, the most telling first. */
 const SAYS: readonly (readonly [Style, RegExp | null, RegExp | null])[] = [
   ['gilded', /suspension/i, null], ['covered', /covered bridge/i, null], ['iron', /\biron\b/i, null],
@@ -115,7 +118,7 @@ export function bridgeAt(o: World, r: number, joins = false): Bridge | null {
   const goes = (d: number): boolean => land(d) || (named && (o.side[r * 4 + d]! & 7) !== SIDE.WALL && (next(o, r, d) < 0 || map.terrain[next(o, r, d)] === T.SHALLOW));
   for (const [a, b, c, d] of [[0, 1, 2, 3], [2, 3, 0, 1]] as const) {
     if (!(land(a) && goes(b)) && !(goes(a) && land(b))) continue;
-    const wet = Number(wetRoom(o, next(o, r, c))) + Number(wetRoom(o, next(o, r, d)));
+    const wet = Number(wetBeside(o, r, c)) + Number(wetBeside(o, r, d));
     if (wet < (named || (joins && !land(c) && !land(d)) ? 1 : 2)) continue;
     const timber = WOOD.test(name) || [0, 1, 2, 3, 4, 5].some((e) => WOOD.test(map.doorNames.get(r * DIR_COUNT + e) ?? ''));
     const desc = map.descs[r]!.replace(/\s+/g, ' ');
@@ -191,6 +194,11 @@ function whiteShip(o: World): Map<number, ShipPart> {
 }
 /** Its deck over the water, amidships and at its ends. */
 export const SHIP_UP = [0.13, 0.2] as const;
+
+/** What is under a deck, or is shut. */
+const BELOW = /\b(below|under|cabin|hold|galley|hull)\b/i;
+/** A deck, a raft or a boat under the open sky; `ship` and `ferry`: what the room is of them. */
+export const openDeck = (o: World, r: number, ship: ShipPart | undefined, ferry: boolean): boolean => ((ship !== undefined && ship !== 'quay') || ferry) && !BELOW.test(o.map.names[r]!);
 
 /** Its deck is so much over the land. */
 export const PIER_UP = 0.03;

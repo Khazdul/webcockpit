@@ -3,6 +3,7 @@
 // the sketches, notes/lab/land.md). It goes on the colour as the screen has
 // it, light and weather in it, so that it tells at every hour. The ground
 // knows the edge from what its own cell says (`edges`): nothing more is looked up.
+// Seen from far off it is half as grey (`greyDeep`); the rim round the rooms is as it was.
 
 import type { Program } from '../gl';
 import type { Light } from '../light';
@@ -13,6 +14,9 @@ import { OUTSIDE, SIDE, type World, isWet } from '../world';
 /** The rim's width, CSS px, and how round its corners are, in rooms. */
 const WIDE = 2.6;
 const ROUND = 0.13;
+
+/** Near by, up to so many CSS px a room, all of the grey; from so few on half of it. (Between them lie seven notches of the wheel.) */
+const AFAR = { from: 36, to: 11, deep: 0.93, half: 0.5 } as const;
 
 const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
@@ -61,16 +65,17 @@ float greyAt(float far) { return uGrey * smoothstep(0.52, 0.98, far); }
 export const GREY_GLSL = /* glsl */ `
 uniform vec3 uGreyTint, uGreyGround; // (setGrey)
 uniform vec4 uGreyThing;
+uniform float uGreyDeep; // how much of a colour it takes at most (greyDeep)
 // The sea of mist has a colour of its own, over land that is not seen; its thin edge is grey with the land under it.
 float seenGrey(float gone) { return 1.0 - smoothstep(0.45, 0.95, gone); }
 vec3 dulled(vec3 c, float k) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, uGreyTint * (uGreyGround.x + l * (uGreyGround.y + l * uGreyGround.z)), k * 0.93);
+  return mix(c, uGreyTint * (uGreyGround.x + l * (uGreyGround.y + l * uGreyGround.z)), k * uGreyDeep);
 }
 vec3 greyed(vec3 c, float k) {
   if (k <= 0.0) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, uGreyTint * min(uGreyThing.x + l * uGreyThing.y, uGreyThing.z + l * uGreyThing.w), k * 0.93);
+  return mix(c, uGreyTint * min(uGreyThing.x + l * uGreyThing.y, uGreyThing.z + l * uGreyThing.w), k * uGreyDeep);
 }
 `;
 /** Of the ground: after GREY_GLSL and GRID_GLSL (uLines, uPale); wants uSides and uOutside. */
@@ -112,16 +117,34 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
   float l = length(v);
   return vec4(l - R, v / l, shore ? -1.0 : 1.0);
 }
-// c: the ground as the screen has it; dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines;
-// grain: noise that lies still on the ground.
-vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
-  if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
+// Of the water just here, how much of it is of cells that are no rooms (waters.ts): 0..1, soft from cell to cell.
+float scenery(vec2 at) {
+  vec2 q = at - 0.5, f = smoothstep(0.0, 1.0, fract(q));
+  ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
+  vec2 sum = vec2(1e-4, 0.0);
+  for (int j = 0; j < 4; j++) {
+    ivec4 k = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5);
+    if (k.r < 7 || k.r > 10 || k.b > 1) continue;
+    float w = ((j & 1) == 1 ? f.x : 1.0 - f.x) * (j > 1 ? f.y : 1.0 - f.y);
+    sum += w * vec2(1.0, k.b == 0 ? 1.0 : 0.0);
+  }
+  // (None of it at the edge of a room that is water.)
+  return max(0.0, 2.0 * sum.y / sum.x - 1.0);
+}
+// How grey, how much light is left (the rooms' shadow), how much the rim adds, and how muted water is: for greyLand. Two of them, so that
+// what they are made of is not kept in mind through all of the ground's program: the card then has less to hold at once.
+// dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines; grain: noise that lies still on the ground.
+vec4 greyOf(vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
+  vec4 none = vec4(0.0, 1.0, 0.0, 0.0);
+  if (uGrey <= 0.0 || k.b > 1) return none;
   much *= uGrey;
-  // (Water keeps its colour by the rooms, and loses it by and by out from them.)
-  float off = smoothstep(1.2, 3.0, far);
-  if (far > 1.6) return dulled(c, much * mix(1.0, off, water));
+  // A river's own water keeps its colour where it goes out over its banks. What was poured where the map has none is muted as the land
+  // is, or one would swim in it.
+  if (water > 0.0 && (k.b == 0 || k.r < 7 || k.r > 10)) none.w = 0.84 * much * water * (far > 1.5 && k.b == 0 && k.r >= 7 && k.r <= 10 ? 1.0 : scenery(p - uGrid.xy));
+  if (k.b == 1 && k.a == 0) return none;
+  if (far > 1.6) return vec4(much * (1.0 - water), none.yzw);
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
-  if (e.x <= 0.0) return c;
+  if (e.x <= 0.0) return none;
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
   float dry = 1.0 - water, open = (e.w < 0.0 ? 0.0 : 1.0) * (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
   float soft = smoothstep(0.0, 0.29, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
@@ -131,25 +154,38 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
     ivec3 by = ivec3(vec3(texelFetch(uCells, clamp(cell + ivec2(to.x, 0), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + ivec2(0, to.y), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + to, ivec2(0), most), 0).b) * 255.0 + 0.5);
     if (any(greaterThan(by, ivec3(2)))) soft = 1.0;
   }
-  vec3 q = dulled(c, much * soft * max(dry, off));
+  vec4 q = vec4(much * soft * dry, none.yzw);
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);
   float rim = max(0.0, e.w) * much * dry * uOutside;
   float s = 1.0 - smoothstep(0.0, 0.50, d);
   // The played land lies on top: its shadow falls on what is under it, and its edge catches a little light.
-  q *= 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
+  // (Seen from far off, where the grey lets go, the shadow tells instead where the rooms end.)
+  q.y = 1.0 - (0.60 + 0.55 * (${AFAR.deep} - uGreyDeep)) * s * s * soft * rim * (1.0 - 0.6 * uPale);
   float dot1 = length(dotIs * e.yz), dots = d / dot1, wide = min(${WIDE} * uLines.y, 0.16 / dot1);
   float line = smoothstep(0.0, 0.8, dots) * smoothstep(wide + 0.7, wide * 0.35, dots) * smoothstep(4.0, 12.0, 1.0 / (dot1 * uLines.y));
-  return q + line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x) * vec3(1.03, 1.0, 0.92);
+  q.z = line * rim * mix(0.125, 0.08, uPale) * (0.55 + 0.9 * grain.x);
+  return q;
+}
+// c: the ground as the screen has it; g: greyOf. (Muted water has the colour of steel, for it is still.)
+vec3 greyLand(vec3 c, vec4 g) {
+  if (g.w > 0.0) c = mix(c, dulled(c, 1.0) * vec3(0.90, 1.02, 1.15), g.w);
+  return dulled(c, g.x) * g.y + g.z * vec3(1.03, 1.0, 0.92);
 }
 `;
 
-/** `snow`: how much of it lies. The switch, on its way (0..1), for what stands in the land and for its ground. */
-export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: number): Program {
+/** How much the grey takes of a colour at `scale` px a room: even to the eye as one zooms, which goes by shares. */
+export function greyDeep(scale: number): number {
+  const t = Math.min(1, Math.max(0, Math.log(AFAR.from / scale) / Math.log(AFAR.from / AFAR.to)));
+  return AFAR.deep * (1 - AFAR.half * t * t * (3 - 2 * t));
+}
+
+/** `snow`: how much of it lies; `scale`: CSS px a room. The switch, on its way (0..1), for what stands in the land and for its ground. */
+export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: number, scale: number): Program {
   const dark = pale(light);
   const by = (day: number, night: number): number => day + (night - day) * dark;
-  p.set('uGrey', much);
+  p.set('uGrey', much).set('uGreyDeep', greyDeep(scale));
   // (In snow a cool grey: a warm one looks like dirt.)
   p.set('uGreyTint', 1 - 0.07 * snow, 1, 0.975 + 0.125 * snow);
   // By day: less of light and dark, and a step darker; what is pale (sand, snow) many steps, so that the grey is always the quieter of the two. At night: darker than any room.
