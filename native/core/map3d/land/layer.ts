@@ -9,8 +9,8 @@ import type { Light } from '../light';
 import type { Frame } from '../style';
 import { T, type World, inRock } from '../world';
 
-/** How much of the land goes: under it, and over it. */
-const [UNDER, OVER] = [0.56, 0.3];
+/** How much of the land goes: under it, and over it. (By `Light.outside`, in its own shaders: a veil over the picture cost 0.7 ms.) */
+const [UNDER, OVER] = [0.84, 0.56];
 /** Seconds it takes. */
 const SOFT = 0.3;
 /** Numbers a room: x, y, what it is made of (STUFF), its sides (two bits each, N S E W: 0 closed, 1 a way out, 2 on to the next room). */
@@ -59,10 +59,8 @@ const CELLS = 6;
 const RIM = 0.22;
 
 export class OtherLayer {
-  private readonly veil: Program;
   private readonly room: Program;
   private readonly all: Mesh;
-  private readonly page: Mesh;
   private world: World | null = null;
   /** The layer that is drawn (it stays while it goes away), and how much of it. */
   private layer = 0;
@@ -71,13 +69,6 @@ export class OtherLayer {
 
   /** `ground`: `groundOf`; `light`: LIGHT_GLSL and uNoise. */
   constructor(private readonly gl: GL, ground: string, light: string) {
-    this.veil = new Program(gl, 'layer veil', /* glsl */ `#version 300 es
-layout(location = 0) in vec2 aAt;
-void main() { gl_Position = vec4(aAt, 0.0, 1.0); }`, /* glsl */ `#version 300 es
-precision highp float;
-uniform vec4 uVeil;
-out vec4 o;
-void main() { o = vec4(uVeil.rgb * uVeil.a, uVeil.a); }`);
     this.room = new Program(gl, 'layer rooms', /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aAt;
@@ -155,7 +146,6 @@ void main() {
   o = vec4(mix(rim, c, body) * a, a) * uAway.w * (1.0 - unseen(vP.xy));
   if (o.a < 0.01) discard;
 }`);
-    this.page = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 3, -1, -1, 3]));
     const at: number[] = [];
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) at.push((i + x) / CELLS, (j + y) / CELLS);
     this.all = new Mesh(gl, [[0, 2]], new Float32Array(at), null, [[1, 4]]);
@@ -165,35 +155,35 @@ void main() {
     this.given = null;
     this.much = 0;
   }
-  /** Over all of the land, before what is laid on the ground. True: it comes or goes. */
-  draw(f: Frame, light: Readonly<Light>, common: (p: Program) => Program): boolean {
-    const { gl } = this;
+  /** It comes or goes. */
+  goes = false;
+  /** A moment later; how much of the land steps back (0..1). */
+  step(f: Frame, light: Readonly<Light>): number {
     const to = f.layer === 0 ? 0 : 1;
     if (f.layer !== 0) this.layer = f.layer;
     this.much = f.still ? to : to > this.much ? Math.min(1, this.much + f.dt / SOFT) : Math.max(0, this.much - f.dt / SOFT);
-    if (this.much <= 0 || !this.world) return false;
+    this.goes = this.much !== to;
+    return (this.layer > 0 ? OVER : UNDER) * this.much * (1 - 0.45 * light.night);
+  }
+  /** Over all of the land, before what is laid on the ground. */
+  draw(f: Frame, common: (p: Program) => Program): void {
+    const { gl } = this;
+    if (this.much <= 0 || !this.world) return;
     if (this.given !== this.layer) this.all.give(roomsOf(this.world, (this.given = this.layer)).data);
-    const over = this.layer > 0;
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.disable(gl.DEPTH_TEST);
-    // (In the dark, and from within the rock, the land has stepped back already.)
-    const dim = (over ? OVER : UNDER) * this.much * (1 - 0.75 * Math.max(light.cave, 1 - light.outside)) * (1 - 0.45 * light.night);
-    this.veil.use().set('uVeil', 0.02, 0.025, 0.035, dim);
-    this.page.draw();
     // Whatever stands there, one sees them; and what is laid on the ground is laid on them.
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.ALWAYS);
     const { cam } = f;
     const l = Math.hypot(cam.x - cam.eye.x, cam.y - cam.eye.y) || 1;
-    common(this.room).set('uAway', (cam.x - cam.eye.x) / l, (cam.y - cam.eye.y) / l, over ? 1 : -1, this.much);
+    common(this.room).set('uAway', (cam.x - cam.eye.x) / l, (cam.y - cam.eye.y) / l, this.layer > 0 ? 1 : -1, this.much);
     this.all.draw();
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);
-    return this.much !== to;
   }
   dispose(): void {
-    for (const p of [this.veil, this.room]) p.dispose();
-    for (const m of [this.all, this.page]) m.dispose();
+    this.room.dispose();
+    this.all.dispose();
   }
 }

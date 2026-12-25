@@ -528,7 +528,10 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
-    const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
+    const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
+    // (From under it or over it the land steps back as it does from a house.)
+    const less = 1 - this.layer.step(f, now);
+    const light = { ...now, outside: now.outside * less };
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
     const box = cam.bounds();
@@ -607,7 +610,8 @@ class Land implements Style {
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
-    const lives = this.life.draw(f, box, seen, b.ground, this.noise!, open);
+    const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
+    const lives = this.life.draw(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open);
 
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
@@ -619,12 +623,12 @@ class Land implements Style {
     gl.disable(gl.BLEND);
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
-    const goes = this.layer.draw(f, light, common);
+    this.layer.draw(f, common);
     f.cloth();
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    return this.layer.goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;
