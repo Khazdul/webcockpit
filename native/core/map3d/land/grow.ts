@@ -10,7 +10,7 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
-import { type Fall, fallsOf } from './flow';
+import { type Fall, fallsOf, plunges } from './flow';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
@@ -124,6 +124,8 @@ export class Grown {
   bridges: ReadonlyMap<number, Bridge> = new Map();
   readonly ferries = new Set<number>();
   falls: readonly Fall[] = [];
+  /** The rooms that are a fall themselves. */
+  readonly plunges = new Set<number>();
   readonly piers = new Map<number, Pier>();
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
@@ -141,7 +143,8 @@ export class Grown {
     for (let r = 0; r < this.o.map.roomCount; r++) {
       if (r % 2048 === 0) yield;
       if (this.bridges.has(r)) continue;
-      if (ferryAt(this.o, r)) this.ferries.add(r);
+      if (plunges(this.o, r)) this.plunges.add(r);
+      else if (ferryAt(this.o, r)) this.ferries.add(r);
       else {
         const p = pierAt(this.o, r);
         if (p) this.piers.set(r, p);
@@ -161,10 +164,10 @@ export class Grown {
     return this.o.earth[r] === MOUND && !this.ferries.has(r);
   }
   /** What the river goes on under: a bridge, a ferry, a pier. */
-  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r);
+  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r);
   /** A house, or such a hole. */
   home(r: number): boolean {
-    return !this.ferries.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
+    return !this.ferries.has(r) && !this.plunges.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
   }
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
     let of = this.lists.get(kind);

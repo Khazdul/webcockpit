@@ -441,6 +441,23 @@ function pavilion(fine: boolean): Kit {
   k.foot = [0.42, 0.42];
   return k;
 }
+/** A part of a crown: a dark heart, and leaves by the handful all over it. */
+function tufts(k: Kit, c: V, r: V, n: number, seed: number): void {
+  const s = n ? 0.84 : 1;
+  k.lump(c, [r[0] * s, r[1] * s, r[2] * s], 0, 0.2, seed, M.LEAF);
+  const next = rand(seed + 57);
+  for (let i = 0; i < n; i++) {
+    // (Evenly over a ball, each turned a little its own way.)
+    const [z, a] = [1 - (2 * (i + 0.5)) / n, i * 2.39996 + next() * 0.7];
+    const q = Math.sqrt(1 - z * z);
+    const d: V = [Math.cos(a) * q, Math.sin(a) * q, z];
+    const [u, w]: V[] = [[-Math.sin(a), Math.cos(a), 0], [-Math.cos(a) * z, -Math.sin(a) * z, q]] as V[];
+    const [t, l, out] = [next() * 6.28, 0.03 + 0.022 * next(), 0.88 + 0.16 * next()];
+    const at = (g: number, m: number, lift: number): V => [0, 1, 2].map((j) => c[j]! + d[j]! * (r[j]! * out + lift) + (u![j]! * Math.cos(t + g) + w![j]! * Math.sin(t + g)) * l * m) as unknown as V;
+    // Two leaves that part from one stem.
+    k.tri(at(-0.35, 0.2, 0), at(0.1, 1.25, 0.004), at(0.95, 0.75, 0.009), M.LEAF, undefined, 0.2).tri(at(2.6, 0.3, 0), at(3.3, 1.2, 0.008), at(4.2, 0.8, 0.004), M.LEAF, undefined, 0.2);
+  }
+}
 /** A floor of white wood high in a great tree of Lórien, with a stair round the stem. */
 function flet(fine: boolean, seed: number): Kit {
   const k = new Kit();
@@ -475,9 +492,9 @@ function flet(fine: boolean, seed: number): Kit {
   for (let i = 0; i < (fine ? 11 : 5); i++) {
     const a = (i / (fine ? 11 : 5)) * 2 * Math.PI * 0.72 - 0.3;
     const r = 0.42 + 0.08 * next();
-    k.lump([Math.cos(a) * r, Math.sin(a) * r + 0.06, 0.78 + 0.3 * next()], [0.19, 0.18, 0.14], fine ? 1 : 0, 0.2, seed + i, M.LEAF);
+    tufts(k, [Math.cos(a) * r, Math.sin(a) * r + 0.06, 0.78 + 0.3 * next()], [0.19, 0.18, 0.14], fine ? 150 : 0, seed + i);
   }
-  k.lump([0.02, 0.1, 1.28], [0.3, 0.27, 0.2], fine ? 1 : 0, 0.18, seed + 31, M.LEAF);
+  tufts(k, [0.02, 0.1, 1.28], [0.3, 0.27, 0.2], fine ? 260 : 0, seed + 31);
   k.foot = [0.3, 0.3];
   return k;
 }

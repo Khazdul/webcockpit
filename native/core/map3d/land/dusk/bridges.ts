@@ -382,29 +382,35 @@ function stumps(k: Kit, d: Detail, next: () => number): void {
 }
 /** Water over a sill of rock (or off a cliff), towards -y; a room wide. */
 function fall(k: Kit, d: Detail, next: () => number, high: boolean): void {
-  const top = high ? 0.78 : 0.3;
-  const n = [8, 5, 3][d]!;
-  // From the lip out and down; its middle hangs back, as water has worn it.
-  const line: readonly (readonly [number, number])[] = d > 1 ? [[0.12, top], [-0.02, top * 0.9], [-0.12, -0.1]] : [[0.26, top + 0.004], [0.06, top], [-0.02, top * 0.93], [-0.065, top * 0.7], [-0.1, top * 0.32], [-0.13, -0.1]];
-  const at = (i: number, j: number): V => {
-    const x = -0.4 + (0.8 * i) / n;
-    const t = x / 0.4;
-    return [x, line[j]![0] + 0.05 - 0.1 * t * t + (j > 1 && !d ? 0.012 * Math.sin(i * 2.3 + 1) : 0), line[j]![1]];
-  };
-  for (let i = 0; i < n; i++) for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
-  // The rock that it comes over: behind it and to both sides, stepped and broken.
+  const top = high ? 0.78 : 0.2;
   const rock = (x: number, y: number, z: number, a: number, b: number, c: number): Kit => k.lump([x, y, z], [a, b, c], 0, 0.2, Math.floor(next() * 99), M.ROCK, 1);
-  for (const s of sides) {
-    rock(s * 0.45, 0.06, top * 0.42, 0.13, 0.2, top * 0.75);
-    if (d > 1) continue;
-    rock(s * 0.41, -0.13, 0.03, 0.08, 0.09, high ? 0.2 : 0.11);
-    rock(s * 0.33, 0.27, top * 0.55, 0.12, 0.12, top * 0.62);
+  // Its threads: over a cliff one broad one, in a stream three between the stones, none like the other.
+  const all: readonly (readonly [number, number, number, number])[] = high ? [[-0.36, 0.34, 0, top]] : [[-0.4, -0.15, 0.03, top], [-0.1, 0.13, -0.05, top * 0.88], [0.19, 0.42, 0.05, top * 1.05]];
+  for (const [x0, x1, y0, t] of all) {
+    const n = high ? [8, 5, 3][d]! : [4, 2, 1][d]!;
+    // From the lip out and down; its middle hangs back, as water has worn it.
+    const line: readonly (readonly [number, number])[] = d > 1 ? [[0.12, t], [-0.02, t * 0.9], [-0.12, -0.1]] : [[0.24, t * 0.96], [0.06, t], [-0.02, t * 0.93], [-0.065, t * 0.7], [-0.1, t * 0.32], [-0.13, -0.1]];
+    const at = (i: number, j: number): V => {
+      const q = (2 * i) / n - 1;
+      const narrow = 1 - (j > 1 ? 0.05 * j : 0) * (high ? 0.5 : 1);
+      return [(x0 + x1) / 2 + ((x1 - x0) / 2) * q * narrow, y0 + line[j]![0] + 0.04 - 0.07 * q * q, line[j]![1] - (j < 5 && !d ? 0.012 * (1 + Math.sin(i * 2.3 + x0 * 9)) : 0)];
+    };
+    for (let i = 0; i < n; i++) for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
   }
-  for (const x of d > 1 ? [0] : [-0.24, 0, 0.22]) rock(x, 0.36, top * 0.4, d > 1 ? 0.4 : 0.17, 0.13, top * (d > 1 ? 0.62 : 0.66));
+  // The rock that it comes over, stepped and broken.
+  if (high) {
+    for (const s of sides) {
+      rock(s * 0.45, 0.06, top * 0.42, 0.13, 0.2, top * 0.75);
+      if (d < 2) rock(s * 0.41, -0.13, 0.03, 0.08, 0.09, 0.2).lump([s * 0.33, 0.27, top * 0.55], [0.12, 0.12, top * 0.62], 0, 0.2, 5 + s, M.ROCK, 1);
+    }
+    for (const x of d > 1 ? [0] : [-0.24, 0, 0.22]) rock(x, 0.36, top * 0.4, d > 1 ? 0.4 : 0.17, 0.13, top * (d > 1 ? 0.62 : 0.66));
+  } else {
+    k.quad([-0.44, 0.0, -0.1], [0.44, 0.0, -0.1], [0.42, 0.1, top * 0.75], [-0.42, 0.1, top * 0.75], M.ROCK).quad([0.44, 0.42, -0.1], [-0.44, 0.42, -0.1], [-0.42, 0.24, top * 0.75], [0.42, 0.24, top * 0.75], M.ROCK);
+    for (const [x, y, q, z] of [[-0.47, 0.08, 0.1, 1.1], [-0.125, 0.06, 0.06, 1.05], [0.16, 0.1, 0.065, 1.2], [0.48, 0.12, 0.1, 1.0], ...(d > 1 ? [] : [[-0.3, 0.3, 0.1, 0.5], [0.02, 0.33, 0.12, 0.45], [0.31, 0.31, 0.1, 0.55], [-0.43, -0.1, 0.06, 0.4], [0.42, -0.12, 0.05, 0.4]])] as [number, number, number, number][]) rock(x, y, top * z * 0.4, q, q * 1.1, top * z * 0.72);
+  }
   if (d) return;
-  for (const [x, y, q] of [[-0.17, -0.2, 0.055], [0.09, -0.25, 0.045], [0.25, -0.19, 0.06], [-0.03, -0.16, 0.035]] as const) rock(x, y, 0.0, q, q, q * 0.8);
-  rock(0.12, 0.02, top * 0.98, 0.05, 0.05, 0.05);
-  for (const [x, y] of [[-0.44, 0.12], [0.42, 0.2]] as const) k.lump([x, y, top * 1.08], [0.08, 0.08, 0.04], 0, 0.25, 7, M.TURF);
+  for (const [x, y, q] of [[-0.2, -0.21, 0.05], [0.06, -0.26, 0.04], [0.25, -0.19, 0.055], [-0.03, -0.17, 0.03]] as const) rock(x, y, 0.0, q, q, q * 0.8);
+  if (high) for (const [x, y] of [[-0.44, 0.12], [0.42, 0.2]] as const) k.lump([x, y, top * 1.08], [0.08, 0.08, 0.04], 0, 0.25, 7, M.TURF);
 }
 /** A broad flat raft with rails and a landing board at each end, and posts for the rope that it goes along. */
 function ferry(k: Kit, d: Detail): void {

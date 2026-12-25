@@ -14,20 +14,22 @@ import { type Home, type Roof } from './folk';
 import { spanModel } from './bridges';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
-import { type Piece, chimney, fill, hallPiece, porch, valley } from './halls';
+import { type Piece, chimney, fill, hallPiece, porch, valley, tip } from './halls';
 import { type Hole, holeModel } from './hobbits';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
 import { CORNER, type Model } from './kit';
 import { Matter } from './matter';
 import { EACH, type Key, Placing } from './place';
+import { type Shell, type ShellPart, shellModel } from './shells';
+import { Sight } from './sight';
 import { SPOT, Touch, hours } from './touch';
 import { type Yard, yardModel } from './yards';
 
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^yard:stepping$|^(in|on):(floor|wallIn|wallGap|rug|dug:\w+)$|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^yard:stepping$|^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** It has a height of its own (things in glsl.ts). */
 const SPANS = /^span:/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
@@ -54,7 +56,9 @@ const shapes = new Map<Key, Shape>();
 export function shapeOf(key: Key): Shape {
   const was = shapes.get(key);
   if (was) return was;
-  const [what, name, more] = key.split(':') as [string, string, string | undefined];
+  const [as, name, more] = key.split(':') as [string, string, string | undefined];
+  // (`On`: the same, but it follows the ground.)
+  const what = as.replace(/On$/, '');
   const other = more && what === 'home' ? Number(more) - 1 : 0;
   const s = ((): Shape => {
     if (what === 'home') return { shapes: trio(homeModel(name as Home, true, other)!, homeModel(name as Home, false, other)!, farHome(name as Home, other)), steps: HOUSE };
@@ -64,11 +68,16 @@ export function shapeOf(key: Key): Shape {
       return { shapes: trio(a, b, c), steps: name === 'garden' ? GARDEN : what === 'hole' ? HOLE : STEPS.inside };
     }
     if (what === 'span') return { shapes: trio(spanModel(name!, 0), spanModel(name!, 1), spanModel(name!, 2)), steps: HOUSE };
+    if (name === 'shell') {
+      const [, shell, part] = /^(.*)(Floor|Wall|Gap)$/.exec(more!)!;
+      return { shapes: trio(shellModel(shell as Shell, part as ShellPart)), steps: STEPS.inside };
+    }
     if (what === 'yard') {
       const far = farYard(name as Yard);
       return { shapes: trio(yardModel(name as Yard, true), yardModel(name as Yard, false), far ?? undefined), steps: far ? WALL : SMALL };
     }
     if (what === 'valley') return { shapes: trio(valley(name as Roof)), steps: HOUSE };
+    if (what === 'tip') return { shapes: trio(tip(name as Roof)), steps: PART };
     if (what === 'fill') return { shapes: trio(fill(name as Roof)), steps: HOUSE };
     if (what === 'porch' || what === 'inn') return { shapes: trio(porch(name as Roof, what === 'inn')), steps: PART };
     if (what === 'stack') return { shapes: trio(chimney(name as Roof)), steps: PART };
@@ -84,8 +93,6 @@ export interface View {
   /** A room, in the picture's own dots and in CSS px. */
   px: number;
   css: number;
-  /** The house that is open from above, or -1. */
-  open: number;
   light: Readonly<Light>;
 }
 
@@ -98,6 +105,8 @@ export class Dusk {
   readonly plain: Program;
   private readonly matter: Matter;
   private readonly touch: Touch;
+  /** What gives way before the house that is open. */
+  readonly sight: Sight;
   private made: Thing[] = [];
   /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
   mills: Float32Array = new Float32Array(0);
@@ -114,6 +123,7 @@ export class Dusk {
     this.plain = new Program(gl, 'dusk ground, far', landVs, groundFs(glsl, true));
     this.matter = new Matter(gl);
     this.touch = new Touch(gl);
+    this.sight = new Sight(gl);
   }
 
   /** Houses and all, before the land's own things are asked for. */
@@ -195,14 +205,14 @@ export class Dusk {
     let was = -1;
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
-      if (v.open < 0 && t.key.startsWith('in:')) continue;
-      const how = SPANS.test(t.key) ? 4 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0);
-      if (how !== was) p.set('uDrape', how === 4 ? 2 : how & 1).set('uIndoors', how === 4 ? 0 : how >> 1), (was = how);
+      if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
+      const how = SPANS.test(t.key) ? 8 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
+      if (how !== was) p.set('uDrape', how & 8 ? 2 : how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
       go(t);
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = set(this.dark.use()).set('uOpen', v.open);
+    const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
     });
@@ -218,11 +228,11 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = set(this.dark.use()).set('uOpen', v.open);
+    const p = this.sight.set(set(this.dark.use()));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {
-    const p = this.dress(common(this.prog), v.light).set('uOpen', v.open);
+    const p = this.sight.set(this.dress(common(this.prog), v.light));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   /** Last of all, over the land. */
@@ -233,7 +243,7 @@ export class Dusk {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     gl.depthMask(false);
-    const p = common(this.glow).set('uOpen', v.open).set('uLamp', lamp).set('uHours', ...hours(lamp, v.light.late)).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
+    const p = this.sight.set(common(this.glow)).set('uLamp', lamp).set('uHours', ...hours(lamp, v.light.late)).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
     this.each(p, v, (t) => {
       if (t.glow) v.seen.each(t.start, t.steps, 1, (_, first, n) => t.glow!.draw(first, n));
     });
@@ -247,6 +257,7 @@ export class Dusk {
     }
     this.made = [];
     this.touch.free();
+    this.sight.free();
   }
   dispose(): void {
     this.clear();

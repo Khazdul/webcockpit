@@ -22,6 +22,8 @@ import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';
 import { homeModel, shapesOf } from './houses';
 import { SPOT } from './touch';
+import { CORNER } from './kit';
+import { SHELLS, type Shell, type ShellPart } from './shells';
 import type { Yard } from './yards';
 
 /** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
@@ -67,6 +69,22 @@ function footOf(h: Home): readonly [number, number] {
   if (!f) FOOT.set(h, (f = homeModel(h, false)?.foot ?? [0.47, 0.47]));
   return f;
 }
+
+/** How far out it goes from its middle, over a man's height (its roof). */
+const REACH = new Map<string, number>();
+function reachOf(h: Home, other: number): number {
+  const key = `${h}${other}`;
+  let f = REACH.get(key);
+  if (f === undefined) {
+    f = 0.4;
+    const { data } = homeModel(h, false, other) ?? { data: [] };
+    for (let i = 0; i < data.length; i += CORNER) if (data[i + 2]! > 0.15) f = Math.max(f, Math.abs(data[i]!), Math.abs(data[i + 1]!));
+    REACH.set(key, f);
+  }
+  return f;
+}
+/** The ground under a house that stands level goes up and down no more than this. */
+const LEVEL = 0.2;
 
 export interface Placed {
   lists: Map<Key, Map<number, Floats>>;
@@ -171,6 +189,7 @@ export class Placing {
     let skin = 0;
     // Dug into a hill, whose turf stands round it when it is open.
     let dug = hole;
+    let shell: Shell | null = null;
     let sails: { face: number; high: number } | null = null;
     const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
     if (l.length === 1) {
@@ -178,19 +197,22 @@ export class Placing {
       const [x, y] = [map.x[r]!, map.y[r]!];
       const home = hole ? 'smial' : homeOf(names[0]!, folk, v);
       dug = home === 'smial' || home === 'burrowed';
+      shell = SHELLS.find((q) => q === home) ?? null;
       const own = TILED[landOf(o.atlas, r).roof];
       skin = of(own && TOWN.has(home) ? own : SKINS[home], chance(x, y, 8));
       let face = 1;
       for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
       if (hole && doorOf(o, r) >= 0) face = doorOf(o, r);
-      const s = 0.98 + 0.08 * chance(x, y, 6);
       const n = shapesOf(home);
       const other = n === 1 ? 0 : home === 'elven' ? Math.floor(chance(x, y, 12) * n) : chance(x, y, 12) < 0.45 ? 1 : 0;
+      // (No wider than its own room where another house stands beside it: their roofs would go into each other.)
+      const close = [0, 1, 2, 3].some((d) => this.beside(r, d) >= 0 && this.grown.home(this.beside(r, d)));
+      const s = Math.min(0.98 + 0.08 * chance(x, y, 6), close && home !== 'flet' ? Math.max(0.88, 0.497 / reachOf(home, other)) : 9);
       const [fx, fy] = footOf(home);
       const front = this.secrets(r, face, [fx * s, fy * s], id, seed) ? skin + HIDES : skin;
       if (home === 'mill') sails = { face, high: s * (0.94 + 0.16 * v) };
       if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, front, id, seed);
-      else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), front, id, seed);
+      else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * (close ? 0 : 0.12)), s, s * (0.94 + 0.16 * v), front, id, seed);
     } else {
       const roof = hole ? 'turf' : roofOf(names, folk);
       dug = roof === 'turf';
@@ -200,7 +222,9 @@ export class Placing {
       if (dug) for (const r of l) this.hill(r, new Set(l), skin, id, seed);
       else if (roof) {
         const h = l.map((r) => heightAt(o, map.x[r]! + 0.5, map.y[r]! + 0.5));
-        const level = Math.max(...h) - Math.min(...h) < 0.4;
+        // On a slope it follows the ground, all of it, so that its rooms' roofs are one.
+        const level = Math.max(...h) - Math.min(...h) < LEVEL;
+        const on = level ? '' : 'On';
         const in_ = new Set(l);
         let stacks = 0;
         let doors = 0;
@@ -215,24 +239,28 @@ export class Placing {
           const along = goes.map((g, i) => g && i % 2 === long);
           const rows = deep && along.includes(true);
           const p = pieceFor(rows ? along : goes);
-          if (deep) for (const d of long ? [0] : [2]) if (in_.has(this.beside(r, d))) this.add(`valley:${roof}`, x + DX[d]! * 0.5, y + DY[d]! * 0.5, long ? 0 : Math.PI / 2, 1, 1, skin, id, seed, ax, ay);
-          if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
-          if (!deep && goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
+          if (deep) for (const d of long ? [0] : [2]) if (in_.has(this.beside(r, d))) this.add(`valley${on}:${roof}`, x + DX[d]! * 0.5, y + DY[d]! * 0.5, long ? 0 : Math.PI / 2, 1, 1, skin, id, seed, ax, ay);
+          if (p) this.add(`hall${on}:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
+          if (!deep && goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill${on}:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
+          if (roof === 'leafed' && p?.piece === 'end') {
+            const d = FACE.findIndex((t) => Math.abs(Math.sin((t - p.turn) / 2)) < 0.1);
+            if (this.beside(r, d) < 0 || !this.grown.home(this.beside(r, d))) this.add(`tip${on}:${roof}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
+          }
           for (let d = 0; d < 4; d++) {
             const to = this.beside(r, d);
             if (in_.has(to)) continue;
             if (this.side(r, d) !== SIDE.WALL && (to < 0 || o.inside[to] === OUTSIDE)) {
-              this.add(`${inn && !doors++ ? 'inn' : 'porch'}:${roof}`, x, y, FACE[d]!, 1, 1, this.secret(r, d) ? skin + HIDES : skin, id, seed, ax, ay);
+              this.add(`${inn && !doors++ ? 'inn' : 'porch'}${on}:${roof}`, x, y, FACE[d]!, 1, 1, this.secret(r, d) ? skin + HIDES : skin, id, seed, ax, ay);
             } else if (stacks < Math.ceil(l.length / 4) && chance(g, i * 4 + d, 31) < 0.5 && (to < 0 || o.inside[to] === OUTSIDE)) {
               stacks++;
-              if (roof !== 'leafed') this.add(`stack:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
+              if (roof !== 'leafed') this.add(`stack${on}:${roof}`, x, y, FACE[d]!, 1, 1, skin, id, seed, ax, ay);
             }
           }
         });
       }
     }
     if (sails) this.sails(l[0]!, sails, id, seed);
-    for (const r of l) this.inside(r, dug ? FOLK.HOBBIT : folk, skin, roofed ? -id : 0, seed, dug);
+    for (const r of l) this.inside(r, dug ? FOLK.HOBBIT : folk, skin, roofed ? -id : 0, seed, dug, shell);
   }
   /** A mill's sails: where nothing stands in their way, sooner into the wind (it comes from the east: live.ts) than not, and rather not before its door. */
   private sails(r: number, { face, high }: { face: number; high: number }, id: number, seed: number): void {
@@ -283,14 +311,15 @@ export class Placing {
     this.add('hole:garden', this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5, FACE[face]!, 1, 1, skin, id, seed);
   }
 
-  private inside(r: number, folk: number, skin: number, group: number, seed: number, dug = false): void {
+  private inside(r: number, folk: number, skin: number, group: number, seed: number, dug = false, shell: Shell | null = null): void {
     const { o } = this;
     const [x, y] = [o.map.x[r]!, o.map.y[r]!];
     const at = group < 0 ? 'in' : 'on';
-    const put = (what: Inner | `dug:${Hole}`, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    const put = (what: Inner | `dug:${Hole}` | `shell:${Shell}${ShellPart}`, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
     // (Hobbits have flags under their kitchens, and boards elsewhere.)
     if (dug && /^(kitchen|store)$/.test(useOf(o.map.names[r]!))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
-    else put('floor', x + 0.5, y + 0.5, 0);
+    else put(shell ? `shell:${shell}Floor` : 'floor', x + 0.5, y + 0.5, 0);
+    const wall = shell ? 0.465 : 0.5;
     const free: number[] = [];
     const outer: boolean[] = [];
     for (let d = 0; d < 4; d++) {
@@ -300,16 +329,18 @@ export class Placing {
       const same = to >= 0 && this.grown.home(to) && this.grown.group[to] === this.grown.group[r];
       outer.push(!same);
       if (same && (d === 1 || d === 3)) continue;
-      const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, dug ? AWAY[d]! : d < 2 ? 0 : Math.PI / 2];
+      const [mx, my, turn] = [x + 0.5 + DX[d]! * wall, y + 0.5 + DY[d]! * wall, dug ? AWAY[d]! : d < 2 ? 0 : Math.PI / 2];
       if (dug) put(`dug:${same ? (s === SIDE.WALL ? 'wall' : 'way') : s === SIDE.WALL ? 'bank' : 'bankWay'}`, mx, my, turn);
+      else if (shell) put(`shell:${shell}${s === SIDE.WALL ? 'Wall' : 'Gap'}`, x + 0.5, y + 0.5, AWAY[d]!);
       else put(s === SIDE.WALL ? 'wallIn' : 'wallGap', mx, my, turn);
       if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
         const from = (o.side[r * 4 + d]! & 7) === s ? [r, d] : [to, d ^ 1];
         this.add(`${at}:${dug ? 'dug:leaf' : 'doorIn'}`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
       }
     }
-    // The hill goes round its corners.
-    if (dug) for (const [q, [qx, qy]] of QUARTER.entries()) if (outer[qy > 0 ? 0 : 1] && outer[qx > 0 ? 2 : 3]) put('dug:bankTurn', x + 0.5 + qx * 0.5, y + 0.5 + qy * 0.5, (q * Math.PI) / 2);
+    // The hill goes round its corners, where no other room of it is.
+    const across = (qx: number, qy: number): boolean => { const to = o.room[(y + qy - o.y0) * o.w + x + qx - o.x0] ?? -1; return to >= 0 && this.grown.home(to) && this.grown.group[to] === this.grown.group[r]; };
+    if (dug) for (const [q, [qx, qy]] of QUARTER.entries()) if (outer[qy > 0 ? 0 : 1] && outer[qx > 0 ? 2 : 3] && !across(qx, qy)) put('dug:bankTurn', x + 0.5 + qx * 0.5, y + 0.5 + qy * 0.5, (q * Math.PI) / 2);
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */
@@ -387,6 +418,7 @@ export class Placing {
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = map.terrain[r]!;
+    if (grown.plunges.has(r)) return;
     if (grown.over(r)) return this.spans(r);
     if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);

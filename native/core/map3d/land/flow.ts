@@ -3,7 +3,7 @@
 
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import type { Slow } from '../slow';
-import { NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
+import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, isWet } from '../world';
 
 const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
@@ -16,6 +16,7 @@ const MIRROR = /\bmirrormere\b/i;
 const FALL = /\b(waterfall|falls|cascades?|cataracts?)\b/i;
 /** One stands under it, or over it; or it is only seen from there. */
 const UNDER = /\b(bottom|base|below|beneath|under|pool|lake)\b/i;
+const GREAT = /\b(roaring|massive|great) .*fall/i;
 const ABOVE = /\b(above|atop|top|nearing)\b/i;
 
 export interface Flow {
@@ -112,6 +113,9 @@ export function* flowOf(o: World): Slow<Flow> {
   return { data, deep };
 }
 
+/** A room that is the fall itself, which the map has as one under a roof: water, no house. */
+export const plunges = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === BUILDING && /^(the |a )?(roaring )?waterfall$/i.test(o.map.names[r]!);
+
 /** A waterfall: where, which way it falls (0 N, 1 S, 2 E, 3 W), and whether from a cliff rather than over a sill in the stream. */
 export interface Fall { room: number; x: number; y: number; way: number; high: boolean }
 export function fallsOf(o: World): Fall[] {
@@ -141,7 +145,7 @@ export function fallsOf(o: World): Fall[] {
     if (taken.has(here) || taken.has(there)) continue;
     taken.add(here).add(there);
     const over = at === up ? there : here;
-    all.push({ room: r, x: map.x[r]! + 0.5 + DX[at]! * 0.5, y: map.y[r]! + 0.5 + DY[at]! * 0.5, way, high: !isWet(o.kind[over]!) });
+    all.push({ room: r, x: map.x[r]! + 0.5 + DX[at]! * 0.5, y: map.y[r]! + 0.5 + DY[at]! * 0.5, way, high: !isWet(o.kind[over]!) || GREAT.test(name) || (o.room[there]! >= 0 && GREAT.test(map.names[o.room[there]!]!)) });
   }
   return all;
 }
