@@ -169,18 +169,18 @@ export function connectionTriangles(
 }
 
 /** ConnectionFakeGL::drawLineStrip: quads with extended ends, faint cross-layer and long middles. */
-export function lineStrip(out: ColorTris, points: readonly Vec3[], base: RGBA, middle = FAINT_CONNECTION_ALPHA): void {
-  const ext = CONNECTION_LINE_WIDTH * 0.5;
+export function lineStrip(out: ColorTris, points: readonly Vec3[], base: RGBA, middle = FAINT_CONNECTION_ALPHA, width = CONNECTION_LINE_WIDTH): void {
+  const ext = width * 0.5;
   const quad = (p1: Vec3, p2: Vec3, c: RGBA) => {
     const seg = vec.sub(p2, p1);
     if (vec.len(seg) < 1e-5) {
-      zeroLengthSquare(out, p1, CONNECTION_LINE_WIDTH, c);
+      zeroLengthSquare(out, p1, width, c);
       return;
     }
     const dir = vec.normalize(seg);
     const n1 = perpendicularNormal(dir);
-    lineQuad(out, p1, p2, CONNECTION_LINE_WIDTH, c, n1);
-    if (isCrossingZ(p1, p2)) lineQuad(out, p1, p2, CONNECTION_LINE_WIDTH, c, orthogonalNormal(dir, n1));
+    lineQuad(out, p1, p2, width, c, n1);
+    if (isCrossingZ(p1, p2)) lineQuad(out, p1, p2, width, c, orthogonalNormal(dir, n1));
   };
   const n = points.length;
   for (let i = 1; i < n; i++) {
@@ -227,8 +227,8 @@ function doorPostfix(flags: number): string {
 const DOOR_Y_OFFSET = [0.85, 0.35, 0.55, 0.7, 1.05, 0.2];
 const DOOR_NAME_BG = withAlpha(BLACK, 0.4);
 
-/** How much of a connection between two rooms is drawn, and how much of the faint middle of a long one (0..1 each). */
-export type ConnectionShare = (a: number, b: number) => { alpha: number; middle: number };
+/** How much of a connection between two rooms is drawn, how much of the faint middle of a long one (0..1 each), and how wide its line is (1: as it is). */
+export type ConnectionShare = (a: number, b: number) => { alpha: number; middle: number; wide?: number };
 
 class ConnectionDrawer {
   readonly buf = new Buffers();
@@ -343,17 +343,17 @@ class ConnectionDrawer {
     const quads = normal ? this.buf.normalQuads : this.buf.redQuads;
     const tris = normal ? this.buf.normalTris : this.buf.redTris;
     const from = [quads.data.length, tris.data.length] as const;
-    lineStrip(quads, pts, color, how && FAINT_CONNECTION_ALPHA + (1 - FAINT_CONNECTION_ALPHA) * how.middle);
+    lineStrip(quads, pts, color, how && FAINT_CONNECTION_ALPHA + (1 - FAINT_CONNECTION_ALPHA) * how.middle, CONNECTION_LINE_WIDTH * (how?.wide ?? 1));
     for (const t of connectionTriangles(startDir, endDir, oneway, dX, dY, lz, rz)) tris.tri(off(t[0]), off(t[1]), off(t[2]), color);
     if (how && how.alpha < 1) for (const [k, { data }] of [quads, tris].entries()) for (let i = from[k]! + COLOR_STRIDE - 1; i < data.length; i += COLOR_STRIDE) data[i]! *= how.alpha;
   }
 }
 
-/** Connections and door names of every layer (`layers`: rooms by ascending z). */
-export function buildConnections(map: MapData, layers: Map<number, number[]>): ConnectionLayer[] {
+/** Connections and door names of every layer (`layers`: rooms by ascending z); `share`: how much of each (the desktop app). */
+export function buildConnections(map: MapData, layers: Map<number, number[]>, share: ConnectionShare | null = null): ConnectionLayer[] {
   const out: ConnectionLayer[] = [];
   for (const [z, rooms] of layers) {
-    const d = new ConnectionDrawer(map, z);
+    const d = new ConnectionDrawer(map, z, share);
     for (const r of rooms) d.drawRoom(r);
     out.push({ z, tris: d.buf.merged(), doorNames: d.names });
   }

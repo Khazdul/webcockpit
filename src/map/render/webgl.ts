@@ -30,7 +30,7 @@ import type { MapData } from '../model';
 import { EMPTY_SCENE, type Scene } from '../scene';
 import type { View } from '../view';
 import { buildScene, type SceneGeometry } from './characters';
-import { buildConnections, type ConnectionLayer, type MapText } from './connections';
+import { buildConnections, type ConnectionLayer, type ConnectionShare, type MapText } from './connections';
 import { type FontMetrics, FontVerts, FONT_STRIDE, fontFntPath, fontPagePath, fontSizeForDpr, layoutText, parseFnt } from './font';
 import { COLOR_STRIDE } from './geometry';
 import { buildInfomarks, type InfomarkLayer } from './infomarks';
@@ -467,7 +467,7 @@ export class WebGLMapRenderer implements Renderer {
     const t0 = performance.now();
     const byLayer = roomsByLayer(map);
     const rooms = buildRoomMeshes(map, byLayer);
-    const conns = buildConnections(map, byLayer);
+    const conns = buildConnections(map, byLayer, this.shareOf(map));
     const marks = buildInfomarks(map);
     this.buildMs = performance.now() - t0;
 
@@ -511,7 +511,7 @@ export class WebGLMapRenderer implements Renderer {
       this.deleteMesh(l.doorNameMesh);
       this.deleteMesh(l.markTextMesh);
       l.doorNameMesh = l.markTextMesh = null;
-      if (!fm) continue;
+      if (!fm || this.ways.texts) continue;
       const mk = (texts: MapText[]) => {
         if (!texts.length) return null;
         const v = new FontVerts();
@@ -561,6 +561,32 @@ export class WebGLMapRenderer implements Renderer {
     this.someConnections = some?.length ? this.floatMesh(some, COLOR_STRIDE, COLOR_LAYOUT) : null;
   }
 
+  /** What the desktop app has in its own way, by a subclass; here as MMapper has it. */
+  protected readonly ways = {
+    /** The door names and the signs' texts are drawn by `drawLetters`, not here. */
+    texts: false,
+    /** How much is seen of the layers over the one in view: their rooms, and their lines. */
+    above: 1,
+  };
+  /** How much of each connection is drawn; null: all of it. */
+  protected shareOf(_map: MapData): ConnectionShare | null {
+    return null;
+  }
+  /** The letters of the map's texts, once they are loaded. */
+  protected get letters(): FontMetrics | null {
+    return this.fontTex ? this.fontMetrics : null;
+  }
+  /** The door names of every layer, where they lie. */
+  protected get doorTexts(): MapText[] {
+    return this.layers.flatMap((l) => l.doorNames);
+  }
+  private ownLetters: FloatMesh | null = null;
+  /** Texts laid out as `layoutText` does, in the view last rendered; null: those of last time. */
+  protected drawLetters(verts: Float32Array | null): void {
+    if (verts) this.ownLetters = this.floatMesh(verts, FONT_STRIDE, FONT_LAYOUT, this.gl.DYNAMIC_DRAW, this.ownLetters ?? undefined);
+    if (this.ownLetters) this.drawFont(this.ownLetters, this.fontTex, false);
+  }
+
   /** Drawn over the finished map and under all that stands on it (the desktop app's fog); null on the web. */
   shroud: ((view: View) => void) | null = null;
 
@@ -599,16 +625,16 @@ export class WebGLMapRenderer implements Renderer {
       if (l.z === cur && l.rooms) this.fade();
       if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
-        if (l.conn && this.everyConnection) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, 0.1), l.z === cur ? ink : 0);
+        if (l.conn && this.everyConnection) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, l.z > cur ? 0.1 * this.ways.above : 0.1), l.z === cur ? ink : 0);
         if (l.z === cur && this.someConnections) this.drawColor(this.someConnections, WHITE, ink);
-        if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh) this.drawFont(l.doorNameMesh, this.fontTex, false);
+        if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh && !this.ways.texts) this.drawFont(l.doorNameMesh, this.fontTex, false);
       }
     }
     this.overLayers(gl, view, kx, ky);
     if (view.zoom >= INFOMARK_ZOOM) {
       const l = this.layers.find((x) => x.z === cur);
       if (l?.marks) this.drawColor(l.marks, WHITE, ink);
-      if (l?.markTextMesh) this.drawFont(l.markTextMesh, this.fontTex, false);
+      if (l?.markTextMesh && !this.ways.texts) this.drawFont(l.markTextMesh, this.fontTex, false);
     }
     if (this.shroud) {
       this.shroud(view);
@@ -653,7 +679,7 @@ export class WebGLMapRenderer implements Renderer {
     const cur = view.layer;
     const r = l.rooms!;
     const noTex = l.z > cur;
-    const color: RGBA = l.z <= cur ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2);
+    const color: RGBA = l.z <= cur ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2 * this.ways.above);
     const begin = (): void => {
       gl.useProgram(this.room.p);
       gl.bindVertexArray(l.roomVao);
@@ -673,7 +699,7 @@ export class WebGLMapRenderer implements Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, range.count);
       this.drawCalls++;
     };
-    if (noTex) draw('terrain', withAlpha(WHITE, 0.2), true);
+    if (noTex) draw('terrain', withAlpha(WHITE, 0.2 * this.ways.above), true);
     else {
       // MMapper draws the terrain at 90 % over the background. On a transparent
       // one, put the pane's colour under the rooms first, so they look the same
@@ -700,7 +726,7 @@ export class WebGLMapRenderer implements Renderer {
     draw('dotted', color);
     if (l.z !== cur) {
       const d = Math.abs(cur - l.z);
-      const alpha = Math.min(1, Math.max(0, (l.z < cur ? 0.5 : 0.1) + 0.03 * d));
+      const alpha = Math.min(1, Math.max(0, (l.z < cur ? 0.5 : 0.1) + 0.03 * d)) * (l.z > cur ? this.ways.above : 1);
       draw('terrain', withAlpha(l.z < cur || noTex ? BLACK : WHITE, alpha), true);
     }
     gl.bindVertexArray(null);
@@ -856,6 +882,7 @@ export class WebGLMapRenderer implements Renderer {
     this.disposed = true;
     this.freeLayers();
     this.setConnections(true, null);
+    this.deleteMesh(this.ownLetters);
     this.sceneMeshes = this.freeScene();
     const gl = this.gl;
     for (const t of [...this.arrays, this.charArrows, this.fontTex]) if (t) gl.deleteTexture(t);
