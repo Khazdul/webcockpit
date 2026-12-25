@@ -5,6 +5,7 @@
 // A track adds its fields to `Lab` and `LAB`, and rows where the player
 // looks for them. A field missing in the file has its default.
 
+import type { LevelName, Quality } from './map3d/levels';
 import type { Ties } from './map3d/ties';
 
 export type MapStyle = 'flat' | 'land' | 'board' | 'parchment';
@@ -20,6 +21,9 @@ export interface Lab {
     grid: boolean;
     /** Land without rooms is greyed, with a rim round the rooms, on Landscape. */
     grey: boolean;
+    /** How fine Landscape is drawn (map3d/levels.ts); and what `auto` came to last time: it begins there. */
+    quality: Quality;
+    auto: LevelName;
     /** Lines between rooms that are joined but not beside each other, for each kind of map. */
     connections: Record<MapStyle, Ties>;
     /** The layers drawn over the map (track 3 names them). */
@@ -39,7 +43,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'land', fog: false, grid: true, grey: true, connections: { flat: 'all', board: 'near', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
+  map: { style: 'land', fog: false, grid: true, grey: true, quality: 'auto', auto: 'high', connections: { flat: 'all', board: 'near', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };

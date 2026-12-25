@@ -19,6 +19,8 @@ export class Program {
   private well = false;
   private readonly shaders: WebGLShader[] = [];
   private static readonly building = new Set<Program>();
+  /** Words the shaders that are made now know (#define), where they use them. */
+  static readonly words: Record<string, string> = { TAPS: '4' };
   /** All there are can be used. */
   static get allDone(): boolean {
     for (const p of Program.building) if (!p.done) return false;
@@ -27,6 +29,7 @@ export class Program {
   private readonly other: Builds | null;
   /** It is built on the side: `done` says when; used before, it is waited for. */
   constructor(private readonly gl: GL, private readonly name: string, vs: string, fs: string) {
+    for (const [w, is] of Object.entries(Program.words)) [vs, fs] = [vs, fs].map((s) => (s.includes(w) ? s.replace('\n', `\n#define ${w} ${is}\n`) : s)) as [string, string];
     // The app builds on another thread; a browser on its own, when it is asked nothing meanwhile.
     Program.building.add(this);
     this.other = 'build' in gl ? (gl as unknown as Builds) : null;

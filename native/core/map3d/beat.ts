@@ -7,6 +7,9 @@ const HAND_OVER = 4;
 const SURE = 0.82;
 const FOR = 2500;
 
+/** A timer is a little late, parts of the screen's picture: that is still the same beat. */
+const LATE = 0.12;
+
 export class Beat {
   /** Ms between two pictures of the screen. */
   screen = 1000 / 60;
@@ -33,17 +36,22 @@ export class Beat {
     this.slow = ms > this.took * 1.5 + 2 ? this.slow + 1 : 0;
     this.took += (ms - this.took) * (this.slow === 1 ? 0.05 : ms > this.took ? 0.5 : 0.1);
   }
-  /** When a picture that is asked for now may begin: so that it is ready just before one of the screen's, and never two for the same one. */
-  next(now: number): number {
+  /** How long before the screen wants it a picture begins: in the middle of the time there is, so that a longer one is not late nor a shorter one a turn too early. */
+  private lead(every: number): number {
+    const needs = this.took + HAND_OVER;
+    return needs + Math.max(0, Math.min(this.screen, every * this.screen - needs)) / 2;
+  }
+  /** When a picture that is asked for now may begin: in time for one of the screen's, and never two for the same one. `goes`: the view does, at every one. */
+  next(now: number, goes = false): number {
     const from = Math.max(now, this.begun + 0.6 * this.screen);
     // (After a rest there is nothing to be in time with, and a hand waits.)
     if (now - this.begun > 6 * this.screen || !this.shown) return Math.max(now, this.begun + this.screen);
-    const at = this.shown - this.took - HAND_OVER;
-    return at + Math.ceil((from - at) / this.screen - 1e-6) * this.screen;
+    const at = this.shown - this.lead(goes ? 1 : this.every);
+    return at + Math.ceil((from - at) / this.screen - LATE) * this.screen;
   }
-  /** When what moves by itself asks again: half a picture early, `next` does the rest. */
-  get due(): number {
-    return this.begun + (this.every - 0.5) * this.screen;
+  /** When what moves by itself, and wants a picture `wait` ms after the last one began, asks again: just when that one may begin. */
+  due(wait: number): number {
+    return this.next(this.begun + Math.max(0, wait - 0.5 * this.screen));
   }
   /** How often that is, from what a picture takes now: at most `fps`, with at most `share` of the card's time down to 30 a second, and never oftener than there is time for. */
   settle(now: number, fps: number, share: number): number {

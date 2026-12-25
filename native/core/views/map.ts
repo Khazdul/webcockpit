@@ -19,6 +19,7 @@ import { isLight } from '../../../src/theme/color';
 import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
+import { QUALITIES, titled } from '../map3d/levels';
 import { compassBox } from '../map3d/compass';
 import { MapLight, settlePlace } from '../map-light';
 import type { PlaceWatch } from '../place';
@@ -28,7 +29,7 @@ import type { FogKeeper } from '../fog/keeper';
 import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
-import { type Scene, hex } from '../scene';
+import { type Scene, UNDERLINE, hex } from '../scene';
 import type { Look } from '../place-look';
 import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
@@ -149,13 +150,14 @@ export class MapView implements Pane {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
       say({ t: 'grid', on: lab.get().map.grid, grey: lab.get().map.grey });
+      say({ t: 'quality', quality: lab.get().map.quality, auto: lab.get().map.auto });
       say({ t: 'ties', modes: lab.get().map.connections });
       say({ t: 'style', name: style });
       this.light.on(style !== 'flat');
     };
     this.style = styled;
     this.unlab = lab.subscribe((n, w) => {
-      if ((n.map.style !== w.map.style || n.map.grid !== w.map.grid || n.map.grey !== w.map.grey || n.map.connections !== w.map.connections) && !this.idle) styled();
+      if ((n.map.style !== w.map.style || n.map.grid !== w.map.grid || n.map.grey !== w.map.grey || n.map.quality !== w.map.quality || n.map.connections !== w.map.connections) && !this.idle) styled();
       if (n.map.layers === w.map.layers) return;
       if (!this.idle) this.layers();
       env.changed(this); // the legend
@@ -461,6 +463,11 @@ export class MapView implements Pane {
           this.env.changed(this);
         }, 300);
         return;
+      case 'auto':
+        return lab.update({ map: { auto: m.level } });
+      case 'slow':
+        this.slow = m.ms;
+        return this.env.changed(this);
       case 'fell':
         // The flat map is there already, whole: nothing stands over it.
         this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
@@ -491,6 +498,7 @@ export class MapView implements Pane {
       const { width, height } = this.css();
       this.finder?.render(s, width, height, t, this.env.settings.get());
     }
+    if (this.slow && thread.state === 'ready' && thread.by === this) this.tooSlow(s, cols, rows, t);
     // (Over the way's card, and not with a card open: they are at the same place.)
     const open = !!this.finder?.listOpen;
     const legend = this.game || open ? null : this.legend(s, this.finder?.foot ?? 0);
@@ -500,6 +508,24 @@ export class MapView implements Pane {
       this.homing.render(s, !open, { w, h, place, compass: this.turned && lab.get().map.style !== 'flat' ? place : null, taken: [this.finder?.wayBox ?? null, legend], key: !!this.env.finder?.homeKey() }, t, this.env.settings.get());
       if (s.over === 'home') this.unhover();
     }
+  }
+  /** Pictures of a level that was chosen by hand take so long, ms; 0: all is well. */
+  private slow = 0;
+  private tooSlow(s: Scene, cols: number, rows: number, t: PaneTheme): void {
+    const { quality } = lab.get().map;
+    const at = QUALITIES.indexOf(quality);
+    if (at < 2) return;
+    const lower = QUALITIES[at - 1]!;
+    const says = `${titled(quality)} is too much for this graphics card (${(this.slow / 1000).toFixed(1)} s a picture). `;
+    const does = `Use ${titled(lower)}`;
+    const long = says.length + does.length <= cols - 2;
+    const y = rows - 2;
+    const x = Math.max(1, Math.floor((cols - (long ? says.length : 0) - does.length) / 2));
+    s.rect(0, y - 0.25, cols, 1.5, hex(t.ramp.label), 0.92);
+    const ink = hex(this.background().background);
+    if (long) s.text(x, y, says, ink);
+    s.text(x + (long ? says.length : 0), y, does, ink, UNDERLINE);
+    s.spot(0, y - 0.25, cols, 1.5, 'slow', says.trim(), () => lab.update({ map: { quality: lower } }));
   }
   private strays: ReturnType<typeof setTimeout> | undefined;
   private readonly homing: HomeButton = new HomeButton({ wake: (ms) => this.env.wake(this, this.env.now() + ms), press: () => this.goHome(), hush: () => this.env.finder?.tip('') });

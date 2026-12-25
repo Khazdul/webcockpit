@@ -3,6 +3,7 @@
 // window shows. Messages are the worker's protocol (src/map/protocol.ts),
 // and a few of ours for the learned ids, which the core's thread stores.
 
+import type { LevelName, Quality } from './map3d/levels';
 import type { LearnedIdStore } from '../../src/map/worker/ids';
 import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
@@ -31,13 +32,16 @@ type Layers = { t: 'layers'; ids: string[] };
 /** On the landscape: lines between the rooms; land without rooms greyed. */
 type Grid = { t: 'grid'; on: boolean; grey: boolean };
 /** Which connections each kind of map shows; the mouse has left the map. */
+type Fine = { t: 'quality'; quality: Quality; auto: LevelName };
 type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
   /** Where the character has come to, settled (core/weather.ts). */
   | { t: 'under'; kind: PlaceKind; lamp: number };
-export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'fell'; why: string } | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Fine | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | { t: 'fell'; why: string }
+  /** What `auto` has come to; and that pictures of a level the player chose take so long, ms (0: no more). */
+  | { t: 'auto'; level: LevelName } | { t: 'slow'; ms: number } | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -77,6 +81,7 @@ let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
 let sky: SkyNow = NOON;
 let grid = true;
+let quality: [Quality, LevelName] = [LAB.map.quality, LAB.map.auto];
 let grey = true;
 let ties: Record<MapStyle, Ties> = LAB.map.connections;
 /** Under what roof the character is. */
@@ -121,6 +126,8 @@ const core = new MapWorkerCore({
       shown: () => host.mapShown(),
       screen: () => host.mapScreen(),
       failed: (why) => post({ t: 'fell', why }),
+      auto: (level) => post({ t: 'auto', level }),
+      slow: (ms) => post({ t: 'slow', ms }),
       shelf: () => {
         const map = core.tracker.mapHash.slice(0, 16);
         return map === '' ? null : { get: (name) => host.kept(`${map}-${name}`), put: (name, v) => host.keep(`${map}-${name}`, v), drop: () => host.unkeep(map) };
@@ -131,6 +138,7 @@ const core = new MapWorkerCore({
         console.log(`map: ${name} was made in ${Math.round(all.at)} ms, ${Math.round(all.work)} of them work, the longest piece ${Math.round(longest)}, by ${Math.round(host.now())} (work/time: ${each.join(', ')})`);
       },
     });
+    styled.setQuality(...quality);
     styled.setSky(sky);
     styled.setGrid(grid);
     styled.setGrey(grey);
@@ -174,6 +182,7 @@ Object.assign(globalThis, {
     if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'ties') return (ties = m.modes), styled?.setTies(ties);
     if (m.t === 'away') return styled?.point(-1);
+    if (m.t === 'quality') return (quality = [m.quality, m.auto]), styled?.setQuality(...quality);
     if (m.t === 'grid') return (grid = m.on), (grey = m.grey), styled?.setGrid(grid), styled?.setGrey(grey);
     if (m.t === 'check') {
       const { n } = m;

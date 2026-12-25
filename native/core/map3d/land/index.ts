@@ -20,13 +20,13 @@ import { HALL_GLSL } from './hall';
 import { EVEN, FLOOR_GLSL, KIND, ROCKS, ROCK_GLSL } from './rock';
 import { type Shapes, shapes } from './shapes';
 import { nearWoods, woodShapes } from './woods';
+import { type Level, levelAt } from '../levels';
 import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { GUST_GLSL, SWAY_GLSL, Wind } from './wind';
 import { Grass } from './grass';
 import { LEAVES_OF, type LeafOf, SPRAY, sprayOf } from './sprays';
-import { LEVEL, LEVEL_NAMES, type Level } from '../levels';
 import { Blocks, FULL, PATCH, PLAIN, STEPS, type Rank, type Steps, type Trio, joined, shareAt, turnedOut } from './rank';
 import { Connections } from '../connections';
 import { OtherLayer } from './layer';
@@ -622,13 +622,13 @@ class Land implements Style {
   readonly look: Look = { plane: true, fit: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
   private readonly shelf: Shelf | null;
+  private readonly level: Readonly<Level>;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
   private readonly leaves: Program;
   /** `quiet`: built when the map is there, not before it. */
-  /** How fine it is drawn. */
-  private readonly level: Readonly<Level>;
+  /** Which leaves its trees have (levels.ts `crowns`). */
   private readonly fine: 0 | 1 | 2;
   private readonly fs: string;
   private readonly sprays = new Map<LeafOf, WebGLTexture>();
@@ -663,8 +663,9 @@ class Land implements Style {
 
   constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
+    const level = (this.level = levelAt(h.fine ?? 2));
+    Program.words.TAPS = `${level.taps}`;
     this.shelf = h.shelf ?? null;
-    this.level = LEVEL[LEVEL_NAMES[h.fine ?? 2]!];
     this.fine = this.level.crowns;
     const finer = (glsl: string): string => glsl.replace('const int FINE = 0;', `const int FINE = ${this.fine};`);
     this.fs = finer(THING_FS);
@@ -691,7 +692,7 @@ class Land implements Style {
     this.layer = new OtherLayer(gl, GRID, `${LIGHT_GLSL}${TILED}`);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
-    this.sun = new Sun(gl);
+    this.sun = new Sun(gl, level.sheet);
     this.life = new Life(gl);
     this.weather = new LandWeather(gl);
   }
@@ -811,7 +812,7 @@ class Land implements Style {
     this.up = cam.lift;
     const box = cam.bounds();
     const blocks = this.blocks!;
-    const view = blocks.seen(cam);
+    const view = blocks.seen(cam, this.level.far);
     const seen = view.blocks;
     // (Four squares a room only near by: the light is of each dot's own slope, and a triangle of a few dots costs the card as much as one of twenty.)
     const [sheetOf, darkOf] = [this.sheets[px > 60 ? 0 : px > 26 ? 1 : 2]!, this.sheets[px > 60 ? 0 : px > 30 ? 1 : 2]!];
@@ -842,9 +843,9 @@ class Land implements Style {
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
     // (Trees sway, and their shadows with them.)
-    const swaying = f.light.live > 0 && !f.still && sways > 0 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.treesEvery === 0;
+    const swaying = f.light.live > 0 && !f.still && sways > 0 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.sheetEvery === 0;
     if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, swaying)) {
-      const all = blocks.within(this.sun.box, cam.scale);
+      const all = blocks.within(this.sun.box, cam.scale * this.level.far);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);

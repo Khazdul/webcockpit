@@ -1,6 +1,7 @@
 // The map in 3D in a browser, for looking at its styles: tools/map3d/look.mjs
 // opens it and takes pictures. The same code as the app's thread runs, with a
 // canvas for the picture and for the names.
+import { LEVEL_NAMES } from '../../core/map3d/levels';
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { LAB } from '../../core/lab';
 import { StyledRenderer } from '../../core/map3d/styled';
@@ -409,7 +410,7 @@ Object.assign(window, {
     canvas.style.height = `${h}px`;
     for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
-    (r as unknown as { fine: number }).fine = o.fine ?? 2; // (A look that is there stays as it is: another one between.)
+    r.setQuality(LEVEL_NAMES[o.fine ?? 2]!, 'high');
     r.choose(o.style ?? 'land');
     r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });

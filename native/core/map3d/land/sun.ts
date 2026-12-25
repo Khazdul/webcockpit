@@ -4,7 +4,6 @@
 
 import { type GL } from '../gl';
 
-const SIZE = 2048;
 /** Seconds a shadow is kept while the view moves. */
 const KEEP = 0.15;
 /** The sun has turned a twentieth of a degree (1 - its cosine): the end of a long shadow has gone a fifth of a dot. */
@@ -19,9 +18,21 @@ float sunAt(vec3 p, vec3 n) {
   vec3 q = s.xyz * 0.5 + 0.5;
   if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
   q.z -= 0.0006;
-  const float e = 0.85 / ${SIZE}.0;
-  return (texture(uShadow, q + vec3(-e, -e * 0.4, 0.0)) + texture(uShadow, q + vec3(e * 0.4, -e, 0.0))
-    + texture(uShadow, q + vec3(e, e * 0.4, 0.0)) + texture(uShadow, q + vec3(-e * 0.4, e, 0.0))) * 0.25;
+  vec2 e = 1.0 / vec2(textureSize(uShadow, 0));
+#if TAPS > 4
+  // (Sixteen or nine looks, a square a little turned, so that a straight edge has as many shades as there are looks.)
+  const int N = TAPS > 9 ? 4 : 3;
+  float all = 0.0;
+  for (int i = 0; i < N * N; i++) {
+    vec2 o = (vec2(float(i % N), float(i / N)) - 0.5 * float(N - 1)) * (TAPS > 9 ? 1.5 : 1.2);
+    all += texture(uShadow, q + vec3((o + o.yx * vec2(-0.3, 0.3)) * e, 0.0));
+  }
+  return all / float(N * N);
+#else
+  e *= 0.85;
+  return (texture(uShadow, q + vec3(-e.x, -e.y * 0.4, 0.0)) + texture(uShadow, q + vec3(e.x * 0.4, -e.y, 0.0))
+    + texture(uShadow, q + vec3(e.x, e.y * 0.4, 0.0)) + texture(uShadow, q + vec3(-e.x * 0.4, e.y, 0.0))) * 0.25;
+#endif
 }
 `;
 
@@ -35,6 +46,7 @@ export interface Box {
 export class Sun {
   readonly matrix = new Float32Array(16);
   readonly tex: WebGLTexture;
+  private readonly sheet: number;
   private readonly fbo: WebGLFramebuffer;
   private has: (Box & { dir: readonly number[]; key: string; up: number; at: number; wide: number }) | null = null;
   private readonly leaning = new Float32Array(16);
@@ -49,10 +61,12 @@ export class Sun {
   dot = 0.01;
   box: Box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
-  constructor(private readonly gl: GL) {
+  /** `sheet`: dots each way. */
+  constructor(private readonly gl: GL, sheet: number) {
+    this.sheet = Math.min(sheet, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SIZE, SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, this.sheet, this.sheet, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -100,9 +114,9 @@ export class Sun {
       let [lo, hi] = [lim[i * 2]!, lim[i * 2 + 1]!];
       if (i < 2) {
         // As large dots as last time and one of their corners at the same place of the land: fitted anew each time, the edges of all shadows would crawl.
-        const need = (hi - lo) * (1 + 4 / SIZE), has = this.size[i]!;
+        const need = (hi - lo) * (1 + 4 / this.sheet), has = this.size[i]!;
         if (need > has || need < has * 0.8) this.size[i] = need * 1.04;
-        const dot = this.size[i]! / SIZE, at = middle[0]! * a[0]! + middle[1]! * a[1]!;
+        const dot = this.size[i]! / this.sheet, at = middle[0]! * a[0]! + middle[1]! * a[1]!;
         const mid = at + Math.round(((lo + hi) / 2 - at) / dot) * dot;
         [lo, hi] = [mid - this.size[i]! / 2, mid + this.size[i]! / 2];
       }
@@ -111,10 +125,10 @@ export class Sun {
       m[i * 4 + 3] = 0;
     });
     m[15] = 1;
-    this.dot = Math.max(...this.size) / SIZE;
+    this.dot = Math.max(...this.size) / this.sheet;
     const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, SIZE, SIZE);
+    gl.viewport(0, 0, this.sheet, this.sheet);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     return true;
   }
