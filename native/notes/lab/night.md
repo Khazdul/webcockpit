@@ -82,3 +82,7 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 05:40 Ships, ferries, hives, keeps merged (5fec05a3, 545 tests). art-a has no more to do.
 - 05:43 Built 15eee0e3: all four maps right in the app after 9 s with load 15 (before: the Landscape was not). art-b, place, art-a, parchment finished. The last round begins an hour early: one reviewer on Board, Parchment, Flat, one who plays with the Landscape; lists by 06:45.
 - 05:59 Last round, first five for the three: Parchment's missing trails (2536 rooms), names over signs on the Board, notes in the wrong room, door names from afar, great names twice. All out. The sky behind the text merged (d496ee26). The speed track: Mirkwood turning in full screen near 60, was 50.
+- 06:00 Watch: nine at work, land waits for a number, load 4, 4.0 GB free, on mains. The speed track has written its notes (cde729ac).
+- 06:05 Last round over the three done; a way into a death trap gets a red arrow of its own shape (place), Parchment's missing exits (parchment). The keys' late answer mended (7f02529d), under test by the reader. Picture for the harbour question ready.
+- 06:18 Noon mended (the map went dark for 2.5 s once a MUME day): 30 days stepped, at most 5 degrees a second. Red arrows into death traps, names off signs, Board's snow, Parchment's trails and exits, birds and small life: all merged.
+- 06:21 Last round, the Landscape in use: heavy rain's own lightning (already mended by sky), flets upstairs and the roof's black moment (art-a), the sun's steps (art-c). Sky and place finished.

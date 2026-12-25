@@ -178,10 +178,14 @@ void main() {
     float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
     float at = exp(-e.x / wide) + exp(-e.y / wide) + 0.6 * bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
     float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
-    // On the tiles a dusting in soft patches, thicker to look at from further off; roads and water are clear.
+    // On the tiles a dusting, by what is there, so that the kinds are told apart as on a dry day: even on open land, on hills and mountains where
+    // the light is (their shaded side stays bare), and in the woods between the trees, whose crowns stay dark. Roads and water are clear.
     float soft = smoothstep(0.30, 0.68, 0.65 * noise(vP.xy * 0.9 + 4.0) + 0.35 * noise(vP.xy * 2.7));
-    float dust = water ? 0.0 : mix(0.30 + 0.34 * soft, 0.13 + 0.17 * soft, smoothstep(60.0, 130.0, uHere.z)) * (1.0 - 0.85 * road);
-    a = mix(a, SNOW * mix(1.0, 0.8, afar), uSky.y * out_ * max(on * 0.75 * afar, dust) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
+    float l = dot(a, vec3(0.30, 0.59, 0.11)), kind = vB.w;
+    bool wood = kind > 3.5 && kind < 4.5, high = kind > 4.5 && kind < 6.5, brush = kind > 11.5 && kind < 12.5;
+    float lies = wood ? 0.16 + 0.52 * smoothstep(0.035, 0.12, l) : high ? 0.12 + 0.95 * smoothstep(0.05, 0.17, l) : brush ? 0.3 + 0.6 * smoothstep(0.03, 0.12, l) : 1.0;
+    float dust = water ? 0.0 : mix(0.44 + 0.14 * soft, 0.17 + 0.13 * soft, smoothstep(60.0, 130.0, uHere.z)) * lies * (1.0 - 0.85 * road);
+    a = mix(a, SNOW * mix(1.0, 0.8, afar), uSky.y * out_ * max(on * (wood ? 0.22 : high ? 0.5 : 0.75) * afar, dust) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
   }
   a *= 1.0 - 0.22 * uSky.x * out_;
   float shade = 1.0, open = 1.0;
@@ -338,6 +342,7 @@ layout(location = 5) in vec3 aDisc;
 layout(location = 6) in vec3 aPaint;
 layout(location = 7) in vec3 aAccent;
 uniform vec2 uTurn;
+uniform vec2 uOwn;  // the room one stands in: its signs stand round the token
 uniform vec2 uWide; // CSS px a room, the last kind that matters from afar
 out vec2 vQ;
 out vec3 vP;
@@ -358,7 +363,7 @@ void main() {
   q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
   vP = vec3(aA.xy + (cross_ ? aC.xy : mix(vec2(0.5), aC.xy, near)) + q, aA.z);
   vSeen = vec2(aA.w, cross_ ? a : 1.0);
-  gl_Position = a < 0.01 || replaced(aA.xy) ? NOWHERE : lying(vP);
+  gl_Position = a < 0.01 || replaced(aA.xy) || (!cross_ && aA.xy == uOwn) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 uniform sampler2D uSheet;
 in vec2 vQ;

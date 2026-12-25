@@ -318,6 +318,7 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
 }
 
 fn post(_: &mut Scope, a: Args, _: Ret) {
+    crate::play::hold_answer();
     host(|h| _ = h.core.send(CoreIn::Map(ab(a.get(0)))));
 }
 fn map_shown(_: &mut Scope, _: Args, mut r: Ret) {
