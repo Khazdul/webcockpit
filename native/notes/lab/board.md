@@ -11,7 +11,7 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 - Rooms that belong together far apart have a cord; those of one's own room are brighter. They begin on Near; from 14 to 7 px a room they fade, and their ends never grow.
 - **Other layers** lie in the one board (`topsOf`): what is under the land is a pit in it, what is over it a block 0.3 higher. One sees the land and the layer one is
   on; the land is dimmed (0.39 of its light from below, 0.55 from above), its pieces are left out where that layer has a room (`replaced`, by `cellsOf`), its names
-  stay, quieter. Layers above the land are a faint grid while one is on the land.
+  stay, quieter; it dims and brightens in 0.4 s as one goes down or up. Layers above the land are a faint grid while one is on the land.
 - **Walls give way** (`givesWay`): one that stands before a floor sinks as one looks lower, so that at most a tenth of a room is hidden behind it, softly as one
   turns; the last one behind, with no room beyond it, keeps its height. The shadows on the pieces sink with them.
 - **Signs** are enamel plates with a brass rim let into the pieces (`inlay`; the pictures are the Landscape's, badges.ts), turned to the eye, off the stairs (north-east)
