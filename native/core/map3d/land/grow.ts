@@ -283,7 +283,7 @@ export class Grown {
       for (let k = 0; k < n; k++) {
         const v = chance(x, y, 310 + d * 8 + k);
         const along = (k + 0.2 + 0.6 * chance(x, y, 350 + d * 8 + k)) / n - 0.5;
-        const out = 0.46 + 0.1 * chance(x, y, 390 + d * 8 + k) - 0.16 * Math.max(0, Math.abs(along) - 0.25);
+        const out = 0.52 + 0.1 * chance(x, y, 390 + d * 8 + k) - 0.16 * Math.max(0, Math.abs(along) - 0.25);
         const s = (0.06 + 0.12 * v * v) * (1 + 0.9 * up);
         this.add('rock', x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along), v * 6.28, s * 1.25, s, s * (1 + 0.8 * up), TONE.rock + v * 0.99);
       }
