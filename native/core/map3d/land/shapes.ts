@@ -246,12 +246,16 @@ export function shapes(): Shapes {
       q([b, s * v * 0.7, -0.06], [a, s * u * 0.7, -0.06], [a, s * u, rim(a)], [b, s * v, rim(b)]);
       // The rail, and the side from within.
       q([b, s * v, rim(b)], [a, s * u, rim(a)], [a, s * u * 0.82, rim(a)], [b, s * v * 0.82, rim(b)]);
-      q([b, s * v * 0.82, rim(b)], [a, s * u * 0.82, rim(a)], [a, s * u * 0.6, 0.03], [b, s * v * 0.6, 0.03]);
+      q([b, s * v * 0.82, rim(b)], [a, s * u * 0.82, rim(a)], [a, s * u * 0.66, 0.11], [b, s * v * 0.66, 0.11]);
     }
-    boat.quad([a, -u * 0.6, 0.03], [b, -v * 0.6, 0.03], [b, v * 0.6, 0.03], [a, u * 0.6, 0.03], P.BARK);
+    // (Its floor is well over the water: a boat is small.)
+    boat.quad([a, -u * 0.67, 0.11], [b, -v * 0.67, 0.11], [b, v * 0.67, 0.11], [a, u * 0.67, 0.11], P.BARK);
   }
   boat.quad([-0.5, 0.09, -0.06], [-0.5, -0.09, -0.06], [-0.5, -0.09, 0.25], [-0.5, 0.09, 0.25], P.WOOD);
-  for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.11, 0.135, P.WOOD);
+  // The stern from within; a small deck over the bow, and the stem.
+  boat.quad([-0.49, -0.074, 0.11], [-0.49, 0.074, 0.11], [-0.49, 0.074, 0.25], [-0.49, -0.074, 0.25], P.WOOD);
+  boat.flat([0.34, -0.1, 0.2], [0.5, 0, 0.243], [0.34, 0.1, 0.2], P.WOOD).quad([0.34, 0.09, 0.11], [0.34, -0.09, 0.11], [0.34, -0.1, 0.2], [0.34, 0.1, 0.2], P.WOOD).box(0.478, 0.516, -0.014, 0.014, -0.06, 0.262, P.BARK);
+  for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.155, 0.178, P.WOOD);
   // A ferry: a flat deck of boards with rails.
   const ferry = new Shape();
   for (let i = 0; i < 11; i++) ferry.box(-0.5 + i / 11, -0.5 + (i + 0.86) / 11, -0.5, 0.5, -0.2, 0.2, P.WOOD);
