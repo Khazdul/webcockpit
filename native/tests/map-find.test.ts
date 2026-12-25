@@ -145,7 +145,7 @@ it('does not lose a file it cannot read', () => {
 
 it('a command in the search field is run, not looked for', () => {
   const run = vi.fn();
-  const finder = new MapFinder({ show: () => true, own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
+  const finder = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
   finder.start('inn');
   finder.onField(0, { type: 'change', text: '#panes' });
   finder.onField(0, { type: 'submit', text: '#panes' });
@@ -156,7 +156,7 @@ it('a command in the search field is run, not looked for', () => {
 const finding = () => {
   const said: Record<string, unknown>[] = [];
   const focus = vi.fn();
-  const f = new MapFinder({ show: () => true, own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
+  const f = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
   const answer = (): void => {
     const q = said.findLast((m) => m.t === 'seek') as unknown as { n: number; query: { text: string } };
     f.take({ t: 'sought', n: q.n, ...find(q.query.text) });

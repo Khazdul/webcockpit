@@ -302,7 +302,7 @@ const map: MapView = new MapView({ ...paneEnv, fog,
   bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    show: () => showMap(), home: () => mapHome(),
+    show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted),
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
     copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
@@ -438,7 +438,7 @@ function showMap(): boolean {
 let glance: ReturnType<typeof setTimeout> | null = null;
 let glancing = false;
 function keepMap(): void {
-  const { searching, wanted, leading } = map.finder!;
+  const { searching, wanted } = map.finder!;
   // (The window has been made so small that the pane went, with the search open in it.)
   if (searching && !cockpit.isLifted) {
     cockpit.layoutNow();
@@ -450,12 +450,12 @@ function keepMap(): void {
   if (!cockpit.isLifted) return;
   if (glance !== null && wanted) glance = (clearTimeout(glance), null);
   if (wanted || glance !== null) return;
-  if (!leading && !glancing) return cockpit.lower();
+  if (!glancing) return cockpit.lower();
   glance = setTimeout(() => {
     glance = null;
     glancing = false;
     if (!map.finder!.wanted) cockpit.lower();
-  }, 5000);
+  }, 4000);
 }
 function mapHome(): void {
   if (!showMap()) return;

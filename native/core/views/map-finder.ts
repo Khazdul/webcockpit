@@ -45,6 +45,8 @@ export interface FinderEnv {
   wake(ms: number): void;
   /** Brings the map to be seen, if it is not; false: it cannot be, and the player has been told why. */
   show(): boolean;
+  /** A way is shown: the map is to be seen for some seconds more. */
+  glance(): void;
   /** The view goes back to the character, on a map that is seen. */
   home(): void;
   /** Gives a field of the pane the keys, or the game's line. */
@@ -341,6 +343,7 @@ export class MapFinder {
   }
   lead(room: number, name: string): void {
     this.goal = name;
+    this.env.glance();
     this.env.say({ t: 'way', to: room, look: true, ...(this.whole ? { free: this.whole } : {}) });
   }
   stop(): void {
@@ -398,12 +401,9 @@ export class MapFinder {
   get hurried(): boolean {
     return this.open && this.hasty.length > 0;
   }
-  /** A card is on its way or there, or a way is shown: the map is to be seen. */
+  /** A card is on its way or there: the map is to be seen. */
   get wanted(): boolean {
     return this.listOpen || this.then !== null;
-  }
-  get leading(): boolean {
-    return this.way !== null || this.told !== null;
   }
   /** The search has the keys, also when its pane has just come to another place. */
   refocus(): void {
