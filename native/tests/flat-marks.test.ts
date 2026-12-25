@@ -6,7 +6,7 @@ import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG } from '../../src/map/model';
 import { Screen } from '../../src/map/render/characters';
 import { pxPerRoom } from '../../src/map/view';
 import { dressed, secrets } from '../core/map-render/crowd';
-import { EACH, KIND, VIOLET, isNamed, marksOf } from '../core/map-render/marks';
+import { EACH, KIND, VIOLET, isNamed, marksOf, waysOf } from '../core/map-render/marks';
 
 const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), async (b: Uint8Array) => new Uint8Array(zlib.inflateSync(b)));
 const hiddenAt = [...map.doorFlags.keys()].filter((s) => s % DIR_COUNT < 6 && map.doorFlags[s]! & DOOR_FLAG.HIDDEN && map.exitFlags[s]! & EXIT_FLAG.DOOR && map.exitFlags[s]! & EXIT_FLAG.EXIT);
@@ -36,6 +36,34 @@ describe('the flat map\'s own marks', () => {
     expect(all(a, b).color?.slice(0, 3)).toEqual([...VIOLET]);
     const pony = map.names.findIndex((n) => n.includes('Prancing Pony'));
     expect(all(pony, map.outTo[map.outStart[pony * DIR_COUNT]!]!).color).toBeUndefined();
+  });
+  it('has an arrow in the room for every way to another layer, at both its ends, whatever is not drawn of its line', () => {
+    const marks = new Map<string, number>();
+    for (const z of new Set(map.z)) {
+      const d = waysOf(map, z);
+      for (let i = 0; i < d.length; i += EACH) {
+        const key = [d[i], d[i + 1], z].join();
+        marks.set(key, (marks.get(key) ?? 0) + 1);
+      }
+    }
+    const at = (r: number): string => [map.x[r], map.y[r], map.z[r]].join();
+    const lost: number[] = [];
+    let ways = 0;
+    for (let r = 0; r < map.roomCount; r++) {
+      for (let s = r * DIR_COUNT; s < (r + 1) * DIR_COUNT; s++) {
+        const d = s % DIR_COUNT;
+        for (let k = map.outStart[s]!; k < map.outStart[s + 1]!; k++) {
+          const q = map.outTo[k]!;
+          if (map.z[q] === map.z[r]) continue;
+          ways++;
+          // (By up and down the tile has its stairs: `upDown` in src/map/render/rooms.ts.)
+          if (d < 4 ? !marks.has(at(r)) : !(map.exitFlags[s]! & EXIT_FLAG.EXIT)) lost.push(r);
+          if (d < 4 && !marks.has(at(q)) && ![4, 5].some((e) => map.exitFlags[q * DIR_COUNT + e]! & EXIT_FLAG.EXIT)) lost.push(q);
+        }
+      }
+    }
+    expect(ways).toBeGreaterThan(500);
+    expect(lost).toEqual([]);
   });
   it('draws no stub of a line that goes to another layer, but the whole of one that is pointed at', () => {
     const { all, of } = dressed(map);

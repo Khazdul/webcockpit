@@ -74,7 +74,7 @@ export function secrets(map: MapData): (a: number, b: number) => 0 | 1 | 2 {
 export function dressed(map: MapData): { all: ConnectionShare; of(much: ConnectionShare): ConnectionShare } {
   const crowd = crowds(map);
   const secret = secrets(map);
-  // To another layer: only its ends are clearly drawn, and lie there like marks of their own. The stairs, the arrows and the open side say that a way goes on.
+  // To another layer: only its ends are clearly drawn, and lie there like marks of their own. An arrow at the room says that a way goes on (marks.ts `waysOf`), or its stairs.
   const off = (a: number, b: number): boolean => map.z[a] !== map.z[b];
   const dress = <T extends object>(a: number, b: number, how: T): T => {
     const s = secret(a, b);

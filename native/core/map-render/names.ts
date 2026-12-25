@@ -31,7 +31,7 @@ const SIGNS_FROM = 11;
 const DOORS_FROM = 17.6;
 /** All of them: before, only those about the player and the mouse (rooms). */
 const DOORS_ALL = 30;
-const ABOUT = 4.5;
+const ABOUT = 7.5;
 
 /** Every name of the map, those that matter most first; the doors' are given, as the map's meshes know them. */
 export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
