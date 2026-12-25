@@ -30,7 +30,7 @@ export interface Level {
   /** From so many CSS px a room trees get loose leaves, and have all of them at the other. */
   leafy: number;
   leaves: number;
-  /** So much of a crown's leaves there are at the most. */
+  /** So many of a crown's tufts, each so much larger for it. */
   cards: number;
   /** What the leaves are: 0 tufts, 1 sprays of single leaves, more and smaller, on branches; 2 many times as many. */
   crowns: 0 | 1 | 2;
@@ -42,8 +42,8 @@ export interface Level {
 
 /** The woods' part of each row. */
 const WOODS = {
-  low: { woods: 0.75, leafy: 100, leaves: 125, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  medium: { woods: 1, leafy: 80, leaves: 102, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  low: { woods: 0.75, leafy: 88, leaves: 110, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  medium: { woods: 1, leafy: 78, leaves: 98, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   high: { woods: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   max: { woods: 1, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
   extreme: { woods: 1, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
