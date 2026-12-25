@@ -8,7 +8,7 @@ const SURE = 0.82;
 const FOR = 10000;
 /** Back to 30 a second it goes sooner: what is slower than that is seen as jerks. */
 const BACK = 2500;
-/** And a slower one, ms: something else had the card for a moment. */
+/** And a slower one, ms: something else had the card for a moment. (Four times as long before it is under 30 a second.) */
 const AGAIN = 250;
 /** Pictures that take longer than this, ms, leave the card free the rest of the time: the text and what is typed are drawn by it as well. */
 const LONG = 45;
@@ -22,6 +22,8 @@ export class Beat {
   screen = 1000 / 60;
   /** What a picture has taken of late, ms, till the card was done with it. */
   took = 6;
+  /** The same, but the middle of them and not the longer ones: `took` is for being in time, this for how often there is time. */
+  private usual = 6;
   /** What moves by itself is drawn at every so many of the screen's pictures. */
   every = 1;
   private shown = 0;
@@ -42,6 +44,7 @@ export class Beat {
   ended(now: number): void {
     const ms = now - this.begun;
     this.slow = ms > this.took * 1.5 + 2 ? this.slow + 1 : 0;
+    this.usual += (ms - this.usual) * (this.slow === 1 ? 0.05 : 0.2);
     this.took += (ms - this.took) * (this.slow === 1 ? 0.05 : ms > this.took ? 0.5 : 0.1);
   }
   /** How long before the screen wants it a picture begins: in the middle of the time there is, so that a longer one is not late nor a shorter one a turn too early. */
@@ -61,9 +64,9 @@ export class Beat {
   due(wait: number): number {
     return this.next(this.begun + Math.max(0, wait - 0.5 * this.screen));
   }
-  /** How often that is, from what a picture takes now: at most `fps`, with at most `share` of the card's time down to 30 a second, and never oftener than there is time for. */
+  /** How often that is, from what a picture usually takes: at most `fps`, with at most `share` of the card's time down to 30 a second, and never oftener than there is time for. */
   settle(now: number, fps: number, share: number): number {
-    const { screen, took } = this;
+    const { screen, usual: took } = this;
     const least = Math.max(1, Math.round(1000 / fps / screen));
     const thirty = Math.max(least, Math.round(1000 / 30 / screen));
     const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms + HAND_OVER + Math.max(0, ms - LONG) * REST) / screen));
@@ -72,7 +75,7 @@ export class Beat {
     if (need <= this.every) this.high = Infinity;
     if (need > this.every && this.every >= least && need - this.every < 2) {
       if (this.high === Infinity) this.high = now;
-      if (now - this.high > AGAIN) [this.every, this.high] = [need, Infinity];
+      if (now - this.high > (this.every >= thirty ? 4 * AGAIN : AGAIN)) [this.every, this.high] = [need, Infinity];
     } else if (need > this.every || this.every < least) this.every = need;
     else if (of(took / SURE) < this.every) {
       // (It stays quicker only if it surely can: a pace that comes and goes is what one sees.)

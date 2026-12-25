@@ -78,6 +78,19 @@ describe('auto', () => {
   it('does not take a small picture for a strong card', () => expect(run(new Auto(), 2.6, 60, 0.83e6)).toBe(2));
 });
 
+it('keeps 30 a second though the time of the pictures wavers, as when the card clocks down', () => {
+  const b = new Beat();
+  const had = new Set<number>();
+  for (let i = 0, x = 7; i < 3000; i++) {
+    x = (x * 16807) % 2147483647;
+    b.began(i * 33);
+    b.ended(i * 33 + 22 + 9 * (x / 2147483647 - 0.5) * 2);
+    const n = Math.round(b.settle(i * 33, 60, 0.75) / b.screen);
+    if (i > 60) had.add(n);
+  }
+  expect([...had]).toEqual([2]);
+});
+
 it('leaves a weak card time for the text', () => {
   const b = new Beat();
   for (let t = 0; t < 20; t++) {
