@@ -13,7 +13,7 @@ import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
-import { type Piece, chimney, fill, hallPiece, porch, valley } from './halls';
+import { type Piece, chimney, fill, hallPiece, porch, valley, tip } from './halls';
 import { type Hole, holeModel } from './hobbits';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
@@ -21,13 +21,14 @@ import { CORNER, type Model } from './kit';
 import { Matter } from './matter';
 import { EACH, type Key, Placing } from './place';
 import { SPOT, Touch } from './touch';
+import { type Shell, type ShellPart, shellModel } from './shells';
 import { Sight } from './sight';
 import { type Yard, yardModel } from './yards';
 
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+)$|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
 const HOUSE: Steps = { plain: 36, far: 12.5, none: 0 };
 /** (What is round keeps its beds and its hoops longer.) */
@@ -52,7 +53,9 @@ const shapes = new Map<Key, Shape>();
 export function shapeOf(key: Key): Shape {
   const was = shapes.get(key);
   if (was) return was;
-  const [what, name, more] = key.split(':') as [string, string, string | undefined];
+  const [as, name, more] = key.split(':') as [string, string, string | undefined];
+  // (`On`: the same, but it follows the ground.)
+  const what = as.replace(/On$/, '');
   const other = more && what === 'home' ? Number(more) - 1 : 0;
   const s = ((): Shape => {
     if (what === 'home') return { shapes: trio(homeModel(name as Home, true, other)!, homeModel(name as Home, false, other)!, farHome(name as Home, other)), steps: HOUSE };
@@ -61,11 +64,16 @@ export function shapeOf(key: Key): Shape {
       const [a, b, c] = ([0, 1, 2] as const).map((d) => holeModel((more ?? name) as Hole, d)) as [Model, Model, Model];
       return { shapes: trio(a, b, c), steps: name === 'garden' ? GARDEN : what === 'hole' ? HOLE : STEPS.inside };
     }
+    if (name === 'shell') {
+      const [, shell, part] = /^(.*)(Floor|Wall|Gap)$/.exec(more!)!;
+      return { shapes: trio(shellModel(shell as Shell, part as ShellPart)), steps: STEPS.inside };
+    }
     if (what === 'yard') {
       const far = farYard(name as Yard);
       return { shapes: trio(yardModel(name as Yard, true), yardModel(name as Yard, false), far ?? undefined), steps: far ? WALL : SMALL };
     }
     if (what === 'valley') return { shapes: trio(valley(name as Roof)), steps: HOUSE };
+    if (what === 'tip') return { shapes: trio(tip(name as Roof)), steps: PART };
     if (what === 'fill') return { shapes: trio(fill(name as Roof)), steps: HOUSE };
     if (what === 'porch' || what === 'inn') return { shapes: trio(porch(name as Roof, what === 'inn')), steps: PART };
     if (what === 'stack') return { shapes: trio(chimney(name as Roof)), steps: PART };
@@ -192,8 +200,8 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
-      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0);
-      if (how !== was) p.set('uDrape', how & 1).set('uIndoors', how >> 1), (was = how);
+      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
+      if (how !== was) p.set('uDrape', how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', how >> 2), (was = how);
       go(t);
     }
   }

@@ -103,7 +103,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
           k.quad([x0!, -0.02, 0.2], [x1!, -0.02, 0.2], [x1!, -0.02, eaves], [x0!, -0.02, eaves], wall, { nv: 2, nu: fine ? 2 : 1 }).quad([x0!, 0, 0.2], [x1!, 0, 0.2], [x1!, -0.02, 0.2], [x0!, -0.02, 0.2], M.BEAM);
         } else if (roof === 'leafed') {
           k.quad([x0!, 0, 0], [x1!, 0, 0], [x1!, 0, eaves], [x0!, 0, eaves], wall, { nv: fine ? 3 : 1 });
-          k.box(x0! - (leftOn ? 0 : 0.14), x1! + (rightOn ? 0 : 0.14), -0.14, 0, DEEP, 0.03, M.PALE, 'nb');
+          k.box(x0! - (leftOn ? 0 : 0.14), x1! + (rightOn ? 0 : 0.14), -0.14, 0, DEEP, 0.045, M.PALE, 'nb');
         } else k.quad([x0!, 0, DEEP], [x1!, 0, DEEP], [x1!, 0, eaves], [x0!, 0, eaves], wall, { nv: fine ? 3 : 1, nu: fine ? 2 : 1 });
         if (gabled) {
           const g = roof === 'leafed' ? s.w * 0.7 : s.w;
@@ -154,7 +154,6 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
             const [p, q2] = [at(xs[i]!, -far), at(xs[i + 1]!, -far)];
             k.quad([p[0], -far, p[2] - thick * 1.4], [q2[0], -far, q2[2] - thick * 1.4], [q2[0], -far, q2[2]], [p[0], -far, p[2]], roof === 'leafed' ? M.GOLD : M.BEAM);
           }
-          if (roof === 'leafed') k.beam([0, -far, s.ridge - 0.02], [0, -far - 0.06, s.ridge + 0.1], 0.016, M.GOLD, 5);
         }
       }
     });
@@ -245,6 +244,15 @@ export function fill(roof: Roof): Model {
       else k.tri(a!, b!, c!, M.ROOF, undefined, s.soft);
     }
   });
+  return k.done();
+}
+/** The gilded tip of an elven gable, as the gable looks to −y (it is left out where another house stands before it). */
+export function tip(roof: Roof): Model {
+  const k = new Kit();
+  const s = STYLE[roof];
+  const far = s.w + s.over;
+  k.beam([0, -far, s.ridge - 0.02], [0, -far - 0.06, s.ridge + 0.1], 0.016, M.GOLD, 5);
+  k.foot = [0, 0];
   return k.done();
 }
 /** Between two ridges side by side: a gutter one can walk in, along x. */

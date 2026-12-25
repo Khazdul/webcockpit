@@ -16,39 +16,48 @@ const STEPS = 16;
 /** What may always stand: less than the open house's own walls. */
 export const STAYS = 0.09;
 
-/** `stand(p, foot, group)`: how high a point of a house may stand, `foot` the ground's height under it; `shown(group)`: is it to be seen at all. After GRID. */
+/** `stand(p, foot, group, mid)`: how high a point of a house may stand, `foot` the ground's height under it, `mid` its own middle; `shown(group)`: is it to be seen at all. After GRID. */
 export const SIGHT_GLSL = /* glsl */ `
 uniform sampler2D uOpenAt; // where the open house is and the one that was, a cell a dot
 uniform vec4 uOpenBox; // their corner and size; none: size 0
 uniform vec3 uFrom; // the eye
+uniform float uAlone; // a house of one room
 uniform vec2 uWhich, uShare; // the house one is in and the one before it; how far they are open
+vec2 openAt(vec2 q) { return textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).rg; }
 float openOf(float group) {
   group = abs(group);
   return group < 0.5 ? 0.0 : abs(group - uWhich.x) < 0.5 ? uShare.x : abs(group - uWhich.y) < 0.5 ? uShare.y : 0.0;
 }
 /** (A house is there until it is all open, and what is in it from when it begins to.) */
 bool shown(float group) { return group > 0.5 ? openOf(group) < 1.0 : group > -0.5 || openOf(group) > 0.0; }
-float stand(vec3 p, float foot, float group) {
+/** (What was highest is still highest: an eave's dark underside must not come up through the tiles.) */
+float cut(float z, float high) { return z > high ? high + 0.03 * (z - high) : z; }
+float stand(vec3 p, float foot, float group, vec2 mid) {
   if (group < 0.5 || uOpenBox.z <= 0.0) return p.z;
   float own = openOf(group);
-  if (own > 0.0) return min(p.z, foot + mix(2.2, -0.05, own));
-  vec2 way = p.xy - uFrom.xy;
+  if (own > 0.0) return cut(p.z, foot + mix(2.2, -0.06, own));
+  // (A tall narrow house of one room is cut in one plane, told from its middle and as wide as it is.)
+  vec2 at = uAlone > 0.5 ? mid : p.xy;
+  vec2 way = at - uFrom.xy;
   float far = max(length(way), 1e-3);
   way /= far;
-  vec2 to = p.xy + way * ${REACH.toFixed(2)};
-  if (any(greaterThan(uOpenBox.xy, max(p.xy, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(p.xy, to)))) return p.z;
+  vec2 across = vec2(-way.y, way.x) * 0.3;
+  vec2 to = at + way * ${REACH.toFixed(2)};
+  if (any(greaterThan(uOpenBox.xy, max(at, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, to)))) return p.z;
   // (A little flatter than the sight itself, or the cut would be seen from its edge.)
-  float slope = 0.8 * max(uFrom.z - p.z, 0.0) / far;
-  float high = 9.0;
+  float slope = 0.8 * max(uFrom.z - foot - 0.3, 0.0) / far;
+  float high = 9.0, along = dot(p.xy - at, way);
   for (int i = 0; i < ${STEPS}; i++) {
     float s = float(i) * ${(REACH / (STEPS - 1)).toFixed(4)};
-    vec2 q = p.xy + way * s;
-    vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).rg);
+    vec2 q = at + way * s;
+    vec2 seen = openAt(q);
+    if (uAlone > 0.5) seen = max(seen, max(openAt(q + across), openAt(q - across)));
+    vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), seen);
     if (in_.x + in_.y <= 0.0) continue;
     vec2 more = (1.0 - in_) * 1.3 + (1.0 - uShare) * 2.0 + step(in_, vec2(0.0)) * 9.0;
-    high = min(high, groundOf(q).r + ${STAYS} + s * slope + min(more.x, more.y));
+    high = min(high, groundOf(q).r + ${STAYS} + (s - along) * slope + min(more.x, more.y));
   }
-  return min(p.z, max(high, foot + min(p.z - foot, 0.06)));
+  return cut(p.z, max(high, foot + min(p.z - foot, 0.06)));
 }
 `;
 
