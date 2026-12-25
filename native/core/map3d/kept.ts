@@ -1,5 +1,5 @@
 // What hangs on the map and the program alone is kept on disk from one start
-// to the next (app/src/map.rs `keep`, `kept`; `cache/` in the app's folder):
+// to the next (app/src/map.rs `keep`, `kept`; in the system's own folder for such):
 // the land about one then stands in a moment. It is only ever a copy: what is
 // not there, or is not whole, is made again (styled.ts: so is all of it when a look
 // fails with it), and another map or another

@@ -1,11 +1,11 @@
 //! What the map has reckoned out of its file, kept from one start to the next
-//! (core/map3d/kept.ts): `cache/` in the app's folder. Copies only. Each has the
+//! (core/map3d/kept.ts), in `map/` of the system's folder for such (`folder::cache`). Copies only. Each has the
 //! app's version, its own full name (program, map, what), its length and its sum
 //! in front: one that is not whole or not what it says is removed and made again.
 //! Read on the map's own thread, written on another: the text waits for neither.
 
 use crate::folder;
-use crate::js::{Args, Ret, Scope, guarded, read_packed, s, write_packed};
+use crate::js::{Args, Ret, Scope, read_packed, s, write_packed};
 use ring::digest::{Context, SHA256, digest};
 use std::cell::RefCell;
 use std::io::{self, Write};
@@ -28,11 +28,11 @@ struct Shelf {
 }
 thread_local!(static SHELF: RefCell<Option<Shelf>> = const { RefCell::new(None) });
 
-/// `program`: all that has a say in what comes out.
-pub fn open(app: &Path, program: &str) {
+/// `dir`: nobody else's, what is not known in it is removed. `program`: all that has a say in what comes out.
+pub fn open(dir: &Path, program: &str) {
     let sum = digest(&SHA256, format!("{} {program}", env!("CARGO_PKG_VERSION")).as_bytes());
     let by = sum.as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect();
-    SHELF.set(Some(Shelf { dir: app.join("cache"), by, to: None }));
+    SHELF.set(Some(Shelf { dir: dir.into(), by, to: None }));
 }
 /// A name is `<map>-<what>`; nothing in it leads out of the folder.
 fn named(by: &str, name: &str) -> Option<String> {
@@ -105,7 +105,7 @@ pub fn kept(scope: &mut Scope, a: Args, mut r: Ret) {
     let name = s(scope, &a, 0);
     let Some((dir, name)) = SHELF.with_borrow(|h| h.as_ref().and_then(|h| Some((h.dir.clone(), named(&h.by, &name)?)))) else { return };
     let Some((b, at)) = read(&dir, &name) else { return };
-    match guarded(scope, |scope| read_packed(scope, &b[at..])) {
+    match read_packed(scope, &b[at..]) {
         Some(v) => r.set(v),
         None => spoilt(&dir.join(name)),
     }

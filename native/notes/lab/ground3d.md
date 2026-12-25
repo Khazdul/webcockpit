@@ -145,8 +145,8 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 
 ## Until a look stands
 
-What a look reckons from the map alone is made without the card and kept on disk (`kept.ts`; in the app `app/src/shelf.rs`: `cache/` in the app's folder, some
-43 MB, by the program's version and script and the map's sum; those of other versions and maps are removed when new ones are written).
+What a look reckons from the map alone is made without the card and kept on disk (`kept.ts`; in the app `app/src/shelf.rs`: `map/` in the system's own folder for
+copies, `cache/map/` in `--dir` when it is given; some 43 MB, by the program's version and script and the map's sum; those of other versions and maps are removed when new ones are written).
 - Each file has the version, its full name, its length and its sum in front. One that is not whole is removed and made again; a look that fails with what was kept
   is made once more without it (`anew`, styled.ts). Written to a name of its own and moved over; never more than 160 MB. Read on the map's thread, written on another.
 - Kept: the world (`world.ts`), and of the Landscape `reckoned` (what grows, the houses, the trees in order), `cellsOf` and the noise.

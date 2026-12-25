@@ -261,7 +261,7 @@ fn gl_drop(scope: &mut Scope, a: Args, _: Ret) {
 
 /// Runs the map on this thread until told to stop. `gl` makes the context
 /// current here, `build_gl` another that shares with it; `ready` says that there is a new picture.
-pub fn run(rx: Receiver<MapIn>, dir: &std::path::Path, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
+pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first, _)) = rx.recv() else { return };
     let gl = Rc::new(gl());
@@ -288,7 +288,7 @@ pub fn run(rx: Receiver<MapIn>, dir: &std::path::Path, core: Sender<CoreIn>, sha
     obj.set(scope, k.into(), funcs.into());
     let k = v8::String::new(scope, "host").unwrap();
     context.global(scope).set(scope, k.into(), obj.into());
-    shelf::open(dir, MAP_JS);
+    shelf::open(cache, MAP_JS);
     load(scope, MAP_JS);
     let message = function(scope, "mapMessage");
     let tick = function(scope, "coreTick");
