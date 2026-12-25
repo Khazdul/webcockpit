@@ -1,4 +1,4 @@
-// How one's own icon walks: every step takes it to its new room at once, as the
+// How an icon walks, one's own and everybody else's (crowd.ts): every step takes it to its new room at once, as the
 // game does, and it stands there until the next. The land glides after it
 // (camera.ts, Gait), at every pace. MUME lets a step through every quarter or
 // half second (measured in a run of 144 minutes: notes/lab/walking.md). Pure.
@@ -15,10 +15,6 @@ export class Stride {
   private from: readonly [number, number] = [0, 0];
   private since = HOP;
 
-  /** Nobody is anywhere. */
-  gone(): void {
-    this.room = -1;
-  }
   /** On for `dt` seconds towards the middle (x, y) of `room`; true: it is not there yet. */
   step(room: number, x: number, y: number, dt: number, still = false): boolean {
     if (room !== this.room) {

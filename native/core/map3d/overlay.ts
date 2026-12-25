@@ -4,7 +4,7 @@
 // it (a shadow of it is seen through); `top` what always is in front.
 
 import type { TokenFace } from '../../../src/map/protocol';
-import { type RoomToken, type TokenQuad, layoutRoom } from '../../../src/map/render/token-layout';
+import { FAN_SHOWN, type RoomToken, type TokenQuad, arcWidth, layoutRoom } from '../../../src/map/render/token-layout';
 import { TOKEN_FS } from '../../../src/map/render/shaders';
 import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from '../../../src/map/render/tokens';
 import type { Scene } from '../../../src/map/scene';
@@ -19,7 +19,8 @@ import { type Drawing, Labels, type Tag, Taken } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
 import { StairSigns } from './stair-signs';
-import { type Stride, WALK_MAX } from './stride';
+import { Crowd, type Place, type Someone, type Walker } from './crowd';
+import { WALK_MAX } from './stride';
 import { type SignsMore, Symbols } from './symbols';
 import { type World, SIDE, heightAt, roomOn } from './world';
 import { DIR_COUNT, EXIT_FLAG, type MapData } from '../../../src/map/model';
@@ -77,6 +78,20 @@ export function apart(all: { p: Seen; still: boolean }[], size: (d: number) => n
     const k = Math.min(1, (size(p.d) * 0.7) / (Math.hypot(dx, dy) || 1));
     return { d: p.d, x: p.x + dx * k, y: p.y + dy * k };
   });
+}
+
+const NOBODY: RoomToken = { face: null, ring: 0, hp: -1, arc: 0 };
+/** The fan of `n` in a room of `s` CSS px, back to front: the disc of those not shown, the small ones from the last, the large one. */
+function fan(n: number, s: number, arc: boolean): TokenQuad[] {
+  const out: TokenQuad[] = [];
+  layoutRoom(out, new Array<RoomToken>(n).fill(NOBODY), 0, 0, 0, s, arc);
+  return out;
+}
+/** `token` in that place of it; who is not shown lies under the disc. */
+function placeIn([i, n]: Place, token: RoomToken, s: number, arc: boolean): TokenQuad {
+  const all = fan(n, s, arc);
+  const at = i > FAN_SHOWN ? all[0]! : all[all.length - 1 - i]!;
+  return { ...at, face: token.face, ring: token.ring, hp: arc ? token.hp : -1, arc: token.arc };
 }
 
 type Rgb = readonly [number, number, number];
@@ -172,21 +187,25 @@ void main() {
   }
 }
 
-const YOU = -1;
-class Walker {
-  seen = 0;
+/** What the land has of one: it goes as the view does (camera.ts). */
+class Glide {
   readonly gait = new Gait();
-  readonly sx: Spring;
-  readonly sy: Spring;
+  readonly x: Spring;
+  readonly y: Spring;
   constructor(public room: number, x: number, y: number) {
-    this.sx = new Spring(x);
-    this.sy = new Spring(y);
+    this.x = new Spring(x);
+    this.y = new Spring(y);
   }
-  get x(): number {
-    return this.sx.at;
-  }
-  get y(): number {
-    return this.sy.at;
+  /** True: it is still on its way. */
+  step(room: number, x: number, y: number, dt: number): boolean {
+    const time = this.gait.step(this.room !== room, dt);
+    this.room = room;
+    this.x.step(x, time, Math.min(0.1, dt));
+    this.y.step(y, time, Math.min(0.1, dt));
+    if (Math.hypot(x - this.x.at, y - this.y.at) >= 0.004) return true;
+    this.x.set(x);
+    this.y.set(y);
+    return false;
   }
 }
 
@@ -205,8 +224,8 @@ export class Overlay {
   private readonly signV = new Floats();
   private tokenSrc: TokenImageSource | null = null;
   private world: World | null = null;
-  private readonly walkers = new Map<number, Walker>();
-  private turn = 0;
+  private readonly crowd = new Crowd();
+  private glide: Glide | null = null;
   readonly counts = { tokens: 0, plus: 0, arcs: 0, hp: 0 };
   /** Where one's own icon is: it hops from room to room. */
   icon: [number, number, number] | null = null;
@@ -346,7 +365,8 @@ void main() {
     this.stairs.until = typeof look.stairs === 'number' ? look.stairs : 0;
     this.covers = style.covers ?? (() => true);
     yield* this.labels.setWorld(o, heightOf ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
-    this.walkers.clear();
+    this.crowd.clear();
+    this.glide = null;
     this.you = this.icon = null;
   }
   setTokenSource(src: TokenImageSource | null): void {
@@ -371,40 +391,30 @@ void main() {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
   }
 
-  /** Where one's own icon is. */
-  private get self(): { x: number; y: number } | undefined {
-    return this.icon ? { x: this.icon[0], y: this.icon[1] } : undefined;
+  /** Who is on the map, in the order they have in a room: the player first. */
+  private who(scene: Scene): Someone[] {
+    const out: Someone[] = [];
+    if (this.valid(scene.room)) out.push({ id: null, room: scene.room });
+    for (const m of scene.members) if (this.valid(m.room)) out.push({ id: m.id, room: m.room });
+    return out;
   }
   /** The characters walk on; true while one does. Before the frame's drawing. */
-  walk(scene: Scene, dt: number, lift: number, own: Stride): boolean {
+  walk(scene: Scene, dt: number, lift: number, still = false): boolean {
     this.lift = lift;
     if (!this.world) return false;
     const { map } = this.world;
-    this.turn++;
-    let on = false;
-    const go = (id: number, room: number): Walker => {
-      const [tx, ty] = [map.x[room]! + 0.5, map.y[room]! + 0.5];
-      let w = this.walkers.get(id);
-      if (!w || (w.room !== room && Math.hypot(tx - w.x, ty - w.y) > WALK_MAX)) this.walkers.set(id, (w = new Walker(room, tx, ty)));
-      const time = w.gait.step(w.room !== room, dt);
-      w.room = room;
-      w.seen = this.turn;
-      // As the view goes (camera.ts).
-      w.sx.step(tx, time, Math.min(0.1, dt));
-      w.sy.step(ty, time, Math.min(0.1, dt));
-      if (Math.hypot(tx - w.x, ty - w.y) < 0.004) {
-        w.sx.set(tx);
-        w.sy.set(ty);
-      } else on = true;
-      return w;
-    };
-    if (this.valid(scene.room)) {
-      const w = go(YOU, scene.room);
-      this.you = [w.x, w.y, this.height(scene.room, w.x, w.y)];
-      this.icon = [own.x, own.y, this.height(scene.room, own.x, own.y)];
-    } else this.you = this.icon = null;
-    for (const m of scene.members) if (this.valid(m.room)) go(m.id, m.room);
-    for (const [id, w] of this.walkers) if (w.seen !== this.turn) this.walkers.delete(id);
+    const middle = (r: number): [number, number] => [map.x[r]! + 0.5, map.y[r]! + 0.5];
+    let on = this.crowd.step(this.who(scene), middle, dt, still);
+    const own = this.crowd.all.get(null)?.stride;
+    if (own && this.valid(scene.room)) {
+      const { room } = scene;
+      const [x, y] = middle(room);
+      let g = this.glide;
+      if (!g || still || (g.room !== room && Math.hypot(x - g.x.at, y - g.y.at) > WALK_MAX)) this.glide = g = new Glide(room, x, y);
+      on = g.step(room, x, y, dt) || on;
+      this.you = [g.x.at, g.y.at, this.height(room, g.x.at, g.y.at)];
+      this.icon = [own.x, own.y, this.height(room, own.x, own.y)];
+    } else this.you = this.icon = this.glide = null;
     return on;
   }
 
@@ -412,15 +422,16 @@ void main() {
   feet(cam: Camera, scene: Scene): { x: number; y: number; z: number; size: number; color: number }[] {
     const out: { x: number; y: number; z: number; size: number; color: number }[] = [];
     const rooms = new Set<number>();
-    const add = (w: { x: number; y: number } | undefined, room: number, color: number): void => {
+    const add = (id: number | null, room: number, color: number): void => {
+      const w = this.crowd.all.get(id)?.stride;
       if (!w || rooms.has(room)) return;
       rooms.add(room);
       const z = this.height(room, w.x, w.y);
       const p = cam.project(w.x, w.y, z);
       if (p) out.push({ x: w.x, y: w.y, z, size: tokenRoom(cam.scaleAt(p.d)), color });
     };
-    if (this.valid(scene.room)) add(this.self, scene.room, scene.color);
-    for (const m of scene.members) if (this.valid(m.room)) add(this.walkers.get(m.id), m.room, m.color);
+    if (this.valid(scene.room)) add(null, scene.room, scene.color);
+    for (const m of scene.members) if (this.valid(m.room)) add(m.id, m.room, m.color);
     return out;
   }
 
@@ -544,65 +555,91 @@ void main() {
     let own: SignsMore['own'] = null;
     /** Where the tokens are drawn: middle and half the size, with the arrows round the player's own. */
     const taken: { x: number; y: number; r: number }[] = [];
-    const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
-    const at = (room: number, w: { x: number; y: number }): NonNullable<ReturnType<typeof rooms.get>> => {
-      let q = rooms.get(room);
-      if (!q) rooms.set(room, (q = { x: w.x, y: w.y, z: this.height(room, w.x, w.y), list: [], names: [], color: 0, you: false }));
-      return q;
-    };
+    interface One {
+      w: Walker;
+      token: RoomToken;
+      name: string | null;
+    }
+    const rooms = new Map<number, { list: One[]; color: number; you: boolean }>();
     const t = scene.tokens;
     const token = (face: TokenFace | null, color: number): RoomToken => {
       const [r, g, b] = t ? ringRgb(color & 0xffffff) : rgb(color).map((v) => Math.round(v * 255)) as [number, number, number];
       const hp = face && t?.hp && face.hp !== null && face.hp < 1 ? Math.max(0, face.hp) : -1;
       return { face, ring: (r << 16) | (g << 8) | b, hp, arc: hp < 0 || !t ? 0 : t.colors[vitalTone(hp)] };
     };
-    const { self } = this;
-    if (self && this.valid(scene.room)) {
-      const q = at(scene.room, self);
-      q.you = true;
-      q.color = scene.color;
-      q.list.push(token(t?.self ?? null, scene.color));
-    }
-    for (const m of scene.members) {
-      const w = this.walkers.get(m.id);
-      if (!w || !this.valid(m.room)) continue;
-      const q = at(m.room, w);
-      if (!q.list.length) q.color = m.color;
-      q.list.push(token(t?.members.get(m.id) ?? null, m.color));
-      if (!q.you) q.names.push(m.text);
-    }
+    const add = (id: number | null, room: number | null, face: TokenFace | null, color: number, name: string | null): void => {
+      const w = this.crowd.all.get(id);
+      if (!w || !this.valid(room)) return;
+      const q = rooms.get(room);
+      const one: One = { w, token: token(face, color), name };
+      if (q) q.list.push(one);
+      else rooms.set(room, { list: [one], color, you: id === null });
+    };
+    add(null, scene.room, t?.self ?? null, scene.color, null);
+    for (const m of scene.members) add(m.id, m.room, t?.members.get(m.id) ?? null, m.color, m.text);
     const arrows: { x: number; y: number; color: number; a: number }[] = [];
-    const moved = apart([...rooms.values()].map((q) => ({ p: cam.project(q.x, q.y, q.z), still: q.you })), (d) => tokenRoom(cam.scaleAt(d)));
-    let i = 0;
-    for (const q of rooms.values()) {
-      const p = moved[i++]!;
-      if (!p || p.x < 4 || p.y < 4 || p.x > cam.w - 4 || p.y > cam.h - 4) {
-        arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
+    // (By the middles of the rooms: they lie still while somebody comes or goes.)
+    const middle = [...rooms].map(([room, q]) => {
+      const [x, y] = [o.map.x[room]! + 0.5, o.map.y[room]! + 0.5];
+      return { p: cam.project(x, y, this.height(room, x, y)), still: q.you, x, y };
+    });
+    const moved = apart(middle, (d) => tokenRoom(cam.scaleAt(d)));
+    const soft = 1 - Math.exp(-dt / 0.08);
+    let i = -1;
+    for (const [room, q] of rooms) {
+      const mid = middle[++i]!;
+      const to = moved[i];
+      if (!to || !mid.p || to.x < 4 || to.y < 4 || to.x > cam.w - 4 || to.y > cam.h - 4) {
+        arrows.push({ x: mid.x, y: mid.y, color: q.color, a: 1 });
         continue;
       }
-      const s = tokenRoom(cam.scaleAt(p.d));
+      const push = [to.x - mid.p.x, to.y - mid.p.y] as const;
+      const s = tokenRoom(cam.scaleAt(to.d));
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
+      const arc = !!t?.hp;
+      /** Where each one's icon is just now: it hops by itself, and has its place there beside the others. */
+      const at = q.list.map(({ w }) => {
+        const k = w.fresh ? 1 : soft;
+        w.push.x += (push[0] - w.push.x) * k;
+        w.push.y += (push[1] - w.push.y) * k;
+        const p = cam.project(w.stride.x, w.stride.y, this.height(room, w.stride.x, w.stride.y)) ?? to;
+        return { x: p.x + w.push.x, y: p.y + w.push.y };
+      });
+      const p = at[0]!;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
       busy.round(p.x, p.y - lift, Math.max(s * 0.36 + (q.you ? 18 : 0), q.you && this.look.seal ? s * 0.64 : 0));
-      if (q.you && this.valid(scene.room)) {
+      if (q.you) {
         // Its signs stand between the arrows, at the corners nearer the eye when one looks north.
         const [x, y, from] = [p.x, p.y - lift, s * 0.36 + 13];
         const at = [toward(cam, -1, -1), toward(cam, 1, -1)] as const;
-        own = { room: scene.room, at: (k, size) => [x + at[k % 2]![0] * (from + size * 0.6 + (k > 1 ? size * 2 : 0)), y + at[k % 2]![1] * (from + size * 0.6 + (k > 1 ? size * 2 : 0))] };
+        own = { room, at: (k, size) => [x + at[k % 2]![0] * (from + size * 0.6 + (k > 1 ? size * 2 : 0)), y + at[k % 2]![1] * (from + size * 0.6 + (k > 1 ? size * 2 : 0))] };
+        this.ways(cam, room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45, fog?.hides && ((r) => fog.hides!(r)));
+        if (this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       }
-      if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45, fog?.hides && ((r) => fog.hides!(r)));
-      if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
-      const over = Math.min(4, q.names.length) * 6.5;
+      // (No names in one's own room.)
+      const names = q.you ? 0 : Math.min(4, q.list.length);
+      const over = names * 6.5;
       taken.push({ x: p.x, y: p.y - lift - over, r: Math.max(s * 0.5, q.you ? s * 0.36 + 22 : 0) + over });
       const from = quads.length;
-      layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
-      for (let i = from; i < quads.length; i++) {
-        const k = quads[i]!;
-        k.x = p.x + (k.x - 0.5) * s;
-        k.y = p.y - lift - (k.y - 0.5) * s;
+      let hidden = 0;
+      let last = p;
+      q.list.forEach(({ w, token }, n) => {
+        const quad = placeIn(w.place, token, s, arc);
+        if (w.place[0] > FAN_SHOWN) [hidden, last] = [hidden + 1, hidden ? last : at[n]!];
+        const d = w.draw(quad.x - 0.5, quad.y - 0.5, quad.r / s);
+        // (Who is behind the disc is drawn on the way there.)
+        if (w.place[0] > FAN_SHOWN && w.come >= 1) return;
+        quads.push({ ...quad, x: at[n]!.x + d.x * s, y: at[n]!.y - lift - d.y * s, r: d.r * s, aw: arcWidth(d.r * s * 2), plus: 0 });
+      });
+      // Back to front: the last of the fan first.
+      quads.splice(from, quads.length - from, ...quads.slice(from).reverse());
+      if (hidden) {
+        const n = q.list.find(({ w }) => w.place[0] > FAN_SHOWN)!.w.place[1];
+        const disc = fan(Math.max(n, FAN_SHOWN + 2), s, arc)[0]!;
+        quads.splice(from, 0, { ...disc, x: last.x + (disc.x - 0.5) * s, y: last.y - lift - (disc.y - 0.5) * s, plus: hidden });
       }
-      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone', r: s * 0.36 }));
+      for (let i = 0; i < names; i++) tags.push({ x: at[i]!.x, y: at[i]!.y - lift - s * 0.56 - 8 - i * 13, text: q.list[i]!.name!, hand: 'someone', r: s * 0.36 });
     }
     for (const m of scene.marks ?? []) {
       if (m.alpha <= 0.01) continue;

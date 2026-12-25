@@ -15,9 +15,15 @@
   icon (`Frame.icon`) and its ring hop. With the icon the light jumped sideways at every step.
 - **The room is marked at once**: the ring lies round it in the first picture after the line, and the icon is there a moment later.
 - **The real pace**, from a run of 144 minutes with its times (2206 steps that follow on another): the game lets one through every quarter of a second.
-  Riding, and on foot outdoors: 0.5 s a room (middle half 0.49 to 0.51). Tunnels, towns, shallows: 0.25 s. Indoors and caverns: 0.25 or 0.5. None under 0.2 s: 8 rooms a second, which
+  Riding, and on foot outdoors: 0.5 s a room (middle half 0.49 to 0.51). Tunnels, towns, shallows: 0.25 s. Indoors and caverns: 0.25 or 0.5. Of 9206 more steps in those runs 12 came
+  under 0.2 s (packets that the net held up), the quickest hundredth at 0.24: 8 rooms a second, which
   earlier measurings used, does not happen. Try walking with these, not with that.
-- **The others who walk** go by the camera's older spring (`Gait`: 1.1 times the mean of the last steps, GLIDE 0.18 s), and so does the view when it is not of one's own room.
+- **Everybody else hops too** (`crowd.ts`; the owner, 2026-12-25), each by the same `Stride`, in all three styles. Each has a place of its own in the fan of those who share
+  a room, and takes it along: it is changed only when the company has been another for 0.6 s (`KEEPS`), or at once when two would lie on each other, and always softly (0.22 s), all
+  in the room together. So nobody changes places in a company on the march, though one lags.
+- **How far apart they come** (the owner's own runs, 28 with GMCP: `Room.Info` against `Group.Update` `mapid`): NPCs who follow in the same packet as one's own room in 99 of 100
+  steps (17739). Other players who come to one's room about then: 88 of 100 in the same packet (1279), nearly all others a whole beat or more off (0.25, 0.5, 0.75 s).
+  Nothing in the client holds them back: they are drawn in the same picture.
 - **By the screen's clock** (`Beat.seen`): what goes is drawn where it is when the picture will be seen, not when it happened to be begun.
 - **When too many come late** (`Beat.missed`: the screen's pictures without one of ours): from 7 % they are made a little coarser (`Pace`), from 35 %
   every second one is left out, so that they come evenly; tried again after 6 s, then ever more seldom. (That a picture was shown is
