@@ -38,6 +38,24 @@ const BANK = { every: 96, wide: 0.42, speed: 0.75 } as const;
 /** Birds: a flock each so many seconds, and how fast it flies, rooms a second. */
 const FLOCK = { every: 70, speed: 1.5 } as const;
 
+/** Drops in a damp cave: every so many seconds and up to so many more, how long one falls, how long its ring is seen. */
+export const DRIP = { every: 5, more: 7, falls: '0.38', ring: '0.95' } as const;
+/** In how many ms the next of these drops is in the picture (0: one is), by their seeds; as the puffs' shader has it. */
+export function dripsIn(seeds: readonly number[], time: number): number {
+  let next = Infinity;
+  for (const s of seeds) {
+    const every = DRIP.every + DRIP.more * s;
+    const t = ((time / every + s * 7) % 1) * every;
+    if (t < Number(DRIP.falls) + Number(DRIP.ring)) return 0;
+    next = Math.min(next, (every - t) * 1000);
+  }
+  return next;
+}
+/** Where water drips from the roof, by the room's words. */
+const DAMP = /\b(drip\w*|damp|moist\w*|trickl\w*|seep\w*)\b/i;
+/** A bat now and then: once in so many seconds, if at all, how long it is to be seen, how fast it flies. */
+const BATS = { every: 80, last: 3.5, speed: 2.4 } as const;
+
 /** Shadows of clouds over the land, 1: none. `uCloud`: how much (0: none), where the bands are, the wind's way. */
 export const CLOUD_GLSL = /* glsl */ `
 uniform vec4 uCloud;
@@ -59,12 +77,14 @@ uniform vec3 uSize; // of the picture; 1: the depth is uDepth's
 bool hidden() { return uSize.z > 0.5 && texture(uDepth, gl_FragCoord.xy / uSize.xy).r < gl_FragCoord.z; }
 `;
 
-const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY, EMBER }
+const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY, EMBER, DRIP, DUST, SPARK }
+/** What is told of a puff: what it is, and this times its house. */
+const HOUSE = 16;
 const PUFFS = 11;
 const PUFF_VS = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aC;  // the corner, and which of the thing's puffs
-layout(location = 1) in vec4 aI;  // x, y, over the ground, what (+ 8 x its house)
+layout(location = 1) in vec4 aI;  // x, y, over the ground, what (+ HOUSE x its house)
 layout(location = 2) in vec2 aJ;  // seed, strength
 uniform mat4 uView;
 uniform vec3 uRight, uTop, uSunCol, uSkyCol;
@@ -81,12 +101,12 @@ out vec4 vInk;     // colour of its own light, how thick
 flat out vec2 vS;
 float odd(float n) { return fract(sin(n * 91.7 + aJ.x * 311.7) * 43758.5); }
 void main() {
-  int what = int(aI.w + 0.5) & 7;
+  int what = int(aI.w + 0.5) & ${HOUSE - 1};
   float n = aC.z, foot = groundOf(aI.xy).r;
   vec3 p = vec3(aI.xy, foot + aI.z);
   // A house that gives way before the open one, or opens, takes its smoke and its lamp with it.
   float there = 1.0;
-  if (aI.w > 7.5) { p.z = stand(p, foot, floor((aI.w + 0.5) / 8.0), aI.xy); there = smoothstep(0.45, 0.95, (p.z - foot) / aI.z); }
+  if (aI.w > ${HOUSE}.0 - 0.5) { p.z = stand(p, foot, floor((aI.w + 0.5) / ${HOUSE}.0), aI.xy); there = smoothstep(0.45, 0.95, (p.z - foot) / aI.z); }
   float size = 0.0;
   vInk = vec4(0.0);
   if (what == ${Puff.SMOKE} || (what == ${Puff.FIRE} && n > 5.5)) {
@@ -170,9 +190,38 @@ void main() {
       p += vec3(aC.xy * mix(0.05, 0.42, age), 0.02);
       vInk = vec4(vec3(0.5, 0.55, 0.6) * (1.0 - age) * (uSunCol * 0.3 + uSkyCol), 0.0);
     }
+  } else if (what == ${Puff.DRIP} && n < 2.5) {
+    // A drop from the roof now and then, each at a pace of its own (dripsIn), and its ring on the wet floor.
+    float every = ${DRIP.every}.0 + ${DRIP.more}.0 * aJ.x, t = fract(uTime / every + aJ.x * 7.0) * every;
+    if (n < 0.5 && t < ${DRIP.falls}) {
+      float gone = t / ${DRIP.falls};
+      p.z += 0.62 * (1.0 - gone * gone);
+      size = 0.022;
+      vInk = vec4(vec3(0.75, 0.95, 1.15) * aJ.y, 0.0);
+    } else if (n > 0.5) {
+      float age = (t - ${DRIP.falls}) / ${DRIP.ring} * 1.2 - (n - 1.0) * 0.2;
+      if (age > 0.0 && age < 1.0) {
+        p += vec3(aC.xy * mix(0.02, 0.15, sqrt(age)), 0.025);
+        vInk = vec4(vec3(0.42, 0.50, 0.58) * (1.0 - age) * aJ.y, 0.0);
+      }
+    }
+  } else if (what == ${Puff.DUST}) {
+    // Dust that hangs in the light one carries: each mote slowly down and round.
+    float t = uTime * (0.012 + 0.014 * odd(n)) + odd(n + 5.0), down = fract(t), turn = floor(t);
+    p.xy += (vec2(odd(n + turn), odd(n + 20.0 + turn)) - 0.5) * 1.5 + vec2(sin(uTime * 0.21 + n * 2.0), cos(uTime * 0.17 + n * 3.0)) * 0.10;
+    p.z += 0.08 + 0.55 * (1.0 - down);
+    size = 0.010 + 0.007 * odd(n + 9.0);
+    vInk = vec4(vec3(0.85, 0.62, 0.34) * smoothstep(0.0, 0.15, down) * smoothstep(1.0, 0.8, down) * aJ.y, 0.0);
+  } else if (what == ${Puff.SPARK} && n < 4.5) {
+    // Sparks over a fire: up, to and fro, and out.
+    float t = uTime * (0.22 + 0.16 * odd(n)) + odd(n + 3.0), age = fract(t), k = odd(n + floor(t));
+    p.xy += (vec2(k, odd(n + 13.0 + floor(t))) - 0.5) * (0.10 + 0.22 * age) + vec2(sin(age * 9.0 + n * 2.0), cos(age * 7.0 + n)) * 0.03;
+    p.z += 0.12 + (0.40 + 0.25 * k) * age;
+    size = 0.013 * (1.0 - 0.5 * age);
+    vInk = vec4(vec3(2.6, 0.95, 0.20) * smoothstep(0.0, 0.1, age) * (1.0 - age) * step(0.35, k) * aJ.y, 0.0);
   }
   vC = aC.xy;
-  vS = vec2(aJ.x + n * 0.37, what == ${Puff.RING} ? 1.0 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
+  vS = vec2(aJ.x + n * 0.37, what == ${Puff.RING} || (what == ${Puff.DRIP} && n > 0.5) ? 1.0 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
   p += (uRight * aC.x + uTop * aC.y) * size;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
@@ -252,7 +301,7 @@ void main() {
     q.y /= aJ.x;
   }
   float c = cos(turned), s = sin(turned);
-  vAt = uWhat == ${Thing.BIRD} ? aAt.xy : aAt.xz;
+  vAt = uWhat == ${Thing.BIRD} ? vec2(aAt.x + (aJ.y > 1.5 ? 4.0 : 0.0), aAt.y) : aAt.xz; // (a bat is dark all over)
   // (With a house that sinks they sink, and grow small.)
   float foot = aJ.z < 0.5 ? groundOf(aI.xy).r : 0.0, there = 1.0;
   if (aJ.z < -0.5) there = clamp((stand(vec3(aI.xy, foot + aI.z), foot, -aJ.z, aI.xy) - foot) / aI.z, 0.0, 1.0);
@@ -340,6 +389,7 @@ export class Life {
   /** Flags and sails by chunk: what, x, y, over the ground, turned, size, seed, group. */
   private still = new Map<number, number[]>();
   private world: World | null = null;
+  private caves: ArrayLike<number> | null = null;
   private readonly p = new Floats();
   private readonly t = [new Floats(), new Floats(), new Floats()] as const;
   /** The flock that flies: when it came, where from and whereto. */
@@ -385,7 +435,9 @@ export class Life {
         const what = burns(map, r);
         const under = -1 - grown.cave[r]!; // (below 0: a cave)
         if (burning(perils(o)[r]!)) put(this.spots, x, y, x + 0.5, y + 0.5, 0, Puff.EMBER, seed, under);
-        if (what === 'fire' && !gapes(perils(o)[r]!)) put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under);
+        if (what === 'fire' && !gapes(perils(o)[r]!)) put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under), put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.SPARK, chance(x, y, 86), under);
+        // (By a wall, where nobody stands in the way.)
+        if (!perils(o)[r] && (DAMP.test(map.descs[r]!) || DAMP.test(name))) put(this.spots, x, y, x + 0.5 + (chance(x, y, 87) < 0.5 ? -1 : 1) * 0.31, y + 0.5 + (chance(x, y, 88) - 0.5) * 0.6, 0, Puff.DRIP, chance(x, y, 89), under);
         if (o.inside[r] === HALL) {
           const d = torchOn(o, r, seed);
           if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), under);
@@ -404,6 +456,7 @@ export class Life {
       put(this.spots, Math.floor(x), Math.floor(y), x, y, 0, Puff.SPRAY, chance(x, y, 78), 0);
     }
     this.world = o;
+    this.caves = grown.cave;
   }
 
   /** What the ground must know before it is drawn; and in how many ms it wants the next frame for it. */
@@ -445,16 +498,21 @@ export class Life {
     const smoking = light.night < 0.5 ? 0.36 : light.late < 0.35 ? 0.62 : light.late > 0.85 ? 0.4 : 0.2;
     const on = (x: number, y: number, m = 1.5): boolean => x > box.minX - m && x < box.maxX + m && y > box.minY - m && y < box.maxY + m;
     let moves = false;
+    const drips: number[] = [];
     for (const c of chunks) {
       const l = this.spots.get(c);
       for (let i = 0; l && i < l.length; i += 6) {
         const [x, y, z, what, seed, group] = [l[i]!, l[i + 1]!, l[i + 2]!, l[i + 3]!, l[i + 4]!, l[i + 5]!];
         if (!on(x, y) || group < 0 !== under || (under && known && group !== -open)) continue;
         if (what === Puff.SMOKE && (seed > smoking || sight.gone(group))) continue;
-        const much = what === Puff.LAMP ? Math.max(0, light.night * 1.4 - 0.4) : what === Puff.TORCH ? live : what === Puff.FIRE ? (under ? live : 0.55 + 0.45 * light.night) : 0.75 + 0.5 * ((seed * 13) % 1);
+        const much = what === Puff.LAMP ? Math.max(0, light.night * 1.4 - 0.4) : what === Puff.TORCH ? live : what === Puff.DRIP || what === Puff.SPARK ? live : what === Puff.FIRE ? (under ? live : 0.55 + 0.45 * light.night) : 0.75 + 0.5 * ((seed * 13) % 1);
+        if (what === Puff.DRIP) {
+          if (!known || !f.you || cam.scale < 30 || drips.length > 3 || Math.hypot(x - f.you[0], y - f.you[1]) > 3.5) continue;
+          drips.push(seed);
+        }
         if (much * near < 0.02) continue;
-        this.p.push(x, y, z, what + 8 * Math.max(0, group), seed, much * near);
-        if (what !== Puff.LAMP) moves = true;
+        this.p.push(x, y, z, what + HOUSE * Math.max(0, group), seed, much * near);
+        if (what !== Puff.LAMP && what !== Puff.DRIP) moves = true;
       }
       const s = this.still.get(c);
       for (let i = 0; s && !under && i < s.length; i += 8) {
@@ -464,15 +522,19 @@ export class Life {
       }
     }
     if (!under && light.night > 0.6 && light.fair > 0.2 && cam.scale > 20) moves = this.worms(o, box, near * light.fair * Math.min(1, (light.night - 0.6) * 3)) || moves;
-    const flies = under ? Infinity : this.birds(f, o, box);
-    if (this.p.n || moves || flies === 0) this.now = { box, light, ground, noise, moves, still: this.p.n, under, wind, sight };
+    // (Only near by, where one's lantern is, and never on the battery: it is always on its way.)
+    const dusty = under && known && f.you !== null && cam.scale > 60 && light.live > 0.9;
+    if (dusty) this.p.push(f.you![0], f.you![1], 0, Puff.DUST, 0.37, live);
+    const bats = under && known ? open : 0;
+    const flies = under ? this.bats(f, o, bats) : this.birds(f, o, box);
+    if (this.p.n || moves || flies === 0) this.now = { box, light, ground, noise, moves, still: this.p.n, under, wind, sight, drips, dusty, bats };
     return flies || Infinity;
   }
   /** Something of it is in the picture (Style.airy). */
   get airy(): boolean {
     return this.now !== null;
   }
-  private now: { box: Box; light: Readonly<Light>; ground: WebGLTexture; noise: WebGLTexture; moves: boolean; still: number; under: boolean; wind: Wind; sight: Sight } | null = null;
+  private now: { box: Box; light: Readonly<Light>; ground: WebGLTexture; noise: WebGLTexture; moves: boolean; still: number; under: boolean; wind: Wind; sight: Sight; drips: readonly number[]; dusty: boolean; bats: number } | null = null;
 
   /** Draws it over the land, `depth` as in Style.air; in how many ms it wants to be drawn again. */
   draw(f: Frame, depth: WebGLTexture | null): number {
@@ -486,7 +548,7 @@ export class Life {
     this.p.n = now.still;
     this.t[Thing.BIRD].clear();
     if (!under && cam.scale > 24) this.fish(o, box, time);
-    const flies = under ? Infinity : this.birds(f, o, box);
+    const flies = under ? this.bats(f, o, now.bats) : this.birds(f, o, box);
 
     const common = (p: Program): Program => {
       p.use().mat4('uView', cam.matrix).set('uTime', time % 3600).set('uWind', ...WIND, wind).set('uBlown', now.wind.sails, now.wind.folds).set('uGrid', ...gridOf(o)).set('uSize', f.w, f.h, depth ? 1 : 0).tex('uGround', 0, now.ground).tex('uDepth', 3, depth);
@@ -513,9 +575,31 @@ export class Life {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    // (What flies goes far between two pictures.)
+    // (What flies goes far between two pictures. Where only water drips nothing is asked for until the next drop.)
     const calm = light.live > 0.9 ? 1 : 2;
-    return Math.min(flies === 0 ? 33 * calm : flies, now.moves ? 66 * calm : Infinity);
+    const drips = dripsIn(now.drips, time % 3600);
+    return Math.min(flies === 0 ? 33 * calm : flies, now.moves || drips === 0 ? 66 * calm : Math.max(33, drips), now.dusty ? 200 : Infinity);
+  }
+
+  /** A bat or two through one's own cave, seldom: 0: it flies; else in how many ms it may come. */
+  private bats(f: Frame, o: World, open: number): number {
+    const { light, time, you, cam } = f;
+    if (!open || !you || cam.scale < 30 || light.live <= 0.9) return Infinity;
+    const turn = Math.floor(time / BATS.every);
+    const since = time - turn * BATS.every - 10 - 50 * chance(turn, 11, 91);
+    if (since < 0) return -since * 1000 + 20;
+    if (since > BATS.last || chance(turn, 12, 92) > 0.6) return ((turn + 1) * BATS.every - time) * 1000 + 50;
+    const a = chance(turn, 13, 93) * 6.283;
+    for (let i = 0; i < 1 + Math.round(chance(turn, 14, 94)); i++) {
+      const t = since - 0.25 * i;
+      const [along, side] = [(t - BATS.last / 2) * BATS.speed, 0.6 + 0.35 * Math.sin(t * 5 + i * 2) + 0.2 * Math.sin(t * 11 + i)];
+      const [x, y] = [you[0] + Math.cos(a) * along - Math.sin(a) * side, you[1] + Math.sin(a) * along + Math.cos(a) * side];
+      const r = o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0] ?? -1;
+      // (It is gone where the rock is closed, and comes out of the dark and into it.)
+      const there = r < 0 || this.caves![r]! + 1 !== open ? 0 : Math.min(1, Math.max(0, 1.6 * Math.sin((Math.PI * t) / BATS.last)));
+      if (there > 0.05) this.t[Thing.BIRD].push(x, y, 0.52 + 0.06 * Math.sin(t * 9 + i), a - Math.PI / 2 + 0.5 * Math.cos(t * 5 + i * 2), 0.13 * there, 2 + i * 0.3, 0);
+    }
+    return 0;
   }
 
   /** Fish that come up, where water moves the picture anyhow: one of the cells now and then. */

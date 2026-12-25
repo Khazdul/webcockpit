@@ -165,19 +165,23 @@ export function yardModel(what: Yard, fine: boolean): Model {
     }
     // A floor among the crowns (Placing.flet), of eight sides, pale boards; it follows the ground a hand above it.
     case 'talan': {
-      const n = fine ? 11 : 5;
+      const n = fine ? 11 : 5, gap = fine ? 0.0045 : 0.007;
+      const reach = (x: number): number => Math.min(TALAN, TALAN * 1.414 - Math.abs(x));
+      // (In lengths, so that it lies on the ground all the way.)
+      const strip = (a: number, b: number, z: number, part: number): void => {
+        for (let q = 0; q < 6; q++) {
+          const at = (x: number, t: number): V => [x, reach(x) * (t / 3 - 1), z];
+          k.quad(at(a, q), at(b, q), at(b, q + 1), at(a, q + 1), part);
+        }
+      };
       for (let i = 0; i < n; i++) {
         const [a, b] = [-TALAN + (2 * TALAN * i) / n, -TALAN + (2 * TALAN * (i + 1)) / n];
-        const reach = (x: number): number => Math.min(TALAN, TALAN * 1.414 - Math.abs(x));
-        const gap = fine ? 0.004 : 0;
-        for (const s of [-1, 1]) {
-          const at = 0.2 * next() - 0.1;
-          const [lo, hi] = s < 0 ? [(x: number): number => -reach(x), (): number => at - 0.003] : [(): number => at + 0.003, reach];
-          k.quad([a + gap, lo(a), 0.034], [b - gap, lo(b), 0.034], [b - gap, hi(b), 0.034], [a + gap, hi(a), 0.034], M.PALE, { nv: 3 });
-        }
+        strip(a + gap, b - gap, 0.036 + 0.004 * next(), M.PALE);
+        if (i) strip(a - gap, a + gap, 0.034, M.BEAM);
+        // Where two boards meet end to end.
+        if (fine) { const y = (next() - 0.5) * 0.5; k.quad([a + gap, y - 0.004, 0.0415], [b - gap, y - 0.004, 0.0415], [b - gap, y + 0.004, 0.0415], [a + gap, y + 0.004, 0.0415], M.BEAM); }
       }
-      // (Dark between the boards.)
-      for (let i = 0; i < 8; i++) { const [p, q] = [TALAN_AT(i), TALAN_AT(i + 1)]; k.tri([0, 0, 0.026], [p[0], p[1], 0.026], [q[0], q[1], 0.026], M.DARK).quad([p[0], p[1], -0.05], [q[0], q[1], -0.05], [q[0], q[1], 0.034], [p[0], p[1], 0.034], M.BEAM, { nu: 2 }); }
+      for (let i = 0; i < 8; i++) { const [p, q] = [TALAN_AT(i), TALAN_AT(i + 1)]; k.quad([p[0], p[1], -0.05], [q[0], q[1], -0.05], [q[0], q[1], 0.04], [p[0], p[1], 0.04], M.BEAM, { nu: 2 }); }
       return k.done(true);
     }
     // One side of it with its rail, along x; its edge at y = 0.

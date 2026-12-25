@@ -21,8 +21,8 @@ const TINT: Record<KindName, (c: Rgb) => Rgb> = {
   earth: ([r, g, b]) => [r * 0.55 + 0.19, g * 0.55 + 0.135, b * 0.55 + 0.085],
   dug: ([r, g, b]) => [r * 1.2, g * 0.98, b * 0.76],
   limestone: ([r, g, b]) => [r * 1.12, g * 1.08, b],
-  hewn: ([r, g, b]) => [r * 0.93, g, b * 1.12],
-  ice: ([r, g, b]) => [0.34 + r * 0.2, 0.46 + g * 0.2, 0.58 + b * 0.2],
+  hewn: ([r, g, b]) => [r * 0.96, g, b * 1.05],
+  ice: ([r, g, b]) => [0.27 + r * 0.16, 0.35 + g * 0.16, 0.43 + b * 0.16],
   laid: ([r, g, b]) => [r * 0.96, g * 1.02, b * 0.96],
   sewer: () => [0.36, 0.42, 0.32],
 };
@@ -118,7 +118,7 @@ vec3 caveFloor(int look, vec2 at, vec4 a, vec4 b, vec4 c, float near, inout vec3
     col *= (0.78 + 0.44 * h) * (1.0 - 0.55 * joint * mix(0.5, 1.0, near));
     col = mix(col, kind == ${KIND.sewer} ? vec3(0.070, 0.095, 0.040) : vec3(0.080, 0.090, 0.055), 0.6 * smoothstep(0.50, 0.68, a.a + 0.25 * joint));
     n.xy += (h - 0.5) * 0.14 * near;
-  } else if (kind == ${KIND.ice}) col = mix(col, vec3(0.33, 0.42, 0.50), smoothstep(0.44, 0.62, b.a) * 0.7);
+  } else if (kind == ${KIND.ice}) col = mix(col, vec3(0.27, 0.34, 0.41), smoothstep(0.44, 0.62, b.a) * 0.7);
   // (Pale where water has run and left its lime.)
   else if (kind == ${KIND.limestone}) col = mix(col, vec3(0.38, 0.35, 0.28), smoothstep(0.46, 0.64, b.a) * 0.6);
   return col;
