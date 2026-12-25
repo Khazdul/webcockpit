@@ -318,7 +318,7 @@ export class Placing {
     for (const s of [-1, 1]) {
       const v = chance(x, y, 180 + s);
       if (v > 0.8) continue;
-      const [px, py] = [x + 0.5 - fx * 0.4 + fy * s * 0.4, y + 0.5 - fy * 0.4 + fx * s * 0.4];
+      const [px, py] = [x + 0.5 - fx * 0.47 + fy * s * 0.46, y + 0.5 - fy * 0.47 + fx * s * 0.46];
       if (!this.grown.dry(px, py, 0.2)) continue;
       this.add(`yard:${what[Math.floor((v / 0.8) * what.length)]!}`, px, py, Math.atan2(fy, fx) - (s * Math.PI) / 4, 0.95, 1, skin, 0, seed);
       this.spot(px, py, 0, 0.2, 0.2, SPOT.ROUND, 0.5);
