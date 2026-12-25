@@ -117,6 +117,8 @@ export interface Placed {
   mills: number[];
 }
 
+const PEASANTS: ReadonlySet<string> = new Set(['hut', 'cottage', 'thatched', 'ruin']);
+
 export class Placing {
   readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats(), mills: [] };
   /** Houses that have no roof. */
@@ -229,6 +231,17 @@ export class Placing {
     this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, { pillars: pillarsOf(this.o, r, 0).length > 0, wild: rough && !keptUp(mobs), plain: use === 'plain', deeps, look: lookOf(this.o, r), shine, taken });
   }
 
+  /** A house at an open yard (../../open.ts), with the yard and what else stands round it. */
+  private kin(r: number): number[] {
+    const { o } = this;
+    const yard = (q: number): boolean => o.inside[q] === OUTSIDE && o.map.terrain[q] === T.INDOORS && !this.grown.gone(q);
+    const all = [r];
+    for (const q of all) for (let d = 0; d < 4; d++) {
+      const to = this.beside(q, d);
+      if (to >= 0 && !all.includes(to) && this.side(q, d) !== SIDE.WALL && (yard(to) || (yard(q) && this.grown.home(to)))) all.push(to);
+    }
+    return all;
+  }
   private house(g: number, l: readonly number[]): void {
     const { o } = this;
     const id = g + 1;
@@ -242,7 +255,10 @@ export class Placing {
       for (const r of l) votes[folkAt(o, r)]!++;
       folk = votes.indexOf(Math.max(...votes));
     }
-    const names = l.map((r) => map.names[r]!);
+    const kin = l.length === 1 && !hole && PEASANTS.has(homeOf(map.names[l[0]!]!, folk, v)) ? this.kin(l[0]!) : l;
+    const names = kin.map((r) => map.names[r]!);
+    // (What is left of halls round an open yard is a hall, and no hut.)
+    const hall = kin.length > 1 && roofOf(names, folk) !== null && roofOf(names, folk) !== 'straw' && roofOf(names, folk) !== 'turf';
     const inn = names.some((s) => /\b(inn|tavern|pony|pub)\b/i.test(s));
     let roofed = true;
     let skin = 0;
@@ -251,10 +267,10 @@ export class Placing {
     let shell: Shell | null = null;
     let sails: { face: number; high: number } | null = null;
     const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
-    if (l.length === 1) {
+    if (l.length === 1 && !hall) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = hole ? 'smial' : homeOf(names[0]!, folk, v);
+      const home = hole ? 'smial' : homeOf(map.names[l[0]!]!, folk, v);
       dug = home === 'smial' || home === 'burrowed';
       shell = SHELLS.find((q) => q === home) ?? null;
       const own = TILED[landOf(o.atlas, r).roof];

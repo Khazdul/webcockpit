@@ -5,8 +5,8 @@
 // The rule of the map comes first: a room's middle and its ways out stay
 // open, and what hides nothing stands at its corners and closed sides.
 
-import { rifts } from './rift';
-import { terrainOf } from '../world';
+import { RIFT, rifts } from './rift';
+import { heightAt, terrainOf } from '../world';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
@@ -261,7 +261,8 @@ export class Grown {
     const [x, y] = [o.x0 + i, o.y0 + j];
     if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
-    if (this.over(r) || this.gone(r)) return; // (dusk/place.ts)
+    if (this.gone(r)) return this.brink(r, x, y);
+    if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
     if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
@@ -269,6 +270,25 @@ export class Grown {
     if (r >= 0) this.fences(r, x, y);
   }
 
+  /** Boulders along the edge of a drop, where it goes on as land: larger and more of them on the side that is higher. */
+  private brink(r: number, x: number, y: number): void {
+    const { o } = this;
+    if (rifts(o)[r] !== RIFT.DROP) return;
+    const mid = heightAt(o, x + 0.5, y + 0.5);
+    for (let d = 0; d < 4; d++) {
+      const to = beside(o, r, d);
+      if (this.gone(to) || (to >= 0 && (o.side[r * 4 + d]! & 7) === SIDE.OPEN && terrainOf(o, to) === T.ROAD)) continue;
+      const up = Math.max(0, Math.min(1, (heightAt(o, x + 0.5 + DX[d]! * 0.6, y + 0.5 + DY[d]! * 0.6) - mid) * 3));
+      const n = 2 + Math.round(3 * up + 1.4 * chance(x, y, 300 + d));
+      for (let k = 0; k < n; k++) {
+        const v = chance(x, y, 310 + d * 8 + k);
+        const along = (k + 0.2 + 0.6 * chance(x, y, 350 + d * 8 + k)) / n - 0.5;
+        const out = 0.46 + 0.1 * chance(x, y, 390 + d * 8 + k) - 0.16 * Math.max(0, Math.abs(along) - 0.25);
+        const s = (0.06 + 0.12 * v * v) * (1 + 0.9 * up);
+        this.add('rock', x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along), v * 6.28, s * 1.25, s, s * (1 + 0.8 * up), TONE.rock + v * 0.99);
+      }
+    }
+  }
   /** A boat at the shore, or two. */
   private afloat(r: number, x: number, y: number): void {
     const d = boatAt(this.o, r);
