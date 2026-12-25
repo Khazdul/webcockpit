@@ -34,6 +34,7 @@ uniform float uLevel;          // -1: the rooms as they are; else the soft grid,
 uniform float uShare;          // of this draw, 0..1
 uniform float uPx;             // device px a room
 uniform float uDpr;
+uniform float uInk;            // 1: a wash of ink on paper, not a light
 in vec2 vAt;
 out vec4 oColor;
 
@@ -66,6 +67,9 @@ vec4 ground(vec2 at) {
   return texelFetch(uSquares, ivec3(c, uGround), 0);
 }
 
+// As inks one could have had: earthier and darker than light.
+vec3 pigment(vec3 c) { return mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.82) * vec3(0.66, 0.6, 0.56); }
+
 vec4 near(vec2 at) {
   ivec2 c = ivec2(floor(at));
   vec2 f = fract(at);
@@ -90,6 +94,12 @@ vec4 near(vec2 at) {
   ivec2 way[4] = ivec2[4](ivec2(0, -1), ivec2(0, 1), ivec2(1, 0), ivec2(-1, 0));
   int who = on[here];
   for (int k = 0; k < 4; k++) if (raw(c + way[k], who) == 0.0) line = max(line, 1.0 - smoothstep(wide, wide + 1.0 / uPx, d[k]));
+  if (uInk > 0.5) {
+    // The colour gathers where the wash ends, and the pen has gone round it.
+    float pool = 0.0;
+    for (int k = 0; k < 4; k++) if (raw(c + way[k], who) == 0.0) pool = max(pool, 1.0 - smoothstep(0.0, 0.24, d[k]));
+    return vec4(pigment(col) * (1.0 - 0.3 * line), mix(0.36 + 0.2 * pool * pool, 0.9, line));
+  }
   float a = mix(0.52, 0.95, line);
   return vec4(mix(col, col * 0.35 + 0.65, line * 0.35), a);
 }
@@ -136,12 +146,14 @@ vec4 far(vec2 at) {
     c.a = max(c.a, inside[i] * own);
     from += part[i];
   }
+  if (uInk > 0.5) return vec4(pigment(mix(c.rgb, rim, edge)) * (1.0 - 0.3 * edge), max(c.a * 0.75, edge * 0.8));
   return vec4(mix(c.rgb, rim, edge), max(c.a, edge * 0.85));
 }
 
 ${UNSEEN_GLSL}
 void main() {
   vec2 at = vAt - uBox.xy;
+  if (uInk > 0.5) at += 0.028 * vec2(sin(vAt.y * 5.3 + 2.0 * sin(vAt.x * 1.9)), sin(vAt.x * 6.1 + 2.0 * sin(vAt.y * 2.3)));
   vec4 c = uGround >= 0 && uLevel < -1.5 ? ground(at) : uLevel < 0.0 ? near(at) : far(at);
   c.a *= uShare * (1.0 - unseen(vAt));
   if (c.a < 0.003) discard;

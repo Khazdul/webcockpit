@@ -541,7 +541,7 @@ void main() {
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
-      busy.round(p.x, p.y - lift, s * 0.36 + (q.you ? 18 : 0));
+      busy.round(p.x, p.y - lift, Math.max(s * 0.36 + (q.you ? 18 : 0), q.you && this.look.seal ? s * 0.64 : 0));
       if (q.you && this.valid(scene.room)) {
         // Its signs stand between the arrows, at the corners nearer the eye when one looks north.
         const [x, y, from] = [p.x, p.y - lift, s * 0.36 + 13];

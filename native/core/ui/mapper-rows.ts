@@ -104,7 +104,7 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
-  pale(p, style !== 'land', () => {
+  pale(p, style !== 'land' && style !== 'parchment', () => {
     const { y } = p;
     p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });
     p.y = y;

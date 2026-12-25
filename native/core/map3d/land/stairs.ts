@@ -228,7 +228,6 @@ layout(location = 3) in vec4 aI; // x, y, seed, made (+ 4: hidden, + 8: pale)
 layout(location = 4) in vec4 aJ; // where, the house it shows in, daylight, goes down
 uniform mat4 uView;
 uniform float uOpen; // the house one is in, or -1
-uniform float uDug;  // 1: one is in the rock
 ${glsl}
 out vec3 vP;
 out vec3 vL;
@@ -245,9 +244,10 @@ void main() {
   vAt = vec4(aI.xy, aJ.x, 0.0);
   vec3 p = vec3(aI.xy + aAt.xy * size, aAt.z * size * risen(aI.xy));
   // In the rock it is there when one is; under a roof only when one is under it.
-  if (aJ.x > 1.5) p.z = p.z * uDug - 0.4 * (1.0 - uDug);
+  float dug = dugOf(aJ.y);
+  if (aJ.x > 1.5) p.z = p.z * dug - 0.4 * (1.0 - dug);
   p.z += groundOf(p.xy).r;
-  if (aJ.y > 0.5 && abs(aJ.y - uOpen) > 0.5) p.z = -99.0;
+  if (aJ.x < 1.5 && aJ.y > 0.5 && abs(aJ.y - uOpen) > 0.5) p.z = -99.0;
   if (risen(aI.xy) <= 0.0) p.z = -99.0;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);

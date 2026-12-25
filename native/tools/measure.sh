@@ -10,8 +10,9 @@ if [ "$1" = wait ]; then
   while [ -e $mark ] && ! old; do sleep 1; done; exit 0
 fi
 me="$1 $$"; shift
-turn() { [ "$(date +%s)" -ge "$(cat $next 2>/dev/null || echo 0)" ]; }
-until turn && (set -C; echo "$me" > $mark) 2>/dev/null; do old && [ "$(cat $mark)" != "$me" ] && mv $mark "$mark.dead.$$" 2>/dev/null && rm -f "$mark.dead.$$"; sleep 1; done
+first() { local p; for p in $(pgrep -f '^[^ ]*bash [^ -][^ ]*measure\.sh '); do tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q 'measure\.sh wait' || ps -o etimes=,pid= -p "$p"; done | sort -k1,1nr -k2,2n | awk 'NR==1{print $2}'; }
+turn() { [ "$(date +%s)" -ge "$(cat $next 2>/dev/null || echo 0)" ] && [ ! -e $mark ] && [ "$(first)" = $$ ]; } # (Who has waited longest.)
+until turn && (set -C; echo "$me" > $mark) 2>/dev/null; do old && [ "$(cat $mark)" != "$me" ] && mv $mark "$mark.dead.$$" 2>/dev/null && rm -f "$mark.dead.$$"; sleep 1; done # (A dead mark is cleared by whoever waits.)
 since=$(date +%s)
 end() { local n=$(date +%s) d; [ "$(cat $mark 2>/dev/null)" = "$me" ] || return; d=$((n - since)); [ $d -lt 30 ] && d=30; [ $d -gt 75 ] && d=75; echo $((n + d)) > $next; rm -f $mark; }
 trap end EXIT
