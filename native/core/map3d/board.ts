@@ -17,8 +17,8 @@ import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import type { Camera } from './camera';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf } from './style';
-import { MATTERS } from './badges';
-import { LOOKS, sheetOf } from './symbols';
+import { FLAGS, MATTERS } from './badges';
+import { FROM, LOOKS, sheetOf } from './symbols';
 import { type World, roomOn } from './world';
 
 /** EXT_texture_filter_anisotropic, which both the browser and the app have. */
@@ -126,6 +126,7 @@ const CORD_STEPS = 18;
 /** Where along a cord its pieces meet: closer at its ends, where it bends. */
 const bend = (t: number): number => t - (0.75 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
 
+const DEATH = FLAGS.indexOf('deathtrap');
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -176,7 +177,9 @@ class Board implements Style {
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
   /** The rooms' signs are let into the pieces; its stairs and shafts are too small to be made out from afar. */
-  readonly look: Look = { signs: true, stairs: 34, plane: true, fit: true, signsAt: (cam, fog) => this.signsAt(cam, fog) };
+  readonly look: Look = { signs: true, stairs: 34, plane: true, fit: true, signsAt: (cam, fog) => this.signsAt(cam, fog), own: () => this.sheet };
+  /** The room whose signs stand round the token (symbols.ts), not on its piece. */
+  private mine = -1;
   private sheet: WebGLTexture | null = null;
   private gone = false;
   top = 1.2;
@@ -347,6 +350,7 @@ class Board implements Style {
     const o = this.world!;
     const { cam } = f;
     this.layer = f.layer;
+    this.mine = cam.scale >= FROM && f.scene.room !== null && o.map.z[f.scene.room] === f.layer ? f.scene.room : -1;
     const px = cam.scale * cam.dpr * (f.w / Math.max(1, cam.w * cam.dpr));
     const light = boardLight(f.light);
     this.weather.step(f.light, f.dt, f.still);
@@ -416,6 +420,7 @@ class Board implements Style {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
+    const own = this.mine < 0 ? [1e6, 1e6] as const : [o.map.x[this.mine]!, o.map.y[this.mine]!] as const;
     for (const [here, seen] of px > 5 ? shown : []) {
       use('shaft', seen);
       this.part(here, 'shaft', inView);
@@ -424,7 +429,7 @@ class Board implements Style {
         this.part(here, 'sign', inView);
       }
       if (this.sheet) {
-        use('inlay', seen).set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uWide', px / cam.dpr, MATTERS).tex('uSheet', 3, this.sheet);
+        use('inlay', seen).set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uWide', px / cam.dpr, MATTERS).set('uOwn', own[0], own[1]).tex('uSheet', 3, this.sheet);
         this.part(here, 'inlay', inView);
       }
       use('bead', seen);
@@ -516,9 +521,16 @@ class Board implements Style {
 
   /** Where the signs are, as board-shaders.ts' `inlay` has them. */
   private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<readonly [number, number, number]> {
+    yield* this.platesOf(this.layer, cam, fog);
+    // (Of the land round another layer only those that say one dies there.)
+    if (this.layer !== 0) yield* this.platesOf(0, cam, fog, true);
+  }
+  private *platesOf(z0: number, cam: Camera, fog: { at(x: number, y: number): number } | null, deadly = false): Generator<readonly [number, number, number]> {
     const px = cam.scale;
-    const here = this.stock.get(this.layer);
+    const here = this.stock.get(z0);
     if (px <= 9 || !here || !this.sheet) return;
+    const { map } = this.world!;
+    const [mx, my] = this.mine >= 0 && map.z[this.mine] === z0 ? [map.x[this.mine]!, map.y[this.mine]!] : [NaN, NaN];
     const { chunks, parts } = here.level;
     const { data, starts } = parts.inlay;
     const b = cam.bounds();
@@ -528,13 +540,13 @@ class Board implements Style {
       if (x1 < b.minX || x0 > b.maxX || y1 < b.minY || y0 > b.maxY) continue;
       for (let k = starts[i]! * PARTS.inlay; k < starts[i + 1]! * PARTS.inlay; k += PARTS.inlay) {
         const [x, y, z, , kind, u, v, half, cx, cy, which] = data.subarray(k, k + PARTS.inlay) as unknown as number[] as [number, number, number, number, number, number, number, number, number, number, number];
-        if (kind < 0 || x < b.minX - 1 || x > b.maxX || y < b.minY - 1 || y > b.maxY) continue;
+        if (kind < 0 || (x === mx && y === my) || (deadly && (kind !== DEATH || roomOn(this.world!, x, y, this.layer) >= 0)) || x < b.minX - 1 || x > b.maxX || y < b.minY - 1 || y > b.maxY) continue;
         if (which % 4 ? px < 28 : kind > MATTERS && px < 16) continue;
         if (fog && fog.at(x, y) <= 0.5) continue;
         const near = Math.max(smooth(25.5, 28, px), which > 3 ? smooth(16, 19, px) : 0);
         const p = cam.project(x + 0.5 + (cx - 0.5 + c * u - s * v) * near, y + 0.5 + (cy - 0.5 + s * u + c * v) * near, z);
         if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
-        yield [p.x, p.y, ((1 - near) * Math.min(0.31, Math.max(0.25, half * 1.25)) * Math.min(1.3, Math.max(1, 24 / px)) + near * half) * cam.scaleAt(p.d) * 0.9];
+        yield [p.x, p.y, ((1 - near) * Math.min(0.31, Math.max(0.25, half * 1.25)) * Math.min(1.3, Math.max(1, 24 / px)) + near * half) * cam.scaleAt(p.d) * (kind === DEATH ? 1 : 0.9) + (kind === DEATH ? 3 : 0)];
       }
     }
   }
