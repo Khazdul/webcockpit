@@ -82,3 +82,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 05:40 Ships, ferries, hives, keeps merged (5fec05a3, 545 tests). art-a has no more to do.
 - 05:43 Built 15eee0e3: all four maps right in the app after 9 s with load 15 (before: the Landscape was not). art-b, place, art-a, parchment finished. The last round begins an hour early: one reviewer on Board, Parchment, Flat, one who plays with the Landscape; lists by 06:45.
 - 05:59 Last round, first five for the three: Parchment's missing trails (2536 rooms), names over signs on the Board, notes in the wrong room, door names from afar, great names twice. All out. The sky behind the text merged (d496ee26). The speed track: Mirkwood turning in full screen near 60, was 50.
+- 06:00 Watch: nine at work, land waits for a number, load 4, 4.0 GB free, on mains. The speed track has written its notes (cde729ac).
