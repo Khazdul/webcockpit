@@ -66,9 +66,9 @@ export interface Lens {
   fit(v: View, you: { x: number; y: number; z: number }, targets: readonly { x: number; y: number; z: number }[], w: number, h: number): View;
 }
 
-/** The view goes to another place so slowly: a little way, and the longest that it goes over the land (`GLIDE_FAR` of the picture's longer side). Further off it fades over. */
+/** The view goes to another place so slowly: a little way, and the longest that it goes over the land: to what is in the picture (`GLIDE_FAR` of its sides). Further off it fades over. */
 const GLIDE_MS = [600, 900] as const;
-const GLIDE_FAR = 0.6;
+const GLIDE_FAR = 0.55;
 /** The camera of the map in 3D comes so much after. */
 const LAG_MS = 130;
 const FRAME_MS = 15;
@@ -286,7 +286,7 @@ export class MapGuide {
   private glide(to: View): number {
     const from = this.core.view;
     const s = Math.sqrt(pxPerRoom(to.zoom, to.layer) * pxPerRoom(from.zoom, to.layer));
-    const d = (Math.hypot(from.x - to.x, from.y - to.y) * s) / (GLIDE_FAR * Math.max(this.size.w, this.size.h));
+    const d = (Math.max(Math.abs(from.x - to.x) / this.size.w, Math.abs(from.y - to.y) / this.size.h) * s) / GLIDE_FAR;
     const near = d <= 1 && from.layer === to.layer;
     if (!near) this.over(from);
     // (What is there already only has its room lit.)
