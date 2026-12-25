@@ -21,6 +21,7 @@ ticks() { for f in /proc/$app/task/*; do echo "$(cut -d'(' -f2 "$f/stat" | cut -
 card() { cat /proc/$app/fdinfo/* 2> /dev/null | awk '/^drm-client-id/ {c = $2} /^drm-engine-render/ {n[c] = $2} END {for (k in n) s += n[k]; printf "%d", s / 1000}'; }
 look() {
   sleep 2; local a b g
+  kill -0 $app 2> /dev/null || echo 'the app is gone'
   g=$(card)
   ticks > "$t/a"; a=$(grep -c 'commit()' "$t/app.log"); sleep 10; ticks > "$t/b"; b=$(grep -c 'commit()' "$t/app.log"); g=$(($(card) - g))
   join "$t/a" "$t/b" | awk -v w="$1" -v p=$(((b - a))) -v g=$g '{d = ($3 - $2) / 10; s += d; if (d >= 0.3) l = l " " $1 " " d} END {printf "%-14s %5.1f %%, card %4.1f %%, %4.1f pictures a second  (%s )\n", w, s, g / 100000, p / 10, l}'

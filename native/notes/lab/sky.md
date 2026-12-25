@@ -32,6 +32,9 @@ the two others need the first, and that goes for its settings: `src/` is as it w
 - **Only balloons**: no sky engine is made, and the weather's thread is asleep between them (it is not even started before the first).
 - **Only the character**: the engine has one pass (`fewPasses`) and stands as if under a roof (`SkyState.bare`): no picture between the
   effects. When the weather is turned on the other passes are made, and what has begun goes on.
+- **Cost** (`weather-load.sh`, on mains, over the Flat map, which stands still; 10 s each, once): all off, only balloons between flights, after a flight, and
+  only the character's effects between them: the card 0.0 % in all four, no weather's thread to see. With a balloon in the air: the card 3.1 %,
+  34 pictures a second.
 - A balloon in the air stays there whatever is turned on or off, and goes with the game view.
 - `#weather off` is the first switch only, until `#weather` or until that switch is touched. A try, the demo and `#weather balloon`
   show themselves with everything off, and leave nothing.
