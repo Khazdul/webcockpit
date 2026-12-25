@@ -115,6 +115,12 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
   float dry = 1.0 - water, open = (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
   float soft = smoothstep(0.0, 0.29, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
+  // From within a cave: up to the foot of its rock, or a strip of lawn lies along it.
+  if (uOutside < 0.5 && k.b == 0) {
+    ivec2 to = ivec2(step(0.5, fract(p - uGrid.xy))) * 2 - 1, most = ivec2(uGrid.zw) - 1;
+    ivec3 by = ivec3(vec3(texelFetch(uCells, clamp(cell + ivec2(to.x, 0), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + ivec2(0, to.y), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + to, ivec2(0), most), 0).b) * 255.0 + 0.5);
+    if (any(greaterThan(by, ivec3(2)))) soft = 1.0;
+  }
   vec3 q = dulled(c, much * soft * dry);
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
