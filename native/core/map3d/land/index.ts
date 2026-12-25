@@ -35,6 +35,7 @@ import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
+import { floorAt } from './dusk/aloft';
 import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
@@ -609,6 +610,10 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
+    if (o && o.map.z[room]! > 0) {
+      const floor = floorAt(o, room);
+      return floor === null ? 0 : this.layer.rise(o.map.z[room]!, floor - heightAt(o, x, y));
+    }
     const ship = this.grown?.ship.get(room);
     if (ship && ship !== 'quay') return SHIP_UP[ship === 'deck' ? 1 : 0];
     if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
@@ -830,6 +835,8 @@ class Land implements Style {
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
     this.layer.draw(f, common);
+    const [layer, much] = this.layer.over;
+    if (layer) this.dusk.aloft(what, (p) => common(p).tex('uPaint', 4, b.paint), layer, much);
     f.cloth();
     this.connections.draw(f);
     f.ground();
