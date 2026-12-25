@@ -75,6 +75,8 @@ export class CompanyView {
       const box = { x: 0, y: at.top, w: at.w, h: at.h - at.top };
       // (All that takes the pointer on the map lies there already.)
       const taken = [...at.taken.filter((q): q is Rect => !!q), ...s.hots.map((q) => ({ x: q.x * cell.w, y: q.y * cell.h, w: q.w * cell.w, h: q.h * cell.h }))];
+      // (Over the plates: one that slides past it goes under.)
+      let sign: Scene['above'][number] | null = null;
       if (this.led) {
         const { name, color } = this.led;
         const h = ui.signHeight(k);
@@ -88,13 +90,14 @@ export class CompanyView {
         for (const q of [...taken].sort((a, b) => a.y - b.y)) if (r.x < q.x + q.w + 5 && r.x + w + 5 > q.x && r.y < q.y + q.h + 5 && r.y + h + 5 > q.y && q.y + q.h + 5 + h <= at.h) r.y = Math.round(q.y + q.h + 5);
         const over = s.over === 'mate-end';
         const quiet = this.state !== 'with';
-        s.above.push({ ...this.parts.get('following', `${text}|${w}|${color}|${quiet}|${over}|${ink}`, () => ui.following(k, w, text, color, quiet, over)), at: { x: r.x, y: r.y } });
+        sign = { ...this.parts.get('following', `${text}|${w}|${color}|${quiet}|${over}|${ink}`, () => ui.following(k, w, text, color, quiet, over)), at: { x: r.x, y: r.y } };
         const x = 2 * em;
         s.spot(r.x, r.y, w - x, h, 'mate-sign', quiet ? `${long}. The map goes back to you in a moment.` : `The map goes where ${name} goes, also while you walk.`);
         s.spot(r.x + w - x, r.y, x, h, 'mate-end', `Back to your character${at.key ? ` (${HOME_KEY})` : ''}`, () => this.env.follow(null));
         taken.push(r);
       }
       this.plates(s, k, ink, box, taken);
+      if (sign) s.above.push(sign);
     }
     if (CompanyView.over(s.over) && !s.hots.some((q) => q.name === s.over)) this.env.hush();
     this.parts.sweep();
