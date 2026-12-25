@@ -22,6 +22,8 @@ export interface FlatName {
   to: number;
   /** The least matters most. */
   rank: number;
+  /** It comes where another of the same name ends. */
+  next?: boolean;
 }
 
 const DARK: RGBA = [0.03, 0.035, 0.04, 1];
@@ -59,6 +61,7 @@ export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
       kind: 'sign',
       from: same ? same.to : town ? 5.5 : name === 'river' ? 8 : SIGNS_FROM,
       to: 1e9,
+      next: !!same,
       rank: town ? 10 : name === 'river' ? 100 : text.length > 24 ? 700 : name === 'mob' ? 400 : 500,
     });
   }
@@ -236,7 +239,8 @@ export class FlatNames {
       const had = this.seen.get(n);
       // (A little slack, so that one that has come stays while the scale trembles.)
       const from = n.kind === 'door' && s < DOORS_ALL && s >= DOORS_FROM * 0.97 && about(x, y) ? DOORS_FROM : n.from;
-      if (s < from * (had?.want ? 0.97 : 1) || s > n.to) continue;
+      // (A land's name has none: it comes where the greater one of the same land ends, and never beside it.)
+      if (s < from * (had?.want && n.kind !== 'land' && !n.next ? 0.97 : 1) || s >= n.to) continue;
       if (e.fog && e.fog.at(x, y) <= 0.55) continue;
       const w = this.of(fm, n);
       const d = e.dpr;
