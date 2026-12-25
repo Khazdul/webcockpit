@@ -40,6 +40,10 @@ fs.mkdirSync(out, { recursive: true });
 for (const { name, ...o } of shots) {
   try {
     console.log(name, JSON.stringify(await page.evaluate((v) => window.shot(v), o)));
+    if (o.lands) {
+      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await page.evaluate((v) => window.lands(v), o.sky ?? {})));
+      continue;
+    }
     if (o.zooms) {
       fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await page.evaluate(([v, z]) => window.zooms(v, z), [o, o.zooms])));
       continue;
