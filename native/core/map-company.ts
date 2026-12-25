@@ -71,6 +71,9 @@ export class Company {
   get on(): boolean {
     return this.led !== null;
   }
+  get room(): number | null {
+    return this.led?.room ?? null;
+  }
   private get members(): readonly SceneMember[] {
     return this.scene()?.members ?? this.core.tracker.current.members;
   }

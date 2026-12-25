@@ -138,6 +138,7 @@ const core = new MapWorkerCore({
       gl, assets, onChange, fog, style: tiles, styles: STYLES, drawing: appDrawing,
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
+      led: () => guide.company.room,
       mains: () => host.onMains(),
       shown: () => host.mapShown(),
       screen: () => host.mapScreen(),

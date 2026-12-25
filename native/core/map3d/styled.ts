@@ -52,6 +52,8 @@ export interface StyledHost {
   shown?(): boolean;
   /** When that was (as `now`; 0: not yet), and how many pictures a second the screen has (0: not known). */
   screen?(): readonly [number, number];
+  /** The room of one whom the view follows instead of the player. */
+  led?(): number | null;
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
   /** `auto` has come to another level; a level that was chosen is too much: a picture comes every so many ms (0: no more). */
@@ -382,9 +384,14 @@ export class StyledRenderer implements Renderer {
   /** It stands under the open sky in a room that MUME calls a building (open-sky.ts); which room that was asked of. */
   private open = false;
   private asked: readonly [World | null, number] = [null, -1];
+  /** The view is with another of the group: what the game says of the place is about the character's own. */
+  private elsewhere = false;
+  private get skyHere(): Readonly<SkyNow> {
+    return skyAt(this.elsewhere ? { ...this.sky, place: 'open' } : this.sky, this.rock, this.open);
+  }
   setSky(s: Readonly<SkyNow>): void {
     this.sky = s;
-    this.light.set(skyAt(s, this.rock, this.open));
+    this.light.set(this.skyHere);
     // (The sun creeps on with the land's own pictures, and has one a second when there are none: see `frame`.)
     this.crept = this.h.now();
     this.landAt = Math.min(this.landAt, this.crept + this.light.idle);
@@ -663,13 +670,15 @@ export class StyledRenderer implements Renderer {
     const { moving } = this;
     on = overlay.walk(this.scene, this.still ? 1 : go, cam.lift, stride) || on;
     on = this.tie(this.on!.name, dt) || on;
-    const at = this.scene.room;
+    // (The light is that of the place one looks at.)
+    const led = this.h.led?.() ?? null;
+    const at = led ?? this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);
     const open = this.asked[0] === world && this.asked[1] === at ? this.open : at !== null && underSky(world, at);
     this.asked = [world, at ?? -1];
-    if (rock !== this.rock || open !== this.open) {
-      [this.rock, this.open] = [rock, open];
-      light.set(skyAt(this.sky, rock, open));
+    if (rock !== this.rock || open !== this.open || (led !== null) !== this.elsewhere) {
+      [this.rock, this.open, this.elsewhere] = [rock, open, led !== null];
+      light.set(this.skyHere);
     }
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? this.second : (now - born) / 1000;
