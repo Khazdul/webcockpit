@@ -211,7 +211,8 @@ void main() {
   float press = 0.62 + 0.75 * n3.a; // how hard the pen is held
   vec4 fld = soft(uField, p + hand * 1.6);
   // (In the rain the washes run.)
-  vec4 wsh = soft(uWash, p + uSky.x * vec2(n2.r - 0.5, 0.35 + 0.9 * n2.g));
+  vec2 damp = uSky.x > 0.0 ? dampAt(p, u, smoothstep(0.55, 0.88, texture(uWash, (p - uGrid.xy) / uGrid.zw).a)) : vec2(0.0);
+  vec4 wsh = soft(uWash, p + (0.4 * uSky.x + damp.x) * vec2(n2.r - 0.5, 0.35 + 0.9 * n2.g));
 
   // Ink that has run: caves. Its edge follows the paper's fibres.
   float cv = fld.g + (n2.a - 0.5) * 0.24 + (n3.a - 0.5) * 0.14;
@@ -230,7 +231,8 @@ void main() {
 
   float ink = 0.0, red = 0.0, pale = 0.0;
   float near = smoothstep(9.0, 20.0, scale), mid = smoothstep(2.6, 7.0, scale);
-  float aa = dot1 * 0.75;
+  // (Where the sheet is damp the pen's lines have run a little.)
+  float aa = dot1 * 0.75 + u * 0.9 * damp.x;
 #define LINE(d, w) (1.0 - smoothstep((w) - aa, (w) + aa, abs(d)))
 
   if (room) {
@@ -316,7 +318,7 @@ void main() {
   // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
   float known = drawn(p + hand, 0.5 * n2.a + 0.5 * n3.a);
   ink *= known; red *= known; cave *= known;
-  sheet = rained(mix(bare, sheet, known), p, u);
+  sheet = rained(mix(bare, sheet, known), damp);
   float far = veil(gl_FragCoord.xy);
   sheet = veiled(sheet, far);
 
@@ -405,7 +407,7 @@ void main() {
   vec3 k = paper(vP.xy + vec2(0.0, vP.z), u) * 1.07;
   k *= 1.0 - 0.27 * t.b;
   k = mix(k, vec3(0.47, 0.12, 0.08), t.a * 0.62);
-  if (uSky.x > 0.01) k *= 1.0 - 0.17 * uSky.x;
+  if (uSky.x > 0.01) k *= 1.0 - 0.06 * uSky.x;
   if (uSky.y > 0.01) {
     // White on roofs, and along the upper edge of all that stands.
     vec2 up = vec2(0.0, -1.0 / ${ROWS}.0);
@@ -699,7 +701,7 @@ void main() {
       Math.max(cam.h, cam.w * 0.62) * 0.72 * bow.left * ratio, 0.38 + 0.03 * candle.much,
     ];
     const common = (p: Program): Program => (setFog(p.use(), f.fog), this.weather.set(p)).mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
-      .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.1 * light.wet + 0.1 * light.foggy, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
+      .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.07 * light.wet + 0.1 * light.foggy, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise);
 
     const at: number[] = [];

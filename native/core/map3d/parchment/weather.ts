@@ -47,33 +47,40 @@ export const WEATHER_GLSL = /* glsl */ `
 uniform vec4 uSky;   // wet, snow that lies, fog, lightning
 uniform vec2 uDrops; // how much falls, seconds
 const vec3 WHITE = vec3(0.90, 0.885, 0.84);
-// Drops on the sheet, in squares of w rooms: each spreads, dries from within and leaves its rim a while. x: damp, y: rim.
-vec2 drops(vec2 p, float w, float much) {
+// Drops on the sheet, in squares of w rooms, one in each at most, few of them large: each spreads, and dries slowly.
+float drop(vec2 p, float w, float much) {
   vec2 g = p / w, c = floor(g), f = g - c - 0.5;
   vec3 h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * vec3(43758.55, 22578.15, 19642.35));
-  float life = 13.0 + 9.0 * h.z, t = uDrops.y / life + h.x, n = floor(t);
+  float life = 17.0 + 12.0 * h.z, t = uDrops.y / life + h.x, n = floor(t);
   t = (t - n) * life;
   vec3 k = fract(h * 7.31 + n * vec3(0.618, 0.414, 0.732));
-  if (k.z > much) return vec2(0.0);
-  float R = (0.10 + 0.17 * k.x * k.x) * (1.0 - exp(-t * 0.9)) * (1.0 + 0.02 * t);
-  float r = length(f - (k.xy - 0.5) * 0.4) + (texture(uNoise, p / w * 0.21).r - 0.5) * 0.09;
-  float gone = smoothstep(life, life * 0.45, t), soft = 0.022;
-  float in1 = smoothstep(R + soft, R - soft, r);
-  return vec2(in1 * gone * mix(1.0, 0.35, smoothstep(1.0, life * 0.6, t)), smoothstep(0.03, 0.0, abs(r - R)) * gone * smoothstep(0.4, 3.0, t));
+  if (k.z > much) return 0.0;
+  float R = (0.10 + 0.34 * k.x * k.x * k.x) * (1.0 - 0.75 * exp(-t * 0.5));
+  float r = length((f - (k.xy - 0.5) * (0.86 - 2.0 * R)) * vec2(1.0, 0.85 + 0.3 * k.y));
+  return smoothstep(R * 1.25, R * 0.25, r) * smoothstep(0.0, 0.8, t) * smoothstep(life, life * 0.4, t);
 }
-// The sheet in the rain. u: rooms a CSS px.
-vec3 rained(vec3 c, vec2 p, float u) {
-  if (uSky.x < 0.01) return c;
+// How damp the sheet is: drops and what has soaked in are one, so they run together. x: how damp, y: where a bit of rim has dried.
+// u: rooms a CSS px; near: how near rooms are (there it is only damp: signs are read).
+vec2 dampAt(vec2 p, float u, float near) {
+  if (uSky.x < 0.01) return vec2(0.0);
   float s = log2(u * 24.0), k = fract(s), g = exp2(floor(s));
-  float damp = smoothstep(0.62 - 0.5 * uSky.x, 0.95 - 0.35 * uSky.x, mix(texture(uNoise, p / (g * 34.0)).a, texture(uNoise, p / (g * 68.0)).a, k));
-  vec2 d = vec2(0.0);
+  vec4 a = mix(texture(uNoise, p / (g * 34.0)), texture(uNoise, p / (g * 68.0)), k);
+  vec4 b = mix(texture(uNoise, p / (g * 9.0)), texture(uNoise, p / (g * 18.0)), k);
+  float field = 0.62 * a.a + 0.20 * (b.r - 0.5) + 0.10 * (b.a - 0.5);
   if (uDrops.x > 0.02) {
-    float much = 0.25 + 0.65 * uDrops.x;
-    d = drops(p, g * 4.6, much) * (1.0 - k) + drops(p, g * 9.2, much) * k;
-    d = max(d, drops(p + 71.3, g * 2.9, much) * (1.0 - k) + drops(p + 71.3, g * 5.8, much) * k);
+    float much = 0.25 + 0.5 * uDrops.x;
+    vec2 q = p + (b.rg - 0.5) * g * 1.4;
+    float d = drop(q, g * 8.5, much) * (1.0 - k) + drop(q, g * 17.0, much) * k;
+    d = max(d, 0.8 * (drop(q + 71.3, g * 4.7, much) * (1.0 - k) + drop(q + 71.3, g * 9.4, much) * k));
+    field += 0.36 * d * (1.0 - 0.7 * near);
   }
-  c *= mix(vec3(1.0), vec3(0.80, 0.775, 0.76), damp * uSky.x);
-  return c * (1.0 - vec3(0.15, 0.165, 0.17) * d.x - vec3(0.2, 0.24, 0.27) * d.y);
+  float at = 0.445 - 0.08 * uSky.x;
+  float rim = (1.0 - smoothstep(0.0, 0.022, abs(field - at - 0.02))) * smoothstep(0.52, 0.68, b.g) * (1.0 - near);
+  return vec2(smoothstep(at - 0.04, at + 0.12, field), rim) * (0.35 + 0.65 * uSky.x);
+}
+vec3 rained(vec3 c, vec2 damp) {
+  c *= 1.0 + 0.10 * uSky.x;
+  return c * (1.0 - vec3(0.215, 0.235, 0.24) * damp.x) * (1.0 - vec3(0.15, 0.18, 0.21) * damp.y);
 }
 // Body colour on the ground: laid on with a dry brush, much where nobody goes.
 vec3 snowed(vec3 c, vec2 p, float much, float grain, float cloud) {
