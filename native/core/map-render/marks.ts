@@ -18,15 +18,18 @@ export const VIOLET: readonly [number, number, number] = [0.78, 0.55, 1];
 const PALE: readonly [number, number, number] = [0.93, 0.86, 0.72];
 
 export const KIND = { BAR: 0, ARROW: 1, RING: 2, DOT: 3, FRAME: 4 } as const;
-/** Numbers a mark: its room (x, y, z); where in it; kind; how it is turned; colour and strength; from how many CSS px a room; 1: only on dark ground. */
+/** Numbers a mark: its room (x, y, z); where in it; kind; how it is turned; colour and strength; from how many CSS px a room; 1: only on a dark floor, 2: only where it is all but black. */
 export const EACH = 13;
 
 const D = [[0.5, 1], [0.5, 0], [1, 0.5], [0, 0.5]] as const;
+/** Indoors, tunnel, cavern: the tiles whose doors and stairs are lost in the dark. Out of doors the tiles are left as MMapper's users know them. */
+const ROOFED: ReadonlySet<number> = new Set([1, 13, 14]);
 /** The marks of a layer. */
 export function marksOf(map: MapData, z: number): Float32Array {
   const out: number[] = [];
   for (let r = 0; r < map.roomCount; r++) {
     if (map.z[r] !== z) continue;
+    const dim = ROOFED.has(map.terrain[r]!) ? 1 : 2;
     const put = (x: number, y: number, kind: number, turn: number, c: readonly number[], a: number, from: number, dark: number): void => void out.push(map.x[r]!, map.y[r]!, z, x, y, kind, turn, c[0]!, c[1]!, c[2]!, a, from, dark);
     for (let d = 0; d < 6; d++) {
       const slot = r * DIR_COUNT + d;
@@ -36,14 +39,14 @@ export function marksOf(map: MapData, z: number): Float32Array {
       if (d < 4) {
         const [x, y] = D[d]!;
         const side = d < 2 ? 0 : 1;
-        if (hidden) put(x, y, KIND.BAR, side, VIOLET, 1, 9, 0);
-        else if (door) put(x, y, KIND.BAR, side, PALE, 0.85, 14, 1);
+        if (hidden) put(x, y, KIND.BAR, side, VIOLET, 1, 14, 0);
+        else if (door) put(x, y, KIND.BAR, side, PALE, 0.85, 14, dim);
         // (Its walls: a hair within them, longer than a door.)
-        if (!(f & EXIT_FLAG.EXIT)) put(x, y, KIND.BAR, side + 2, PALE, 0.36, 18, 1);
+        if (!(f & EXIT_FLAG.EXIT)) put(x, y, KIND.BAR, side + 2, PALE, 0.36, 18, dim);
       } else if (f & EXIT_FLAG.EXIT) {
         const up = d === 4;
         const [x, y] = up ? [0.5, 0.8] : [0.5, 0.2];
-        put(x, y, KIND.ARROW, up ? 1 : -1, hidden ? VIOLET : PALE, 1, hidden ? 12 : 14, hidden ? 0 : 1);
+        put(x, y, KIND.ARROW, up ? 1 : -1, hidden ? VIOLET : PALE, 1, 14, hidden ? 0 : dim);
       }
     }
   }
@@ -78,7 +81,7 @@ flat out vec2 vKind;
 flat out vec4 vColor;
 void main() {
   float a = aColor.a * (aWhen.x > 0.0 ? smoothstep(aWhen.x, aWhen.x * 1.35, uPx.z) : 1.0);
-  if (a > 0.0 && aWhen.y > 0.5) a *= 1.0 - smoothstep(0.17, 0.27, light(aRoom.xy + 0.5));
+  if (a > 0.0 && aWhen.y > 0.5) a *= aWhen.y < 1.5 ? 1.0 - smoothstep(0.285, 0.33, light(aRoom.xy + 0.5)) : 1.0 - smoothstep(0.15, 0.2, light(aRoom.xy + 0.5));
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   if (a < 0.02) return;
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;

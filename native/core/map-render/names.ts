@@ -78,7 +78,7 @@ interface Written {
   t: number;
 }
 /** Larger than the map's letters by this, and what is between them (parts of the letters' height). */
-const LARGE = { realm: { size: 1.12, wide: 0.3 }, land: { size: 0.95, wide: 0.2 } } as const;
+const LARGE = { realm: { size: 1.36, wide: 0.24 }, land: { size: 1.12, wide: 0.17 } } as const;
 
 export function write(fm: FontMetrics, n: FlatName, light: boolean): Written {
   const v = new FontVerts();
@@ -101,8 +101,11 @@ export function write(fm: FontMetrics, n: FlatName, light: boolean): Written {
         x += measureText(fm, c) + gap;
       }
     };
-    const halo = withAlpha(light ? WHITE : DARK, 0.6);
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1.6], [0, 1.6], [-1.6, 0], [1.6, 0]] as const) layer(halo, dx * rim, dy * rim);
+    // A soft shade, and a firm rim in it: read on snow and black alike.
+    for (const [far, a, turn] of [[4.2, 0.11, 0.2], [2.8, 0.2, 0], [1.4, 0.75, 0]] as const) {
+      const halo = withAlpha(light ? WHITE : DARK, a);
+      for (let k = 0; k < 8; k++) layer(halo, Math.cos(k * 0.7854 + turn) * far * rim, Math.sin(k * 0.7854 + turn) * far * rim);
+    }
     layer(light ? DARK : CREAM, 0, 0);
   } else {
     // (On a light ground the plates are whole: white letters on a pale red are not read.)
@@ -229,7 +232,7 @@ export class FlatNames {
       const [l, r, t, b] = [X + w.l / d, X + w.r / d, Y - w.t / d, Y - w.b / d];
       const line = b - t + 1;
       const pad = n.kind === 'land' || n.kind === 'realm' ? 7 : 1;
-      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line] : [0, line * 0.5, -line * 0.5, line, -line];
+      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line] : [0, line * 0.5, -line * 0.5, line, -line, line * 1.7, -line * 1.7];
       const free = (on: Taken, up: number, air: number): boolean => on.free(l - pad - air, t - up - air, r + pad + air, b - up + air);
       const fits = (up: number, air: number): boolean => free(names, up, air) && free(people, up, air);
       let up: number | undefined;

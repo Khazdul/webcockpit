@@ -346,7 +346,11 @@ Object.assign(window, {
     let n = 0;
     do (r.render(view), await new Promise((f) => setTimeout(f, 4))); while (!r.settled && ++n < 9000);
     const { longest, all } = r.held;
-    if (o.over) {
+    if (o.over && o.style === 'flat') {
+      const at = [view.x + o.over[0], view.y + o.over[1]].map((q) => Math.floor(q));
+      r.point(map.x.findIndex((x, i) => x === at[0] && map.y[i] === at[1] && map.z[i] === view.layer));
+      for (let i = 0; i < 40; i++) (r.render(view), await new Promise((f) => setTimeout(f, 4)));
+    } else if (o.over) {
       const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
       r.projection?.roomAt(map, view, p.x, p.y);
     }

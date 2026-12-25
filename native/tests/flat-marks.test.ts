@@ -19,7 +19,7 @@ describe('the flat map\'s own marks', () => {
       for (let i = 0; i < d.length; i += EACH) {
         const is = Math.abs(d[i + 8]! - VIOLET[1]) < 1e-6;
         if (is) violet++;
-        expect(d[i + 12]).toBe(is ? 0 : 1);
+        expect(d[i + 12]! > 0).toBe(!is);
         expect(d[i + 5] === KIND.BAR || d[i + 5] === KIND.ARROW).toBe(true);
       }
     }

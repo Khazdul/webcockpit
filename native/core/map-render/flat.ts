@@ -9,7 +9,7 @@ import type { MapData } from '../../../src/map/model';
 import { type RGBA, isLightBackground, isTransparentBackground } from '../../../src/map/render/palette';
 import type { RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
-import type { View } from '../../../src/map/view';
+import { type View, pxPerRoom } from '../../../src/map/view';
 import { type Scene } from '../../../src/map/scene';
 import { type ConnectionShare, buildConnectionsOf } from '../../../src/map/render/connections';
 import type { TiesNow } from '../map3d/ties';
@@ -111,6 +111,11 @@ export class FlatMap extends WebGLMapRenderer {
     this.ways.texts = true;
     this.ways.above = 0.2;
     this.ways.corner = 58;
+  }
+  override render(view: View): void {
+    // (From afar the snow over a cave would outshine the cave.)
+    this.ways.land = 0.18 + 0.16 * Math.min(1, Math.max(0, (pxPerRoom(view.zoom, view.layer) - 8) / 20));
+    super.render(view);
   }
   /** Layers are lit that are not drawn yet. */
   get waits(): boolean {
