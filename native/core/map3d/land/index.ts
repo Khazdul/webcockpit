@@ -30,7 +30,7 @@ import { Dusk, FINE_SHADE, type View } from './dusk';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
-import { nearTrees } from './dusk/trees';
+import { DEEP, nearTrees, onHeart } from './dusk/trees';
 import { GLINT_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 
 const TILED = /* glsl */ `
@@ -117,7 +117,7 @@ void main() {
   float dug = ${how === 'drape' ? 'dugOf(aJ.w)' : '0.0'};
   vDug = dug;
   float up = risen(aI.xy);
-  vec3 at = aAt${how === 'stand' ? ' + (aPart == 1.0 ? aN * (0.12 * uFull) : vec3(0.0))' : ''};
+  vec3 at = aAt${how === 'stand' ? ` + (aPart == 1.0 ? aN * (${DEEP} * uFull) : vec3(0.0))` : ''};
   vec3 q = at * vec3(aI.w, aJ.xy) * uHow.y * by;
   q.z *= up;
   float c = cos(aI.z), s = sin(aI.z);
@@ -569,7 +569,7 @@ class Land implements Style {
       const { data, start } = yield* grown.slowly(kind);
       yield* this.dusk.shades(kind, data);
       yield;
-      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
+      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind] && onHeart(crowns[kind], s[0])));
       yield;
     }
     this.stairs.make(o, (w) => (grown.cave[w.room]! >= 0 ? grown.cave[w.room]! + 1 : grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
@@ -790,8 +790,8 @@ class Land implements Style {
 }
 let made: Shapes | null = null;
 /** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
-const LEAFY = 70;
-const LEAVES = 90;
+const LEAFY = 45;
+const LEAVES = 70;
 /** In how many beats water wants its next picture: there is none, it runs, it only stands. */
 const WATERS = [Infinity, 1, 2.5] as const;
 export const land: MakeStyle = (h) => new Land(h);

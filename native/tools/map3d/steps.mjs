@@ -13,7 +13,7 @@ const MEAN = 4, MOST = 9, BITS = 85;
 const AGAIN = 25;
 const [out, list] = process.argv.slice(2);
 const at = (name, where, sky = { sun: 0.45, day: 1 }) => ({ name, at: where, sky });
-const places = list ? JSON.parse(readFileSync(list, 'utf8')) : [at('bree', 'Prancing Pony'), at('hobbiton', [156, -66]), at('lorien', '#13999'), at('rivendell', [388, -20]), at('fornost', 'Fornost'), at('wood', [434, -138]),
+const places = list ? JSON.parse(readFileSync(list, 'utf8')) : [at('bree', 'Prancing Pony'), at('hobbiton', [156, -66]), at('lorien', '#13999'), at('rivendell', [388, -20]), at('fornost', 'Fornost'), at('wood', [530, -76]), at('pines', '#4846'),
   at('night', 'Prancing Pony', { sun: -1, day: 0, moon: 0.6 }), at('snow', 'Prancing Pony', { sun: 0.45, day: 1, weather: '*' }), at('moria', 'Chamber of Mazarbul', { place: 'cave' })];
 const zooms = [];
 for (let px = 210; px > 3; px /= 1.025) zooms.push(+px.toFixed(3));
