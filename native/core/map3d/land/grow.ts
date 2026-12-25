@@ -5,6 +5,8 @@
 // The rule of the map comes first: a room's middle and its ways out stay
 // open, and what hides nothing stands at its corners and closed sides.
 
+import { rifts } from './rift';
+import { terrainOf } from '../world';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
@@ -222,7 +224,11 @@ export class Grown {
     return this.o.earth[r] === MOUND && !this.ferries.has(r);
   }
   /** What the river goes on under: a bridge, a ferry, a pier. */
-  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r) || this.ship.has(r);
+  readonly over = (r: number): boolean => (this.bridges.has(r) && !this.gone(r)) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r) || this.ship.has(r);
+  /** No ground there, or a cleft (rift.ts): nothing grows. */
+  gone(r: number): boolean {
+    return r >= 0 && rifts(this.o)[r]! > 0;
+  }
   /** A house, or such a hole. */
   home(r: number): boolean {
     return !this.ferries.has(r) && !this.plunges.has(r) && !this.ship.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
@@ -255,7 +261,7 @@ export class Grown {
     const [x, y] = [o.x0 + i, o.y0 + j];
     if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
-    if (this.over(r)) return; // (dusk/place.ts)
+    if (this.over(r) || this.gone(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
     if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
@@ -527,10 +533,10 @@ export class Grown {
       const to = beside(o, r, d);
       const s = o.side[r * 4 + d]!;
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
-      if (this.over(r) || this.over(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
+      if (this.over(r) || this.over(to) || this.gone(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
       if ((s & 7) === SIDE.DOOR || (s & 7) === SIDE.HIDDEN || (to >= 0 && ((back & 7) === SIDE.DOOR || (back & 7) === SIDE.HIDDEN))) continue;
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
-      const [a, b] = [o.map.terrain[r]!, o.map.terrain[to]!];
+      const [a, b] = [terrainOf(o, r), terrainOf(o, to)];
       if (isWet(a) || isWet(b)) {
         // Stones in the stream.
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
