@@ -101,6 +101,11 @@ vec3 riftSeen(vec2 at, vec2 down, vec3 p) {
   // (Into a cleft little light comes.)
   float open = exp(-h * (narrow ? 3.6 : 1.25)), sunny = narrow ? 0.22 : 1.0;
   rock *= (1.0 + 0.45 * ledge) * (narrow ? 0.55 : 1.0);
+  // Snow lies on the ledges, and blows in on the walls near the edge; far down little of it comes.
+  if (uWeather.y > 0.005) {
+    float grain = tiled(q * 0.9).b;
+    rock = snowed(rock, grain, uWeather.y * exp(-h * (narrow ? 2.0 : 0.7)) * clamp(0.95 * smoothstep(0.1, 0.6, ledge + (s - 0.5) * 0.5) + 0.8 * smoothstep(0.46, 0.60, s * 0.6 + grain * 0.4) + 0.7 * exp(-h * 5.0), 0.0, 1.0));
+  }
   // The sun reaches down on the side over against it; (the air far down there is a little blue by day).
   return lit(rock * open, n, p, 1.0 - smoothstep(0.30 * sunny, 0.95 * sunny, h + (s - 0.5) * 0.3 * sunny), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
 }
