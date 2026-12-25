@@ -106,16 +106,6 @@ float lamplight(vec4 t, vec2 uv) {
   vec4 l = vec4(t.gb, texture(uHoused, uv).rg) * uHours;
   return max(max(l.x, l.y), max(l.z, l.w)) * uLamp;
 }
-// Sun with a softer edge than the land's own.
-float softSun(vec3 p, vec3 n) {
-  vec4 s = uSun * vec4(p + n * (0.016 + uShade * 1.4), 1.0);
-  vec3 q = s.xyz * 0.5 + 0.5;
-  if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
-  q.z -= 0.0005;
-  float e = clamp(0.017 / uShade, 0.9, 1.9) / 2048.0;
-  return (texture(uShadow, q + vec3(-e, -e * 0.4, 0.0)) + texture(uShadow, q + vec3(e * 0.4, -e, 0.0))
-    + texture(uShadow, q + vec3(e, e * 0.4, 0.0)) + texture(uShadow, q + vec3(-e * 0.4, e, 0.0))) * 0.2 + texture(uShadow, q) * 0.2;
-}
 `;
 
 /** Three ways to stand (uDrape): as one piece on the ground at its anchor, every point on the ground under it, or at a height of its own. */
@@ -324,7 +314,7 @@ void main() {
     bool roof = k == ${M.ROOF} || k == ${M.TURF} || k == ${M.HAY} || k == ${M.CLOTH};
     a = roof ? whiteRoof(a, flat_, grain, vAo.w * 2.5, 0.95 * out_) : whitened(a, flat_, grain, 0.95 * out_);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);
-    float sh = softSun(vP, flat_) * cloudy(vP.xy);
+    float sh = sunAt(vP, flat_) * cloudy(vP.xy);
     float open = ao * (1.0 - 0.55 * t.r * low * (1.0 - abs(flat_.z)));
     vec3 col = lit(a, n, vP, sh * mix(0.7, 1.0, ao), open * open * 0.4 + open * 0.6);
     if (out_ > 0.0) col += flashed(a, n, vP) * mix(0.5, 1.0, ao);

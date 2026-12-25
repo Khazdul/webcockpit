@@ -290,7 +290,7 @@ void main() {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
     // (The trees are low round the character, and so are their shadows.)
-    float sh = mix(1.0, NEAR && uPx > 90.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
+    float sh = mix(1.0, sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     // (In a wood the sun comes down in flecks between the leaves.)
     if (NEAR && k.r == 4) sh = max(sh, 0.75 * smoothstep(0.56, 0.74, d3.b * 0.55 + d2.b * 0.45) * smoothstep(0.05, 0.3, t.r) * cloudy(vP.xy) * near);
     float ao = g.a * (1.0 - 0.86 * t.r);
