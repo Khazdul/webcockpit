@@ -37,15 +37,18 @@ export interface Level {
   grass: number;
   grassy: number;
   falling: number;
+  /** Places with fireflies, or moths round a lamp, in the picture at once; whether fireflies throw a little light on the ground (else they are fewer at each place, too). */
+  flies: number;
+  pools: boolean;
 }
 
 /** The woods' part of each row. */
 const WOODS = {
-  low: { woods: 0.75, leafy: 78, leaves: 130, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  medium: { woods: 1, leafy: 72, leaves: 106, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  high: { woods: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  max: { woods: 1, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
-  extreme: { woods: 1, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
+  low: { woods: 0.75, leafy: 78, leaves: 130, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0, flies: 6, pools: false },
+  medium: { woods: 1, leafy: 72, leaves: 106, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0, flies: 11, pools: true },
+  high: { woods: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0, flies: 14, pools: true },
+  max: { woods: 1, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1, flies: 18, pools: true },
+  extreme: { woods: 1, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3, flies: 22, pools: true },
 } as const;
 
 export const LEVEL: Readonly<Record<LevelName, Readonly<Level>>> = {

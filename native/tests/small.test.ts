@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { CLOTHES, FLOCKS, LEAVES, PIGEON, PIGEONS, SPARKS, flockAt, hangs, pigeonAt, pigeonsFrom, washing, weathercock } from '../core/map3d/land/small';
+import { company } from '../core/map3d/land/live';
 import { ridgeOf } from '../core/map3d/land/dusk/index';
 import { homeModel } from '../core/map3d/land/dusk/houses';
 
@@ -59,4 +60,15 @@ it('asks for no picture of its own', () => {
   expect(live).toContain('if (!now.asks) return flies || Infinity;');
   expect(live).toMatch(/what === Puff\.LEAF \|\| what === Puff\.SMITH\) along\+\+;/);
   expect(live).toMatch(/Thing\.WASH \|\| s\[i\] === Thing\.COCK\) stands = true;/);
+});
+
+it('lets fireflies keep company: some together, many where it is good, seldom one alone', () => {
+  const lots = Array.from({ length: 1000 }, (_, i) => i / 1000);
+  const usual = lots.map((l) => company(l, false, false));
+  expect(usual.filter((n) => n === 1).length).toBeLessThan(50);
+  expect(new Set(usual)).toEqual(new Set([1, 5, 6, 7, 8, 9]));
+  const good = lots.map((l) => company(l, true, false));
+  expect(Math.max(...good)).toBe(16);
+  expect(good.filter((n) => n > 10).length).toBeGreaterThan(400);
+  expect(new Set(lots.map((l) => company(l, true, true)))).toEqual(new Set([2, 3, 4]));
 });
