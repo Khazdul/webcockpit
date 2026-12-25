@@ -94,6 +94,8 @@ float here(vec2 c) {
   vec2 k = (c + 0.5 - uHereAt.xy) / max(uHereAt.zw, vec2(1.0));
   return uHereAt.z == 0.0 || k.x < 0.0 || k.y < 0.0 || k.x > 1.0 || k.y > 1.0 ? 0.0 : texture(uHere, k).r;
 }`;
+/** The ink of a room one has come into is wet so long, s. */
+const DRIES = 1.8;
 /** How long one scale's drawings take to give way to the next one's, s. */
 const TURN = 0.3;
 
@@ -134,6 +136,8 @@ class Parchment implements Style {
   /** The house one is in: its rooms, and where they lie. */
   private here: { layer: number; rooms: Set<number>; tex: WebGLTexture; at: [number, number, number, number] } | null = null;
   private outside = 1;
+  /** The room one is in, since when, and the one before with what the seal left there. */
+  private step = { x: 1e9, y: 0, wx: 0, wy: 0, wax: 0, age: 9 };
   /** How far the land without rooms is only sketched (Frame.grey). */
   private grey = 1;
   private readonly page: Mesh;
@@ -183,6 +187,7 @@ uniform highp sampler2D uCells;
 uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
 uniform float uDpr, uLines;
+uniform vec3 uStep, uWas;                   // the room just entered and how wet its ink is; the one before, and how much wax is left there
 ${PAPER_GLSL}
 ${UNSEEN_GLSL}
 ${HERE_GLSL}
@@ -414,6 +419,12 @@ void main() {
     ink = max(ink * (1.0 - on), there * max(more * on, LINE(e, max(over == 1u ? 0.013 : 0.02, u * 0.6)) * press));
   }
   ink = max(ink, wall);
+  // Where one stood last the seal has left a little of its wax.
+  if (uWas.z > 0.0) {
+    float r = length(p - uWas.xy - 0.5);
+    red = max(red, uWas.z * near * LINE(r - 0.33 - 0.03 * n2.r, 0.022 + 0.03 * n3.g) * smoothstep(0.42, 0.62, n3.a + 0.35 * n3.r));
+  }
+  float wetInk = uStep.z > 0.0 && c == uStep.xy ? uStep.z * near * max(ink, red) : 0.0;
 
   // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
   float known = drawn(p + hand, 0.5 * n2.a + 0.5 * n3.a);
@@ -449,6 +460,8 @@ void main() {
   k = mix(k, RED * (1.0 - 0.2 * uCandle.z), inked(red) * 0.88 * (1.0 - cave));
   k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
   k = mix(k, vec3(0.78, 0.36, 0.2), clamp(red, 0.0, 1.0) * 0.85 * cave);
+  // It shines before it has dried.
+  k = mix(k, vec3(0.86, 0.72, 0.52), wetInk * known * 0.75 * smoothstep(0.48, 0.66, 0.6 * n3.r + 0.4 * texture(uNoise, p * 0.9 + 0.3).g + 0.12 * uStep.z));
   k *= shade * bend;
   k = mix(k, k * 1.16 + 0.018, worn * 0.6);
   k *= 1.0 - 0.3 * max(cut.x, cut.y);
@@ -893,9 +906,17 @@ void main() {
       .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.07 * light.wet + 0.1 * light.foggy, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise).tex('uHere', 6, here?.tex ?? null).set('uHereAt', ...(here?.at ?? ([0, 0, 0, 0] as const)));
 
+    const step = this.step;
+    if (f.you) {
+      const [x, y] = [Math.floor(f.you[0]), Math.floor(f.you[1])];
+      if (x !== step.x || y !== step.y) this.step = step.x < 1e8 ? { x, y, wx: step.x, wy: step.y, wax: light.live > 0 ? 0.42 : 0, age: 0 } : { ...step, x, y };
+      else step.age += f.dt;
+    }
+    const wetness = f.still || light.live === 0 ? 0 : Math.max(0, 1 - this.step.age / DRIES);
+
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
-    common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0);
+    common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0);
     this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at)).draw();
 
     gl.enable(gl.BLEND);
@@ -955,7 +976,7 @@ void main() {
     f.cloth();
     this.connections.draw(f);
     f.ground();
-    return age < 1.9 || this.turned < 1 || this.grey !== greyTo ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
+    return age < 1.9 || this.turned < 1 || this.grey !== greyTo || wetness > 0 ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {
     const [one, two] = this.spots;
