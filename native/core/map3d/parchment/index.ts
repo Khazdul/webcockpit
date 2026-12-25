@@ -22,7 +22,7 @@ import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { OVER, crossingsOf } from './crossing';
 import { isFlet } from '../land/dusk/folk';
-import { trailsOf } from './ways';
+import { ACT, actOf, trailsOf } from './ways';
 import { MARK as GULF, PERIL, perils } from '../land/peril';
 import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
@@ -117,6 +117,8 @@ const TURN = 0.3;
 interface Floor {
   room: Int32Array;
   cells: WebGLTexture;
+  /** Of each cell, what its four exits do (ways.ts ACT). */
+  acts: WebGLTexture;
   field: WebGLTexture;
   wash: WebGLTexture;
   rock: Uint8Array;
@@ -210,6 +212,7 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform highp sampler2D uCells;
+uniform sampler2D uActs;
 uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
 uniform float uDpr, uLines, uMid, uAlpha;   // -, the grid, CSS px a room in the middle of the picture (roads are one kind in all of it), how much of it is seen
@@ -513,6 +516,33 @@ void main() {
     sheet = mix(sheet, uSky.y > 0.0 ? mix(land, vec3(0.8, 0.79, 0.76), 0.6 * uSky.y) : land, on);
     if (is > 0u) dark = mix(dark, vec3(0.27, 0.205, 0.15), on), glow *= 1.0 - on;
     ink = max(ink * (1.0 - on), there * max(more * on, LINE(e, max(over == 1u ? 0.013 : 0.02, u * 0.6)) * press));
+  }
+  // What an exit does, in the room it leads out of: rungs to climb, a brink with strokes down, thorns that hurt, rings
+  // for what is not to be trusted. And an arrow the way the river takes one.
+  if (room && !below && scale > 15.0) {
+    uvec4 act = uvec4(texelFetch(uActs, ivec2(c - uGrid.xy), 0) * 255.0 + 0.5);
+    if (act != uvec4(0u)) {
+      float there = smoothstep(15.0, 23.0, scale);
+      vec4 d = vec4(1.0 - f.y, f.y, 1.0 - f.x, f.x);
+      for (int i = 0; i < 4; i++) {
+        uint is1 = act[i] & 7u;
+        float a = (i < 2 ? f.x : f.y) - 0.5, e = d[i];
+        if (is1 > 0u && e < 0.24 && abs(a) < 0.36) {
+          float w = max(0.014, u * 0.5), k = a * 10.0, b = (fract(k) - 0.5) / 10.0, on = step(abs(a), 0.3), n = floor(k);
+          if (is1 == ${ACT.CLIMB}u) ink = max(ink, there * 0.66 * on * LINE(b, w * 0.8) * step(0.05, e) * step(e, 0.17));
+          else if (is1 == ${ACT.FALL}u) red = max(red, there * max(LINE(e - 0.055, w) * on, on * LINE(b, w * 0.8) * step(0.055, e) * step(e, mod(n, 2.0) == 0.0 ? 0.2 : 0.13)));
+          else if (is1 == ${ACT.HARM}u) red = max(red, there * on * step(0.045, e) * (1.0 - smoothstep(-aa, aa, abs((fract(a * 5.0) - 0.5) / 5.0) - 0.07 * (1.0 - (e - 0.045) / 0.15))) * step(e, 0.2));
+          else ink = max(ink, there * on * 0.8 * LINE(length(vec2((fract(a * 7.0 + 0.5) - 0.5) / 7.0, e - 0.1)) - 0.036, w * 0.7));
+        }
+        if ((act[i] & ${ACT.CURRENT}u) != 0u && abs(a) < 0.17) {
+          float to = 0.5 - e; // from the middle of the room to that side
+          float line = LINE(a + 0.012 * sin(to * 14.0), max(0.02, u * 0.7)) * step(-0.12, to) * step(to, 0.4);
+          float head = LINE(abs(a) - 0.7 * (0.43 - to), max(0.02, u * 0.7)) * step(0.23, to) * step(to, 0.45);
+          // (The strokes on the water give way to it.)
+          ink = max(ink * (1.0 - 0.8 * there * step(-0.15, to) * (1.0 - smoothstep(0.1, 0.17, abs(a)))), there * max(line, head));
+        }
+      }
+    }
   }
   ink = max(ink, wall);
   // Where one stood last the seal has left a little of its wax.
@@ -950,6 +980,8 @@ void main() {
     yield;
     const field = new Uint8Array(size * 4);
     yield;
+    const acts = new Uint8Array(size * 4);
+    yield;
     const wash = new Uint8Array(size * 4);
     yield;
     const falls = perils(o);
@@ -989,6 +1021,7 @@ void main() {
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]!;
         const what = s & 7;
+        acts[c * 4 + d] = actOf(o, r, d);
         sides |= (what === SIDE.WALL ? 1 : what === SIDE.DOOR ? 2 : what === SIDE.HIDDEN ? 3 : 0) << (d * 2);
         if (what !== SIDE.WALL && s & NEXT) {
           open |= 1 << d;
@@ -1017,7 +1050,9 @@ void main() {
     yield;
     const b = put(field, gl.LINEAR);
     yield;
-    this.floors.set(z, { cells: a, field: b, wash: put(wash, gl.LINEAR), room, rock, signs });
+    const e = put(acts, gl.NEAREST);
+    yield;
+    this.floors.set(z, { cells: a, acts: e, field: b, wash: put(wash, gl.LINEAR), room, rock, signs });
     yield;
   }
   // --------------------------------------------------------------------- the frame
@@ -1093,7 +1128,7 @@ void main() {
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
     const sheet = this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at));
-    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
+    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uActs', 5, floor.acts).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
     ground(before ?? floor, 1);
     sheet.draw();
     gl.enable(gl.BLEND);

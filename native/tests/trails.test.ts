@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
-import { offTrail, trailsOf } from '../core/map3d/parchment/ways';
+import { ACT, actOf, offTrail, trailsOf } from '../core/map3d/parchment/ways';
 import { NEXT, SIDE, T, type World, worldOf } from '../core/map3d/world';
 
 let o: World;
@@ -28,6 +28,14 @@ describe('trails', () => {
       const to = o.map.outTo[o.map.outStart[r * 7 + d]!]!;
       if (o.map.terrain[to] !== T.ROAD && (o.side[to * 4 + (d ^ 1)]! & 7) !== SIDE.WALL) expect(t[to]! >> (d ^ 1) & 1).toBe(1);
     }
+  });
+  it('stand beside what an exit does: thorns, falls, climbs and the current', () => {
+    const n = new Map<number, number>();
+    for (let r = 0; r < o.map.roomCount; r++) for (let d = 0; d < 4; d++) {
+      const a = actOf(o, r, d);
+      for (const k of [a & 7, a & ACT.CURRENT]) if (k) n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    for (const k of Object.values(ACT)) expect(n.get(k)).toBeGreaterThan(5);
   });
   it('tell how far a place is from them', () => {
     expect(offTrail(0, 0.5, 0.5)).toBe(9);

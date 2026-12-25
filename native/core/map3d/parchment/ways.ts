@@ -1,5 +1,6 @@
 // Where the map says that a road goes on though the ground is another: trails
-// through the wild, streets, a pass. By the exits, from room to room. Pure.
+// through the wild, streets, a pass. By the exits, from room to room. And what
+// an exit does to who goes there, and where a river takes one. Pure.
 
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { NEXT, SIDE, T, type World } from '../world';
@@ -33,4 +34,16 @@ export function offTrail(way: number, x: number, y: number): number {
     far = Math.min(far, Math.hypot(a - t * u, b - t * v));
   }
   return far;
+}
+
+/** An exit that hurts, drops one or lets nobody flee: up and down it is told by the stairs' ink. (On the map of 2026 the last is one exit only, and goes up.) */
+export const DIRE = EXIT_FLAG.NO_FLEE | EXIT_FLAG.DAMAGE | EXIT_FLAG.FALL;
+/** What an exit does; CURRENT may be added to any. */
+export const ACT = { CLIMB: 1, FALL: 2, HARM: 3, ODD: 4, CURRENT: 8 } as const;
+/** What the way out of a room to a side (0 north, 1 south, 2 east, 3 west) does (ACT), 0: nothing of note. */
+export function actOf(o: World, r: number, d: number): number {
+  const f = o.map.exitFlags[r * DIR_COUNT + d]!;
+  if (!(f & EXIT_FLAG.EXIT)) return 0;
+  const is = f & EXIT_FLAG.DAMAGE ? ACT.HARM : f & EXIT_FLAG.FALL ? ACT.FALL : f & (EXIT_FLAG.RANDOM | EXIT_FLAG.SPECIAL) ? ACT.ODD : f & EXIT_FLAG.CLIMB ? ACT.CLIMB : 0;
+  return is | (f & EXIT_FLAG.FLOW ? ACT.CURRENT : 0);
 }
