@@ -23,8 +23,9 @@ float puddle(vec2 p, float grain, float flat_, float much) {
   if (uWeather.x <= 0.05 || uPx < 16.0 || flat_ <= 0.0) return 0.0;
   // (Without the noise's finest: water has a smooth edge.)
   float n = textureLod(uNoise, p * 0.31 + 0.13, 3.2).a * 0.52 + textureLod(uNoise, p * 0.67, 3.0).b * 0.44 + grain * 0.04;
-  float t = 0.83 - 0.10 * uWeather.x - 0.09 * much;
-  return smoothstep(t, t + 0.06, n) * flat_ * smoothstep(0.05, 0.4, uWeather.x);
+  // (From some way off it has no edge to speak of: a place that is wetter.)
+  float t = 0.83 - 0.10 * uWeather.x - 0.09 * much, soft = mix(0.17, 0.06, smoothstep(50.0, 130.0, uPx));
+  return smoothstep(t, t + soft, n) * mix(0.45, 1.0, smoothstep(40.0, 130.0, uPx)) * flat_ * smoothstep(0.05, 0.4, uWeather.x);
 }
 // (uNoise itself: a chosen level of it.)
 // The sky in what is wet. pool: 0 damp .. 1 a puddle. rough: how the ground is under it.
@@ -80,17 +81,50 @@ vec3 inValley(vec3 c, vec3 p) {
 }
 `;
 
-/** For the water: the moon's road, and stars where it is still. Wants WEATHER_GLSL; n: the water's slope, still: 0..1. */
+/** Glints that lie along the water's ripples: thin, soft, still where the water is. Wants TILED. */
+export const GLINT_GLSL = /* glsl */ `
+// to: where the light is (flat, unit): the crests that face it shine, so the lines lie across the way to it. much: how many of them shine (0..1).
+float glints(vec2 p, vec2 to, float t, float much) {
+  float s = 0.0, all = 0.0;
+  // (Six ways a ripple can lie, still in the land: nothing turns when the view does. The one or two that face the light are looked at.)
+  float k = atan(to.y, to.x) / 0.5236, k0 = floor(k);
+  for (float i = 0.0; i < 2.0; i++) {
+    float w = i < 0.5 ? 1.0 - (k - k0) : k - k0;
+    w = smoothstep(0.15, 0.85, w);
+    if (w <= 0.0) continue;
+    float turn = mod(k0 + i, 6.0) * 0.5236;
+    vec2 a = vec2(cos(turn), sin(turn));
+    vec2 q = vec2(dot(p, vec2(-a.y, a.x)) * 0.17, dot(p, a) * 2.1) + turn;
+    s += w * (tiled(q + vec2(0.0, t * 0.011)).b * 0.6 + tiled(q * vec2(1.7, 1.45) + vec2(0.37, -t * 0.014)).a * 0.4);
+    all += w;
+  }
+  s += (tiled(p * 0.19).a - 0.5) * 0.22 * all; // (more of them here, fewer there)
+  float at = 0.76 - 0.24 * much;
+  return smoothstep(at, at + 0.26, s / all);
+}
+`;
+
+/** For the water: the moon's road, and stars where it is still. Wants WEATHER_GLSL and GLINT_GLSL; n: the water's slope, still: 0..1. */
 export const NIGHT_WATER_GLSL = /* glsl */ `
 uniform vec3 uMoon;
+uniform float uRoad; // the moon's light: 0 when it is down or new
 vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
   if (uWeather.z <= 0.01) return vec3(0.0);
-  // The moon hangs before the eye (it stands behind it, by the shadows): a road in the water towards it, long and
-  // narrow, that breaks up in the waves.
-  vec3 h = normalize(uMoon + v);
-  vec2 off = vec2(dot(h.xy, vec2(uMoon.y, -uMoon.x)), dot(h.xy, uMoon.xy)) / max(0.1, length(uMoon.xy)) + n.xy * vec2(0.26, 0.8);
-  float road = exp(-off.x * off.x * 11000.0 - off.y * off.y * 60.0) * 1.25 + exp(-off.x * off.x * 700.0 - off.y * off.y * 30.0) * 0.09;
-  vec3 c = uSunCol * road * 0.68;
+  vec3 c = vec3(0.0);
+  if (uRoad > 0.01) {
+    // The moon hangs before the eye (it stands behind it, by the shadows): a road in the water towards it, of thin
+    // glints along the ripples, that thins out to the sides and is narrower from high up. Never a surface of its own.
+    vec3 h = normalize(uMoon + v);
+    vec2 to = normalize(uMoon.xy);
+    vec2 off = vec2(dot(h.xy, vec2(to.y, -to.x)), dot(h.xy, to));
+    float wide = mix(0.030, 0.052, smoothstep(10.0, 90.0, uPx));
+    float in_ = exp(-off.x * off.x / (wide * wide) - off.y * off.y * 9.0);
+    if (in_ > 0.01) {
+      float near = smoothstep(16.0, 48.0, uPx);
+      float line = near > 0.0 ? glints(p.xy + n.xy * 0.03, to, uWeather.w, in_) : 0.0;
+      c += vec3(0.42, 0.55, 0.80) * uRoad * in_ * mix(0.07, 0.40 * line + 0.03, near);
+    }
+  }
   if (uPx > 26.0) {
     // The stars hang far under the water: they keep their places as the eye moves, and tremble.
     vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));

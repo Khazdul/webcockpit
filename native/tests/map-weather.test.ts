@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOON, lightOf } from '../core/map3d/light';
+import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { valley } from '../core/map3d/land/weather';
 import { hollows } from '../core/map3d/land/weather/hollows';
 import { Fall, Weather, flashAt } from '../core/map3d/land/weather/state';
@@ -115,5 +115,47 @@ describe('the weather on the Landscape', () => {
     expect(at(20)).toBeGreaterThan(0.3); // the valley: over its floor
     expect(at(36)).toBeCloseTo(1.5, 1); // the plain: at the ground
     expect(at(5)).toBeGreaterThan(1.6); // the river
+  });
+});
+
+describe('the light between day and night', () => {
+  const night = { sun: -1, day: 0, late: 0.4 };
+  it('has a road of the moon only for a moon that is up, and by how full it is', () => {
+    expect(sky({ ...night, moon: 0 }).moon).toBe(0);
+    expect(sky({ ...night, moon: 0.5 }).moon).toBe(0.5);
+    // (At dusk the low light is the sun's.)
+    expect(sky({ sun: 1, day: 0.1, moon: 1 }).moon).toBe(0);
+  });
+  it('is pale, with faint shadows, in dense fog', () => {
+    const [clear, fog] = [sky({}), sky({ fog: '=' })];
+    const warm = (l: typeof clear) => l.sun[0] / l.sun[2];
+    expect(fog.sun[1]).toBeLessThan(0.45 * clear.sun[1]);
+    expect(warm(fog) - 1).toBeLessThan(0.4 * (warm(clear) - 1));
+    expect(fog.sky[1]).toBeGreaterThan(clear.sky[1]);
+  });
+  it('has no light left from the sun when the night takes over, and none at first when the day comes', () => {
+    expect(Math.max(...sky({ sun: 1, day: 0.02 }).sun)).toBeLessThan(0.05);
+    expect(Math.max(...sky({ sun: 0, day: 0.06 }).sun)).toBeLessThan(0.2);
+  });
+  it.each([
+    ['sunrise', { ...night, moon: 1, moonU: 0.9 }, { sun: 0, day: 0.3 }],
+    ['sunset', { sun: 1, day: 0.3 }, { ...night, moon: 1, moonU: 0.1 }],
+  ])('turns no shadow round at %s: the light goes out before it comes from the other side', (_, from, to) => {
+    const l = new LightNow();
+    l.set({ ...NOON, ...from });
+    l.set({ ...NOON, ...to });
+    const end = sky(to);
+    let steps = 0;
+    let was = [...l.now.dir];
+    for (let more = true; more && steps < 1000; steps++) {
+      const lit = Math.max(...l.now.sun);
+      more = l.step(1 / 60);
+      const turned = was[0]! * l.now.dir[0] + was[1]! * l.now.dir[1] + was[2]! * l.now.dir[2];
+      if (turned < 0.99) expect(lit).toBeLessThan(0.05);
+      was = [...l.now.dir];
+    }
+    expect(steps / 60).toBeLessThan(4);
+    l.now.dir.forEach((x, i) => expect(x).toBeCloseTo(end.dir[i]!));
+    l.now.sun.forEach((x, i) => expect(x).toBeCloseTo(end.sun[i]!));
   });
 });

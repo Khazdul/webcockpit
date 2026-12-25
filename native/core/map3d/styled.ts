@@ -27,7 +27,7 @@ import { type Slow, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
 import { type Ties, TiesNow } from './ties';
-import { type World, LAYER_STEP, heightAt, inRock, roomOn, worldSlowly } from './world';
+import { type World, heightAt, inRock, roomOn, worldSlowly } from './world';
 
 /** So many dots at most are drawn in 3D. */
 const FULL = 4.4e6;
@@ -60,8 +60,6 @@ interface Side {
   /** The map's layers lie on this cloth. */
   drape: Drape | null;
   ground: (x: number, y: number) => number;
-  /** How far a layer is over the one below: none on a style's own ground, where all lie in one plane. */
-  step: number;
   born: number;
 }
 
@@ -91,7 +89,6 @@ export class StyledRenderer implements Renderer {
   private scene: Scene = EMPTY_SCENE;
   private src: TokenImageSource | null = null;
   private last = -Infinity;
-  private assets: AssetResolver;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
@@ -129,7 +126,6 @@ export class StyledRenderer implements Renderer {
   constructor(host: StyledHost) {
     const h = (this.h = { ...host, onChange: () => ((this.stale = true), host.onChange()) });
     this.ask = host.onChange;
-    this.assets = h.assets;
     this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
     const { fog } = h;
     // (The way, the pins and the room pointed at are seen through the fog.)
@@ -192,7 +188,7 @@ export class StyledRenderer implements Renderer {
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
     free.push(() => overlay.dispose());
     overlay.setTokenSource(this.src);
-    const symbols = overlay.symbols.load(this.assets).catch(() => {});
+    const symbols = (style.look?.signs ? Promise.resolve() : overlay.symbols.load());
     let loaded = false;
     void symbols.then(() => (loaded = true));
     yield;
@@ -201,7 +197,7 @@ export class StyledRenderer implements Renderer {
     style.setWorld(world);
     while (!style.prepare()) yield true;
     yield* overlay.setWorld(world, style);
-    const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), step: style.height ? 0 : LAYER_STEP, born: h.now() };
+    const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), born: h.now() };
     free.push(() => side.drape?.dispose());
     if (this.lit) this.drapeOver(side);
     yield* until(() => Program.allDone && loaded);
@@ -299,12 +295,15 @@ export class StyledRenderer implements Renderer {
       };
       under(-1);
       const { on } = this;
-      const up = v.layer * (on?.step ?? 0);
-      const p = this.cam.groundAt(x, y, up);
+      const sign = on?.overlay.symbols.at(x, y) ?? null;
+      this.sign = sign?.says ?? null;
+      const p = this.cam.groundAt(x, y, 0);
       if (!p || on?.world.map !== map) return null;
-      const room = roomOn(on.world, p.x, p.y, v.layer);
+      // (A sign stands before its room's edge: it is that room's all the same. Where the player's layer has none the land under it or over it is seen.)
+      let room = sign?.room ?? roomOn(on.world, p.x, p.y, v.layer);
+      if (room < 0 && on.overlay.plane) room = roomOn(on.world, p.x, p.y, 0);
       under(room);
-      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
+      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, 0);
       if (rect && room !== this.over) {
         this.over = room;
         this.h.onChange();
@@ -312,13 +311,15 @@ export class StyledRenderer implements Renderer {
       return rect && { room, rect };
     },
   };
+  /** What the sign says that the last `roomAt` was on; null: it was on none. */
+  sign: string | null = null;
   /** For what shows a room beside something (../map-guide.ts): none on the flat map. */
   get lens(): Lens | null {
     return this.on ? this.slantedLens : null;
   }
   private readonly slantedLens: Lens = {
-    rect: (x, y, z) => this.cam.roomRect(x, y, z * (this.on?.step ?? 0)) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
-    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * ((this.on?.ground(v.x, v.y) ?? 0) + v.layer * (this.on?.step ?? 0)), px, py),
+    rect: (x, y) => this.cam.roomRect(x, y, 0) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
+    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * (this.on?.ground(v.x, v.y) ?? 0), px, py),
     fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, Math.min(40, 0.16 * Math.min(w, h))),
   };
 
@@ -400,9 +401,7 @@ export class StyledRenderer implements Renderer {
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
-    this.assets = assets;
     this.stale = true;
-    void this.on?.overlay.symbols.load(assets);
     if (this.work) this.begin();
   }
   setBackground(color: RGBA): void {
@@ -532,6 +531,7 @@ export class StyledRenderer implements Renderer {
     if (stage.kept) air = style.air!({ ...frame, w, h }, stage.depthKept);
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
+    overlay.symbols.night = light.now.night;
     const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

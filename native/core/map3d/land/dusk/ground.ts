@@ -6,7 +6,7 @@ import { DUSK_GLSL } from './glsl';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { STUFF } from './matter';
 
-export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
+export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
 export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
 precision highp float;
@@ -73,6 +73,8 @@ void main() {
   if (k.b == 5) k = uCave < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
+  // (A lake that lies against a cave has its own shore there, not the room's square.)
+  if (k.b == 3 && uCave < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
@@ -184,7 +186,7 @@ void main() {
     if (k.r == 14) crag = mix(d3, d2, 0.4);
     r = mix(r, vec3(0.200, 0.192, 0.172) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
     r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
-    low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
+    low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a) + (lastLight(r, n, g.a) + flashed(r, n, vP)) * (1.0 - 0.7 * hole);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {
@@ -201,8 +203,30 @@ void main() {
       n = normalize(n);
       glow = 0.0;
     }
+    // A lake in the rock: black and still, with a shore of its own.
+    float mere = 0.0;
+    if (uCave > 0.01) {
+      vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.30 + (d1.rg - 0.5) * 0.35, u = smoothstep(0.1, 0.9, fract(q));
+      ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
+      vec4 w;
+      for (int j = 0; j < 4; j++) { ivec4 r = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5); w[j] = r.r >= 7 && r.r <= 10 && r.b == 3 ? 1.0 : 0.0; }
+      mere = mix(mix(w.x, w.y, u.x), mix(w.z, w.w, u.x), u.y);
+      a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
+    }
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
     col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), uCave);
+    if (mere > 0.45) {
+      float t = uNow.w;
+      vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
+      vec3 d = uLantern.xyz + vec3(0.0, 0.0, 0.6) - vP;
+      float r = length(d);
+      // (The rock above stands in it, dimly; the lantern lies broken in its ripples.)
+      float above = tiled(vP.xy * 0.13 + wn.xy * 0.25).b * 0.6 + tiled(vP.xy * 0.41 + wn.xy * 0.4).a * 0.4;
+      vec3 w = vec3(0.016, 0.040, 0.048) * (l + lantern(vP, wn) * 1.6) + vec3(0.075, 0.100, 0.125) * smoothstep(0.35, 0.8, above) * (0.35 + 1.6 * pow(1.0 - max(0.0, dot(wn, v)), 3.0));
+      w += vec3(2.2, 1.1, 0.42) * uLantern.w * pow(max(0.0, dot(wn, normalize(d / max(r, 1e-3) + v))), 90.0) * smoothstep(6.0, 0.5, r);
+      w += vec3(0.10, 0.12, 0.14) * smoothstep(0.62, 0.51, mere) * (0.4 + 0.6 * d3.b); // a pale line where it laps
+      col = mix(col, w, smoothstep(0.47, 0.53, mere) * uCave);
+    }
   } else {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));
@@ -219,11 +243,13 @@ void main() {
       for (int j = 0; j < 4; j++) { int r = int(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0).r * 255.0 + 0.5); w[j] = r == 2 ? 1.0 : r == 11 ? 0.2 + 0.8 * smoothstep(0.02, 0.14, (c.r - c.g) / (c.r + c.g + 1e-3)) : 0.0; }
       trodden = mix(mix(w.x, w.y, f.x), mix(w.z, w.w, f.x), f.y);
     }
-    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * lamps));
+    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - smoothstep(0.45, 0.95, water)) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * lamps));
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
+    // Light that comes back from the sunny side over, on what is steep: a mountain's shade is no hole.
+    col += a * uSunCol * vec3(0.105, 0.100, 0.095) * (smoothstep(0.35, 1.3, length(g.yz)) * (1.0 - sh) * smoothstep(0.1, 0.4, uSunDir.z) * (1.0 - uNow.x));
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
     // (The windows stand in the puddles.)
     if (pool > 0.0) col += WARM * (pool * lamps * 0.5);
@@ -255,7 +281,8 @@ void main() {
       // By the hour: a low sun strews its light over all of it.
       float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
       vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
-      float glint = 0.45 * smoothstep(0.60, 0.92, ripple.b * 0.5 + rip2.b * 0.5) * smoothstep(0.50, 0.78, big.b) * smoothstep(18.0, 44.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (ripple.rg - 0.5) * 0.9, 1.0)), h));
+      float glint = 0.0;
+      if (uNow.x < 0.98 && uPx > 18.0) glint = 0.13 * glints(vP.xy + wn.xy * 0.03, normalize(uSunDir.xy), uNow.w, 0.45 * big.b + 0.25 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
       float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14;
       vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;

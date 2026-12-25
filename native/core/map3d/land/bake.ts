@@ -12,6 +12,7 @@ import { edges } from './grey';
 import { type Slow, until } from '../slow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
+import { KEEP_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
 export const FINE = 4;
@@ -80,6 +81,22 @@ Land landAt(vec2 p) {
   float sum = 0.0;
   for (int k = 0; k < 6; k++) sum += l.w[k];
   for (int k = 0; k < 6; k++) l.w[k] /= max(sum, 1e-6);
+  // Where one walks beside water the ground stays above it (shore.ts 'keptDry').
+  vec2 a = p - uGrid.xy;
+  ivec2 ca = ivec2(floor(a));
+  if (wet > 0.0 && cellAt(ca).b == 1) {
+    ivec4 s = ivec4(texelFetch(uSides, ca, 0) * 255.0 + 0.5);
+    if ((s.r & 128) != 0) {
+      vec2 q = a - vec2(ca) - 0.5;
+      float away = length(q);
+      if ((s.r & 64) != 0 && q.y > 0.0) away = min(away, abs(q.x));
+      if ((s.g & 64) != 0 && q.y < 0.0) away = min(away, abs(q.x));
+      if ((s.b & 64) != 0 && q.x > 0.0) away = min(away, abs(q.y));
+      if ((s.a & 64) != 0 && q.x < 0.0) away = min(away, abs(q.y));
+      float left = ${KEEP_GLSL};
+      l.w[6] *= left; l.w[7] *= left;
+    }
+  }
   return l;
 }
 float farAt(vec2 p) { return texture(uFar, (p - uGrid.xy) / uGrid.zw).r * 32.0; }
@@ -89,7 +106,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5);
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);
@@ -240,7 +257,6 @@ void main() {
     c *= smoothstep(0.0, 0.1, abs(fract(q.x * 6.0) - 0.5) - 0.0) * 0.35 + 0.65;
   } else if (k.b == 3) {
     c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
-    if (k.r >= 7 && k.r <= 10) { c = vec3(0.03, 0.08, 0.1); water = 1.0; }
   }
   // Banks: wet sand and stones; the bed is what one sees through the water.
   float wet = l.w[6] + l.w[7];
@@ -297,15 +313,16 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
+    const dry = keptDry(o, r, (q) => grown.bridges.has(q) || grown.ferries.has(q));
     for (let d = 0; d < 4; d++) {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;
       const to = o.room[q] ?? -1;
-      // 8: nobody comes through to the room beside. 32: a road goes on.
+      // 8: nobody comes through to the room beside. 32: a road goes on. 64: it stays above the water beside; 128: so does the middle.
       const road = t === T.ROAD && to >= 0 && map.terrain[to] === T.ROAD && (s & 7) !== SIDE.WALL && (s & NEXT) !== 0;
       const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
       const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
-      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0);
+      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
       if (isWet(t) && map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.FLOW) {
         flow[c * 2]! += [0, 0, 1, -1][d]!;
         flow[c * 2 + 1]! += [1, -1, 0, 0][d]!;

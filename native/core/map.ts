@@ -8,6 +8,7 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
+import type { Hovered } from './ui/room-box';
 import { roomAt } from '../../src/map/hover';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
 import { litRooms } from './map-layers';
@@ -89,7 +90,11 @@ const core = new MapWorkerCore({
   post: (m) => {
     if (m.t === 'frame') return guide.looked();
     // (A room nobody has seen does not say its name.)
-    post(m.t === 'roomAt' && m.info && m.room !== null && fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : m);
+    if (m.t === 'roomAt' && m.info && m.room !== null) {
+      // (On a sign of the Landscape the box says what it stands for.)
+      const sign = styled?.projection ? styled.sign : null;
+      post(fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : sign ? { ...m, info: { ...m.info, sign } as Hovered } : m);
+    } else post(m);
     if (m.t === 'roomAt') styled?.point(m.room !== null && !fog.hides(m.room) ? m.room : -1);
     guide.said(m);
   },

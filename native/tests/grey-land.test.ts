@@ -18,17 +18,20 @@ beforeAll(async () => {
 
 it('has an edge on every side between a room and land without one, and on no other', () => {
   const count = [0, 0, 0, 0];
+  const wrong: string[] = [];
   for (let c = o.w; c < o.w * (o.h - 1); c++) {
     [o.w, -o.w, 1, -1].forEach((by, d) => {
       const e = sides[c * 4 + d]!;
       const r = o.room[c + by]!;
-      expect(e > 0, `${c} ${d}`).toBe(o.room[c] === -1 && r !== -1);
+      // (Said once for the many: a matcher for each side of the map takes seconds.)
+      if (e > 0 !== (o.room[c] === -1 && r !== -1)) wrong.push(`${c} ${d}`);
       if (!e) return;
       count[e]!++;
       const open = o.inside[r] === OUTSIDE && (o.side[r * 4 + (d ^ 1)]! & 7) !== SIDE.WALL;
-      expect(e).toBe(isWet(o.map.terrain[r]!) ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM);
+      if (e !== (isWet(o.map.terrain[r]!) ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM)) wrong.push(`${c} ${d}: ${e}`);
     });
   }
+  expect(wrong).toEqual([]);
   expect(count[EDGE.RIM]).toBeGreaterThan(5000);
   expect(count[EDGE.OPEN]).toBeGreaterThan(400);
   expect(count[EDGE.SHORE]).toBeGreaterThan(100);

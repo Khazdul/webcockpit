@@ -36,8 +36,11 @@ export function next(o: World, r: number, d: number): number {
 }
 const wetRoom = (o: World, r: number): boolean => r >= 0 && isWet(o.map.terrain[r]!) && o.inside[r] !== CAVE;
 
-/** Is that room a bridge: a way from land to land with water beside. */
-export function bridgeAt(o: World, r: number): Bridge | null {
+/**
+ * Is that room a bridge: a way from land to land with water beside. `joins`: it lies between two that are, so that water on
+ * one side is enough when nothing leads out on the other.
+ */
+export function bridgeAt(o: World, r: number, joins = false): Bridge | null {
   const { map } = o;
   if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE) return null;
   const name = map.names[r]!;
@@ -51,13 +54,13 @@ export function bridgeAt(o: World, r: number): Bridge | null {
   for (const [a, b, c, d] of [[0, 1, 2, 3], [2, 3, 0, 1]] as const) {
     if (!land(a) || !land(b)) continue;
     const wet = Number(wetRoom(o, next(o, r, c))) + Number(wetRoom(o, next(o, r, d)));
-    if (wet < (named ? 1 : 2)) continue;
+    if (wet < (named || (joins && !land(c) && !land(d)) ? 1 : 2)) continue;
     const stone = STONE.test(name) || (!WOOD.test(name) && ![0, 1, 2, 3, 4, 5].some((e) => WOOD.test(map.doorNames.get(r * DIR_COUNT + e) ?? '')) && (map.terrain[r] === T.ROAD || map.terrain[r] === T.CITY));
     const north = a === 0;
     const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
     const at = (s: number): number => heightAt(o, x + (north ? 0 : s * SPAN), y + (north ? s * SPAN : 0));
     const [from, to] = [at(-1), at(1)];
-    return { north, stone, great: stone && GREAT.test(name), at: (from + to) / 2 + 0.02, slope: (to - from) / (2 * SPAN), arch: stone ? 0.13 : 0.06 };
+    return { north, stone, great: stone && (joins || GREAT.test(name)), at: (from + to) / 2 + 0.02, slope: (to - from) / (2 * SPAN), arch: stone ? 0.13 : 0.06 };
   }
   return null;
 }
@@ -80,6 +83,14 @@ export function boatAt(o: World, r: number): number {
   }
   return -1;
 }
+
+const CAMPS = /\bcamp(fire|site)?\b/i;
+/** Nobody is there now, or it is only near by. */
+const LEFT = /abandoned|deserted|discarded|empty|ruin|\bold\b|\b(west|east|north|south|edge|outside|before|behind|near|overlooking|above|entrance|leading|path|road|trail|track|front)\b/i;
+/** Is there a camp with a fire in that room under the sky? */
+export const campAt = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === OUTSIDE && CAMPS.test(o.map.names[r]!) && !LEFT.test(o.map.names[r]!) && !isWet(o.map.terrain[r]!);
+/** Where in the room it burns. */
+export const CAMP_AT = [0.22, 0.7] as const;
 
 const FIRE = /\b(camp ?fire|bonfire|hearth|fireplace|(cooking|central|small|tiny|large|low|crackling|sizzling|roaring) fire|fire (is )?(burning|in the (forge|middle|centre))|fire blazes|forge's fire)\b/i;
 const TORCH = /\btorch(es|lit)?\b/i;
