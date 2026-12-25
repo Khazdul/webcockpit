@@ -241,7 +241,8 @@ export class MapGuide {
       if (n > 1 && (!held || pxPerRoom(v.zoom, 0) < HOLD_PX)) continue;
       this.home ??= this.core.view;
       this.wide = this.seenIn({ ...v, layer: you.z }, box);
-      return this.glide(this.wide);
+      this.glide(this.wide);
+      return;
     }
   }
   private fit(...[v, you, all, w, h]: Parameters<Lens['fit']>): View {

@@ -188,6 +188,9 @@ interface Walker {
 export class Overlay {
   private readonly ribbons: Ribbons;
   private readonly labels: Labels;
+  get late(): boolean {
+    return this.labels.late;
+  }
   private readonly guide: Guide3d;
   private readonly tokens: TokenTextures;
   private readonly token: Program;

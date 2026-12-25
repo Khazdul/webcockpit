@@ -20,7 +20,7 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { MOUND } from './earth';
 import { Fade, type GL, Program, Stage } from './gl';
-import { OVER_MS, leapAt } from './leap';
+import { HOLD_MS, OVER_MS, overAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { underSky } from './open-sky';
@@ -106,6 +106,8 @@ export class StyledRenderer implements Renderer {
   /** The view is elsewhere from the next picture on: what it was; and that the picture fading is that. */
   private left: View | null = null;
   private leapt = false;
+  /** Since when that stands and waits for the new one to be whole; null: it goes. */
+  private stands: number | null = null;
   private stage: Stage | null = null;
   /** The room the mouse rests on (Frame.over). */
   private over = -1;
@@ -315,11 +317,22 @@ export class StyledRenderer implements Renderer {
     s?.overlay.dispose();
     s?.style.dispose();
   }
-  /** The picture of `view` as it is now, to fade from. */
-  private keep(view: View, mean = false): void {
+  /** How much of the kept picture is seen now; 0: none. */
+  private fadeSeen(): number {
+    const gone = (this.h.now() - this.fading) / (this.leapt ? OVER_MS : FADE_MS);
+    return gone < 1 ? overAt(Math.max(0, gone)) : 0;
+  }
+  /** All that belongs in the picture is in it: its layers, its names. */
+  private get allThere(): boolean {
+    return this.complete && !this.waits && !this.on?.overlay.late;
+  }
+  /** The picture of `view` as it is seen now, to fade from. */
+  private keep(view: View): void {
     if (this.on) this.draw(view);
     else this.renderFlat(view);
-    (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h, mean);
+    const seen = this.fadeSeen();
+    if (seen > 0) this.fade?.draw(seen);
+    (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h);
     this.fading = this.h.now();
   }
   /** The other look from the next frame on, over the last picture of this one. */
@@ -327,6 +340,7 @@ export class StyledRenderer implements Renderer {
     const to = this.work?.made ?? null;
     if (!this.still) this.keep(view);
     this.leapt = false;
+    this.stands = null;
     this.drop(this.on);
     this.on = to;
     this.work = null;
@@ -563,19 +577,21 @@ export class StyledRenderer implements Renderer {
       }
       const { left } = this;
       this.left = null;
-      if (left && this.complete) {
-        // (In the midst of another: from what is seen now.)
-        if (this.fading === -Infinity || !this.leapt) this.keep(left, true);
-        this.leapt = true;
-        this.fresh = true;
+      if (left) {
+        this.keep(left);
+        this.leapt = this.fresh = true;
+        this.stands = this.fading;
       }
       if (this.on) this.draw(view);
       else this.renderFlat(view);
-      const gone = (this.h.now() - this.fading) / (this.leapt ? OVER_MS : FADE_MS);
-      if (gone < 1) {
-        const l = this.leapt ? leapAt(gone) : null;
-        if (l) this.fade?.draw(l.seen, l.haze);
-        else this.fade?.draw((1 - gone) ** 2 * (1 + 2 * gone));
+      if (this.stands !== null) {
+        const now = this.h.now();
+        if (this.allThere || now - this.stands > HOLD_MS) this.stands = null;
+        this.fading = now;
+      }
+      const seen = this.fadeSeen();
+      if (seen > 0) {
+        this.fade?.draw(seen);
         this.h.onChange();
       } else if (this.fading > -Infinity) {
         this.fading = -Infinity;
@@ -690,7 +706,7 @@ export class StyledRenderer implements Renderer {
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
-    const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
+    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog);
     this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

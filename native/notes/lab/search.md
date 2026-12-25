@@ -92,7 +92,7 @@ away, and between 6 and 15 there is next to nothing; the next village 20 to 60; 
 
 Wherever the map goes to a place by itself (a result, the way's whole length, back when the search or a card closes, back to the character;
 not when one walks). To what is in the picture, on the same layer: a glide of 0.6 to 0.9 s, gentle at both ends. Further off,
-or in another layer: no flight over the land; the picture goes out into its own mean colour and the other place comes out of it, 0.42 s
+or in another layer: no flight over the land; the picture as it stood goes evenly over into the one of the other place, 0.35 s, and stands until that one is whole (its layers, its names; 0.7 s at the most)
 (`map3d/leap.ts`, `StyledRenderer.leap`). The camera's springs (`camera.ts`) are untouched; in 3D they come some 0.13 s after, which the glide is shorter by.
 Closing the search takes the view back to where it was before the search moved it, unless one has dragged or zoomed since: then it stays.
 
