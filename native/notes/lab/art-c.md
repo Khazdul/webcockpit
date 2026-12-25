@@ -76,7 +76,7 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 | Max | 44 to 68 | sprays of single leaves by kind of tree (`sprays.ts`), 3.4 times as many cards, twigs, bark in ridges, light through the leaves, the shadow of the leaves themselves | grass and flowers (`grass.ts`), a falling leaf a room |
 | Extreme | 22 to 80 | 9 times as many | three times the grass, from 30 px; three falling leaves |
 
-A spray is 256 x 256, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
+A spray is 192 x 192, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
 Grass keeps nothing for the map: one room's tufts are a mesh, each corner asks the ground's own pictures whether grass grows there (green, not paved, not wet, not on a stair), and is lit there, so that a dot of it costs next to nothing.
 
 ## How it keeps its price

@@ -6,7 +6,7 @@ import type { Slow } from '../slow';
 import type { Kind } from './grow';
 import { rand } from './dusk/kit';
 
-export const SPRAY = 256;
+export const SPRAY = 192;
 /** How far inside or outside a leaf, of the spray's width, is told. */
 const EDGE = 0.028;
 
