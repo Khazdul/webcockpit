@@ -81,6 +81,8 @@ Each fault in the reviewer's list was looked up in the code first. What there is
 - **Ways** (`ways.ts`): the great roads by their terrain, as before; every other road by its exits (`EXIT_FLAG.ROAD`, said by either room): in the wild a broken line that
   bends, in a town light paving. No drawing stands on a trail or before it. From afar streets go first (8 px), then trails (4 px), the great roads stay; a bridge
   or gate with the same road on two sides is part of it there.
+  Both this and the next cost 0.2 to 0.9 ms (full screen, by turns, alone but for the first of four): wood 10.5 and 10.8 (without 10.3), Bree 10.7 and 10.5 (9.9), snow 11.8 and 11.9
+  (11.0), Moria 11.9 (11.1), the Redhorn 11.1 (10.5); the slowest single frame 14.6. Getting ready as before.
 - **What an exit does**, from 15 px, in the room it leads out of: rungs a climb, a red brink a fall, red thorns harm, rings a random or special one, an arrow the
   current. Up and down: the stairs' sign in red (hidden ones stay violet). No-flee is one exit on the whole map, and goes up.
 - **Under the fog** a cave's rooms are lit by their own ink only, or their shape is given away.
