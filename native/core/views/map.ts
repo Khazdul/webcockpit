@@ -40,6 +40,7 @@ import type { Rect } from '../ui/svg';
 import { MapFinder } from './map-finder';
 import { Hand } from '../map-throw';
 import type { PaneEnv } from './builtin';
+import { CompanyView } from './map-company';
 import { HomeButton } from './map-home';
 import type { FieldEvent } from '../../../src/panes/script-pane';
 
@@ -59,7 +60,7 @@ export interface MapEnv extends PaneEnv {
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
   /** The search, the way to a room and the player's own notes; none in a played run. */
-  finder?: { show(): boolean; home(): void; glance(): void; own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
+  finder?: { show(): boolean; home(): void; glance(): void; follow(name: string): void; /** The map follows another now, or nobody. */ followed(): void; own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
 }
 
 /** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */
@@ -191,6 +192,8 @@ export class MapView implements Pane {
   /** Another pane has the thread for a while. */
   private lend(): void {
     this.leave();
+    this.follow(null);
+    this.company.gone();
     this.forward(false);
     this.sent = '';
   }
@@ -420,6 +423,10 @@ export class MapView implements Pane {
       case 'status':
         this.finder?.walked();
         return this.unhover(); // the view follows: another room is under the mouse
+      case 'beacons':
+      case 'company':
+        this.company.take(m);
+        return this.env.changed(this);
       case 'sought':
       case 'way':
       case 'owned':
@@ -507,7 +514,12 @@ export class MapView implements Pane {
       const { width: w, height: h } = this.css();
       const place = compassBox(w, h);
       this.homing.render(s, !open, { w, h, place, compass: this.turned && lab.get().map.style !== 'flat' ? place : null, taken: [this.finder?.wayBox ?? null, legend], key: !!this.env.finder?.homeKey() }, t, this.env.settings.get());
-      if (s.over === 'home') this.unhover();
+      const slant = this.turned && lab.get().map.style !== 'flat';
+      this.company.render(s, {
+        w, h, free: this.finder?.beside ?? { x: 0, y: 0, w, h }, top: s.framed ? 0.6 * s.cell.h : s.titled ? 0 : s.cell.h, key: !!this.env.finder?.homeKey(),
+        taken: [slant ? { x: place.x - place.r, y: place.y - place.r, w: 2 * place.r, h: 2 * place.r } : null, this.finder?.wayBox ?? null, legend],
+      }, t, this.env.settings.get());
+      if (s.over === 'home' || CompanyView.over(s.over)) this.unhover();
     }
   }
   /** Pictures of a level that was chosen by hand take so long, ms; 0: all is well. */
@@ -534,6 +546,16 @@ export class MapView implements Pane {
   }
   private strays: ReturnType<typeof setTimeout> | undefined;
   private readonly homing: HomeButton = new HomeButton({ wake: (ms) => this.env.wake(this, this.env.now() + ms), press: () => this.goHome(), hush: () => this.env.finder?.tip('') });
+  /** The others of the group: the plates that point to them, and whom the map follows. */
+  readonly company: CompanyView = new CompanyView({
+    follow: (id) => this.follow(id),
+    names: () => this.env.game.group.displayed({ showPlayers: true, npcMode: 'off' }).map((m) => m.name),
+    changed: () => this.env.finder?.followed(),
+  });
+  /** The map goes to one of the group and stays with them; null: back to the character. */
+  follow(id: number | null): void {
+    if (thread.state === 'ready' && thread.by === this) say({ t: 'company', id });
+  }
   /** The view goes back to the character. */
   goHome(): void {
     if (thread.state === 'ready' && thread.by === this) say({ t: 'home' });

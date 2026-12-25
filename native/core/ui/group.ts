@@ -8,6 +8,7 @@ import { COMPACT_ICONS, tankIcon } from '../../../src/panes/group-model';
 import { ringDash } from '../../../src/panes/icons';
 import type { Face } from '../looks';
 import { lch } from './ink';
+import { sight } from './map-card';
 import { type PaneInk, cinzel, hack, line, mixSrgb, sign, thin } from './pane';
 import { type Font, type Layer, type Rect, type Shadow, Svg, width } from './svg';
 
@@ -99,6 +100,8 @@ export function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView
 
 // ------------------------------------------------------------------ the icons
 
+/** The sight that the map's own buttons have, for whom it follows. */
+export interface SightView extends IconView { sight: true }
 /** One of the pane's icons in `b`; `size`: of the font's line. */
 export function icon(s: Svg, k: GroupInk, b: Rect, v: Pick<IconView, 'icon' | 'color' | 'ring'>, size: number, hot = false): void {
   if (hot) s.box(b, { r: 3, fill: [thin(k.c.ink, 0.07)] });
@@ -112,7 +115,9 @@ export function icon(s: Svg, k: GroupInk, b: Rect, v: Pick<IconView, 'icon' | 'c
       else s.raw(`<circle cx="12" cy="12" r="10" stroke="${v.color}" stroke-linecap="round" stroke-dasharray="${ringDash(frac)}"/>`);
     });
   }
-  sign(s, ...middle(b, k.ch * size), v.icon, v.color, 2);
+  const at = middle(b, k.ch * size);
+  if ('sight' in v) sight(s, at[0] + at[2] / 2, at[1] + at[2] / 2, at[2], v.color);
+  else sign(s, ...at, v.icon, v.color, 2);
 }
 
 // ------------------------------------------------------------------ a member

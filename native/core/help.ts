@@ -15,7 +15,7 @@ const OWN: readonly HelpSection[] = [
   command('fullscreen', ['#fullscreen'], ['The window fills its screen, and goes back the next time, as the button in the row at the foot does. The full name is needed. A macro can have it, so any key can do it.', 'A pane in a window of its own keeps that window. The map there has a button of its own for its screen, or F11.'], ['#fullscreen', '#macro {F12} {#fullscreen}'], ['fullscreen']),
   command('login', ['#login name'], [`${typed} Logs in to a Mume Cockpit account: the password is asked for on the next line and is not shown. The app starts again with the account's profiles, settings and runs. Not while a character is in the game. The start page has the same under its account row.`], ['#login gandalf']),
   command('logout', ['#logout', '#logout yes'], [`${typed} Logs out of the account; the app starts again without it. When something is only in this app it says what, and logs out only with yes. Not while a character is in the game.`]),
-  command('map', ['#map words', '#map name: | note: | herb: | text: words', '#map stop', '#map center', '#map note [pin] text | remove', '#map look landscape | board | parchment | flat', '#map quality auto | low | medium | high | max | extreme', '#map connections off | near | all', '#map grid | grey | fog on | off'], [
+  command('map', ['#map words', '#map name: | note: | herb: | text: words', '#map stop', '#map center', '#map follow [name]', '#map note [pin] text | remove', '#map look landscape | board | parchment | flat', '#map quality auto | low | medium | high | max | extreme', '#map connections off | near | all', '#map grid | grey | fog on | off'], [
     `${typed} Nothing is sent to the game.`,
     '#map words searches names, notes, what is there, areas and doors: the nearest first, descriptions last. What is found is lit on the map while the search is open. A quick choice by its name (inn, shop, guild …) has its rooms first.',
     'name:, note:, herb: or text: before the words looks only there; herb: alone has every herb. exit: looks at the names of doors, flag: at the map\'s flags (climb, hidden, noride, aggmob …).',
@@ -24,6 +24,7 @@ const OWN: readonly HelpSection[] = [
     'Marks stay when the search closes, until Esc or the cross by their plate. #map stop takes the way and the marks away.',
     'How far: Very near is at most 15 steps, Near 60, Far away 200. Rest on the word for the number.',
     '#map center brings the view back to your character, as Ctrl+G and the button at the map\'s lower right do. It comes back by itself when you walk.',
+    '#map follow Borin takes the map to Borin of your group and stays with them while you walk; #map follow, Ctrl+G or dragging the map ends it. A press on their name in the Group pane does the same, or on the plate that points to them at the map\'s edge.',
     '#map note writes a note of your own on the room you stand in. A right-click on the map does the same for any room.',
     'A ; ends the search and begins the next command, also after name: and the others (#map name: inn;look). Only in a note is it part of the text: all that follows #map note is the note.',
     '#map look, quality, connections, grid and fog say how it is when nothing follows, and change it with the word after them, as the switches in Settings, Mapper do. #map grey on greys the land without rooms.',

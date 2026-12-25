@@ -50,6 +50,8 @@ export interface FinderEnv {
   glance(): void;
   /** The view goes back to the character, on a map that is seen. */
   home(): void;
+  /** `#map follow`: the map goes with one of the group; '': no more. */
+  follow(name: string): void;
   /** Gives a field of the pane the keys, or the game's line. */
   focus(field: number | null): void;
   copy(text: string): void;
@@ -159,7 +161,7 @@ export class MapFinder {
     if (this.open) this.seek(false);
     this.env.changed();
   }
-  take(m: Exclude<FromGuide, { t: 'away' }>): void {
+  take(m: Exclude<FromGuide, { t: 'away' | 'beacons' | 'company' }>): void {
     const { env } = this;
     if (m.t === 'owned') return env.own.placed(m.rooms);
     if (m.t === 'unmarked') {
@@ -556,6 +558,11 @@ export class MapFinder {
     this.close(true);
   }
 
+  /** The part of the map beside the search; null: it is not open. */
+  get beside(): Rect | null {
+    return this.open ? (this.free ?? null) : null;
+  }
+
   // ------------------------------------------------------------ the command
 
   /** `#map …`; gives what is to be told. */
@@ -572,6 +579,8 @@ export class MapFinder {
       case 'centre':
         if (!rest) return env.home();
         return this.look(args);
+      case 'follow':
+        return env.follow(rest);
       // (`#map grey` alone looks for the Grey Havens, and fog with other words for those.)
       case 'grid':
       case 'grey':

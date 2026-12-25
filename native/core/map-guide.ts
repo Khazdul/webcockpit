@@ -8,6 +8,7 @@
 
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
+import { Company, type FromCompany, type Outside, type ToCompany } from './map-company';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
 import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
@@ -29,6 +30,8 @@ export type ToGuide =
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
   /** Back to the player's room, as near and turned as it is. */
   | { t: 'home' }
+  /** Follows one of the group instead (map-company.ts); null: the player again. */
+  | ToCompany
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
   /** The room at a place, one by its number, or the player's own. */
   | { t: 'about'; n: number; at: { x: number; y: number } | { room: number } | 'here' };
@@ -46,6 +49,7 @@ export interface About {
   moving: boolean;
 }
 export type FromGuide =
+  | FromCompany
   | { t: 'sought'; n: number; hits: Hit[]; total: number; rooms: readonly number[]; here: number | null; by: Found['by'] }
   /** Another map has come: the marks are gone. */
   | { t: 'unmarked' }
@@ -62,6 +66,8 @@ export interface Lens {
   rect(x: number, y: number, z: number): Rect;
   /** `v` with its place at (px, py) of the picture, not in the middle. */
   seen(v: View, px: number, py: number): View;
+  /** Which way a room outside the picture is. */
+  outside: Outside;
   /** All these rooms in a picture of w x h. */
   fit(v: View, you: { x: number; y: number; z: number }, targets: readonly { x: number; y: number; z: number }[], w: number, h: number): View;
 }
@@ -84,6 +90,9 @@ const HOLD = 12;
 const HOLD_PX = 5;
 /** The player is not followed any more when so much of the picture from its middle. */
 const AWAY = 0.25;
+
+/** One who is followed has not walked, but is somewhere else, when it is so many rooms off. */
+const STEP = 7;
 
 /** Gently off, gently there. */
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -111,7 +120,9 @@ export class MapGuide {
   private running = false;
   private back: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly core: MapWorkerCore, private readonly post: (m: FromGuide) => void, private readonly now: () => number) {}
+  constructor(private readonly core: MapWorkerCore, private readonly post: (m: FromGuide) => void, private readonly now: () => number) {
+    this.company = new Company(core, post, now, { visit: (r) => this.visit(r), track: (r) => this.track(r), home: () => this.goBack(), hides: (r) => this.hides(r) });
+  }
 
   handle(m: ToGuide): void {
     const { map } = this.core;
@@ -137,6 +148,8 @@ export class MapGuide {
         return this.point(m.room, m.free, m.still, m.near);
       case 'home':
         return this.goBack();
+      case 'company':
+        return this.company.choose(m.id);
       case 'way':
         return this.lead(m.to, !!m.look, m.free);
       case 'own':
@@ -149,12 +162,18 @@ export class MapGuide {
     }
   }
 
+  get sides(): [number, number] {
+    return [this.size.w, this.size.h];
+  }
   /** What the map's worker is told, before it takes it. */
-  told(m: { t: string; width?: number; height?: number }): void {
+  told(m: { t: string; width?: number; height?: number; dx?: number; dy?: number }): void {
     if (m.t === 'init') this.awayWas = false;
     if (m.t === 'init' || m.t === 'resize') this.size = { w: m.width!, h: m.height! };
     // The player's own hand on the view: it stays where they put it.
     if (m.t === 'pan' || m.t === 'zoom' || m.t === 'zoomTo') {
+      if (m.t === 'pan') this.company.pulled(m.dx!, m.dy!);
+      // (On its way to one who is followed: near or far, the map still goes there.)
+      else if (this.company.on && this.moves) this.core.view = this.moves.to;
       this.home = this.wide = null;
       this.moves = null;
       this.stay();
@@ -163,6 +182,7 @@ export class MapGuide {
   /** What the map's worker says, as it says it. */
   said(m: { t: string; room?: number | null }): void {
     if (m.t === 'loaded') {
+      this.company.end();
       this.home = this.wide = this.spot = this.moves = null;
       if (this.found || this.kept.length) this.post({ t: 'unmarked' });
       this.found = this.lit = null;
@@ -249,6 +269,7 @@ export class MapGuide {
     return this.lens()?.fit(v, you, all, w, h) ?? fitRooms(v, you, all, w, h, Math.min(30, 0.14 * Math.min(w, h)));
   }
   private goBack(): void {
+    this.company.end();
     const { map, tracker, view } = this.core;
     const { room } = tracker.current;
     if (!map || room === null || !(room >= 0 && room < map.roomCount)) return;
@@ -257,9 +278,35 @@ export class MapGuide {
     this.glide(centreOn(view, map.x[room]!, map.y[room]!, map.z[room]!));
     this.show();
   }
+  /** Whom the view follows instead of the player, and who is outside the picture. */
+  readonly company: Company;
+  /** To the room of one who is followed. */
+  private visit(room: number): void {
+    const { map, view } = this.core;
+    if (!map) return;
+    this.stay();
+    this.home = this.wide = this.spot = null;
+    this.glide(centreOn(view, map.x[room]!, map.y[room]!, map.z[room]!));
+    this.show();
+  }
+  /** They have come to another room: as with the player's own, the view is there with them. Further off than a step it fades over. */
+  private track(room: number): void {
+    const { map } = this.core;
+    if (!map) return;
+    const at = (v: View): View => centreOn(v, map.x[room]!, map.y[room]!, map.z[room]!);
+    // (While the player looks at something else it is theirs to come back to.)
+    if (this.home) return void (this.home = at(this.home));
+    if (this.moves) return void (this.moves.to = at(this.moves.to));
+    const { view } = this.core;
+    const to = at(view);
+    if (Math.hypot(to.x - view.x, to.y - view.y) > STEP) return void this.glide(to);
+    this.core.view = to;
+    this.core.requestRender();
+  }
   private awayWas = false;
   /** A picture has been drawn: is the player still about its middle? Not asked while the view is on a visit of its own. */
   looked(): void {
+    this.company.looked();
     if (this.moves || this.back !== null) return;
     const on = this.away();
     if (on !== this.awayWas) this.post({ t: 'away', on: (this.awayWas = on) });
@@ -373,9 +420,10 @@ export class MapGuide {
     if (room === this.at) return;
     this.at = room;
     const { map } = this.core;
+    const led = this.company.walked();
     // (On its way back `home` is gone already, and the glide would end where they were.)
     const back = this.home ?? this.moves?.to;
-    if (back) {
+    if (back && !led) {
       // They walk: the map is theirs again, as near as it was.
       if (map && room !== null) this.core.view = centreOn({ ...this.core.view, zoom: back.zoom }, map.x[room]!, map.y[room]!, map.z[room]!);
       this.home = this.wide = this.moves = this.spot = null;

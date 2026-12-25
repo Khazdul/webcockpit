@@ -456,7 +456,12 @@ export class StyledRenderer implements Renderer {
   get lens(): Lens | null {
     return this.on ? this.slantedLens : null;
   }
+  /** The scene that is drawn. */
+  get drawn(): Scene {
+    return this.scene;
+  }
   private readonly slantedLens: Lens = {
+    outside: (x, y) => this.cam.outside(x + 0.5, y + 0.5, this.on?.ground(x + 0.5, y + 0.5) ?? 0),
     rect: (x, y) => this.cam.roomRect(x, y, 0) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
     seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * (this.on?.ground(v.x, v.y) ?? 0), px, py),
     fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, Math.min(40, 0.16 * Math.min(w, h))),

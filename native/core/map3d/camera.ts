@@ -325,6 +325,15 @@ export class Camera {
       d: w,
     };
   }
+  /** Which way out of the picture's middle (px right and down) a place is that is not in the picture (`up`: its height); null: it is. */
+  outside(x: number, y: number, up: number): { u: number; v: number } | null {
+    const p = this.project(x, y, this.lift * up);
+    if (p && p.x >= 10 && p.y >= 10 && p.x <= this.w - 10 && p.y <= this.h - 10) return null;
+    // (Also what is behind the eye: a line on the ground through the middle is one in the picture.)
+    const [dx, dy] = [x - this.x, y - this.y];
+    const [c, n] = [Math.cos(this.yaw), Math.sin(this.yaw)];
+    return { u: dx * c + dy * n, v: (dx * n - dy * c) * Math.sin(this.pitch) };
+  }
   /** CSS px a room at a distance (`project`'s `d`). */
   scaleAt(d: number): number {
     return (this.scale * this.distance) / d;

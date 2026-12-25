@@ -577,8 +577,7 @@ void main() {
     for (const q of rooms.values()) {
       const p = moved[i++]!;
       if (!p || p.x < 4 || p.y < 4 || p.x > cam.w - 4 || p.y > cam.h - 4) {
-        arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
-        continue;
+        continue; // (The pane points to them: ../beacons.ts.)
       }
       const s = tokenRoom(cam.scaleAt(p.d));
       // It stands on the place, its foot a little above it.

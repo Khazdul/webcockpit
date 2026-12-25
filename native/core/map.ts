@@ -11,6 +11,7 @@ import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import type { Hovered } from './ui/room-box';
 import { roomAt } from '../../src/map/hover';
+import { outsideFlat } from './map-company';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
 import { Throw } from './map-throw';
 import { litRooms } from './map-layers';
@@ -173,6 +174,8 @@ guide.under = (x, y, w, h) => {
 guide.hides = (room) => fog.hides(room);
 guide.lens = () => styled?.lens ?? null;
 guide.over = (view) => styled?.leap(view);
+guide.company.scene = () => styled?.drawn ?? null;
+guide.company.outside = () => styled?.lens?.outside ?? outsideFlat(core.view, ...guide.sides);
 
 
 const bitmap = (svg: string): ImageBitmap => {
@@ -204,21 +207,22 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about' || m.t === 'company') return guide.handle(m);
     if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {
       [under, lamp] = [m.kind, m.lamp];
       return styled?.setUnder(under, lamp);
     }
-    if (m.t === 'hold') return flung.stop();
+    if (m.t === 'hold') return guide.company.held(), flung.stop();
     if (m.t === 'throw') return flung.go(m.turns, m.vx, m.vy, host.now() - m.ago, core.view) ? core.requestRender() : undefined;
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return flung.stop(), styled?.north();
     if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);
     if (m.t !== 'ids') {
       guide.told(m);
-      return core.handle(m);
+      core.handle(m);
+      return m.t === 'events' ? guide.company.heard() : undefined;
     }
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

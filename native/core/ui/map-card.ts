@@ -56,7 +56,7 @@ export function eye(k: CardInk, p: Corner, d: number, all: boolean, over: boolea
   return s;
 }
 /** To the middle of the map: the same on its button and in the search. */
-function sight(s: Svg, cx: number, cy: number, z: number, color: string): void {
+export function sight(s: Svg, cx: number, cy: number, z: number, color: string): void {
   s.drawing(cx - z / 2, cy - z / 2, z, 24, '<circle cx="12" cy="12" r="6.500"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/>', color, 2);
   s.raw(`<circle cx="${cx}" cy="${cy}" r="${z * 0.105}" fill="${color}"/>`);
 }

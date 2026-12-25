@@ -50,6 +50,7 @@ import { CommView } from './views/comm';
 import { OwnNotes } from './own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
 import { HOME_KEY } from './views/map-home';
+import { whoIs } from './beacons';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
@@ -305,7 +306,7 @@ const map: MapView = new MapView({ ...paneEnv, fog,
   bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted),
+    show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
     copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
@@ -316,7 +317,7 @@ const statistics = new StatisticsView({
   ...paneEnv, ...liveRuns,
   tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
 });
-for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
+for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who), { follows: () => map.company.follows, follow: (id) => mapFollow(map.company.follows === id ? null : id) }), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
 const room = new RoomPane({ ...paneEnv, bus, fill: (text) => out(['fill', text]) }, looks);
 cockpit.add(room, { app: { dock: 'float', rows: 20, cols: 46, under: 'group' } });
 game.subscribe((part) => {
@@ -470,6 +471,19 @@ function keepMap(): void {
     glancing = false;
     if (!map.finder!.wanted) cockpit.lower();
   }, 4000);
+}
+/** The map goes with one of the group, or (null) with the character again. */
+function mapFollow(id: number | null): void {
+  if (!showMap()) return;
+  glancing = cockpit.isLifted;
+  map.follow(id);
+}
+/** `#map follow Borin`, and without a name no more. */
+function followOnMap(name: string): void {
+  if (!name) return map.company.follows === null ? sys('The map follows nobody but you. #map follow Borin follows Borin.') : mapFollow(null);
+  const m = whoIs(name, game.group.displayed({ showPlayers: true, npcMode: 'all' }));
+  if (typeof m === 'string') return sys(m);
+  mapFollow(m.id);
 }
 function mapHome(): void {
   if (!showMap()) return;

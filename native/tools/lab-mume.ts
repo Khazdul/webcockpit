@@ -59,6 +59,15 @@ net.createServer((s) => {
   const gmcp = (pkg: string, data: unknown): void => void s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
   let here: { id: number }[] = [];
   let crowded = false;
+  const mates = new Map<string, { id: number; at: number; way?: number; walks?: ReturnType<typeof setInterval> }>();
+  const nearest = (x: number, y: number, z: number): number => {
+    let [best, far] = [at, Infinity];
+    for (let r = 0; r < map.roomCount; r++) {
+      const d = Math.hypot(map.x[r]! - x, map.y[r]! - y) + 1000 * Math.abs(map.z[r]! - z);
+      if (d < far && map.serverId[r]) [best, far] = [r, d];
+    }
+    return best;
+  };
   let nextId = 900;
   const one = (name: string, type: string, more: object = {}): { id: number } => ({ id: nextId++, name, type, desc: '', flags: [], labels: [], position: 'standing', weapon: null, fighting: null, riding: null, driving: null, ...more });
   const room = (moved?: string): void => {
@@ -195,6 +204,40 @@ net.createServer((s) => {
           { id: 3, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
         ]);
         return say('Your group stands here.');
+      // The group elsewhere: `mates Borin 40 3 Bofur 41 3 Elanor -30 0` (rooms east and north of you), `mate Borin walk 12 400`,
+      // `mate Borin goto #n | bree`, `mate Borin nowhere` (a room the map does not have), `mate Borin gone`.
+      case 'mates': {
+        mates.clear();
+        for (let i = 0; i + 2 < more.length; i += 3) mates.set(more[i]!, { id: 2 + i / 3, at: nearest(map.x[at]! + Number(more[i + 1]), map.y[at]! + Number(more[i + 2]), more[i]!.endsWith('_') ? -1 : 0) });
+        gmcp('Group.Set', [
+          { id: 1, name, type: 'you', hp: 240, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
+          ...[...mates].map(([n, m]) => ({ id: m.id, name: n, type: 'ally', 'hp-string': 'hurt', 'mp-string': 'rested', position: 'standing', room: map.names[m.at], mapid: map.serverId[m.at] })),
+        ]);
+        return say('Your group is spread over the land.');
+      }
+      case 'mate': {
+        const m = mates.get(more[0]!);
+        if (!m) return say('Who?');
+        const tell = (): void => gmcp('Group.Update', { id: m.id, room: map.names[m.at], mapid: map.serverId[m.at] });
+        clearInterval(m.walks);
+        if (more[1] === 'gone') return mates.delete(more[0]!), gmcp('Group.Remove', m.id), say(`${more[0]} leaves the group.`);
+        if (more[1] === 'nowhere') return gmcp('Group.Update', { id: m.id, room: 'A Strange Place', mapid: 99999999 }), say('');
+        if (more[1] === 'goto') {
+          const to = more.slice(2).join(' ').toLowerCase();
+          m.at = to.startsWith('#') ? Number(to.slice(1)) : first((q) => map.names[q]!.toLowerCase().includes(to));
+          return tell(), say('');
+        }
+        let left = Number(more[2] ?? 10);
+        let last = -1;
+        m.walks = setInterval(() => {
+          const ways = [0, 1, 2, 3].map((d) => ({ d, q: map.exitFlags[m.at * 7 + d]! & 1 ? to(m.at, d) : undefined })).filter((w) => w.q !== undefined && map.serverId[w.q!] && w.q !== last);
+          const w = ways.find((q) => q.d === m.way) ?? ways[Math.floor(random() * ways.length)];
+          if (!w || left-- <= 0) return clearInterval(m.walks);
+          [last, m.at, m.way] = [m.at, w.q!, w.d];
+          tell();
+        }, Number(more[3] ?? 400));
+        return say('');
+      }
       case 'crowd': {
         const horse = one('a trained horse', 'npc', { labels: ['MIN'], position: 'standing' });
         const troll = one('a cave troll', 'npc', { fighting: 'you', flags: ['opponent'], position: 'fighting', weapon: 'a huge club', desc: 'A cave troll is here, sniffing the air.' });
