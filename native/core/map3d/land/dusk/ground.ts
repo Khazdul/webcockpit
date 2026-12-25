@@ -308,7 +308,7 @@ void main() {
   col = misty(aired(inValley(col, vP), vP), vP, 0.0);
   if (gone > 0.0) col = mix(col, behind(vP, 0.95 * uLift), gone);
   // (The light of a lamp keeps its colour: it falls out over the edge.)
-  col = greyLand(veiled(film(col)), vP.xy, vec4(own), ci, far, (1.0 - gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
+  col = greyLand(veiled(film(col)), vP.xy, vec4(own), ci, far, seenGrey(gone) * (1.0 - 0.85 * min(1.0, lamps * 1.6)), vec2(d2.b * 0.6 + d3.b * 0.4, d3.a), water);
   o = vec4(gridded(col, vP.xy, d2.rg, gone), 1.0);
 }`;
 

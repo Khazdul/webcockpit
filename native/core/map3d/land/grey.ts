@@ -53,6 +53,8 @@ float greyAt(float far) { return uGrey * smoothstep(0.52, 0.98, far); }
 `;
 /** After LINE_GLSL and WEATHER_GLSL. c: a colour of the screen; k: how much; thing: 1 for what stands there, which keeps more of its shape. */
 export const GREY_GLSL = /* glsl */ `
+// The sea of mist has a colour of its own, over land that is not seen; its thin edge is grey with the land under it.
+float seenGrey(float gone) { return 1.0 - smoothstep(0.45, 0.95, gone); }
 vec3 greyed(vec3 c, float k, float thing) {
   if (k <= 0.0) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));

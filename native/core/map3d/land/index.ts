@@ -279,7 +279,7 @@ void main() {
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, uOutside);
   }
-  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * (1.0 - unseen(vP.xy)) : 0.0, 1.0), 1.0);
+  o = vec4(greyed(ended(col, vP), vGrey > 0.0 ? vGrey * seenGrey(unseen(vP.xy)) : 0.0, 1.0), 1.0);
 }`;
 /** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
 const STANDS = {
