@@ -22,15 +22,35 @@ export interface Level {
   taps: 4 | 9 | 16;
   /** What is small is seen from so many times as far as usual (rank.ts STEPS). */
   far: number;
-  // --- the woods (dusk/trees.ts, woods.ts): their owner adds columns here ---
+  // --- the woods (land/dusk/trees.ts, sprays.ts, grass.ts) ---
+  /** From so many CSS px a room trees get loose leaves, and have all of them at the other. */
+  leafy: number;
+  leaves: number;
+  /** So much of a crown's leaves there are at the most. */
+  cards: number;
+  /** What the leaves are: 0 tufts, 1 sprays of single leaves, more and smaller, on branches; 2 many times as many. */
+  crowns: 0 | 1 | 2;
+  /** Tufts of grass and flowers on a room's ground, and from so many CSS px on; leaves that fall in a wood's room at a time. */
+  grass: number;
+  grassy: number;
+  falling: number;
 }
 
+/** The woods' part of each row. */
+const WOODS = {
+  low: { leafy: 100, leaves: 125, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  medium: { leafy: 80, leaves: 102, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  high: { leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  max: { leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
+  extreme: { leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
+} as const;
+
 export const LEVEL: Readonly<Record<LevelName, Readonly<Level>>> = {
-  low: { fps: 30, share: 0.3, dots: 1.6e6, over: 1, coarse: 0.5, sheet: 1536, sheetEvery: 2, taps: 4, far: 0.75 },
-  medium: { fps: 60, share: 0.45, dots: 3e6, over: 1, coarse: 0.5, sheet: 2048, sheetEvery: 1, taps: 4, far: 1 },
-  high: { fps: 60, share: 0.6, dots: 4.4e6, over: 1, coarse: 0.5, sheet: 2048, sheetEvery: 1, taps: 4, far: 1 },
-  max: { fps: 60, share: 0.85, dots: 8.3e6, over: 1, coarse: 0.7, sheet: 4096, sheetEvery: 1, taps: 9, far: 1.5 },
-  extreme: { fps: 1000, share: 1, dots: 19e6, over: 1.5, coarse: 1, sheet: 8192, sheetEvery: 1, taps: 16, far: 2.5 },
+  low: { fps: 30, share: 0.3, dots: 1.6e6, over: 1, coarse: 0.5, sheet: 1536, sheetEvery: 2, taps: 4, far: 0.75, ...WOODS.low },
+  medium: { fps: 60, share: 0.45, dots: 3e6, over: 1, coarse: 0.5, sheet: 2048, sheetEvery: 1, taps: 4, far: 1, ...WOODS.medium },
+  high: { fps: 60, share: 0.6, dots: 4.4e6, over: 1, coarse: 0.5, sheet: 2048, sheetEvery: 1, taps: 4, far: 1, ...WOODS.high },
+  max: { fps: 60, share: 0.85, dots: 8.3e6, over: 1, coarse: 0.7, sheet: 4096, sheetEvery: 1, taps: 9, far: 1.5, ...WOODS.max },
+  extreme: { fps: 1000, share: 1, dots: 19e6, over: 1.5, coarse: 1, sheet: 8192, sheetEvery: 1, taps: 16, far: 2.5, ...WOODS.extreme },
 };
 
 export const titled = (q: Quality): string => q[0]!.toUpperCase() + q.slice(1);

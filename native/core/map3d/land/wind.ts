@@ -58,7 +58,7 @@ export class Wind {
   /** For GUST_GLSL. */
   give(p: Program): Program {
     const m = this.much * this.much;
-    return p.set('uGust', this.gust * (0.48 + 2.0 * m), this.gusts, 0.52 + 0.6 * m, this.sway);
+    return p.set('uGust', this.gust * (0.48 + 2.9 * m), this.gusts, 0.52 + 0.9 * m, this.sway);
   }
 }
 

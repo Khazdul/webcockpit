@@ -51,7 +51,7 @@ back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change s
 
 - `Life` (`live.ts`: smoke, flames, flags, sails, birds, glow-worms, fish) is drawn as the rain is, on the land that is kept (`Style.air`), 15 pictures a second and 30 with birds. A picture with one sample a dot: cloth and sails have soft edges of their own (`edge()`).
 - What changes the land itself (clouds' shadows, water, crowns) asks at one beat, `BEAT` in `live.ts`; on the battery at half of it. Never a time of one's own.
-- Crowns ask only from 40 px a room, with a wood in the picture and while a gust blows (`wind.ts`: in fair weather about half of the time, in a storm always).
+- Crowns ask from 24 px a room, with a wood in the picture, at the level's pace.
 - The clouds' shadows ask when they have gone some 4 CSS px, at most ten times a second and at least four.
 - The card's share of the time at rest, before and now by turns, 3456 x 2160, on mains (25 December, `rest` in `look.mjs`): Bree at 60 px 43 and 25 %, at 15 px 36 and 21, a wood at 45 px 39 and 30, Bree by night 52 and 31.
   At the battery's pace (the switch, still on mains): 35 and 20, 37 and 16, 50 and 17. A small sample, 3 s each: some points up or down mean nothing.
@@ -59,8 +59,25 @@ back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change s
 
 ## One wind (`wind.ts`)
 
-What it has carried and turned is added up, never the time that has gone times the wind: else a change of weather throws the sails and the clouds to another place. `gust(p)` in `GUST_GLSL` is the front that goes by, the same for crowns and grass.
-A crown's pace and moment are its place's (`aI.xy`), large ones slower.
+There used to be one gust every 21 s for the whole land and stillness between, so that nothing asked for a picture: the owner saw jerks at even intervals. Now the wind never rests.
+- `Wind.step` adds up what has been carried and turned, never the time that has gone times the wind: else a change of weather throws sails, clouds and crowns to another place. Weather changes a pace, never a place.
+- `gust(p)` (`GUST_GLSL`): three fronts of lengths and paces that share no beat, bent across the wind, times a strength that is uneven in time (`gustAt`, never under 0.3). Grass, reeds, flags, washing, weathercocks, smoke and boats ask the same function.
+- `swayed` (`SWAY_GLSL`): from a tree's place come its own pace, moment, strength, and direction; large ones are slower. `GIVES` says by tone how far a kind bends and how its leaves tremble (firs stiff, willows soft, birches shimmer). The crown's parts go after the stem, the cards of leaves tremble on top.
+- The sway's clock begins anew after 2000 pi seconds and every pace is a whole number of turns in that time (`even`): nobody sees it.
+- It fades from 40 to 24 px a room, trees and shadows alike, and only then stops asking for pictures.
+
+## Levels (`levels.ts`, the woods' columns)
+
+| | leaves come (px a room) | crowns | on the ground |
+|---|---|---|---|
+| Low | 100 to 125, six in ten | tufts on a crown that stays as large and light as it is from afar | |
+| Medium | 80 to 102, most | tufts | |
+| High | 70 to 90 | tufts | |
+| Max | 44 to 68 | sprays of single leaves by kind of tree (`sprays.ts`), 3.4 times as many cards, twigs, bark in ridges, light through the leaves, the shadow of the leaves themselves | grass and flowers (`grass.ts`), a falling leaf a room |
+| Extreme | 22 to 80 | 9 times as many | three times the grass, from 30 px; three falling leaves |
+
+A spray is 256 x 256, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
+Grass keeps nothing for the map: one room's tufts are a mesh, each corner asks the ground's own pictures whether grass grows there (green, not paved, not wet, not on a stair), and is lit there, so that a dot of it costs next to nothing.
 
 ## How it keeps its price
 
