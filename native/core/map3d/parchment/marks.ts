@@ -24,6 +24,8 @@ export interface Marks {
   tilesW: number;
   tilesH: number;
   tiles: Float32Array[];
+  /** The rooms that have a house (near only). */
+  housed?: ReadonlySet<number>;
 }
 
 interface Strew {
@@ -44,12 +46,12 @@ const F = [T.FOREST];
 const FAR: readonly Strew[] = [
   { kinds: M, draw: ['peak'], apart: 6.4, size: 13, vary: 0.35, out: 15, gap: 0.05 },
   { kinds: H, draw: ['hill'], apart: 8, size: 8.5, vary: 0.25, out: 11, gap: 0.3 },
-  { kinds: F, draw: ['tree', 'fir'], apart: 4.4, size: 7, vary: 0.2, out: 11, gap: 0.12 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 3.6, size: 5.6, vary: 0.2, out: 11, gap: 0.12 },
 ];
 const MID: readonly Strew[] = [
   { kinds: M, draw: ['peak'], apart: 2.9, size: 4.8, vary: 0.4, out: 9, gap: 0.08 },
   { kinds: H, draw: ['hill'], apart: 3.1, size: 3.2, vary: 0.3, out: 7, gap: 0.35 },
-  { kinds: F, draw: ['tree', 'fir'], apart: 1.35, size: 1.8, vary: 0.25, out: 7, gap: 0.12 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 1.75, size: 2.5, vary: 0.25, out: 7, gap: 0.12 },
   { kinds: [T.BRUSH], draw: ['reed'], apart: 2.2, size: 1.1, vary: 0.3, out: 5, gap: 0.5 },
 ];
 const NEAR: readonly Strew[] = [
@@ -228,6 +230,30 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         put(x + u, y + v, size, treeOf(o, (y - o.y0) * o.w + x - o.x0, what, r(), r()), 1);
       }
     };
+    /** The peaks or hills of a room: as they happen to stand, over its borders where the next is high ground too, a great one with small ones by it. */
+    const heights = (room: number, x: number, y: number, t: number): void => {
+      const side = (d: number): boolean => (o.side[room * 4 + d]! & 7) !== 0;
+      const beside = (d: number): boolean => o.kind[(y - o.y0 + [1, -1, 0, 0][d]!) * o.w + x - o.x0 + [0, 0, 1, -1][d]!] === t;
+      const deep = [0, 1, 2, 3].filter(beside).length;
+      const peak = t === T.MOUNTAINS;
+      const say = kindsOf(o.map, room).length > 0;
+      const q = r();
+      const n = q < (deep > 2 ? 0.16 : 0.05) ? 0 : q < 0.66 ? 1 : 2;
+      for (let k = 0; k < n; k++) {
+        const [a, b, big] = [r(), r(), r()];
+        let size = (peak ? 0.62 : 0.52) + 0.3 * big + (deep > 2 && big > 0.8 ? 0.34 : 0);
+        if (k) size *= 0.62;
+        const v = say ? 0.5 + 0.34 * b : 0.24 + 0.6 * b;
+        // (Not over the wall behind it, nor over other land.)
+        if (side(0) || !beside(0)) size = Math.min(size, Math.max(0.42, (1 - v) / 0.55));
+        const half = size * 0.36;
+        let u = a;
+        if (side(2) || !beside(2)) u = Math.min(u, 1 - half);
+        if (side(3) || !beside(3)) u = Math.max(u, half);
+        put(x + u, y + v, size, peak ? 'peak' : hillOf(o, c0(x, y), r()), 1);
+      }
+    };
+    const c0 = (x: number, y: number): number => (y - o.y0) * o.w + x - o.x0;
     for (let j = 0; j < o.h; j += step) {
       for (let i = 0; i < o.w; i += step) {
         const c = j * o.w + i;
@@ -249,8 +275,7 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         const t = o.kind[c]!;
         if (t === T.FOREST) {
           wood(room, x, y);
-        } else if (t === T.MOUNTAINS) put(x + 0.4 + 0.2 * r(), y + 0.5 + 0.08 * r(), 0.84 + 0.14 * r(), 'peak', 1);
-        else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), hillOf(o, c, r()), 1);
+        } else if (t === T.MOUNTAINS || t === T.HILLS) heights(room, x, y, t);
         else if (t === T.BRUSH) put(x + 0.25 + 0.5 * r(), y + 0.6 + 0.12 * r(), 0.42, 'reed', 1);
         else if (t === T.INDOORS && r() < 0.8 && !full(room) && !over.has(room) && !joined(room)) {
           housed.add(room);
@@ -264,7 +289,7 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
       done.push(new Float32Array(t));
       if (done.length % 32 === 0) yield;
     }
-    out.push({ tilesW, tilesH, tiles: done });
+    out.push({ tilesW, tilesH, tiles: done, housed });
   }
   return out;
 }
