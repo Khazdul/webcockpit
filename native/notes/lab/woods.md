@@ -25,3 +25,9 @@ leaves near by (`bower`, round the crown in `land/stairs.ts`).
 
 A new kind of tree: `KINDS`, `TREES`, `Wood` and `TONE` in `grow.ts`, its shapes in `woods.ts` (a trio, and the near one with tufts), `HOW` and `TONE` in `index.ts`.
 `tests/rank.test.ts` counts the triangles with every tree in them: 964 000 from farthest out, near the bound of a million.
+
+**Tones.** A crown without tufts is multiplied by a tone of its wood's (`part == 1` in `land/index.ts`), so that a wood is as dark at 20 px as at 120: judge a new wood at 22, 45 and 110 px.
+
+**Cost** (Iris Xe, mains, 1728 x 1080 at 2 dots a px, ms a picture, median, two rounds by turns, before / after): Mirkwood 110 px 21.3 / 18.5, 60 px 19.4 / 17.8, 30 px 26.8 / 24.6,
+12 px 24.4 / 24.6, 5 px 18.4 / 18.6; Lórien 110 px 15.1 / 14.7, 45 px 19.5 / 20.3, 18 px 28.4 / 28.4. At rest at 30 px: 25 / 24 pictures a second, card busy 68 / 61 %.
+Getting ready: 4.5 and 5.6 s / 4.6 and 4.7 s. (Fewer, larger tufts pay for the rest.)
