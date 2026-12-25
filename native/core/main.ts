@@ -448,8 +448,13 @@ function keepMap(): void {
     }
   }
   if (!cockpit.isLifted) return;
-  if (glance !== null && wanted) glance = (clearTimeout(glance), null);
-  if (wanted || glance !== null) return;
+  if (wanted) {
+    if (glance !== null) clearTimeout(glance);
+    glance = null;
+    glancing = false;
+    return;
+  }
+  if (glance !== null) return;
   if (!glancing) return cockpit.lower();
   glance = setTimeout(() => {
     glance = null;
