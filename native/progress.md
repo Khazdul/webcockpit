@@ -349,4 +349,4 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   battery, the official latency series, Windows and macOS, main's 91c9627d into the lab, what goes to `main`.
 - Later the same morning, on the owner's four answers: the grey half as strong from afar, Moria's two halls paved, water at the Grey Havens and
   Tharbad (muted: no rooms). Bree near was uneven because the card's clock falls (950 MHz for 1400), not by our code (`tools/map3d/clock.mjs`
-  shows it): at full clock 13.1 before the night, 14.4 after it, 13.8 now. The owner's build: c8eb6a36.
+  shows it): at full clock 13.1 before the night, 14.4 after it, 13.8 now. The owner's build: 3f29d59e (decks, yards and gardens under the open sky in all three 3D looks; the Flowery Terrace stays dim, its text names a roof: may be lit).
