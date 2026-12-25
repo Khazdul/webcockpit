@@ -327,7 +327,7 @@ export class Placing {
   }
 
   /** Before a hole that is closed. */
-  /** Beside the hobbits' houses, where the grass is no room: what is grown, and the washing. */
+  /** Close to the hobbits' houses, on the sides where no room is: what is grown, and the washing. */
   private plots(): void {
     const { o, grown } = this;
     const { map } = o;
@@ -341,16 +341,15 @@ export class Placing {
         had.add(c);
         const seed = Math.floor(chance(x, y, 21) * 250) / 255;
         const v = chance(x, y, 181);
-        // (Rows along the house: a bed next to it, and beans or the washing outside that.)
+        // (Side by side along the wall: what lies further out is not of the game, and grey.)
         const put = (what: Yard, out: number, along: number, size: number): void => {
           const [px, py] = [x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along)];
           this.add(`yard:${what}`, px, py, d < 2 ? 0 : Math.PI / 2, size, size * 0.85, YARDS[FOLK.HOBBIT]!, 0, seed);
-          this.spot(px, py, 0, 0.3, 0.3, SPOT.ROUND, 0.4);
+          this.spot(px, py, 0, 0.22, 0.22, SPOT.ROUND, 0.4);
         };
-        put('cabbages', -0.14, 0, 1.9);
-        if (v < 0.45) put('beans', 0.22, 0, 1.7);
-        else if (v < 0.8) put('washing', 0.2, 0, 1.9);
-        else put('wheelbarrow', 0.2, 0.15, 1.4);
+        const side = chance(x, y, 182) < 0.5 ? -1 : 1;
+        put('cabbages', -0.36, side * 0.23, 1.3);
+        put(v < 0.4 ? 'beans' : v < 0.85 ? 'washing' : 'wheelbarrow', -0.36, -side * 0.23, 1.3);
       }
     }
   }

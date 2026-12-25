@@ -280,9 +280,9 @@ void main() {
     }
     if (k == ${M.FOAM}) {
       // Torn, and drawn out down the river until it is as the water is.
-      float t = uNow.w, out_ = 1.0 - clamp(vAo.y / 0.045, 0.0, 1.0); // (how high it lies says how far out it is)
+      float t = uNow.w, out_ = 1.0 - vUv.y;
       float f = tiled(vP.xy * 1.9 + vec2(0.0, t * 0.05)).b * 0.6 + tiled(vP.xy * 5.3 - vec2(t * 0.04, 0.0)).a * 0.4;
-      a = mix(vec3(0.030, 0.062, 0.088), vec3(0.42, 0.48, 0.51), smoothstep(0.30, 0.62, f + 0.30 - 0.62 * out_));
+      a = mix(vec3(0.030, 0.062, 0.088), vec3(0.42, 0.48, 0.51), 0.85 * smoothstep(0.40, 0.72, f + 0.24 - 0.5 * out_) * (1.0 - smoothstep(0.6, 1.0, out_)));
       n = flat_;
     }
     if (k == ${M.FALL}) {
@@ -290,7 +290,7 @@ void main() {
       vec3 w = abs(flat_);
       float along = w.x > w.y ? vP.y : vP.x, z = vP.z / max(uLift, 0.05), t = uNow.w;
       float s = tiled(vec2(along * 4.1, z * 0.30 + t * 0.15)).b * 0.5 + tiled(vec2(along * 9.7 + 0.3, z * 0.55 + t * 0.26)).a * 0.5;
-      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.34 * smoothstep(0.6, 0.95, w.z));
+      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.10 * smoothstep(0.5, 0.9, w.z)) * (1.0 - 0.88 * smoothstep(0.72, 0.93, w.z));
       a = mix(vec3(0.050, 0.095, 0.115), vec3(0.46, 0.52, 0.55), white * (0.62 + 0.38 * tiled(vec2(along * 6.0, z * 1.6 + t * 0.4)).b));
       n = flat_;
     }

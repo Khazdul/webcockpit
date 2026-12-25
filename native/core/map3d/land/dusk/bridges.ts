@@ -414,13 +414,13 @@ function fall(k: Kit, d: Detail, next: () => number): void {
 function sill(k: Kit, d: Detail, next: () => number): void {
   const n = [10, 5, 2][d]!;
   // From the river above, flat, over the lip, down and under.
-  const line: readonly (readonly [number, number])[] = d > 1 ? [[0.42, -0.015], [0.03, 0.12], [-0.1, -0.02]] : [[0.46, -0.02], [0.2, 0.085], [0.05, 0.13], [-0.015, 0.115], [-0.055, 0.06], [-0.085, -0.03]];
+  const line: readonly (readonly [number, number])[] = d > 1 ? [[0.32, -0.015], [0.03, 0.12], [-0.1, -0.02]] : [[0.34, -0.02], [0.16, 0.085], [0.05, 0.125], [-0.015, 0.11], [-0.055, 0.06], [-0.085, -0.03]];
   const wave = (x: number): number => 0.035 * Math.sin(x * 2 * Math.PI) + 0.018 * Math.sin(x * 6 * Math.PI);
   const at = (i: number, j: number): V => { const x = i / n - 0.5; return [x, line[j]![0] + wave(x), line[j]![1] * (1 + (d ? 0 : 0.12 * Math.sin(x * 8 * Math.PI)))]; };
   for (let i = 0; i < n; i++) {
     for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
     const [x, u] = [i / n - 0.5, (i + 1) / n - 0.5];
-    k.quad([x, wave(x) - 0.45, 0.004], [u, wave(u) - 0.45, 0.004], [u, wave(u) - 0.05, 0.045], [x, wave(x) - 0.05, 0.045], M.FOAM);
+    k.quad([x, wave(x) - 0.45, 0.004], [u, wave(u) - 0.45, 0.004], [u, wave(u) - 0.05, 0.045], [x, wave(x) - 0.05, 0.045], M.FOAM, { unit: true });
   }
   // Wet stones stand up in the lip, and some lie below it.
   const some = d > 1 ? 1 : 3;
@@ -429,7 +429,7 @@ function sill(k: Kit, d: Detail, next: () => number): void {
 }
 /** The bank's end of a sill: its water goes in under the stones there. */
 function bank(k: Kit, d: Detail, next: () => number, s: number): void {
-  const line = [[0.46, -0.02], [0.05, 0.13], [-0.015, 0.115], [-0.085, -0.03]] as const;
+  const line = [[0.34, -0.02], [0.05, 0.13], [-0.015, 0.115], [-0.085, -0.03]] as const;
   for (let j = 0; j + 1 < line.length; j++) {
     const [p, q] = [line[j]!, line[j + 1]!];
     if (s > 0) k.quad([0, q[0], q[1]], [0.3, q[0], q[1]], [0.3, p[0], p[1]], [0, p[0], p[1]], M.FALL, { soft: 0.5 });
