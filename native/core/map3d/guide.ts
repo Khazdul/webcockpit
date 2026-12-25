@@ -326,8 +326,8 @@ export class Guide3d {
 
   /** The signs: pins, the end of the way, its stairs. In front of the land, behind the characters; premultiplied blending is set. `token`: how large a character is in a room of so many px. */
   top(cam: Camera, scene: Scene, token: (px: number) => number): void {
-    const { route, pins, found, kept } = scene;
-    if (!this.world || (!route && !pins?.length && !found && !kept)) return;
+    const { route, pins, found, kept, spot } = scene;
+    if (!this.world || (!route && !pins?.length && !found && !kept && !spot)) return;
     const { map } = this.world;
     const list: { name: string; d: number; box: [number, number, number, number]; a: number }[] = [];
     /** `size` of the room's px there; `foot`: what of it stands over the place; `aside`: where the player stands. */
@@ -354,6 +354,9 @@ export class Guide3d {
       });
       put('goal', rooms.at(-1)!, (px) => Math.max(20, Math.min(44, px * 0.8)), 0.93);
     }
+    const lit = spot && spot.room !== scene.room && this.has(spot.room) ? this.seenAt(cam, spot.room) : null;
+    // (Over all the others.)
+    if (lit && lit.px < DOT_PX) list.push({ name: 'lit', d: -1, box: [lit.x - 14, lit.y - 14, 28, 28], a: Math.min(1, (DOT_PX - lit.px) / 6) });
     if (!list.length) return;
     // The farthest first; those of one picture that follow each other at once.
     list.sort((a, b) => b.d - a.d);

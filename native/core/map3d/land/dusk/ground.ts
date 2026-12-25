@@ -385,7 +385,14 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       vec3 deep = a * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn));
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
       float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
-      float foam = smoothstep(0.6, 0.78, fine.b * 0.6 + big.b * 0.4 + edge * 0.22) * edge * 0.8 * near * mix(1.0, 0.35, fl.a);
+      // (Along a shore it goes to and fro less far and slower than the water does, and is a little fainter; not where the water is white.)
+      float lace = fine.b * 0.6 + big.b * 0.4, quiet = 1.0 - smoothstep(0.0, 0.2, fl.b);
+      if (!scene && edge * near * quiet > 0.0) {
+        float t = uNow.w * 0.30, p1 = fract(t), p2 = fract(t + 0.5);
+        vec2 q = vP.xy - dir * 0.75 * (p1 - 0.5), q2 = vP.xy - dir * 0.75 * (p2 - 0.5), r = vP.xy - dir * 1.05 * (p1 - 0.5), r2 = vP.xy - dir * 1.05 * (p2 - 0.5);
+        lace = mix(lace, mix(tiled(r * 3.7).b * 0.6 + tiled(q * 1.1).b * 0.4, tiled(r2 * 3.7 + 0.71).b * 0.6 + tiled(q2 * 1.1 + 0.37).b * 0.4, abs(p1 * 2.0 - 1.0)), quiet);
+      }
+      float foam = smoothstep(0.6, 0.78, lace + edge * 0.22) * edge * 0.8 * near * mix(1.0, 0.35, fl.a) * (1.0 - 0.13 * quiet);
       float swift = fl.b * mix(smoothstep(0.62, 0.86, fine.b * 0.5 + big.b * 0.3 + fl.b * 0.2), thread * (0.45 + 0.75 * fine.b), step(0.15, pace)) * near;
       // The bottom shows through where it is shallow, and the foam lies thin at the very edge.
       wat = mix(wat, col * vec3(0.42, 0.55, 0.52), 0.65 * smoothstep(0.92, 0.55, c.a));

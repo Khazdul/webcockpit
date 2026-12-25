@@ -377,6 +377,8 @@ export class Labels {
   private readonly stays = new Map<Name, { k: number; s: number }>();
   /** Where the frame's own were put last. */
   private stood = new Map<string, number>();
+  /** Not all the names of the last picture are written yet. */
+  late = false;
   private hands: Record<HandName, Hand> = HANDS;
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
@@ -559,6 +561,7 @@ void main() {
         put(w, p.x + dx, p.y + dy, a * hush);
       }
     }
+    this.late = made > NEW || sheet.turned !== turned;
     if (sheet.turned !== turned) return true;
     this.show(cam, this.verts);
     return on;

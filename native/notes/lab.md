@@ -165,6 +165,6 @@ distance: black, as now.
 weather off. What saves without being seen is welcome.
 
 **The owner on what moves, 2026-12-25 in the evening:** calm first. Shadows of trees and houses stand still and are soft; trees sway so little that one
-hardly notices; fireflies are small dots in small companies with a faint light on the ground. Cloud shadows toned down, the foam at shores a touch,
+hardly notices; fireflies are small dots in small companies with a faint light on the ground. Cloud shadows only a very little fainter than they were (half was far too much), the foam at shores a touch,
 rings on the water slower, farther and more subtle. Camp fires, torches, rapids, chimney smoke and flocks of birds stay as they are. Nothing else that
 moves is taken back without asking.

@@ -11,12 +11,13 @@ arrows, notes as pins; a room's card opens by the right button only.
   notes, contents, areas, flags and door names at once, every word in any of
   them, and descriptions last. Nearest first in steps (a weaker kind of match
   counts as some steps farther), each with name, how far and the line it was
-  found by, the word lit; no directions. Pointing at a result, or the arrow keys, shows its room, and the view comes back.
+  found by, the word lit; no directions. Pointing at a result, or the arrow keys, lights its room on the map (a gold dot from afar, its edge near); the map stays where it is (the owner, 2026-12-25: it flew about till one was giddy).
 - **How far**, in the words of MUME's locate life (the owner, 2026-12-24): "Very near" to 15 steps, "Near" to 60, "Far away" to 200, and our own
   "Very far away". Resting on the word says the steps. "You are here", "No known way" when there is none, red when the way goes through a death trap.
+- **Centre**: the row that is lit has the sight of the button "back to the character"; a press, or Alt+Enter, brings the map to that room, as near as it is. See "How the map goes there".
 - **Two signs at the right of a row**, faint but on the row that is pointed at; each says its key when one rests on it. The pin is Set destination: the way (a room
   without one has no pin). The ring is Mark, on and off, for as many rooms as one likes; on, it is the filled ring with a tick that the map has too.
-- **Keys.** A click or Enter chooses a row (gold edge): the map stays at its room whatever the pointer passes. Enter again is the way, so Enter twice from
+- **Keys**, said under the results where there is room. A click or Enter chooses a row (gold edge): the map lights its room whatever the pointer passes. Enter brings the map there too, a click does not. Enter again is the way, so Enter twice from
   the field. Shift+Enter marks the row or takes its mark away, Ctrl+Enter all that was found ("Mark all 40" in the head, "Unmark all" when all are on). Marking leaves the search open.
 - **Where to look.** One row under the field: All, Names, Notes, Herbs, Text
   (descriptions, and who and what is there), each with how many it has of the same
@@ -87,12 +88,24 @@ away, and between 6 and 15 there is next to nothing; the next village 20 to 60; 
    `#map note remove` where you stand.
 5. The Map pane's Gear: "Search button" and "My pins" turn them off.
 
+## How the map goes there
+
+Wherever the map goes to a place by itself (a result, the way's whole length, back when the search or a card closes, back to the character;
+not when one walks). To what is in the picture, on the same layer: a glide of 0.6 to 0.9 s, gentle at both ends. Further off,
+or in another layer: no flight over the land; the picture as it stood goes evenly over into the one of the other place, 0.35 s, and stands until that one is whole (its layers, its names; 0.7 s at the most)
+(`map3d/leap.ts`, `StyledRenderer.leap`). The camera's springs (`camera.ts`) are untouched; in 3D they come some 0.13 s after, which the glide is shorter by.
+Closing the search takes the view back to where it was before the search moved it, unless one has dragged or zoomed since: then it stays.
+
+## A room's card
+
+The directions stand at the right of its second row with a copy sign after them ("Copy directions"; a tick for 1.4 s). No sign without directions, no button.
+
 ## Back to the character
 
 A sight on a coin at the map's lower right, in the place of the compass (over it when the map is turned, and over the way's box or the legend when they
 reach so far). It comes softly when the character is more than a quarter of the picture from its middle, or on another layer than the one shown, and is
 not there under the search or a room's card. A press, Ctrl+G (a macro of the player's own on it goes first) or `#map center` (`centre`) glides back; the zoom and
-the turn stay. From far away only the last bit is glided. No arrow of its own: every look has one already, at the edge, for a character out of the picture.
+the turn stay. From far away it fades over. No arrow of its own: every look has one already, at the edge, for a character out of the picture.
 
 When one walks the view goes back by itself at the first step, as on the web and in MMapper. That is as it was. A double click on the map or
 on the character's token does nothing of its own (its presses are the drag's), so it is free. `core/views/map-home.ts`; `away` in `core/map-guide.ts`, asked once a picture.

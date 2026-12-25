@@ -20,6 +20,7 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { MOUND } from './earth';
 import { Fade, type GL, Program, Stage } from './gl';
+import { HOLD_MS, OVER_MS, overAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { underSky } from './open-sky';
@@ -102,6 +103,11 @@ export class StyledRenderer implements Renderer {
   private pushing: ReturnType<typeof setTimeout> | undefined;
   private fade: Fade | null = null;
   private fading = -Infinity;
+  /** The view is elsewhere from the next picture on: what it was; and that the picture fading is that. */
+  private left: View | null = null;
+  private leapt = false;
+  /** Since when that stands and waits for the new one to be whole; null: it goes. */
+  private stands: number | null = null;
   private stage: Stage | null = null;
   /** When the last picture was to be seen (Beat.seen). */
   private seen = -Infinity;
@@ -313,15 +319,30 @@ export class StyledRenderer implements Renderer {
     s?.overlay.dispose();
     s?.style.dispose();
   }
+  /** How much of the kept picture is seen now; 0: none. */
+  private fadeSeen(): number {
+    const gone = (this.h.now() - this.fading) / (this.leapt ? OVER_MS : FADE_MS);
+    return gone < 1 ? overAt(Math.max(0, gone)) : 0;
+  }
+  /** All that belongs in the picture is in it: its layers, its names. */
+  private get allThere(): boolean {
+    return this.complete && !this.waits && !this.on?.overlay.late;
+  }
+  /** The picture of `view` as it is seen now, to fade from. */
+  private keep(view: View): void {
+    if (this.on) this.draw(view);
+    else this.renderFlat(view);
+    const seen = this.fadeSeen();
+    if (seen > 0) this.fade?.draw(seen);
+    (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h);
+    this.fading = this.h.now();
+  }
   /** The other look from the next frame on, over the last picture of this one. */
   private change(view: View): void {
     const to = this.work?.made ?? null;
-    if (!this.still) {
-      if (this.on) this.draw(view);
-      else this.renderFlat(view);
-      this.fade?.take(this.size.w, this.size.h);
-      this.fading = this.h.now();
-    }
+    if (!this.still) this.keep(view);
+    this.leapt = false;
+    this.stands = null;
     this.drop(this.on);
     this.on = to;
     this.work = null;
@@ -521,6 +542,11 @@ export class StyledRenderer implements Renderer {
     this.stale = true;
     if (this.work) this.begin();
   }
+  /** From the picture of `view` the next one fades over (leap.ts). */
+  leap(view: View): void {
+    if (!this.still) this.left ??= { ...view };
+    this.h.onChange();
+  }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
   }
@@ -555,14 +581,27 @@ export class StyledRenderer implements Renderer {
         // (The kept picture is this frame's; the first of the new look has one of its own.)
         if (!this.still) return this.h.onChange();
       }
+      const { left } = this;
+      this.left = null;
+      if (left) {
+        this.keep(left);
+        this.leapt = this.fresh = true;
+        this.stands = this.fading;
+      }
       if (this.on) this.draw(view);
       else this.renderFlat(view);
-      const gone = (this.h.now() - this.fading) / FADE_MS;
-      if (gone < 1) {
-        this.fade?.draw((1 - gone) ** 2 * (1 + 2 * gone));
+      if (this.stands !== null) {
+        const now = this.h.now();
+        if (this.allThere || now - this.stands > HOLD_MS) this.stands = null;
+        this.fading = now;
+      }
+      const seen = this.fadeSeen();
+      if (seen > 0) {
+        this.fade?.draw(seen);
         this.h.onChange();
       } else if (this.fading > -Infinity) {
         this.fading = -Infinity;
+        this.leapt = false;
         this.fade?.free();
       }
     } catch (e) {
@@ -677,7 +716,7 @@ export class StyledRenderer implements Renderer {
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
-    const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
+    const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog);
     this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

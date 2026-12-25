@@ -20,7 +20,7 @@ const OWN: readonly HelpSection[] = [
     '#map words searches names, notes, what is there, areas and doors: the nearest first, descriptions last. What is found is lit on the map while the search is open. A quick choice by its name (inn, shop, guild …) has its rooms first.',
     'name:, note:, herb: or text: before the words looks only there; herb: alone has every herb. exit: looks at the names of doors, flag: at the map\'s flags (climb, hidden, noride, aggmob …).',
     'Ctrl+F opens and closes the search too, unless a macro of yours has it. mapsearch words does what #map words does.',
-    'In the list: Enter or a click chooses a room, Enter again shows the way there. Shift+Enter marks the room or takes its mark away; Ctrl+Enter does it with all that was found.',
+    'In the list: the arrow keys and the pointer light a room on the map, which stays where it is; the sight in its row or Alt+Enter brings the map there. Enter or a click chooses a room (Enter brings the map there too), Enter again shows the way there. Shift+Enter marks the room or takes its mark away; Ctrl+Enter does it with all that was found.',
     'Marks stay when the search closes, until Esc or the cross by their plate. #map stop takes the way and the marks away.',
     'How far: Very near is at most 15 steps, Near 60, Far away 200. Rest on the word for the number.',
     '#map center brings the view back to your character, as Ctrl+G and the button at the map\'s lower right do. It comes back by itself when you walk.',

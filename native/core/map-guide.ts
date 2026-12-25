@@ -12,12 +12,13 @@ import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
 import { type OwnNote, type RoomKey, findRoom, pinOf, roomKey } from './own-notes';
 import type { Rect } from './ui/svg';
+import { OVER_MS } from './map3d/leap';
 
 /** What the pane asks (core/views/map-finder.ts). */
 export type ToGuide =
   | { t: 'seek'; n: number; query: Query }
-  /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is); null: back to all that was found, or (`home`) to where the view was. */
-  | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; home?: boolean }
+  /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is, the view stays; `near`: as near as the view is now); null: back to all that was found, or (`home`) to where the view was. */
+  | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; near?: boolean; home?: boolean }
   /** Draws the view out in `free`, till it holds the nearest of what was found. */
   | { t: 'wide'; free?: Rect }
   /** What was found is no longer lit. */
@@ -65,10 +66,14 @@ export interface Lens {
   fit(v: View, you: { x: number; y: number; z: number }, targets: readonly { x: number; y: number; z: number }[], w: number, h: number): View;
 }
 
-const GLIDE_MS = 260;
+/** The view goes to another place so slowly: a little way, and the longest that it goes over the land: to what is in the picture (`GLIDE_FAR` of its sides). Further off it fades over. */
+const GLIDE_MS = [600, 900] as const;
+const GLIDE_FAR = 0.55;
+/** The camera of the map in 3D comes so much after. */
+const LAG_MS = 130;
 const FRAME_MS = 15;
-/** The whole way is shown so long. */
-const LOOK_MS = 1700;
+/** The whole way is shown so long, once the view is there. */
+const LOOK_MS = 1500;
 const LIGHT_MS = 1100;
 /** A room pointed at is seen for what it is from this zoom on. */
 const SPOT_ZOOM = 0.55;
@@ -80,7 +85,8 @@ const HOLD_PX = 5;
 /** The player is not followed any more when so much of the picture from its middle. */
 const AWAY = 0.25;
 
-const ease = (t: number): number => 1 - (1 - t) ** 3;
+/** Gently off, gently there. */
+const ease = (t: number): number => t * t * (3 - 2 * t);
 
 export class MapGuide {
   private size = { w: 0, h: 0 };
@@ -99,7 +105,7 @@ export class MapGuide {
   private lit: SceneFound | null = null;
   private wide: View | null = null;
   private light: number | null = null;
-  private moves: { from: View; to: View; t0: number } | null = null;
+  private moves: { from: View; to: View; t0: number; ms: number } | null = null;
   private lit0 = 0;
   private moved = -Infinity;
   private running = false;
@@ -128,7 +134,7 @@ export class MapGuide {
         return this.show();
       case 'spot':
         if (m.home) this.wide = null;
-        return this.point(m.room, m.free, m.still);
+        return this.point(m.room, m.free, m.still, m.near);
       case 'home':
         return this.goBack();
       case 'way':
@@ -168,12 +174,13 @@ export class MapGuide {
 
   // --------------------------------------------------------------- the view
 
-  private point(room: number | null, free?: Rect, still = false): void {
+  private point(room: number | null, free?: Rect, still = false, near = false): void {
     const { map } = this.core;
     this.stay();
     if (room === null || !map || !(room >= 0 && room < map.roomCount)) {
       if (!this.spot && !this.home) return;
       this.spot = null;
+      if (still) return this.show();
       if (this.wide) this.glide(this.wide);
       else this.goHome();
       return this.show();
@@ -186,7 +193,7 @@ export class MapGuide {
     }
     this.home ??= this.core.view;
     this.spot = { room, grown: same ? this.spot!.grown : 0 };
-    const v = { ...this.core.view, zoom: Math.max(SPOT_ZOOM, this.home.zoom) };
+    const v = { ...this.core.view, zoom: near ? (this.moves?.to ?? this.core.view).zoom : Math.max(SPOT_ZOOM, this.home.zoom) };
     this.glide(this.seenIn(centreOn(v, map.x[room]!, map.y[room]!, map.z[room]!), free));
     this.show();
   }
@@ -234,7 +241,8 @@ export class MapGuide {
       if (n > 1 && (!held || pxPerRoom(v.zoom, 0) < HOLD_PX)) continue;
       this.home ??= this.core.view;
       this.wide = this.seenIn({ ...v, layer: you.z }, box);
-      return this.glide(this.wide);
+      this.glide(this.wide);
+      return;
     }
   }
   private fit(...[v, you, all, w, h]: Parameters<Lens['fit']>): View {
@@ -275,16 +283,18 @@ export class MapGuide {
     if (this.back !== null) clearTimeout(this.back);
     this.back = null;
   }
-  private glide(to: View): void {
-    let from = this.core.view;
-    const s = pxPerRoom(to.zoom, to.layer);
-    const most = (0.45 * Math.min(this.size.w, this.size.h)) / s;
-    const [dx, dy] = [from.x - to.x, from.y - to.y];
-    const d = Math.hypot(dx, dy);
-    // A long way: only its end, from the right side. Another layer is there at once.
-    if (d > 2.5 * most || from.layer !== to.layer) from = { ...to, x: to.x + (d ? (dx / d) * Math.min(d, most) : 0), y: to.y + (d ? (dy / d) * Math.min(d, most) : 0) };
-    this.moves = { from, to, t0: this.now() };
+  /** Gives how long it takes, ms. Never a flight over the land: that makes one giddy. */
+  private glide(to: View): number {
+    const from = this.core.view;
+    const s = Math.sqrt(pxPerRoom(to.zoom, to.layer) * pxPerRoom(from.zoom, to.layer));
+    const d = (Math.max(Math.abs(from.x - to.x) / this.size.w, Math.abs(from.y - to.y) / this.size.h) * s) / GLIDE_FAR;
+    const near = d <= 1 && from.layer === to.layer;
+    if (!near) this.over(from);
+    // (What is there already only has its room lit.)
+    const ms = near ? GLIDE_MS[0] + (GLIDE_MS[1] - GLIDE_MS[0]) * d - (this.lens() ? LAG_MS : 0) : 0;
+    this.moves = { from, to, t0: this.now(), ms };
     this.run();
+    return near ? ms : OVER_MS;
   }
 
   private run(): void {
@@ -297,7 +307,7 @@ export class MapGuide {
     let more = false;
     const m = this.moves;
     if (m) {
-      const t = Math.min(1, (now - m.t0) / GLIDE_MS);
+      const t = m.ms ? Math.min(1, (now - m.t0) / m.ms) : 1;
       const k = ease(t);
       const mid = (a: number, b: number): number => a + (b - a) * k;
       this.core.view = { x: mid(m.from.x, m.to.x), y: mid(m.from.y, m.to.y), zoom: m.from.zoom * (m.to.zoom / m.from.zoom) ** k, layer: m.to.layer };
@@ -348,11 +358,11 @@ export class MapGuide {
         const box = free && free.w >= 60 && free.h >= 60 ? free : { x: 0, y: 0, ...this.size };
         this.wide = null;
         const v = this.fit({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h);
-        this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
+        const ms = this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
         this.back = setTimeout(() => {
           this.back = null;
           this.goHome();
-        }, LOOK_MS);
+        }, ms + LOOK_MS);
       }
     }
     this.show();
@@ -428,6 +438,8 @@ export class MapGuide {
   }
   /** Set by core/map.ts: the hit test of the renderer that draws (flat: src/map/hover.ts `roomAt`). */
   under: (x: number, y: number, w: number, h: number) => number | null = () => null;
+  /** Set by core/map.ts: the next picture fades over from the one of `view` (map3d/styled.ts `leap`). */
+  over: (view: View) => void = () => {};
   /** Set by core/map.ts: a room in the fog. */
   hides: (room: number) => boolean = () => false;
   /** Set by core/map.ts: the map in 3D's, while it is that that is drawn. */

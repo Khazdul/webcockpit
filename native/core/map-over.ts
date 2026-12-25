@@ -388,6 +388,8 @@ export class OverMap extends FlatMap {
       if (Math.abs(at[0] - v.x) * s > this.px.w / 2 + 40 || Math.abs(at[1] - v.y) * s > this.px.h / 2 + 40) continue;
       this.put(v, `${q.pin}|${q.color}`, at, [-size / 2 + off, -size * 0.94 - off, size, size]);
     }
+    // (As the one in 3D, map3d/guide.ts.)
+    if (spot && spot.room < m.roomCount && spot.room !== this.own.room && s < 24) this.put(v, 'lit', this.at(spot.room), [-14, -14, 28, 28], Math.min(1, (24 - s) / 6) * (m.z[spot.room] === v.layer ? 1 : 0.5));
     g.bindVertexArray(null);
   }
 
