@@ -2,6 +2,7 @@
 // and leaves; lamps that are lit one by one and throw their light on the
 // street; the air between near and far; and the picture's own tone at last.
 
+import { SIGHT_GLSL } from './sight';
 import { M } from './kit';
 import { STUFF, TILE } from './matter';
 
@@ -118,6 +119,7 @@ uniform float uOpen; // the house that is open from above
 uniform float uDrape;
 uniform float uIndoors;
 ${glsl.GRID}
+${SIGHT_GLSL}
 out vec3 vP;
 out vec3 vN;
 out vec2 vUv;
@@ -142,7 +144,8 @@ void main() {
   vec3 m = aN / vec3(aI.w, aI.w, max(aJ.x, 1e-3));
   vN = normalize(vec3(c * m.x - s * m.y, s * m.x + c * m.y, m.z));
   vUv = aM.yz * aI.w;
-  p.z += mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
   bool hides = skin >= ${HIDES} || skin == ${SECRET};
   if (skin >= ${HIDES}) skin -= ${HIDES};
@@ -163,7 +166,9 @@ void main() {
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? 1 : 0);
   vSeed = vec3(seed, s2, s3);
   vAo = vec3(aM.w, q.z, st.a);
+  // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
+  if (aJ.z > 0.5) p.z = sink(p, foot);
   gl_Position = uView * vec4(p, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
   if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -310,6 +315,7 @@ uniform mat4 uView;
 uniform float uOpen, uDrape;
 uniform vec3 uRight, uTop, uEyeAt;
 ${glsl.GRID}
+${SIGHT_GLSL}
 out vec2 vC;
 out vec3 vP;
 flat out vec2 vS;
@@ -318,7 +324,9 @@ void main() {
   vec3 q = aAt * vec3(aI.w, aI.w, aJ.x);
   vec3 p = vec3(aI.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y), q.z);
   vec2 out_ = vec2(c * aC.z - s * aC.w, s * aC.z + c * aC.w);
-  p.z += mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
+  p.z += foot;
+  if (aJ.z > 0.5) { float z = sink(p, foot); low = 1.0 - smoothstep(0.02, 0.12, p.z - z); p.z = z; }
   vec3 d = normalize(uEyeAt - p);
   // (Seen from behind there is none.)
   float facing = smoothstep(-0.05, 0.35, dot(normalize(vec3(out_, 0.25)), d));
@@ -327,7 +335,7 @@ void main() {
   p += (uRight * aC.x + uTop * aC.y) * size;
   vC = aC.xy;
   vP = p;
-  vS = vec2(aJ.w, facing * min(1.0, aS * 9.0));
+  vS = vec2(aJ.w, low * facing * min(1.0, aS * 9.0));
   gl_Position = uView * vec4(p, 1.0);
   if (vS.y <= 0.0 || (aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;

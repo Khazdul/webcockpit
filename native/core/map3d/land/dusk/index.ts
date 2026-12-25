@@ -21,6 +21,7 @@ import { CORNER, type Model } from './kit';
 import { Matter } from './matter';
 import { EACH, type Key, Placing } from './place';
 import { SPOT, Touch } from './touch';
+import { Sight } from './sight';
 import { type Yard, yardModel } from './yards';
 
 const NOTHING = `#version 300 es
@@ -94,6 +95,8 @@ export class Dusk {
   readonly plain: Program;
   private readonly matter: Matter;
   private readonly touch: Touch;
+  /** What gives way before the house that is open. */
+  readonly sight: Sight;
   private made: Thing[] = [];
   /** For live.ts: where smoke rises. */
   smoke: Float32Array = new Float32Array(0);
@@ -109,6 +112,7 @@ export class Dusk {
     this.plain = new Program(gl, 'dusk ground, far', landVs, groundFs(glsl, true));
     this.matter = new Matter(gl);
     this.touch = new Touch(gl);
+    this.sight = new Sight(gl);
   }
 
   /** Houses and all, before the land's own things are asked for. */
@@ -196,7 +200,7 @@ export class Dusk {
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = set(this.dark.use()).set('uOpen', v.open);
+    const p = this.sight.set(set(this.dark.use()).set('uOpen', v.open), true);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
     });
@@ -212,11 +216,11 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = set(this.dark.use()).set('uOpen', v.open);
+    const p = this.sight.set(set(this.dark.use()).set('uOpen', v.open));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {
-    const p = this.dress(common(this.prog), v.light).set('uOpen', v.open);
+    const p = this.sight.set(this.dress(common(this.prog), v.light).set('uOpen', v.open));
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   /** Last of all, over the land. */
@@ -227,7 +231,7 @@ export class Dusk {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     gl.depthMask(false);
-    const p = common(this.glow).set('uOpen', v.open).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
+    const p = this.sight.set(common(this.glow)).set('uOpen', v.open).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
     this.each(p, v, (t) => {
       if (t.glow) v.seen.each(t.start, t.steps, 1, (_, first, n) => t.glow!.draw(first, n));
     });
@@ -241,6 +245,7 @@ export class Dusk {
     }
     this.made = [];
     this.touch.free();
+    this.sight.free();
   }
   dispose(): void {
     this.clear();

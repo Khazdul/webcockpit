@@ -537,6 +537,7 @@ class Land implements Style {
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const open = f.scene.room !== null && f.scene.room >= 0 && this.grown!.home(f.scene.room) ? this.grown!.group[f.scene.room]! + 1 : -1;
     [this.open, this.dug] = [open, light.cave];
+    const giving = this.dusk.sight.step(o, this.grown!, open, cam.eye, f.dt);
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
@@ -623,7 +624,7 @@ class Land implements Style {
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    return Math.min(giving ? 0 : Infinity, lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;
