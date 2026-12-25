@@ -282,8 +282,9 @@ export class Placing {
         this.add(`${at}:${dug ? 'dug:leaf' : 'doorIn'}`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
       }
     }
-    // The hill goes round its corners.
-    if (dug) for (const [q, [qx, qy]] of QUARTER.entries()) if (outer[qy > 0 ? 0 : 1] && outer[qx > 0 ? 2 : 3]) put('dug:bankTurn', x + 0.5 + qx * 0.5, y + 0.5 + qy * 0.5, (q * Math.PI) / 2);
+    // The hill goes round its corners, where no other room of it is.
+    const across = (qx: number, qy: number): boolean => { const to = o.room[(y + qy - o.y0) * o.w + x + qx - o.x0] ?? -1; return to >= 0 && this.grown.home(to) && this.grown.group[to] === this.grown.group[r]; };
+    if (dug) for (const [q, [qx, qy]] of QUARTER.entries()) if (outer[qy > 0 ? 0 : 1] && outer[qx > 0 ? 2 : 3] && !across(qx, qy)) put('dug:bankTurn', x + 0.5 + qx * 0.5, y + 0.5 + qy * 0.5, (q * Math.PI) / 2);
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */

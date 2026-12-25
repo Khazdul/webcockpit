@@ -127,6 +127,25 @@ describe('the near view, the film at dusk', () => {
     for (let r = 0; r < map.roomCount; r++) if (o.earth[r] === MOUND && map.z[r] === 0) holes++, expect(over.has(r) && floors.has(r) && grown.small(r), map.names[r]).toBe(true);
     expect(holes).toBeGreaterThan(20);
 
+    // The hill's turf round an open hole ends at its walls: none of it in a room of that hole.
+    let turf = 0;
+    for (const [key, of] of placing.out.lists) if (/^(in|on):dug:/.test(key)) {
+      const m = shapeOf(key).shapes[0];
+      for (const list of of.values()) for (let i = 0; i < list.n; i += EACH) {
+        const [px, py, turn] = [list.data[i]!, list.data[i + 1]!, list.data[i + 2]!];
+        const group = Math.abs(list.data[i + 6]!) - 1;
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        for (let j = 0; j < m.data.length; j += CORNER) {
+          if (m.data[j + 6] !== M.TURF) continue;
+          const [x, y] = [px + c * m.data[j]! - s * m.data[j + 1]!, py + s * m.data[j]! + c * m.data[j + 1]!];
+          const [u, v] = [x - Math.floor(x), y - Math.floor(y)];
+          turf++;
+          if (Math.min(u, v, 1 - u, 1 - v) > 0.03 && grown.group[roomAt(x, y)] === group) throw new Error(`turf in a room: ${key} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+        }
+      }
+    }
+    expect(turf).toBeGreaterThan(1000);
+
     // As tests/rank.test.ts counts them, all that stands in a full screen, so many notches out from the Prancing Pony.
     const blocks = new Blocks(o);
     whole(blocks.measure());
