@@ -116,13 +116,15 @@ void main() {
     float pw = (1.0 - smoothstep(0.025, 0.085, path + (n3 - 0.5) * 0.05)) * 0.5 * tread * (1.0 - water);
     float under = dot(c, vec3(0.3, 0.6, 0.1));
     c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3) * mix(1.0, 0.72, smoothstep(0.16, 0.24, under)), pw);
-    float rd = 1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06);
+    // (A town's streets are paved from side to side: only a little worn there.)
+    float street = k.r == 2 ? 0.16 : 1.0;
+    float rd = street * (1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06));
     float ruts = smoothstep(0.010, 0.032, abs(road - 0.066 + (n3 - 0.5) * 0.014));
     vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.74, 0.70, 0.66), min(1.0, l.w[5] * 1.4)) * mix(vec3(1.0), soil.rock, 0.35);
     // On pale ground a road is paler still, on sand and snow it is trodden dark: it is to be seen in every land.
     float light = dot(c, vec3(0.3, 0.6, 0.1));
     dirt *= 1.0 + 0.50 * smoothstep(0.11, 0.18, light) * (1.0 - smoothstep(0.32, 0.38, light)) - 0.60 * smoothstep(0.34, 0.42, light);
-    float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
+    float verge = street * (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
     c = mix(c, mix(vec3(0.085, 0.075, 0.035), c * 0.34, smoothstep(0.11, 0.18, light)), verge * mix(1.0, 1.2, smoothstep(0.11, 0.18, light)) * (1.0 - water));
     c = mix(c, dirt, rd * (1.0 - water * 0.6));
   }

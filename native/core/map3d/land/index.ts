@@ -671,7 +671,7 @@ class Land implements Style {
     yield* this.dusk.finish(o, land.spots);
     part('weather, life');
     yield* this.weather.setWorld(o);
-    yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
+    yield* this.life.setWorld(o, grown, this.dusk);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     part('cells');
@@ -814,7 +814,7 @@ class Land implements Style {
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)
     const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
-    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known);
+    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known, b.far, this.grey);
     if (less < 1) lives = Math.min(lives, Math.max(66, this.life.draw(f, null)));
 
     // (Under what is laid on the ground: a way through the mist is still seen.)

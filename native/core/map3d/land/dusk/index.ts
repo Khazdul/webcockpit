@@ -7,7 +7,7 @@ import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
 import { type Slow, part } from '../../slow';
 import type { World } from '../../world';
-import { type Grown, KINDS, TREES } from '../grow';
+import { type Grown, KINDS, TREES, chance } from '../grow';
 import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, type Joined, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
@@ -105,13 +105,30 @@ export interface Housed {
   bare: ReadonlySet<number>;
   smoke: Float32Array;
   mills: Float32Array;
+  cloths: Float32Array;
+  cocks: Float32Array;
   /** For touch.ts. */
   spots: Float32Array;
 }
+/** Where a weathercock stands on a roof: at one end of its ridge, clear of the chimney. */
+export function ridgeOf(m: Model): readonly [number, number, number] | null {
+  const { data, smoke } = m;
+  let best: [number, number, number] | null = null;
+  for (let i = 0; i < data.length; i += CORNER) {
+    const p: [number, number, number] = [data[i]!, data[i + 1]!, data[i + 2]!];
+    if (smoke && Math.hypot(p[0] - smoke[0], p[1] - smoke[1]) < 0.13) continue;
+    if (!best || p[2] > best[2] + 0.012 || (p[2] > best[2] - 0.012 && p[0] + 0.01 * p[1] > best[0] + 0.01 * best[1])) best = p;
+  }
+  // (A little in from the gable.)
+  return best && best[2] > 0.3 ? [best[0] * 0.86, best[1] * 0.86, best[2] - 0.01] : null;
+}
+
 /** Puts them where they stand, and makes their shapes. */
 export class Houses {
   private readonly placing: Placing;
   private readonly list: Housed['list'] = [];
+  private readonly cloths: number[] = [];
+  private readonly cocks: number[] = [];
   constructor(o: World, private readonly grown: Grown) {
     this.placing = new Placing(o, grown);
   }
@@ -136,6 +153,11 @@ export class Houses {
       start[chunks] = n;
       const data = new Float32Array(n * EACH);
       for (const [c, l] of of) data.set(l.data, start[c]! * EACH);
+      // (It swings in the wind: live.ts has it.)
+      if (key === 'yard:washing') {
+        for (let i = 0; i < data.length; i += EACH) this.cloths.push(...data.subarray(i, i + 4));
+        continue;
+      }
       this.lights(key, s.shapes[0], data, spots, smoke);
       const all = [...new Set(s.shapes)];
       const shapes: Joined[] = [];
@@ -153,6 +175,7 @@ export class Houses {
     const inner = /^(in|on|rock):/.test(key);
     if (inner) return;
     const house = /^(home|hall|hole:(?!garden))/.test(key);
+    const ridge = /^home:(timber|gabled|cottage|shop|barn)/.test(key) ? ridgeOf(m) : null;
     for (let i = 0; i < data.length; i += EACH) {
       const [x, y, turn, size, high, , group, seed] = data.subarray(i, i + EACH) as unknown as [number, number, number, number, number, number, number, number];
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
@@ -164,6 +187,10 @@ export class Houses {
         const [tx, ty] = [c * g.to[0] - s * g.to[1], s * g.to[0] + c * g.to[1]];
         const [long, wide] = [0.34 + g.size * 0.9, 0.13 + g.size * 0.75];
         spots.push(gx + tx * long, gy + ty * long, Math.atan2(tx, -ty), wide, long, SPOT.POOL, Math.min(1, 0.45 + g.size * 2.2), seed);
+      }
+      if (ridge && chance(Math.floor(x), Math.floor(y), 103) < 0.17) {
+        const [rx, ry] = at(ridge);
+        this.cocks.push(rx, ry, ridge[2] * high, 0.99 * chance(Math.floor(x), Math.floor(y), 104), group);
       }
       if (m.smoke) {
         const [sx, sy] = at(m.smoke);
@@ -177,7 +204,7 @@ export class Houses {
   }
   done(): Housed {
     const { bare, out } = this.placing;
-    return { list: this.list, bare, smoke: out.smoke.data.slice(), mills: new Float32Array(out.mills), spots: out.spots.data.slice() };
+    return { list: this.list, bare, smoke: out.smoke.data.slice(), mills: new Float32Array(out.mills), cloths: new Float32Array(this.cloths), cocks: new Float32Array(this.cocks), spots: out.spots.data.slice() };
   }
 }
 
@@ -197,6 +224,9 @@ export class Dusk {
   /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
   mills: Float32Array = new Float32Array(0);
   smoke: Float32Array = new Float32Array(0);
+  /** Washing on its lines: x, y, turned, size; weathercocks: x, y, over the ground, seed, house. */
+  cloths: Float32Array = new Float32Array(0);
+  cocks: Float32Array = new Float32Array(0);
   /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
   bare: ReadonlySet<number> = new Set();
 
@@ -218,12 +248,14 @@ export class Dusk {
     return p.done ? p : null;
   }
   /** Houses and all, as `Houses` reckoned them. */
-  *make({ list, bare, smoke, mills }: Omit<Housed, 'spots'>): Slow {
+  *make({ list, bare, smoke, mills, cloths, cocks }: Omit<Housed, 'spots'>): Slow {
     const { gl } = this;
     yield* this.matter.make();
     this.bare = bare;
     this.smoke = smoke;
     this.mills = mills;
+    this.cloths = cloths;
+    this.cocks = cocks;
     for (const { key, start, data, steps, shapes, by, gleams } of list) {
       yield;
       const meshes: Mesh[] = [];
