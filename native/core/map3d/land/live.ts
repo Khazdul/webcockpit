@@ -691,7 +691,7 @@ export class Life {
     const [lo, hi] = [Math.min(...at), Math.max(...at)];
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
-    const cloud = [0.55 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
+    const cloud = [0.48 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
     // (From high up they go so slowly that they need fewer pictures.)
     const steps = (1000 * STEP) / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale * f.cam.dpr);
     if (next - half <= hi) return { cloud, wait: Math.max(f.beat, steps) };
