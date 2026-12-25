@@ -25,6 +25,8 @@ export class StairSigns {
   private readonly v = new Floats();
   /** Not where a look has its own (style.ts `Look.stairs`). */
   shown = true;
+  /** It has them from rooms so wide (CSS px), these are for further off; 0: these alone. */
+  until = 0;
   constructor(private readonly gl: GL) {
     this.prog = new Program(gl, 'stair signs', /* glsl */ `#version 300 es
 precision highp float;
@@ -70,7 +72,7 @@ void main() {
   }
   /** `covered`: what stands there cannot be seen from outside. */
   draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null, covered: (w: Way) => boolean, more: SignsMore = {}): void {
-    if (!this.shown || cam.scale < FROM * 0.8) return;
+    if (!this.shown || cam.scale < (this.until ? this.until * 0.5 : FROM * 0.8)) return;
     const { v } = this;
     const { map } = o;
     const b = cam.bounds();
@@ -84,7 +86,7 @@ void main() {
       const p = cam.project(x, y, height(r, x, y));
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
       const px = cam.scaleAt(p.d);
-      const seen = markSeen(px, !w.what || covered(w));
+      const seen = this.until ? Math.min(1, Math.max(0, px / this.until - 0.5) * 5) * Math.min(1, Math.max(0, 1.15 - px / this.until) * 6) : markSeen(px, !w.what || covered(w));
       if (seen <= 0 || (fog && fog.at(map.x[r]! + 0.5, map.y[r]! + 0.5) <= 0.55)) continue; // (Not told, as the names.)
       const s = Math.min(9, Math.max(4.6, px * 0.135));
       if (seen * much > 0.3) more.taken?.round(p.x, p.y, s);
