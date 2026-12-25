@@ -12,7 +12,7 @@ import { cornerTexture, gridOf } from '../style';
 import { edges } from './grey';
 import { soilOf } from './soil';
 import { type Slow, part, until } from '../slow';
-import { flowOf } from './flow';
+import { flowOf, footOf } from './flow';
 import { CHUNK, type Grown, chance } from './grow';
 import { Has } from './dusk/ground';
 import { hallCell } from './hall';
@@ -368,6 +368,8 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
     }
   }
   markRifts(o, sides);
+  // (On water no crop grows: there the same bits say what falls into it.)
+  for (const f of grown.falls) for (const [c, bits] of footOf(o, f)) if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3] = (cells[c * 4 + 3]! & 15) | (bits << 4);
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);

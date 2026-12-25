@@ -791,7 +791,7 @@ class Land implements Style {
     }
     this.backs(false);
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
-    this.dusk.draw(what, common);
+    this.dusk.draw(what, (p) => common(p).tex('uPaint', 4, b.paint));
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within).tex('uPaint', 4, b.paint);
     this.stairs.draw(view);

@@ -252,7 +252,7 @@ export class Dusk {
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()), true);
+    const p = this.sight.set(set(this.dark.use()), true).set('uCasts', 1);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
@@ -268,7 +268,7 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()));
+    const p = this.sight.set(set(this.dark.use())).set('uCasts', 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {

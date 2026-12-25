@@ -740,11 +740,12 @@ export class Placing {
     const high = heightAt(o, x, y);
     if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
     const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
-    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
-    // (Which end is its left one hangs on which way it looks.)
+    // (Which end is its left one hangs on which way it looks. The seed says where along the river a piece lies, so that its threads fit the next one's.)
     const right = Math.cos(turn) + Math.sin(turn) > 0;
-    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
-    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
+    const put = (key: Key, i: number): void => { const [px, py] = at(i); this.add(key, px, py, turn, 1, 1, 13, 0, (right ? 1 : -1) * (f.way < 2 ? px : py), high, 0); };
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) put('span:sill', i);
+    put(right ? 'span:sillRight' : 'span:sillLeft', f.wide[1] + 0.5);
+    put(right ? 'span:sillLeft' : 'span:sillRight', -f.wide[0] - 0.5);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {
