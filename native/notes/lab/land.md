@@ -158,3 +158,9 @@ three bushes of uneven size where there were five alike. Walls and fences along 
 - Each land its own air (list, 13): the atlas's light, a third of it, in sky and mist. Tried and left out: before and after could not be told apart.
 - The grey from afar: a sketch for the owner, picture land/63. A as now; B half as grey under 12 px a room; C mountains and woods keep 60 %
   of their colour at every distance. One number chooses; the code is no part of the lab yet (`work/land-grey-afar.patch` beside the pictures).
+
+## Sawn flaps by the water, mended
+
+A shore was read as an open way, so the grey held back there and ended straight at the cell's corner; the cell across the corner did not know of the
+water. Now a shore is -1 in `edgeOf` (no rim, no tongue), the corner has a bit of its own (`CORNER_WET`), and water in the rock has a rim as rock has.
+tests/grey-land.test.ts has `edgeOf` in numbers and goes over every border between two cells on the map: 1160 cuts without the corner's bit, none with it.
