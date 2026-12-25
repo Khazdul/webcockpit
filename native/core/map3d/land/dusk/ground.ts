@@ -280,8 +280,9 @@ void main() {
         big = mix(big, (big + s) / 3.0, 0.8 * smoothstep(0.15, 0.5, pace));
         if (fl.b > 0.02) {
           // (The two turns are farther apart where it is swift.)
-          vec2 a1 = vP.xy - l * (p1 - 0.5) * 1.5, a2 = vP.xy - l * (p2 - 0.5) * 1.5;
-          for (float i = -2.0; i < 2.5; i++) thread += 0.2 * mix(tiled((a1 + l * i * 0.10) * 3.6).b, tiled((a2 + l * i * 0.10) * 3.6 + 0.53).b, w);
+          vec2 side = vec2(-l.y, l.x);
+          float much = 0.25 + 0.5 * fl.b;
+          thread = mix(glints(vP.xy - l * (p1 - 0.5) * 1.5, side, uNow.w, much), glints(vP.xy - l * (p2 - 0.5) * 1.5 + 0.41, side, uNow.w, much), w);
         }
       }
       float calm = smoothstep(3.0, 26.0, uPx);
@@ -301,7 +302,7 @@ void main() {
       vec3 wat = mix(deep, skyIn(reflect(-v, wn)), fres) + uSunCol * spec * sh;
       float edge = 0.55 * smoothstep(0.96, 0.66, c.a) * smoothstep(0.5, 0.66, c.a);
       float foam = smoothstep(0.6, 0.78, fine.b * 0.6 + big.b * 0.4 + edge * 0.22) * edge * 0.8 * near * mix(1.0, 0.35, fl.a);
-      float swift = fl.b * mix(smoothstep(0.62, 0.86, fine.b * 0.5 + big.b * 0.3 + fl.b * 0.2), smoothstep(0.60 - 0.13 * fl.b, 0.74 - 0.10 * fl.b, thread * 0.82 + big.b * 0.12 + fine.b * 0.06) * (0.75 + 0.25 * fine.b), step(0.001, thread)) * near;
+      float swift = fl.b * mix(smoothstep(0.62, 0.86, fine.b * 0.5 + big.b * 0.3 + fl.b * 0.2), thread * (0.45 + 0.75 * fine.b), step(0.15, pace)) * near;
       // The bottom shows through where it is shallow, and the foam lies thin at the very edge.
       wat = mix(wat, col * vec3(0.42, 0.55, 0.52), 0.65 * smoothstep(0.92, 0.55, c.a));
       wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.55, clamp(foam * 0.42 + swift * 0.8, 0.0, 0.7));
