@@ -436,7 +436,7 @@ class Things {
 }
 
 class Land implements Style {
-  readonly look: Look = { plane: true };
+  readonly look: Look = { plane: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;

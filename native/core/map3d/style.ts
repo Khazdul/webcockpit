@@ -63,6 +63,8 @@ export interface Look {
   pale?: Partial<Record<HandName, Hand>>;
   /** What the hour's light makes of names, the way and the ring (they are multiplied by it); asked for in every frame. */
   tone?: () => readonly [number, number, number];
+  /** How much firmer the dark round the names is, for land that is white (0: as it is). */
+  firm?: () => number;
   /** The way: a dotted line of this colour; the ring one stands in. */
   path?: readonly [number, number, number];
   ring?: readonly [number, number, number];
