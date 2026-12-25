@@ -24,6 +24,8 @@ import { Snow } from './snow';
 import { Storm } from './storm';
 import { Wonders } from './wonders';
 
+/** Those that are drawn under a roof and with the weather off. */
+export const fewPasses = (): Pass[] => [new Body()];
 export const passes = (): Pass[] => {
   const rays = new Rays();
   const life = new Life((s) => rays.event(s, 'glimpse'));

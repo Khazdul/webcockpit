@@ -7,6 +7,7 @@ import { ledges, seen, sides } from '../core/sky2/ledges';
 import { crooked } from '../core/sky2/passes/storm';
 import { Reach } from '../core/sky2/reach';
 import { SkyState } from '../core/sky2/state';
+import { lookFor } from '../core/place-look';
 
 const pane = (id: string, x: number, y: number, w: number, h: number, o: Partial<PaneGeom> = {}): PaneGeom => ({ id, x, y, w, h, box: { x, y, w, h }, border: 6, label: id, floating: true, z: 1, clear: false, bg: null, ...o });
 const geom = (panes: PaneGeom[] = []): Geometry => ({ W: 1700, H: 1000, dpr: 1, out: { x: 0, y: 0, w: 1200, h: 970 }, panes, protect: { solidTop: 970, fadeTop: 930, left: 0 }, cell: { w: 10, h: 18, size: 17, font: '17px Hack' } });
@@ -40,6 +41,21 @@ describe('the state', () => {
     expect(s.out).toBe(0);
     expect(s.light.k).toBe(0);
     expect(s.cover).toBeCloseTo(cover, 5);
+  });
+  it('with only what befalls the character has no sky, wherever one is, and gets it back softly', () => {
+    const { state: s, run } = sky({ weather: '"', fog: '=' });
+    s.bare = true;
+    run(2.5);
+    expect([s.roof, s.out]).toEqual([1, 0]);
+    s.go(lookFor('city'), true);
+    run(1);
+    expect([s.roof, s.out]).toEqual([1, 0]);
+    s.bare = false;
+    run(1);
+    expect(s.out).toBeGreaterThan(0.1);
+    expect(s.out).toBeLessThan(0.9);
+    run(2);
+    expect(s.out).toBe(1);
   });
   it('has a sunset in the minute before its second, and its light is gold on the way', () => {
     const { state: s, run } = sky({ dayAt: T0 - 1e6, nightAt: T0 + 60_000 });

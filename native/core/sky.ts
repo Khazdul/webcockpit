@@ -6,17 +6,19 @@
 // start page it draws that page's own sky instead (sky-start.ts): `start`.
 
 import { type EngineHost, WeatherEngine } from '../../src/weather/worker/engine';
-import type { MainToWorker } from '../../src/weather/protocol';
+import { ALL_CATEGORIES, type Categories, type MainToWorker } from '../../src/weather/protocol';
 import { Balloons, type SendUp } from './balloons';
 import { drawn as artDrawn } from './page-paint';
 import { type StartPage, StartSky } from './sky-start';
 import { GlCanvas, drawn, drop, install, play, wrote } from './gl-canvas';
-import { type Gone, type PlaceSaid, Sky2, type ToLife } from './sky2/engine';
+import { type Bare, type Gone, type PlaceSaid, Sky2, type ToLife } from './sky2/engine';
 import type { World } from './sky2/life/world';
 
 /** `fresh`: the app's own sky, at `scale` device px a logical px; `place`: where the character stands. */
-type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceSaid; world?: World; gone?: boolean };
-export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | PlaceSaid | ToLife | Gone | { t: 'off' };
+type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceSaid; world?: World; gone?: boolean; bare?: boolean };
+export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | PlaceSaid | ToLife | Gone | Bare | Off;
+/** No weather; `all`: the balloons that fly are gone with it (the game view is left). */
+type Off = { t: 'off'; all?: boolean };
 
 install();
 
@@ -46,6 +48,10 @@ let wanted: (() => void)[] = [];
 let going = false;
 let balloons: Balloons | null = null;
 let geom: Init['geom'] | null = null;
+const NO_CATEGORIES = Object.fromEntries(Object.keys(ALL_CATEGORIES).map((k) => [k, false])) as unknown as Categories;
+/** The kinds that were asked for, and that only what befalls the character is: what the web's engine is told. */
+let [cats, bare]: [Categories, boolean] = [ALL_CATEGORIES, false];
+const webCats = (): Categories => (bare ? { ...NO_CATEGORIES, body: cats.body } : cats);
 /** The window has the keys. */
 let focused = true;
 
@@ -53,7 +59,6 @@ let focused = true;
 function after(): void {
   if (fresh) return afterFresh(fresh);
   const back = page?.out ?? layers?.back;
-  if (!back) return;
   const list = drawn();
   const places = balloons?.places ?? NO_PLACES;
   const moved = places.length !== at0.length || places.some((v, i) => v !== at0[i]);
@@ -66,9 +71,10 @@ function after(): void {
   last = at;
   shown = false;
   at0 = places;
-  const front = page ? null : layers!.front;
+  const front = page ? null : layers?.front;
   const sheet = balloons?.sheet;
-  host.skyPresent(back.empty ? 0 : back.id, front && !front.empty ? front.id : 0, page !== null, sheet?.id ?? 0, sheet ? balloons!.used : 0, places);
+  // (Without either only the balloons are there; and what befalls the character is all before the panes.)
+  host.skyPresent(!back || back.empty || (engine && bare) ? 0 : back.id, front && !front.empty ? front.id : 0, page !== null, sheet?.id ?? 0, sheet ? balloons!.used : 0, places);
 }
 /** The same with the app's own sky, which has drawn in the window's next picture already: only the balloons are played. */
 function afterFresh(sky: Sky2): void {
@@ -101,13 +107,16 @@ function go(): void {
     after();
   }, Math.max(0, stepped + FRAME_MS - host.now()));
 }
-/** Nothing is drawn, and what was asked for never comes. */
+/** No weather. (What it still waits for finds itself out of date when it comes.) The balloons fly on: they are not of the weather. */
 function end(): void {
   engine = layers = page = fresh = null;
   freshDrew = false;
   drop();
   shown = true;
-  wanted = [];
+  go();
+}
+/** The balloons are gone, wherever they were. */
+function land(): void {
   balloons?.destroy();
   balloons = null;
   at0 = NO_PLACES;
@@ -132,12 +141,13 @@ const hostOf = (alive: () => boolean): EngineHost => {
 function begin(m: Init): void {
   end();
   geom = m.geom;
+  [cats, bare] = [m.cats, !!m.bare];
   if (m.fresh) return beginFresh(m);
   const { W, H, dpr } = m.geom;
   layers = { back: new GlCanvas(Math.round(W * dpr), Math.round(H * dpr)), front: new GlCanvas(Math.round(W * dpr), Math.round(H * dpr)) };
   const mine: WeatherEngine = new WeatherEngine(hostOf(() => engine === mine));
   engine = mine;
-  mine.handle({ ...m, back: layers.back as unknown as OffscreenCanvas, front: layers.front as unknown as OffscreenCanvas });
+  mine.handle({ ...m, cats: webCats(), back: layers.back as unknown as OffscreenCanvas, front: layers.front as unknown as OffscreenCanvas });
   if (!focused) mine.handle({ t: 'focus', on: false });
 }
 
@@ -149,7 +159,7 @@ function beginFresh(m: Init): void {
     error: (where: string, e: unknown) => console.error('sky:', where, e instanceof Error ? e.message : e),
   };
   try {
-    fresh = new Sky2(own, { geom: m.geom, cats: m.cats, state: m.state, place: m.place, world: m.world, gone: !!m.gone, scale: m.scale ?? 1 });
+    fresh = new Sky2(own, { geom: m.geom, cats: m.cats, state: m.state, place: m.place, world: m.world, gone: !!m.gone, bare, scale: m.scale ?? 1 });
   } catch (e) {
     // (A card that cannot: the web's engine can everywhere.)
     own.error('start', e);
@@ -184,6 +194,7 @@ let took = 0;
 function start(m: StartPage): void {
   if (page) return page.size(m);
   end();
+  land();
   // (Read once, by all that look at it: src/start/sky/params.ts.)
   (globalThis as { location: unknown }).location = { search: m.search };
   const mine = (page = new StartSky(m, () => host.now()));
@@ -196,7 +207,9 @@ function start(m: StartPage): void {
 }
 
 function send(m: SendUp): void {
-  if (!engine && !fresh) return;
+  if (page) return;
+  if (m.geom) geom = m.geom;
+  if (!geom) return;
   balloons ??= new Balloons(() => geom!);
   const mine = balloons;
   const flying = mine.flying;
@@ -221,15 +234,21 @@ Object.assign(globalThis, {
     if (m.t === 'start') return start(m);
     if (m.t === 'balloon') return send(m);
     if (m.t === 'geom') geom = m.g;
+    if (m.t === 'cats') cats = m.cats;
+    if (m.t === 'bare') bare = m.on;
     if (m.t === 'pointer') return page?.pointer(m.x, m.y);
     if (m.t !== 'off' && fresh) {
       fresh.handle(m);
       return freshLoop();
     }
     if (m.t === 'place' || m.t === 'world' || m.t === 'text' || m.t === 'words' || m.t === 'life' || m.t === 'gone') return;
+    if (m.t === 'cats' || m.t === 'bare') return engine?.handle({ t: 'cats', cats: webCats() });
     if (m.t !== 'off') return engine?.handle(m);
     end();
-    host.skyPresent(0, 0, false);
+    if (m.all) land();
+    // (What it showed is taken away, and no balloon with it.)
+    const sheet = balloons?.sheet;
+    host.skyPresent(0, 0, false, sheet?.id ?? 0, sheet ? balloons!.used : 0, at0);
   },
   /** Without the keys the weather goes at its slow rate. */
   skyFocus(on: number): void {

@@ -128,6 +128,8 @@ export class SkyState {
   lookTo: Readonly<Look> = lookFor('unknown');
   /** How far under a roof the character has come (a house, a cave), 0 to 1 in ROOF_S: at 1 there is nothing of the weather, only the app's own ground. */
   roof = 0;
+  /** The weather behind the text is off and only what befalls the character is on: as if always under a roof. */
+  bare = false;
   /** What is written in the panes, and the map: [left, top, right, bottom, …], logical px (cockpit.ts `words`); null: not told. */
   words: readonly number[] | null = null;
   /** The area, the room's name and the calendar (life/world.ts). */
@@ -212,7 +214,7 @@ export class SkyState {
   go(look: Readonly<Look>, atOnce = false): void {
     [this.placeTo, this.lookTo] = [look.kind, look];
     if (!atOnce) return;
-    this.roof = isInside(look.kind) ? 1 : 0;
+    this.roof = this.bare || isInside(look.kind) ? 1 : 0;
     for (const t of TRAITS) this.look[t] = look[t];
     for (const p of PLACES) this.place[p] = p === look.kind ? 1 : 0;
   }
@@ -226,7 +228,7 @@ export class SkyState {
     this.dt = dt;
     this.T += dt;
     const { mix: m, settled, cats } = d;
-    this.roof = clamp(this.roof + (isInside(this.placeTo) ? dt : -dt) / ROOF_S, 0, 1);
+    this.roof = clamp(this.roof + (this.bare || isInside(this.placeTo) ? dt : -dt) / ROOF_S, 0, 1);
     this.out = sst(0, 1, m.outdoors) * (cats.sky ? 1 : 0) * (1 - sst(0, 1, this.roof));
     const all = m.sun + m.moon + m.dark || 1;
     [this.day, this.moonlit, this.dark] = [m.sun / all, m.moon / all, m.dark / all];

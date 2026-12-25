@@ -10,7 +10,7 @@ import { type Look } from '../place-look';
 import { type Blend, Program, type Target, blend, forget, free, full, gl, prepare, prepared, target } from './gl';
 import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, SLOW, STILL } from './pass';
-import { passes } from './passes';
+import { fewPasses, passes } from './passes';
 import { SkyState } from './state';
 import type { LifeWord } from './life/plan';
 import type { World } from './life/world';
@@ -34,10 +34,14 @@ export interface Begin {
   world?: World;
   /** Nothing of it is to be seen (`Gone`). */
   gone?: boolean;
+  /** Only what befalls the character (`Bare`). */
+  bare?: boolean;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife | Gone;
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife | Gone | Bare;
+/** The weather behind the text goes, and what befalls the character stays; or it comes back. */
+export type Bare = { t: 'bare'; on: boolean };
 /** The connection is lost, or there again: all of the sky fades to the plain page, or comes back. */
 export type Gone = { t: 'gone'; on: boolean };
 /** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
@@ -47,6 +51,8 @@ export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number }
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
+/** And so often where only a message can change that: under a roof. */
+const QUIET_MS = 5000;
 /** The screen's clock and this one's differ by so much: a picture may come so early. */
 const EARLY_MS = 12;
 /** From all of the sky to none of it, s. */
@@ -70,7 +76,9 @@ const BEHIND_TEXT = 0.012;
 
 export class Sky2 {
   readonly s: SkyState;
-  private readonly list: Pass[];
+  private list: Pass[];
+  /** Only the passes that are drawn under a roof are made: the others are when the weather comes on. */
+  private few = false;
   private readonly d: Draw;
   private readonly own = new Map<string, Target>();
   private readonly mask: Program;
@@ -102,6 +110,7 @@ export class Sky2 {
 
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
+    if (m.bare) [this.s.bare, this.s.roof] = [true, 1];
     if (m.place) this.s.go(m.place.look, true);
     if (m.world) this.s.world = m.world;
     if (m.gone) [this.gone, this.veil] = [true, 0];
@@ -169,7 +178,8 @@ void main() {
     this.thin = new Program('less of all', 'uniform float uK; void main() { o = vec4(0.0, 0.0, 0.0, uK); }');
     this.whole = new Program('whole', 'uniform sampler2D uPic; uniform float uK; void main() { o = textureLod(uPic, P / uSize, 0.0) * uK; }', undefined, ['uPic']);
     forget();
-    this.list = list ?? passes();
+    this.few = !list && !!m.bare;
+    this.list = list ?? (m.bare ? fewPasses() : passes());
   }
   private scale: number;
 
@@ -207,6 +217,14 @@ void main() {
         break;
       case 'gone':
         this.gone = m.on;
+        break;
+      case 'bare':
+        s.bare = m.on;
+        if (!m.on && this.few) {
+          // (What has begun of the character's goes on.)
+          this.list = passes().map((p) => this.list.find((q) => q.id === p.id) ?? p);
+          [this.few, this.laid] = [false, -1];
+        }
         break;
       case 'world':
         s.world = m.world;
@@ -278,6 +296,8 @@ void main() {
       return { wait: IDLE_MS, drew: true };
     }
     const fps = Math.max(0, ...this.wants.values());
+    // (Under a roof with nothing the matter there is nothing to see, whatever the sky outside does.)
+    if (s.roof === 1 && fps === 0 && this.empty) return { wait: prepared() ? QUIET_MS : 60, drew: false };
     // (A change on its way is seen in every step of it, whoever it is for.)
     const fading = this.veil !== (this.gone ? 0 : 1) || (s.roof > 0 && s.roof < 1);
     const moving = fading || (s.roof < 1 && s.director.moving(undefined, !!s.director.turn));

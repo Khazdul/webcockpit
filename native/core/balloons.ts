@@ -22,6 +22,8 @@ export interface SendUp {
   sky: SkyMode;
   /** Device px a logical px. */
   dpr: number;
+  /** The layout, where no weather has told it. */
+  geom?: Geometry;
 }
 
 /** Room round the rig for what sticks out: a rocket, a pennon, a lantern; logical px. */

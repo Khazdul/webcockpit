@@ -3,13 +3,15 @@
 # (on another workspace), in a Hyprland of its own on hidden workspace 8:
 # weather-load.sh ['#weather heavy night'...] (typed first). APP=... : another build.
 # Processor: % of one core, by thread. Card: % of its time (what the driver counts for the app). Pictures: commits a second.
-# LAB='{"map":{"fog":true}}': the switches (core/lab.ts).
+# LAB='{"map":{"fog":true}}': the switches (core/lab.ts). OWN='{"device":{"body":false,"balloons":true}}': Character effects and
+# Balloons (core/weather-own.ts); with '#weather off' there are only these.
 cd "$(dirname "$0")/../../.." || exit 1
 SECS=150 . platforms/linux/tools/nested.sh
 # (Its window is hidden, so its screen stands still: a screen without one has a clock of its own.)
 hyprctl -i "$n" output create headless seen > /dev/null; sleep 0.5
 hyprctl -i "$n" dispatch 'hl.dsp.focus({ monitor = "seen" })' > /dev/null
 [ -n "$LAB" ] && mkdir -p "$t/app" && echo "$LAB" > "$t/app/lab.json"
+[ -n "$OWN" ] && mkdir -p "$t/app" && echo "$OWN" > "$t/app/weather.json"
 WAYLAND_DEBUG=1 "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > /dev/null 2> "$t/app.log" & app=$!; sleep 2
 say Ole; say x 1.5
 [ $# -gt 0 ] || set -- '#weather heavy night'
