@@ -287,7 +287,13 @@ void main() {
   sheet *= 1.0 - 0.45 * seep;
   vec3 dark = vec3(0.125, 0.092, 0.072) * (0.75 + 0.6 * n2.a) * (0.9 + 0.35 * (texture(uNoise, p * 0.6).b - 0.5));
 
-  dark = mix(sheet * vec3(0.4, 0.33, 0.3), dark, smoothstep(3.0, 6.5, scale));
+  // From afar a cave is a hollow, hatched and with a line round it, no spilt ink.
+  float hollow = 1.0 - smoothstep(3.4, 6.5, scale);
+  if (cave > 0.0 && hollow > 0.0) {
+    float h1 = fract((q.x - q.y) * 0.62 + n2.r * 0.5) - 0.5, line = 1.0 - smoothstep(0.13, 0.13 + 1.24 * u + 0.05, abs(h1));
+    float rim = (1.0 - smoothstep(0.44, 0.62, cv)) * step(0.36, cv);
+    dark = mix(dark, sheet * mix(vec3(0.7, 0.64, 0.58), vec3(0.24, 0.18, 0.15), clamp(line * (0.75 + 0.4 * n3.a) + rim, 0.0, 1.0)), hollow);
+  }
 
   float ink = 0.0, wall = 0.0, red = 0.0;
   float near = smoothstep(9.0, 20.0, scale), mid = smoothstep(2.6, 7.0, scale);
@@ -327,7 +333,7 @@ void main() {
       if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
       if (way == 0u) r = length(m);
       float two = smoothstep(11.0, 17.0, scale) * float(over == 0u);
-      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(2.8, 3.8, scale) * LINE(r, max(0.06, u * 0.75)));
+      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(6.0, 8.0, scale) * LINE(r, max(0.06, u * 0.75)));
       // (A lighter and broken line, or the sides would be walls.)
       ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
       sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
@@ -353,9 +359,9 @@ void main() {
   if (below) { ink *= 0.3; wall *= 0.3; red *= 0.3; }
   // Roads from afar run smoothly.
   float road = wsh.b;
-  if (road > 0.05 && scale < 3.8) {
+  if (road > 0.05 && scale < 8.0) {
     float gr = max(1e-5, length(vec2(dFdx(road), dFdy(road))) / uDpr);
-    red = max(red, (1.0 - smoothstep(2.8, 3.8, scale)) * smoothstep(-0.7, 0.5, (road - 0.4) / gr) * press);
+    red = max(red, (1.0 - smoothstep(6.0, 8.0, scale)) * smoothstep(-0.7, 0.5, (road - mix(0.4, 0.585, smoothstep(2.5, 6.0, scale))) / gr) * press);
   }
 
   if (uSky.y > 0.0) {
