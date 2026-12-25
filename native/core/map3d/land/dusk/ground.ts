@@ -311,10 +311,11 @@ void main() {
     }
 ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
     if (riftNear(ci) && water < 0.5) {
-      float g_ = rift(at + (d2.rg - 0.5) * 0.24 + (d3.rg - 0.5) * 0.10, 0.0);
+      float g_ = rift(at, 0.0);
+      if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
-      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.85 * smoothstep(0.24, 0.44, g_ + (d3.a - 0.5) * 0.16));
-      if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), d2.rg, vP), smoothstep(0.49, 0.53, g_));
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
+      if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), vP), smoothstep(0.49, 0.53, g_));
     }
 `}    // The light of the windows on the street.
     if (lamps > 0.0) col += (a + 0.015) * WARM * (lamps * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
