@@ -210,3 +210,10 @@ The map calls these 33 rooms caverns; the owner wants them as paved halls (2026-
 - The rim is as strong as before. The shadow at the rooms' edge grows a little as the grey lets go, for snow and night, where the colours
   tell least. Under about 5 px a room there is no rim to see, as before; there colour alone tells.
 - Pictures land/68 (Lothlorien) and 69 (the Shire), before and after at four distances.
+
+## Decks and flets are under the sky (`Style.deck`, `openDeck` in `land/crossing.ts`)
+
+The game calls a ship's deck and a ferry "indoors", so the land went dark round them and had no weather. The Landscape now says which rooms are
+open decks (ships, ferries, flets, boughs, the Swan; never a room below deck, a cabin or a hold), and `skyAt` (`light.ts`) gives those the light
+of outdoors. What the game says stays for all else: the sky behind the text goes on as before. On a flet the land no longer steps back either.
+Board and Parchment have no `deck` and are dim aboard as in a house; each would need only that.

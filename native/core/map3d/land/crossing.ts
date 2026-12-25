@@ -195,6 +195,11 @@ function whiteShip(o: World): Map<number, ShipPart> {
 /** Its deck over the water, amidships and at its ends. */
 export const SHIP_UP = [0.13, 0.2] as const;
 
+/** What is under a deck, or is shut. */
+const BELOW = /\b(below|under|cabin|hold|galley|hull)\b/i;
+/** A deck, a raft or a boat under the open sky; `ship` and `ferry`: what the room is of them. */
+export const openDeck = (o: World, r: number, ship: ShipPart | undefined, ferry: boolean): boolean => ((ship !== undefined && ship !== 'quay') || ferry) && !BELOW.test(o.map.names[r]!);
+
 /** Its deck is so much over the land. */
 export const PIER_UP = 0.03;
 const PIER = /\b(piers?|jetty|docks?)\b/i;

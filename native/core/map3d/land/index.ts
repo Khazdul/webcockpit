@@ -13,7 +13,7 @@ import { T, type World, heightAt, inRock } from '../world';
 import { type Shelf, kept } from '../kept';
 import { type Slow, part, some } from '../slow';
 import { Baked, cellsOf, painters } from './bake';
-import { PIER_UP, SHIP_UP, deckAt } from './crossing';
+import { PIER_UP, SHIP_UP, deckAt, openDeck } from './crossing';
 import { CHUNK, Grown, type GrownKept, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
@@ -35,7 +35,7 @@ import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
-import { floorAt } from './dusk/aloft';
+import { aloftAt, floorAt } from './dusk/aloft';
 import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
@@ -620,6 +620,14 @@ class Land implements Style {
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
   };
+  /** Aboard and up on a flet one is under the sky. (Of one room at a time: asked for with each picture.) */
+  readonly deck = (room: number): boolean => {
+    const { world: o, grown } = this;
+    if (!o || !grown) return false;
+    if (this.decked[0] !== room) this.decked = [room, aloftAt(o, room) !== null || openDeck(o, room, grown.ship.get(room), grown.ferries.has(room))];
+    return this.decked[1];
+  };
+  private decked: readonly [number, boolean] = [-1, false];
   private open = -1;
   private dug = 0;
   /** Under a roof, in the rock one is not in, among trees. */
@@ -632,6 +640,7 @@ class Land implements Style {
   setWorld(o: World): void {
     this.clear();
     this.world = o;
+    this.decked = [-1, false];
     this.work = this.make(o);
   }
   prepare(): boolean {
@@ -710,7 +719,7 @@ class Land implements Style {
     this.grey = greyNow(this.grey, f);
     const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     // (From under it or over it the land steps back as it does from a house.)
-    const less = 1 - this.layer.step(f, now);
+    const less = 1 - this.layer.step(f, now, f.scene.room !== null && f.scene.room >= 0 && o.map.z[f.scene.room] === f.layer && this.deck(f.scene.room));
     const light = { ...now, outside: now.outside * less };
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
