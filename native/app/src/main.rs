@@ -279,6 +279,8 @@ struct App {
     kept_keys: std::collections::VecDeque<Kept>,
     /// When they began to wait, and whether the core has not answered in time: then nothing waits until it does.
     held_since: Instant,
+    /// What they waited for did not come in time.
+    late: bool,
     deaf: bool,
     /// AltGr as it was when the key that is given now was pressed.
     altgr_then: Option<bool>,
@@ -507,7 +509,10 @@ impl App {
                 CoreEvent::Unnotice(key) => self.unnotice(key),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
-                CoreEvent::Settled => (self.settling, self.deaf) = (false, false),
+                CoreEvent::Settled(late) => {
+                    (self.settling, self.deaf) = (false, false);
+                    self.late |= late;
+                }
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => {
                     // (The core says itself where the keys are: what was left there is past.)
@@ -1609,7 +1614,13 @@ impl App {
             }
             To(win) => self.to = win,
             Keys(on) => (self.to_core)(UiEvent::Keys(on)),
-            Wait(_) | Pace(_) => {}
+            Until(words) => {
+                let out = &self.text.out;
+                if (out.first()..=out.end()).rev().take(200).any(|n| out.get(n).is_some_and(|l| l.text.iter().collect::<String>().contains(&words))) {
+                    play::FOUND.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Wait(_) | Pace(_) | Slow(_) => {}
         }
     }
 
@@ -1671,6 +1682,9 @@ impl App {
     }
     /// The keys that waited, until one of them has the others wait again.
     fn give_kept(&mut self, el: &ActiveEventLoop) {
+        if std::mem::take(&mut self.late) {
+            self.keep_unsent(el);
+        }
         while !self.settling
             && let Some(kept) = self.kept_keys.pop_front()
         {
@@ -1691,6 +1705,48 @@ impl App {
             }
             self.draw_soon(el);
         }
+    }
+
+    /// What was typed for something that did not come in time: it stands in the input line, and nothing of it is sent
+    /// (nor what a macro's key would send). The lines are parted as the client parts commands.
+    fn keep_unsent(&mut self, el: &ActiveEventLoop) {
+        if let Some(f) = self.panes.focus.take() {
+            let text = f.input.text();
+            self.panes.focus = Some(f);
+            self.tell_field("blur", text);
+            self.panes.focus = None;
+        }
+        let (mut new_line, mut any) = (true, false);
+        for kept in std::mem::take(&mut self.kept_keys) {
+            let text = match kept {
+                Kept::Window(win) => {
+                    self.change_win(el, win);
+                    continue;
+                }
+                Kept::Paste(t) | Kept::Word(t) => input::one_line(&t),
+                Kept::Key(_, _, _, Key::Named(NamedKey::Enter), _) => {
+                    new_line = true;
+                    continue;
+                }
+                Kept::Key(_, mods, _, Key::Named(NamedKey::Backspace), _) => {
+                    if !new_line {
+                        self.input.backspace(mods.control_key() || mods.alt_key());
+                    }
+                    continue;
+                }
+                Kept::Key(_, mods, altgr, _, Some(t)) if altgr || !(mods.control_key() || mods.alt_key()) => t.chars().filter(|c| !c.is_control()).collect(),
+                Kept::Key(..) => continue,
+            };
+            if !text.is_empty() {
+                self.input.put_unsent(&text, std::mem::take(&mut new_line));
+                any = true;
+            }
+        }
+        // (One who types on without looking begins a new line.)
+        if any && new_line {
+            self.input.put_unsent("", true);
+        }
+        self.draw_soon(el);
     }
 
     /// A window has the keys (said by its focus, or by a key in it: either may come first, or twice). In turn
@@ -1960,9 +2016,9 @@ impl ApplicationHandler<AppEvent> for App {
             (self.to_core)(UiEvent::Keys(self.focused));
         }
         if self.settling && self.held_since.elapsed() >= HOLD {
-            // (The core hangs. They go where they would have gone without waiting, and what comes now does not wait.)
+            // (The core hangs. What comes now does not wait, and the field that had the keys has them no more.)
             (self.settling, self.deaf) = (false, true);
-            self.give_kept(el);
+            self.keep_unsent(el);
         }
         self.wait(el);
     }
@@ -2397,6 +2453,7 @@ fn main() {
         settling: false,
         kept_keys: Default::default(),
         held_since: Instant::now(),
+        late: false,
         deaf: false,
         altgr_then: None,
         mouse: (0.0, 0.0),

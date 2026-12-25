@@ -10,7 +10,7 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
-import { CAMP_AT, DX, DY, PIER_UP, burns, campAt, fordAt } from '../crossing';
+import { CAMP_AT, DX, DY, PIER_UP, burns, campAt, ferryOf, fordAt } from '../crossing';
 import { KIND, SHINE, kindOf, lookOf, shineOf, torchesOf } from '../rock';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
@@ -18,7 +18,7 @@ import { LAY, edgeOf, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf, wasteAt } from './folk';
+import { FOLK, HIVE, type Home, folkAt, homeOf, isFlet, keptUp, roofOf, useOf, wasteAt } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
 import type { Fall } from '../flow';
@@ -38,7 +38,7 @@ export type Key = string;
 
 const SKINS: Readonly<Record<Home, readonly number[]>> = {
   timber: [0, 1, 2, 15], gabled: [15, 0, 1, 2], cottage: [3, 4], shop: [0, 2, 1, 15], barn: [14], smial: [5], burrowed: [5], elven: [6, 7, 17, 18], pavilion: [6, 17], flet: [6], dwarven: [8], thatched: [9], hut: [14, 3],
-  tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12], fallen: [7, 6],
+  tent: [12], tower: [13], ruin: [10], barrow: [10], dugout: [10], hovel: [11], mill: [3], wagon: [12], fallen: [7, 6], hive: [0],
 };
 /** What a town's roofs are of in a land (skins, by the atlas's word for it). */
 const TILED: Partial<Record<Roofs, readonly number[]>> = { tile: [0, 15, 0, 2], slate: [1, 1, 2], shingle: [2, 0] };
@@ -81,6 +81,10 @@ const LIES: Readonly<Record<number, readonly (readonly [Deep, number])[]>> = {
   [KIND.hewn]: [['rubble', 0.12]], [KIND.ice]: [['spikes', 0.2]], [KIND.laid]: [['rubble', 0.08], ['web', 0.08]], [KIND.sewer]: [['rubble', 0.1]],
 };
 const OWN_TURN: ReadonlySet<Inner> = new Set<Inner>(['rubble', 'spikes', 'crystals', 'fungi', 'skeleton']);
+/** A tower that has more rooms than itself. */
+const KEEP = /\b(\w*towers?|keep)\b/i;
+/** One great hive, a nest of paper, a row of small ones (houses.ts). */
+const hiveOf = (name: string): number => (/hornet|wasp/i.test(name) ? 1 : /\bamong\b/i.test(name) ? 2 : 0);
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
@@ -254,8 +258,9 @@ export class Placing {
     const id = g + 1;
     const hole = this.grown.hole(l[0]!);
     const { map } = o;
-    const v = chance(g, 3, 5);
-    const seed = Math.floor(chance(g, 9, 21) * 250) / 255;
+    // (By where it stands and not by its number, or one house more in the land would change all after it.)
+    const v = chance(map.x[l[0]!]!, map.y[l[0]!]!, 5);
+    const seed = Math.floor(chance(map.x[l[0]!]!, map.y[l[0]!]!, 21) * 250) / 255;
     let folk = 0;
     {
       const votes = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -286,7 +291,7 @@ export class Placing {
       for (const d of [2, 3, 0, 1]) if (this.side(r, d) !== SIDE.WALL && this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === OUTSIDE) face = d;
       if (hole && doorOf(o, r) >= 0) face = doorOf(o, r);
       const n = shapesOf(home);
-      const other = n === 1 ? 0 : home === 'elven' ? Math.floor(chance(x, y, 12) * n) : chance(x, y, 12) < 0.45 ? 1 : 0;
+      const other = n === 1 ? 0 : home === 'hive' ? hiveOf(map.names[r]!) : home === 'elven' ? Math.floor(chance(x, y, 12) * n) : chance(x, y, 12) < 0.45 ? 1 : 0;
       // (No wider than its own room where another house stands beside it: their roofs would go into each other.)
       const close = [0, 1, 2, 3].some((d) => this.beside(r, d) >= 0 && this.grown.home(this.beside(r, d)));
       const s = Math.min(0.98 + 0.08 * chance(x, y, 6), close && home !== 'flet' ? Math.max(0.88, 0.497 / reachOf(home, other)) : 9);
@@ -296,12 +301,17 @@ export class Placing {
       if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, front, id, seed);
       else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * (close ? 0 : 0.12)), s, s * (0.94 + 0.16 * v), front, id, seed);
     } else {
-      const roof = hole ? 'turf' : roofOf(names, folk);
+      // Hives, each on its own; a tower and what is built on to it are one keep.
+      const hives = l.every((r) => HIVE.test(map.names[r]!));
+      const keep = hole || hives || folk === FOLK.ELF || folk === FOLK.DWARF || folk === FOLK.ORC || folk === FOLK.HOBBIT ? -1 : l.findIndex((r) => KEEP.test(map.names[r]!) && !/\b(below|beneath|kitchen|hall|under|top)\b/i.test(map.names[r]!));
+      const roof = hole ? 'turf' : hives ? 'boards' : ((q) => (keep === 0 && (q === 'tiled' || q === 'boards') ? 'hewn' : q))(roofOf(names, folk));
       dug = roof === 'turf';
       skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? of(TILED[landOf(o.atlas, l[0]!).roof] ?? [0, 1, 2, 15], v) : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? of(SKINS.elven, v) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
       roofed = roof !== null;
       if (!roofed) this.bare.add(g);
-      if (dug) for (const r of l) this.hill(r, new Set(l), skin, id, seed);
+      if (keep === 0 && roof === 'hewn') skin = of(SKINS.tower, v);
+      if (hives) for (const r of l) { const n = hiveOf(map.names[r]!); this.add(`home:hive${n ? `:${n + 1}` : ''}`, map.x[r]! + 0.5, map.y[r]! + 0.5, FACE[Math.max(0, [0, 1, 2, 3].findIndex((d) => this.side(r, d) !== SIDE.WALL))]!, 1, 1, 0, id, seed); }
+      else if (dug) for (const r of l) this.hill(r, new Set(l), skin, id, seed);
       else if (roof) {
         const h = l.map((r) => heightAt(o, map.x[r]! + 0.5, map.y[r]! + 0.5));
         // On a slope it follows the ground, all of it, so that its rooms' roofs are one.
@@ -322,7 +332,8 @@ export class Placing {
           const rows = deep && along.includes(true);
           const p = pieceFor(rows ? along : goes);
           if (deep) for (const d of long ? [0] : [2]) if (in_.has(this.beside(r, d))) this.add(`valley${on}:${roof}`, x + DX[d]! * 0.5, y + DY[d]! * 0.5, long ? 0 : Math.PI / 2, 1, 1, skin, id, seed, ax, ay);
-          if (p) this.add(`hall${on}:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
+          if (i === keep && (roof === 'hewn' || roof === 'tiled')) this.add('home:tower', x, y, 0, 1.05, 1.2, of(SKINS.tower, v), id, seed);
+          else if (p) this.add(`hall${on}:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
           if (!deep && goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill${on}:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
           if (roof === 'leafed' && p?.piece === 'end') {
             const d = FACE.findIndex((t) => Math.abs(Math.sin((t - p.turn) / 2)) < 0.1);
@@ -590,7 +601,7 @@ export class Placing {
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = terrainOf(o, r);
-    if (grown.plunges.has(r) || grown.ship.get(r) === 'deck') return;
+    if (grown.plunges.has(r) || /^(deck|aft)$/.test(grown.ship.get(r) ?? '')) return;
     if (grown.over(r) || grown.bridges.has(r)) return this.spans(r);
     if (grown.gone(r)) return;
     if (isWet(t)) return this.ford(r);
@@ -716,11 +727,12 @@ export class Placing {
     if (b) return this.add(`span:${b.style}${b.part === 'alone' ? '' : `-${b.part}`}${b.worn && b.style === 'road' ? '-worn' : ''}`, x, y, b.north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, b.at, b.slope);
     const ship = grown.ship.get(r);
     if (ship === 'mid') return this.add('span:ship', x, y, Math.PI / 2, 1, 1, skin, 0, 1, heightAt(o, x, y), 0);
-    const what = ship ? 'mole' : (grown.piers.get(r) ?? 'ferry');
+    if (ship === 'fore') return this.add('span:greyship', x, y - 0.5, Math.PI / 2, 1, 1, 7, 0, 1, heightAt(o, x, y), 0);
+    const what = ship ? 'mole' : (grown.piers.get(r) ?? ferryOf(o, r));
     // (A pier's narrow way is from the land out; its boards lie across.)
     const land = (d: number): boolean => { const to = this.beside(r, d); return to >= 0 && this.side(r, d) !== SIDE.WALL; };
     const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
-    this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
+    this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (grown.ferries.has(r) ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
   }
   /** In Lórien a pale lamp stands by a tree here and there, and its light lies under it. */
   private lanterns(): void {

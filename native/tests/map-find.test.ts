@@ -267,7 +267,25 @@ it('has the keys wait for a note\'s card, but not for ever, and not for a note t
   expect([f.hurried, f.wanted]).toEqual([false, false]);
   answer();
   expect(f.listOpen).toBe(false);
-  expect(focus).toHaveBeenCalledTimes(1);
+  expect(focus.mock.calls.slice(1)).toEqual([[null]]);
+});
+it('a search the map does not answer in time goes, and a late answer does nothing', () => {
+  const said: { t: string; n?: number }[] = [];
+  const [focus, sys] = [vi.fn(), vi.fn()];
+  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, hush: () => {}, changed: () => {}, tip: () => {}, sys } as unknown as FinderEnv);
+  f.command('inn');
+  const { n } = said.findLast((m) => m.t === 'seek')!;
+  f.giveUp();
+  expect(f.searching).toBe(true); // (nothing was pressed: nobody waits)
+  f.onField(0, { type: 'submit', text: 'inn' } as never);
+  expect(f.hurried).toBe(true);
+  f.giveUp();
+  expect([f.hurried, f.searching]).toEqual([false, false]);
+  expect(focus).toHaveBeenLastCalledWith(null);
+  expect(sys).toHaveBeenCalledTimes(1);
+  const before = said.length;
+  f.take({ t: 'sought', n, hits: [], total: 0, rooms: [], here: null, by: null } as never);
+  expect([said.length, f.searching]).toEqual([before, false]);
 });
 it('does not open where the map cannot be seen', () => {
   const said = vi.fn();

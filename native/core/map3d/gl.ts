@@ -303,8 +303,14 @@ export class Stage {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.flat!.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     const [pw, ph] = this.part;
-    // (A dot less where another picture lies beside it: a larger dot on the edge would have some of that.)
-    gl.blitFramebuffer(0, 0, pw < this.w ? pw - 1 : pw, ph < this.h ? ph - 1 : ph, 0, 0, w, h, gl.COLOR_BUFFER_BIT, w === pw && h === ph ? gl.NEAREST : gl.LINEAR);
+    // Where another picture lies beside it, a larger dot on the edge would have some of that: the last row and column are laid by themselves.
+    // (Stretched over them, all of the picture would move a little when it gets its dots back.)
+    const [u, v] = [pw < this.w ? pw - 1 : pw, ph < this.h ? ph - 1 : ph];
+    const [x, y] = [Math.round((w * u) / pw), Math.round((h * v) / ph)];
+    const lay = (x0: number, y0: number, x1: number, y1: number, to: readonly [number, number, number, number], how: number): void => gl.blitFramebuffer(x0, y0, x1, y1, ...to, gl.COLOR_BUFFER_BIT, how);
+    lay(0, 0, u, v, [0, 0, x, y], w === pw && h === ph ? gl.NEAREST : gl.LINEAR);
+    if (u < pw) lay(u, 0, pw, ph, [x, 0, w, h], gl.NEAREST);
+    if (v < ph) lay(0, v, pw, ph, [0, y, w, h], gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
   }
