@@ -201,6 +201,8 @@ interface Shot {
   hours?: [number, number];
   /** As on the battery. */
   battery?: boolean;
+  /** Which of LEVEL_NAMES (core/map3d/levels.ts); 2, High, when nothing is said. */
+  fine?: number;
 }
 
 const canvas = document.querySelector('canvas')!;
@@ -407,6 +409,7 @@ Object.assign(window, {
     canvas.style.height = `${h}px`;
     for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
+    (r as unknown as { fine: number }).fine = o.fine ?? 2; // (A look that is there stays as it is: another one between.)
     r.choose(o.style ?? 'land');
     r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });

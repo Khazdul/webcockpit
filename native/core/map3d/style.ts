@@ -142,6 +142,8 @@ export interface StyleHost {
   changed(): void;
   /** Where what hangs on the map alone is kept from one start to the next, if there is such a place. */
   shelf?: Shelf | null;
+  /** Which of LEVEL_NAMES (levels.ts) it is made for; High when nothing is said. */
+  fine?: number;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 
