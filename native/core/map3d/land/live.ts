@@ -74,8 +74,7 @@ float cloudy(vec2 p) {
   if (open <= 0.0) return 1.0;
   vec2 q = p - uCloud.zw * uCloud.y;
   float n = tiled(q * 0.031).b * 0.62 + tiled(q * 0.083 + 0.31).b * 0.38;
-  // (Faint, and wide at its rim: the ground darkens as one breathes, not as a lamp goes out.)
-  return 1.0 - uCloud.x * smoothstep(0.38, 0.76, n * (0.55 + 0.5 * open));
+  return 1.0 - uCloud.x * smoothstep(0.5, 0.64, n * (0.55 + 0.5 * open));
 }
 `;
 
@@ -692,7 +691,7 @@ export class Life {
     const [lo, hi] = [Math.min(...at), Math.max(...at)];
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
-    const cloud = [0.33 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
+    const cloud = [0.55 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
     // (From high up they go so slowly that they need fewer pictures.)
     const steps = (1000 * STEP) / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale * f.cam.dpr);
     if (next - half <= hi) return { cloud, wait: Math.max(f.beat, steps) };
