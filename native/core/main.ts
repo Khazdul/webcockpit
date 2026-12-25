@@ -426,7 +426,6 @@ function typed(text: string): void {
   const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
   if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
   if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
-  // (Between others, as in tt++: `say hi;#map inn`.)
   user(() => script.input(text));
 }
 

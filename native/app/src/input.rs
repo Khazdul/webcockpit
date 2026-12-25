@@ -153,6 +153,9 @@ impl Input {
                     self.own();
                     self.remember(&own);
                     self.set(&self.kept.iter().collect::<String>());
+                    if self.kept.is_empty() {
+                        self.unsent = Unsent::No;
+                    }
                     return Enter::Send(own, false);
                 }
                 // (Left for a line of the history: it is found there too.)
@@ -461,6 +464,13 @@ mod tests {
         assert_eq!(i.enter(MAP), Enter::Send("#map smith".into(), false));
         assert_eq!(i.text(), "say a;");
         assert_eq!(i.enter(MAP), Enter::Marked);
+        // With nothing kept all is as before.
+        let mut i = Input::default();
+        i.hold_enter();
+        i.insert("#map inn");
+        assert_eq!(i.enter(MAP), Enter::Send("#map inn".into(), false));
+        i.insert("look");
+        assert_eq!(i.enter(MAP), Enter::Send("look".into(), false));
     }
 
     #[test]
