@@ -3,6 +3,8 @@
 // torches in caves. Pure.
 
 import { DIR_COUNT, LOAD_FLAGS, type MapData } from '../../../../src/map/model';
+import { FOLK, folkAt } from './dusk/folk';
+import { BRIDGE, NOT } from '../waters';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
 
 export const DX = [0, 0, 1, -1] as const;
@@ -10,24 +12,65 @@ export const DY = [1, -1, 0, 0] as const;
 
 /** How far a bridge goes from the middle of its room: a little in on the land. */
 export const SPAN = 0.76;
+/** What a bridge is (dusk/bridges.ts makes them). `road`: one of several rooms in a row, on even arches from land to land. */
+export const STYLES = ['stone', 'great', 'ruin', 'dwarf', 'elf', 'hobbit', 'slab', 'iron', 'gilded', 'plank', 'old', 'covered', 'rope', 'log', 'logs', 'road'] as const;
+export type Style = (typeof STYLES)[number];
+/** Of a row: its end on the lower side, its middle, its end on the higher; else it stands alone. */
+export type Part = 'alone' | 'from' | 'mid' | 'to';
 export interface Bridge {
   /** It goes north and south (else east and west). */
   north: boolean;
-  stone: boolean;
-  /** One of the great old ones: of three arches. */
-  great: boolean;
-  /** Its height in the middle without the arch, how much it rises along its way, and the arch. */
+  style: Style;
+  part: Part;
+  /** Its parapet has fallen. */
+  worn: boolean;
+  /** Its height at its ends, in the middle, and how much it rises along its way. */
   at: number;
   slope: number;
-  arch: number;
+}
+/** Not of wood. */
+export const ofStone = (s: Style): boolean => STYLES.indexOf(s) < STYLES.indexOf('iron') || s === 'road';
+
+const round = (t: number): number => 1 - t * t;
+const PROFILE: Readonly<Record<Style, (t: number) => number>> = {
+  stone: (t) => 0.13 * round(t), great: (t) => 0.12 * round(t), ruin: (t) => 0.11 * round(t), dwarf: (t) => 0.1 * (1 - t ** 4), elf: (t) => 0.17 * round(t), hobbit: (t) => 0.13 * round(t),
+  slab: (t) => 0.05 * round(t), iron: (t) => 0.08 * (1 - t ** 4), gilded: (t) => 0.025 - 0.01 * round(t), plank: (t) => 0.06 * round(t), old: (t) => 0.045 * round(t), covered: (t) => 0.06 * (1 - t ** 4),
+  rope: (t) => 0.025 - 0.04 * round(t), log: (t) => 0.035 * (1 - t ** 4), logs: (t) => 0.03 * (1 - t ** 4), road: () => 0,
+};
+const ROAD = 0.13;
+/** How high the deck is so far along from the middle, over the line between its ends. */
+export function rise(style: Style, part: Part, s: number): number {
+  if (style !== 'road') return PROFILE[style](Math.min(1, Math.abs(s) / SPAN));
+  if (part === 'mid') return ROAD;
+  const t = Math.min(1, Math.max(0, ((part === 'to' ? -s : s) + SPAN) / 0.62));
+  return ROAD * t * (2 - t);
 }
 
-const BRIDGE = /bridge/i;
-/** The room is beside the bridge, or below it; or it is no work of hands. */
-const NOT = /\b(under|beneath|below|near|nearing|before|behind|after|by|approaching|(north|south|east|west|end|path|trail|road|foot|top) (of|by|to|near)|overlook|natural|drawbridge)\b|bridgefields|crossing at|trail between|\binn\b/i;
 const WOOD = /wood|plank|rope|rickety|log\b|tree|trunk|flimsy|creaking|decrepit|rotten|hastily|web\b/i;
-const GREAT = /brandywine|\blast bridge|mitheithel|bruinen|great|mighty/i;
-const STONE = /stone|graceful|arched|\blast\b|brandywine|iron|gilded|mountain/i;
+/** Water on that side: a room's, or the land's own (waters.ts). */
+const wetBeside = (o: World, r: number, d: number): boolean => {
+  const to = next(o, r, d);
+  return to >= 0 ? wetRoom(o, to) : isWet(o.kind[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0]!);
+};
+/** What a bridge is of, by its name (first) and by what one sees on it, the most telling first. */
+const SAYS: readonly (readonly [Style, RegExp | null, RegExp | null])[] = [
+  ['gilded', /suspension/i, null], ['covered', /covered bridge/i, null], ['iron', /\biron\b/i, null],
+  ['log', /\b(fallen tree|tree bridge|trunk)\b/i, null], ['logs', null, /\b(logs (have been|are|were)|carved logs)\b/i], ['slab', null, /\brock slab\b/i],
+  ['rope', /\brope\b/i, /\brock in the wind|rope[- ]bridge\b/i], ['ruin', /crumbled|ruined|collapsed/i, null], ['great', /brandywine|\blast bridge|great|mighty/i, null],
+  ['old', /rickety|flimsy|creaking|decrepit|rotten|rotting/i, /\b(rickety|flimsy|rotten) (wooden )?bridge/i],
+];
+const TIMBER = /\b(wooden|(solid|sturdy) wood|timbers|planks of wood)\b/i;
+const DWARF = /\bdwar(f|ves|ven)\b/i;
+const ELVEN = /graceful|slender|gracefully|white stone/i;
+/** `timber`: the map says that it is of wood. */
+function styleOf(name: string, desc: string, folk: number, timber: boolean): Style {
+  const said = SAYS.find(([, n, d]) => n?.test(name) || d?.test(desc));
+  if (said) return said[0];
+  if (folk === 2 || ELVEN.test(name)) return 'elf';
+  if (folk === 1) return 'hobbit';
+  if (timber || TIMBER.test(desc)) return 'plank';
+  return DWARF.test(desc) || folk === 3 ? 'dwarf' : 'stone';
+}
 
 /** The room of layer 0 on that side, or -1. */
 export function next(o: World, r: number, d: number): number {
@@ -51,21 +94,84 @@ export function bridgeAt(o: World, r: number, joins = false): Bridge | null {
     const s = o.side[r * 4 + d]!;
     return to >= 0 && !!(s & NEXT) && (s & 7) !== SIDE.WALL && !wetRoom(o, to);
   };
+  // (One that is called a bridge may end at a ford, or where the map has no room beside.)
+  const goes = (d: number): boolean => land(d) || (named && (o.side[r * 4 + d]! & 7) !== SIDE.WALL && (next(o, r, d) < 0 || map.terrain[next(o, r, d)] === T.SHALLOW));
   for (const [a, b, c, d] of [[0, 1, 2, 3], [2, 3, 0, 1]] as const) {
-    if (!land(a) || !land(b)) continue;
-    const wet = Number(wetRoom(o, next(o, r, c))) + Number(wetRoom(o, next(o, r, d)));
+    if (!(land(a) && goes(b)) && !(goes(a) && land(b))) continue;
+    const wet = Number(wetBeside(o, r, c)) + Number(wetBeside(o, r, d));
     if (wet < (named || (joins && !land(c) && !land(d)) ? 1 : 2)) continue;
-    const stone = STONE.test(name) || (!WOOD.test(name) && ![0, 1, 2, 3, 4, 5].some((e) => WOOD.test(map.doorNames.get(r * DIR_COUNT + e) ?? '')) && (map.terrain[r] === T.ROAD || map.terrain[r] === T.CITY));
+    const timber = WOOD.test(name) || [0, 1, 2, 3, 4, 5].some((e) => WOOD.test(map.doorNames.get(r * DIR_COUNT + e) ?? ''));
+    const desc = map.descs[r]!.replace(/\s+/g, ' ');
     const north = a === 0;
-    const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
-    const at = (s: number): number => heightAt(o, x + (north ? 0 : s * SPAN), y + (north ? s * SPAN : 0));
-    const [from, to] = [at(-1), at(1)];
-    return { north, stone, great: stone && (joins || GREAT.test(name)), at: (from + to) / 2 + 0.02, slope: (to - from) / (2 * SPAN), arch: stone ? 0.13 : 0.06 };
+    return { north, style: styleOf(name, desc, folkAt(o, r), timber), part: 'alone', worn: /ruin|crumbl/i.test(name), ...line(o, r, north, SPAN, SPAN) };
   }
   return null;
 }
+/** The line from the land at one end to that at the other, so far from the middle of a room: its height there, its slope. */
+function line(o: World, r: number, north: boolean, back: number, on: number): { at: number; slope: number } {
+  const [x, y] = [o.map.x[r]! + 0.5, o.map.y[r]! + 0.5];
+  const at = (s: number): number => heightAt(o, x + (north ? 0 : s), y + (north ? s : 0));
+  const [from, to] = [at(-back), at(on)];
+  const slope = (to - from) / (back + on);
+  return { at: from + slope * back + 0.02, slope };
+}
+/** The bridges of the whole land. Those in a row are one, from land to land; what is left between two of them is no island with a bridge's head on each side. */
+export function* bridgesOf(o: World): Generator<undefined, Map<number, Bridge>> {
+  const all = new Map<number, Bridge>();
+  for (let r = 0; r < o.map.roomCount; r++) {
+    if (r % 2048 === 0) yield;
+    const b = bridgeAt(o, r);
+    if (b) all.set(r, b);
+  }
+  for (const r of [...all.keys()]) for (const d of [0, 2]) {
+    const to = next(o, r, d);
+    if (to < 0 || all.has(to) || !all.has(next(o, to, d))) continue;
+    const b = bridgeAt(o, to, true);
+    if (b && b.north === (d === 0)) all.set(to, b);
+  }
+  for (const [r, b] of all) {
+    const on = b.north ? 0 : 2;
+    const same = (q: number): boolean => q >= 0 && all.get(q)?.north === b.north && (all.get(q)!.part === 'alone');
+    if (b.part !== 'alone' || same(next(o, r, on + 1)) || !same(next(o, r, on))) continue;
+    const row = [r];
+    for (let q = next(o, r, on); same(q); q = next(o, q, on)) row.push(q);
+    row.forEach((q, i) => {
+      const [back, to] = [i + SPAN, row.length - 1 - i + SPAN];
+      all.set(q, { ...all.get(q)!, style: 'road', part: i === 0 ? 'from' : i === row.length - 1 ? 'to' : 'mid', ...line(o, q, b.north, back, to) });
+    });
+  }
+  return all;
+}
 /** The deck's height so far along from the middle. */
-export const deckAt = (b: Bridge, s: number): number => b.at + b.slope * s + b.arch * (1 - Math.min(1, (s / SPAN) ** 2));
+export const deckAt = (b: Bridge, s: number): number => b.at + b.slope * s + rise(b.style, b.part, s);
+
+/** A pier or a dock out over the water: of boards, of stone, or what the river has left of one. */
+export type Pier = 'pier' | 'mole' | 'stumps';
+/** Its deck is so much over the land. */
+export const PIER_UP = 0.03;
+const PIER = /\b(piers?|jetty|docks?)\b/i;
+const NOPIER = /\b(near|natural|by a|ship ?yard)\b|lighthouse/i;
+export function pierAt(o: World, r: number): Pier | null {
+  const name = o.map.names[r]!;
+  if (o.map.z[r] !== 0 || o.inside[r] !== OUTSIDE || !PIER.test(name) || NOPIER.test(name)) return null;
+  const c = (o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0;
+  if (![o.w, -o.w, 1, -1].some((d) => isWet(o.kind[c + d] ?? 0))) return null;
+  const desc = o.map.descs[r]!.replace(/\s+/g, ' ');
+  if (isWet(o.map.terrain[r]!) && /\bpillars|posts\b/i.test(desc)) return 'stumps';
+  if (/\b(wood(en)?|planks?|boards|logs)\b/i.test(desc)) return 'pier';
+  return folkAt(o, r) === FOLK.ELF || /\bblocks of|natural rocks|the rocks are|stone (pier|jetty|dock|harbour)/i.test(desc) ? 'mole' : 'pier';
+}
+/** Does a way go through shallow water there: along x (0), along y (1), or none (-1)? */
+export function fordAt(o: World, r: number): number {
+  const { map } = o;
+  if (map.z[r] !== 0 || map.terrain[r] !== T.SHALLOW || o.inside[r] === CAVE || !/\b(ford|stepping|crossing)\b/i.test(map.names[r]!) || /\b(near|nearing|close to|approaching)\b/i.test(map.names[r]!)) return -1;
+  const goes = (d: number): number => {
+    const to = next(o, r, d);
+    return to < 0 || (o.side[r * 4 + d]! & 7) === SIDE.WALL || wetRoom(o, to) ? 0 : map.terrain[to] === T.ROAD ? 2 : 1;
+  };
+  const [x, y] = [goes(2) + goes(3), goes(0) + goes(1)];
+  return x + y === 0 ? -1 : x > y ? 0 : 1;
+}
 
 /** A ferry that lies in the river is a room of its own in the map. */
 export const ferryAt = (o: World, r: number): boolean =>

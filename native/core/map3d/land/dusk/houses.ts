@@ -719,7 +719,8 @@ function hovel(fine: boolean, seed: number): Kit {
   k.lump([0.0, -0.17, 0.015], [0.05, 0.035, 0.022], 0, 0.25, seed, M.EMBER);
   const fold = (t: number, out: number, z: number): V => [r[0] + (rt[0] - r[0]) * z - t, r[1] + (rt[1] - r[1]) * z - out, r[2] + (rt[2] - r[2]) * z];
   k.quad(fold(0.05, 0.035, 0.36), fold(-0.01, 0.02, 0.3), fold(-0.01, 0.012, 1.02), fold(0.14, 0.016, 1.02), M.CLOTH, { nv: 2 }).quad(fold(-0.01, 0.018, 0.3), fold(0.05, 0.033, 0.36), fold(0.14, 0.014, 1.02), fold(-0.01, 0.01, 1.02), M.CLOTH, { nv: 2 });
-  k.gleam(-0.02, -0.34, 0.12, 0.2);
+  // (Small and low: the opening itself stays dark.)
+  k.gleam(0.0, -0.2, 0.03, 0.075);
   if (fine) {
     for (let i = 0; i < n; i++) { const f = foot(i); k.beam([f[0] * 1.08, f[1] * 1.08, -0.1], [f[0] * 0.2 + 0.04 + 0.1 * (next() - 0.5), f[1] * 0.2 + 0.04, 0.66 + 0.16 * next()], 0.018, M.BARK); }
     for (const [x, y] of [[-0.3, -0.42], [0.27, -0.42], [0.44, 0.1]] as const) {

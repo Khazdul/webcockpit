@@ -8,7 +8,7 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
-import { CAMP_AT, DX, DY, campAt } from '../crossing';
+import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
 import { landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
@@ -146,7 +146,7 @@ export class Placing {
     }
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 512 === 0) yield;
-      if (map.z[r] === 0 && o.inside[r] === OUTSIDE) this.outside(r);
+      if (map.z[r] === 0 && (o.inside[r] === OUTSIDE || grown.over(r))) this.outside(r);
     }
   }
 
@@ -237,7 +237,7 @@ export class Placing {
     const { o } = this;
     const { mills } = this.out;
     const [x, y] = [o.map.x[r]!, o.map.y[r]!];
-    const built = (i: number, j: number): boolean => { const q = o.room[(y + j - o.y0) * o.w + x + i - o.x0] ?? -1; return q >= 0 && (o.inside[q] !== OUTSIDE || this.grown.bridges.has(q)); };
+    const built = (i: number, j: number): boolean => { const q = o.room[(y + j - o.y0) * o.w + x + i - o.x0] ?? -1; return q >= 0 && (o.inside[q] !== OUTSIDE || this.grown.over(q)); };
     let [best, most, long] = [face, -Infinity, 0.5];
     for (const [i, d] of [2, 1, 0, 3].entries()) {
       const [dx, dy] = [DX[d]!, DY[d]!];
@@ -385,7 +385,8 @@ export class Placing {
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = map.terrain[r]!;
-    if (isWet(t) || grown.bridges.has(r) || grown.ferries.has(r)) return;
+    if (grown.over(r)) return this.spans(r);
+    if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);
     const name = map.names[r]!;
     const skin = YARDS[folk]!;
@@ -400,7 +401,7 @@ export class Placing {
       const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
       const both = to >= 0 && o.inside[to] === OUTSIDE;
       if (both && (d === 1 || d === 3)) continue;
-      if (grown.bridges.has(to)) continue;
+      if (grown.over(to)) continue;
       if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
         const mine = (o.side[r * 4 + d]! & 7) === s;
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));
@@ -471,6 +472,29 @@ export class Placing {
       set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
     } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
     else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12) set('bales', any(6), 0.14);
+  }
+
+  /** A bridge, a pier or a ferry, over the water. */
+  private spans(r: number): void {
+    const { o, grown } = this;
+    const [x, y] = [o.map.x[r]! + 0.5, o.map.y[r]! + 0.5];
+    const seed = Math.floor(chance(x - 0.5, y - 0.5, 21) * 250) / 255;
+    const skin = YARDS[folkAt(o, r)]!;
+    const b = grown.bridges.get(r);
+    if (b) return this.add(`span:${b.style}${b.part === 'alone' ? '' : `-${b.part}`}${b.worn && b.style === 'road' ? '-worn' : ''}`, x, y, b.north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, b.at, b.slope);
+    const what = grown.piers.get(r) ?? 'ferry';
+    // (A pier's narrow way is from the land out; its boards lie across.)
+    const land = (d: number): boolean => { const to = this.beside(r, d); return to >= 0 && this.side(r, d) !== SIDE.WALL; };
+    const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
+    this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
+  }
+  /** Stones to step on where a way goes through shallow water. */
+  private ford(r: number): void {
+    const { o } = this;
+    const along = fordAt(o, r);
+    if (along < 0) return;
+    const [x, y] = [o.map.x[r]!, o.map.y[r]!];
+    this.add('yard:stepping', x + 0.5, y + 0.5, along * (Math.PI / 2) + (chance(x, y, 160) < 0.5 ? Math.PI : 0), 1, 1, 13, 0, chance(x, y, 21));
   }
 
   /** The shade under what `grown` has made. */
