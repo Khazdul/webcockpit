@@ -289,6 +289,7 @@ export class Labels {
   private dark: Look['dark'];
   private within: Look['within'];
   private tone: Look['tone'];
+  private firm: Look['firm'];
 
   constructor(private readonly gl: GL, drawing: Drawing) {
     this.sheet = new Sheet(gl, drawing);
@@ -305,9 +306,14 @@ void main() {
 precision highp float;
 uniform sampler2D uTex;
 uniform vec3 uTone;
+uniform float uFirm;
 in vec3 vUv;
 out vec4 o;
-void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
+void main() {
+  o = texture(uTex, vUv.xy) * vec4(uTone, 1.0);
+  o.a = min(1.0, o.a * (1.0 + uFirm));
+  o *= vUv.z;
+}`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
   *setWorld(o: World, height?: (x: number, y: number, floor: number) => number, look: Look = {}): Slow {
@@ -317,6 +323,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
     this.dark = look.dark;
     this.within = look.within;
     this.tone = look.tone;
+    this.firm = look.firm;
     this.seen.clear();
   }
 
@@ -445,7 +452,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
     const { gl } = this;
     if (!v.n) return;
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).set('uTone', ...(this.tone?.() ?? [1, 1, 1])).tex('uTex', 0, this.sheet.tex);
+    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).set('uTone', ...(this.tone?.() ?? [1, 1, 1])).set('uFirm', this.firm?.() ?? 0).tex('uTex', 0, this.sheet.tex);
     this.mesh.put(v.data).draw();
   }
   dispose(): void {
