@@ -26,11 +26,11 @@ import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
 const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
 /** The room a token is made for (CSS px) where a room is so large. */
-const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
+export const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 /** How much of the land's names and signs is seen from under it or over it. */
 const QUIET = 0.45;
 /** The way over the picture to what lies so far from its middle (unit; down is +y). */
-function toward(cam: Camera, dx: number, dy: number): [number, number] {
+export function toward(cam: Camera, dx: number, dy: number): [number, number] {
   const [a, b] = [cam.project(cam.x, cam.y, cam.z), cam.project(cam.x + dx * 0.4, cam.y + dy * 0.4, cam.z)];
   if (!a || !b) return [0, 0];
   const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -606,6 +606,7 @@ void main() {
     const more: SignsMore = { quiet: this.look.plane && layer !== 0 ? QUIET : 0, own, taken: busy };
     this.stairs.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, (w) => this.covers(w), more);
     this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, more);
+    for (const q of this.look.signsAt?.(cam, fog) ?? []) busy.round(...q);
     draw(this.signV.data);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.guide.top(cam, scene, tokenRoom);

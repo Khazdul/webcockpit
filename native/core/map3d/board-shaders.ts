@@ -142,10 +142,11 @@ void main() {
   vec4 joint = step(vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x), vec4(0.03)) * step(vOver, vec4(-0.5));
   if (n.z > 0.3) n = normalize(mix(n, vec3(0.0, 0.0, 1.0), max(max(joint.x, joint.y), max(joint.z, joint.w)) * smoothstep(96.0, 48.0, uHere.z)));
   vec3 a;
+  float road = 0.7 * step(10.5, vB.w) * step(vB.w, 11.5);
   if (uHere.w > 0.5) {
     // (A tile's own border does not run down the side.)
     a = texture(uTiles, vec3(mix(vUv, clamp(vUv, 0.07, 0.93), smoothstep(0.004, 0.010, vDown)), vB.x), -0.35).rgb;
-    if (vB.y > 0.5) { vec4 t = texture(uTrails, vec3(vUv, vB.y), -0.35); a = mix(a, t.rgb, t.a); }
+    if (vB.y > 0.5) { vec4 t = texture(uTrails, vec3(vUv, vB.y), -0.35); a = mix(a, t.rgb, t.a); road = max(road, t.a); }
     a = lin(a) * 0.93;
   } else a = KIND[int(vB.w + 0.5)];
   int made = int(vB.z + 0.5), tint = made & 3, floor_ = (made >> 2) & 3;
@@ -177,7 +178,10 @@ void main() {
     float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
     float at = exp(-e.x / wide) + exp(-e.y / wide) + 0.6 * bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
     float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
-    a = mix(a, SNOW * 0.8, uSky.y * out_ * max(on * 0.75 * afar, water ? 0.0 : mix(0.24, 0.17, afar)) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
+    // On the tiles a dusting in soft patches, thicker to look at from further off; roads and water are clear.
+    float soft = smoothstep(0.30, 0.68, 0.65 * noise(vP.xy * 0.9 + 4.0) + 0.35 * noise(vP.xy * 2.7));
+    float dust = water ? 0.0 : mix(0.30 + 0.34 * soft, 0.13 + 0.17 * soft, smoothstep(60.0, 130.0, uHere.z)) * (1.0 - 0.85 * road);
+    a = mix(a, SNOW * mix(1.0, 0.8, afar), uSky.y * out_ * max(on * 0.75 * afar, dust) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
   }
   a *= 1.0 - 0.22 * uSky.x * out_;
   float shade = 1.0, open = 1.0;
@@ -284,7 +288,7 @@ void main() {
   float worn = smoothstep(0.35, 0.65, n.z) * (1.0 - smoothstep(0.75, 0.95, n.z));
   a = mix(a, uEdge, worn * 0.5);
   float open = mix(0.55, 1.0, high);
-  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 3.5 ? k < 2.5 ? 0.6 : 0.35 : 0.42) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)) * mix(1.0, smoothstep(0.08, 0.3, vOn.y) * smoothstep(0.92, 0.7, vOn.y), near)); // (A dark cap with a little on it: walls are what one steers by.)
+  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 3.5 ? k < 2.5 ? 0.6 : 0.35 : mix(0.8, 0.42, near)) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)) * mix(1.0, smoothstep(0.08, 0.3, vOn.y) * smoothstep(0.92, 0.7, vOn.y), near)); // (A dark cap with a little on it: walls are what one steers by.)
   a *= 1.0 - 0.3 * uSky.x;
   shine += 0.5 * uSky.x;
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * shine * gloss(n, vP, 30.0) + more * 0.45;

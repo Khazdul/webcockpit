@@ -11,6 +11,8 @@
 // Coordinates are the map's: a room covers [x, x+1] x [y, y+1], +y north;
 // heights are in rooms, +z up.
 
+import { landBeside, openAs } from './open';
+import { perilOf } from './peril';
 import { type Atlas, atlasOf, landOf } from './atlas';
 import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
@@ -208,6 +210,8 @@ export function heightAt(o: Pick<World, 'x0' | 'y0' | 'w' | 'h' | 'corner'>, x: 
   }
   return sum;
 }
+/** A room's terrain, as the land has it. */
+export const terrainOf = (o: Pick<World, 'map' | 'x0' | 'y0' | 'w' | 'kind'>, r: number): number => (o.map.terrain[r] === T.INDOORS && o.map.z[r] === 0 ? o.kind[(o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0]! : o.map.terrain[r]!);
 /** The weight of the corner `k` (-1..2) at `f` between corner 0 and 1. */
 function spline(k: number, f: number): number {
   const g = 1 - f;
@@ -271,7 +275,9 @@ function* insides(map: MapData, beside: (r: number, d: number) => number): Slow<
   }
   yield;
   const halls = yield* hallsOf(map, out, beside);
-  for (let r = 0; r < n; r++) if (halls[r]) out[r] = halls[r] === HALL_HERE ? HALL : CAVE;
+  for (let r = 0; r < n; r++) if (halls[r]) out[r] = halls[r] === HALL_HERE && perilOf(map, r) < 0 ? HALL : CAVE; // (nobody has laid a floor where one falls)
+  // (What would have had a house, and lies under the sky by its own words.)
+  for (let r = 0; r < n; r++) if (out[r] === BUILDING && openAs(map, r) >= 0) out[r] = OUTSIDE;
   return out;
 }
 
@@ -344,7 +350,10 @@ function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; earth:
     const r = room[c]!;
     dist[c] = r < 0 ? 1e6 : 0;
     if (r < 0) continue;
-    const t = map.terrain[r]!;
+    let t = map.terrain[r]!;
+    // (Under the sky after all: of its own kind, or as what lies beside.)
+    const open = inside[r] === OUTSIDE ? openAs(map, r) : -1;
+    if (open >= 0) t = open || landBeside([w, -w, 1, -1].map((d) => (room[c + d]! < 0 ? 0 : map.terrain[room[c + d]!]!)));
     kind[c] = t;
     let k = -1;
     let much = 1;

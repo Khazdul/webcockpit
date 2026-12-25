@@ -19,6 +19,7 @@ import type { MapData } from '../../src/map/model';
 import type { Scene, SceneFound } from '../../src/map/scene';
 import { type View, pxPerRoom } from '../../src/map/view';
 import { FlatMap } from './map-render/flat';
+import { GroupNames } from './map-render/group-names';
 import { KIND, type Mark } from './map-render/marks';
 import { badgesOf } from './map3d/badges';
 import { Symbols } from './map3d/symbols';
@@ -297,7 +298,24 @@ export class OverMap extends FlatMap {
   constructor(gl: GL, ...rest: ConstructorParameters<typeof FlatMap> extends [unknown, ...infer R] ? R : never) {
     super(gl, ...rest);
     this.g = gl;
+    this.sayNames = (labels, out) => {
+      const { letters, seen: v, rooms: m } = this;
+      if (!letters || !v || !m) return;
+      const s = pxPerRoom(v.zoom, v.layer);
+      const { w, h } = this.px;
+      const { room, members = [] } = this.own;
+      const tokens = [...new Set([room, ...members.map((q) => q.room)])].flatMap((r): [number, number, number][] => {
+        if (r === null || r < 0 || r >= m.roomCount || m.z[r] !== v.layer) return [];
+        return [[w / 2 + (m.x[r]! + 0.5 - v.x) * s, h / 2 - (m.y[r]! + 0.5 - v.y) * s, s < 20 ? s / 2 + (r === room ? 6 : 3) : s * 0.42]];
+      });
+      // (And the arrows at the edge.)
+      for (const q of labels) if (q.edge) tokens.push([q.x, q.y, 14]);
+      this.called.lay(letters, s < 20 ? labels.map((q) => ({ ...q, up: Math.max(q.up, s / 2 + 4) })) : labels, { w, h, dpr: this.ratio, s, tokens }, out);
+    };
   }
+  private readonly called = new GroupNames();
+  private seen: View | null = null;
+  private ratio = 1;
   override setMap(map: MapData | null): void {
     super.setMap(map);
     this.rooms = map;
@@ -308,6 +326,7 @@ export class OverMap extends FlatMap {
   override resize(width: number, height: number, dpr: number): void {
     super.resize(width, height, dpr);
     this.px = { w: width / dpr, h: height / dpr };
+    this.ratio = dpr;
   }
   override setScene(s: Scene): void {
     super.setScene(s);
@@ -374,6 +393,8 @@ export class OverMap extends FlatMap {
 
   private badges: Symbols | null = null;
   override render(v: View): void {
+    this.seen = v;
+    this.spot.over = this.over;
     super.render(v);
     this.holds(v);
   }

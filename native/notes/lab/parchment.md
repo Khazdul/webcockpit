@@ -63,6 +63,13 @@ Each fault in the reviewer's list was looked up in the code first. What there is
 - **Scales** change by time (0.3 s, 4 % to and fro) and not by where the zoom stands: whoever stops has whole drawings.
 - **From afar**: caves are hatched hollows under 6 px, roads soft strokes up to 8. Great names stay on the sheet (`Look.within`).
 - **The legend** (`legend.ts`) has the widest empty place there is (`wideEmpty`), whatever the map file.
+- **After the second look** (same night): stairs down, hatch and apple are outlines; signs, danger and roads change by ONE scale, the picture's middle;
+  a sign's place in its room turns with the eye, so it stands beside the house at any yaw; doors in rooms with a house are drawn once more over it (`doorsOf`);
+  names keep off the signs (`Look.signsAt`), and those of one's own room stand round the seal (`own`); hills and peaks by chance like the woods;
+  a floor comes over the one before in 0.3 s (the ground is drawn twice meanwhile). The legend has lines too: wall, doors, road, hidden in violet.
+- **Great names** (`Look.fit`): 0.6 of their size in a pane of 550 px, whole from 1100; they slide in from the pane's edge, and wait when their own place is outside.
+- **Cost** (`look.mjs`, by turns, alone, mains, 1000 x 700 at 1.6): a frame 5.3 to 7.2 ms, before the night 3.9 to 7.5. Getting ready 1131 against 1004 (quiet pair).
+- **Left**: walls beside a soft shore stand as steps in the water; names' rims glow in snow; roads end square.
 - **The map's layers** are washes of ink (`Look.paper`, `uInk` in `map-render/field.ts`): earthier, gathered at their edge. The other styles as before.
 - **Small life**: the ink of a room just entered shines 1.8 s; the seal leaves a faint ring in the room before. Neither with Weather off.
 
