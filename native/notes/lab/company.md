@@ -38,7 +38,7 @@ Against the stand-in, with the shapes and times of the recorded runs, a real mou
 | What | How it went |
 | --- | --- |
 | A press on a plate, on a name in the Group pane, on the same name again, on the x | goes there, ends; all four looks in the dock, Landscape by night and Board by night too |
-| Plate in the map's own window, then full screen, back to the client | follows in each; a change of window or size keeps it only while the pane is not made anew |
+| Plate in the map's own window, then full screen, back to the client | follows in each, and still after each change |
 | One walks oneself meanwhile | the map stays with them |
 | They walk 6 to 10 rooms; are far off at once; in a house; underground | with them; fades over when far; their light, not one's own |
 | A room without a number, and out again | "somewhere the map does not know", goes on; own step after 5 s goes home (was: at once, mended) |
