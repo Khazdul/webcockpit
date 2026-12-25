@@ -12,7 +12,7 @@ const OVER = 1.6;
 /** The mean of the last so many steps. */
 const MEAN = 10;
 /** So far past the middle of the last room it may be while the next one is waited for (rooms), and slows so far before that. */
-const PAST = 0.05;
+const PAST = 0;
 const SLOWS = 0.4;
 /** Where it should be as a room comes: so far past the one before. */
 const DUE = -0.1;
@@ -20,6 +20,9 @@ const DUE = -0.1;
 const BACK = 0.2;
 /** How soon it has a new speed (s): in a run, and alone. */
 const SOFT = [0.08, 0.012] as const;
+/** Which way it goes, and how fast, are told so softly (s). */
+const LATELY = 0.05;
+const TURNS = 0.2;
 /** Further than this, in rooms, one does not walk: one is simply there. */
 export const WALK_MAX = 7;
 
@@ -28,9 +31,9 @@ const soon = (dt: number, time: number): number => 1 - Math.exp(-dt / time);
 export class Stride {
   x = 0;
   y = 0;
-  /** How it moved in the last step. */
-  dx = 0;
-  dy = 0;
+  /** How fast it has gone of late in a run, rooms a second. */
+  paceX = 0;
+  paceY = 0;
   /** Which way it has gone of late, each -1..1. */
   toX = 0;
   toY = 0;
@@ -51,11 +54,11 @@ export class Stride {
   /** Nobody is anywhere. */
   gone(): void {
     this.room = -1;
-    this.dx = this.dy = 0;
+    this.paceX = this.paceY = 0;
   }
   private set(room: number, x: number, y: number): void {
     [this.room, this.way, this.at, this.speed, this.mean, this.steps, this.since] = [room, [[x, y]], 0, 0, 0, 0, Infinity];
-    [this.dx, this.dy] = this.x || this.y ? [x - this.x, y - this.y] : [0, 0];
+    this.paceX = this.paceY = 0;
     [this.x, this.y, this.toX, this.toY] = [x, y, 0, 0];
   }
   /** On for `dt` seconds towards the middle (x, y) of `room`; true: it is not there yet. */
@@ -101,12 +104,17 @@ export class Stride {
       const f = this.at - i;
       [this.x, this.y] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
     }
-    [this.dx, this.dy] = [this.x - was[0]!, this.y - was[1]!];
-    const far = Math.hypot(this.dx, this.dy);
+    const [dx, dy] = [this.x - was[0]!, this.y - was[1]!];
+    const far = Math.hypot(dx, dy);
     if (far > 1e-6) {
-      const k = soon(dt, 0.2);
-      this.toX += (this.dx / far - this.toX) * k;
-      this.toY += (this.dy / far - this.toY) * k;
+      const k = soon(dt, TURNS);
+      this.toX += (dx / far - this.toX) * k;
+      this.toY += (dy / far - this.toY) * k;
+    }
+    if (dt > 0) {
+      const k = soon(dt, LATELY);
+      this.paceX += ((this.even * dx) / dt - this.paceX) * k;
+      this.paceY += ((this.even * dy) / dt - this.paceY) * k;
     }
     return this.speed !== 0 || this.at !== last || mean > 0;
   }

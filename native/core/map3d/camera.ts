@@ -20,9 +20,12 @@ export const PITCH_MIN = 24 * DEG;
 export const PITCH_MAX = 89 * DEG;
 /** Seconds it takes to come (nearly) there: a step, the wheel, a turn back to north. */
 const GLIDE = 0.18;
-/** In a run the icon is so far ahead of the middle (rooms), and that changes only in so long (s). */
+/** In a run the icon is so far ahead of the middle (rooms), and the view takes so long to come after what is uneven in its way (s). */
 const LEAD = 0.25;
-const STEADY = 0.5;
+const STEADY = 0.25;
+/** How soon the view brakes for the room (per second), and how hard at the most (rooms/s2). */
+const STOPS = 10;
+const BRAKE = 90;
 const WHEEL = 0.09;
 const TURN = 0.16;
 /** Further than this many widths of the picture away it is a jump, not a glide. */
@@ -177,7 +180,6 @@ export class Camera {
     const b = dy / (s * Math.sin(this.pitch));
     const x = a * c - b * n;
     const y = a * n + b * c;
-    this.follows = false;
     this.sx.set(this.sx.at + x);
     this.sy.set(this.sy.at + y);
     this.to.x += x;
@@ -235,7 +237,7 @@ export class Camera {
     const away = Math.hypot(v.x - this.sx.at, v.y - this.sy.at) * pxPerRoom(Math.min(v.zoom, this.zoom), 0);
     const jump = this.fresh || still || away > JUMP * Math.max(this.w, this.h);
     if (jump) {
-      this.fresh = this.follows = false;
+      this.fresh = false;
       this.sx.set(v.x);
       this.sy.set(v.y);
       this.szoom.set(zoom);
@@ -247,11 +249,9 @@ export class Camera {
     } else if (dt > 0) {
       const d = Math.min(0.1, dt);
       if (own && own.roomX === v.x && own.roomY === v.y) {
-        this.after(this.leadX, this.sx, own.x, own.dx, own.toX, own.even, d);
-        this.after(this.leadY, this.sy, own.y, own.dy, own.toY, own.even, d);
-        this.follows = true;
+        this.after(this.sx, v.x, own.x, own.paceX, own.toX, own.even, d);
+        this.after(this.sy, v.y, own.y, own.paceY, own.toY, own.even, d);
       } else {
-        this.follows = false;
         this.sx.step(v.x, glide, d);
         this.sy.step(v.y, glide, d);
       }
@@ -260,12 +260,12 @@ export class Camera {
       this.syaw.step(this.yawTo, TURN, d);
       this.stilt.step(this.tiltTo, TURN, d);
     }
-    // Within a quarter of a pixel it stands.
+    // Within a quarter of a pixel it stands, if it does not just pass there.
     const s = this.scale * this.dpr * 4;
     const on = Math.max(Math.abs(v.x - this.sx.at), Math.abs(v.y - this.sy.at), Math.abs(this.lift * this.ground(v.x, v.y) - this.sz.at)) * s > 1
+      || Math.max(Math.abs(this.sx.v), Math.abs(this.sy.v)) * s > 60
       || Math.abs(zoom - this.szoom.at) > 0.0008 || Math.abs(this.yawTo - this.syaw.at) > 0.0008 || Math.abs(this.tiltTo - this.stilt.at) > 0.0008;
     if (!on && !jump) {
-      this.follows = false;
       this.sx.set(v.x);
       this.sy.set(v.y);
       this.szoom.set(zoom);
@@ -276,19 +276,25 @@ export class Camera {
     return on;
   }
 
-  private follows = false;
-  private readonly leadX = new Spring(0);
-  private readonly leadY = new Spring(0);
-  /** The view after the icon at `at`, which has just moved by `by`: what is worked out is how far the icon is ahead. That stands still in a run, whatever the
-   *  icon does (or it would tremble on the screen); from a single step the view comes softly after. */
-  private after(lead: Spring, view: Spring, at: number, by: number, way: number, even: number, dt: number): void {
-    lead.at = at - by - view.at + (1 - even) * by;
-    if (!this.follows) lead.v = -view.v;
-    lead.step(even * LEAD * way, GLIDE + (STEADY - GLIDE) * even, dt);
-    const to = at - lead.at;
-    view.v = (to - view.at) / dt;
-    view.at = to;
+  /** The view after the icon at `at`: a spring that knows how fast the icon goes in a run (`pace`), so that it does not trail in one. It never hangs on the icon,
+   *  or the land would jerk with each uneven step, in corners and at the end. */
+  private after(view: Spring, room: number, at: number, pace: number, way: number, even: number, dt: number): void {
+    const to = at - even * LEAD * way;
+    this.behind.at = view.at - (to - pace * dt);
+    this.behind.v = view.v - pace;
+    this.behind.step(0, GLIDE + (STEADY - GLIDE) * even, dt);
+    const was = view.at;
+    view.at = to + this.behind.at;
+    view.v = pace + this.behind.v;
+    // (Not faster towards the middle of the room than it can stop there: a run that ends does not go past it and back.)
+    const most = (room - was) * (1 - Math.exp(-dt * STOPS));
+    const by = view.at - was;
+    if (by * most > 0 && Math.abs(by) > Math.abs(most)) {
+      const less = Math.sign(by) * Math.max(Math.abs(most), Math.abs(by) - BRAKE * dt * dt);
+      [view.at, view.v] = [was + less, less / dt];
+    }
   }
+  private readonly behind = new Spring(0);
 
   private look(): void {
     const { right, up, ahead, eye, matrix: m } = this;

@@ -7,12 +7,16 @@
   come and go with every door. From house to house to house the third waits till the first has its roof again. Trees before the house still bow
   (0.35 s), and the rock of a cave still opens as it did.
 - **One's own icon** (`stride.ts`): a single step it is through in 80 ms, and the view comes softly after (0.18 s, `Camera.after`). In a run (rooms under 0.6 s
-  apart) it goes at the mean speed of the last ten steps, drawn only a little to where it should be by now, slows before the last room and is at most a
-  twentieth of a room past it. The view then keeps the icon a steady quarter of a room ahead of the middle: what is worked out is the lead, not
-  the view, so that whatever is uneven in the icon's way is the land's, and the icon does not tremble on the screen.
+  apart) it goes at the mean speed of the last ten steps, drawn only a little to where it should be by now, and slows before the last room.
+- **The view after it** is a spring that is told how fast the icon has gone of late, so it does not trail in a run, and keeps the icon a quarter of a
+  room ahead of the middle. It must not hang on the icon: that held the icon still on the screen, but then the land stopped dead at the end of a run,
+  turned in one picture in corners, and leapt at a walk of 0.4 to 0.7 s a step. So in a corner the icon drifts some px on the screen instead.
+  `STOPS`: it never comes faster to the middle of the room than it can stop there, or it would go past and back.
+- **It rests** only when it is slow too: the middle of a room it passes in a run is no place to stand.
 - **How far it trails**: half a room at the least, for whatever goes evenly and does not guess: it reaches a room as the next line comes, when it is
   a room behind again. Measured 0.65 to 0.76, before 1.1 to 1.3 at 8 rooms a second and 0.95 at 4.
-- **The room is marked at once**: the ring lies round the room of the last line, not under the icon, which comes into it.
+- **The room is marked at once**: at a single step the ring lies round the room of the last line, and the icon comes into it. In a run it lies under
+  the icon: hopping on with every room it flickered.
 - **The others who walk** go by the camera's older spring (`Gait`: 1.1 times the mean of the last steps, GLIDE 0.18 s), and so does the view when it is not of one's own room.
 - **By the screen's clock** (`Beat.seen`): what goes is drawn where it is when the picture will be seen, not when it happened to be begun.
 - **When too many come late** (`Beat.missed`: the screen's pictures without one of ours): from 7 % they are made a little coarser (`Pace`), from 35 %

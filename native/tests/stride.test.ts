@@ -51,4 +51,14 @@ describe("one's own icon", () => {
       expect([end.icon, end.on]).toEqual([end.room, false]);
     }
   });
+  it('moves the land softly: at the end of a run, where it never goes back, and at a walk that is half a run', () => {
+    let n = 0;
+    const walks = [uneven(8, 30), uneven(4, 30), Array.from({ length: 24 }, () => (n += 0.4 + 0.3 * Math.abs(Math.sin(n * 7))))];
+    for (const at of walks) {
+      const p = walk(at, 60, 2);
+      const by = p.slice(1).map((q, i) => (q.view - p[i]!.view) * 60);
+      expect(Math.min(...by)).toBeGreaterThan(-0.15);
+      expect(Math.max(...by.slice(1).map((v, i) => Math.abs(v - by[i]!)))).toBeLessThan(2);
+    }
+  });
 });
