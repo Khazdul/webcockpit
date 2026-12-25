@@ -144,8 +144,8 @@ void main() {
       vInk = vec4(mix(vec3(3.4, 1.7, 0.45), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
   } else if (what == ${Puff.SHADE} && n < 0.5) {
-    p += vec3(aC.xy * aJ.y * 1.1, 0.0);
-    vInk = vec4(0.0, 0.0, 0.0, -0.5);
+    p += vec3(aC.xy * aJ.y * 0.72, 0.0);
+    vInk = vec4(0.0, 0.0, 0.0, -0.24);
   } else if (what == ${Puff.RING} && n < 1.5) {
     // A fish has been up: two rings that widen.
     float age = aJ.y * 1.25 - n * 0.25;

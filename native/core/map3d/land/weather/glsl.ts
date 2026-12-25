@@ -34,17 +34,21 @@ vec3 shining(vec3 c, vec3 n, vec3 p, float pool, float shade) {
   float seen = smoothstep(16.0, 34.0, uPx);
   if (uWeather.x * seen <= 0.01) return c;
   vec3 v = normalize(uEye.xyz - p);
-  vec3 m = normalize(mix(n, vec3(0.0, 0.0, 1.0), pool * 0.94));
-  float f = pow(1.0 - max(0.0, dot(m, v)), 4.0);
+  vec3 m = pool > 0.01 ? normalize(mix(n, vec3(0.0, 0.0, 1.0), pool * 0.94)) : n;
+  float f = 1.0 - max(0.0, dot(m, v));
+  f *= f, f *= f;
   float much = mix(uWeather.x * (0.05 + 0.4 * f), 0.30 + 0.62 * f, pool);
-  vec3 h = normalize(uSunDir + v);
-  vec3 back = reflect(-v, m);
-  // (Clouds in it, that go as the eye goes.)
-  vec3 r = openSky(back) * mix(1.0, 0.35 + 1.1 * textureLod(uNoise, (p.xy + back.xy / max(0.3, back.z) * 3.0) * 0.21 + uWeather.w * 0.004, 2.0).b, pool) + uSunCol * shade * (pow(max(0.0, dot(m, h)), mix(18.0, 160.0, pool)) * mix(0.25, 2.5, pool));
+  vec3 back = reflect(-v, m), r = openSky(back);
+  float s = max(0.0, dot(m, normalize(uSunDir + v)));
+  if (pool > 0.01) {
+    // (Clouds in it, that go as the eye goes.)
+    r *= mix(1.0, 0.35 + 1.1 * textureLod(uNoise, (p.xy + back.xy / max(0.3, back.z) * 3.0) * 0.21 + uWeather.w * 0.004, 2.0).b, pool);
+    r += uSunCol * (shade * pow(s, mix(18.0, 160.0, pool)) * mix(0.25, 2.5, pool));
+  } else r += uSunCol * (shade * pow(s, 18.0) * 0.25);
   // The lantern in it.
   vec3 d = uLantern.xyz + vec3(0.0, 0.0, 0.6) - p;
-  float l = length(d);
-  r += vec3(2.6, 1.3, 0.5) * uLantern.w * pow(max(0.0, dot(m, normalize(d / max(l, 1e-3) + v))), 40.0) * smoothstep(5.0, 0.5, l);
+  float l = dot(d, d);
+  if (l < 25.0) l = sqrt(l), r += vec3(2.6, 1.3, 0.5) * (uLantern.w * pow(max(0.0, dot(m, normalize(d / max(l, 1e-3) + v))), 40.0) * smoothstep(5.0, 0.5, l));
   return mix(c, r, clamp(much, 0.0, 1.0) * seen);
 }
 
