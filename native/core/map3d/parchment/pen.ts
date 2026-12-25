@@ -513,10 +513,9 @@ function sign(p: Pen, name: SignName): void {
     },
     flight: () => {
       // Down to the right, away from how the other rises, into a dark that fills the opening over its steps.
-      const [top, foot] = [0.86, 0.1];
-      p.line([[0.05, top], [0.95, top], [0.95, foot], [0.05, foot], [0.05, top]], 0.2, { part: BODY, ends: 1 });
+      const top = 0.86;
       const steps: readonly P[] = [[0.06, top], [0.28, top], [0.28, 0.67], [0.5, 0.67], [0.5, 0.48], [0.72, 0.48], [0.72, 0.29], [0.94, 0.29]];
-      p.fill([[0.06, foot], ...steps, [0.94, foot]], BODY);
+      p.line([...steps, [0.94, top], [0.06, top]], 0.2, { part: BODY, ends: 1 });
       p.fill([...steps.slice(1), [0.94, top]], BODY);
       p.fill([...steps.slice(1), [0.94, top]], WASH);
       p.line(steps, 0.085, { ends: 1 });

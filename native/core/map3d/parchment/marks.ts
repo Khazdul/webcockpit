@@ -3,12 +3,16 @@
 // out where nobody has been, and never over a road, a river or a town. Pure.
 
 import { CAVE, T, type World, inRock, isWet } from '../world';
+import { stairsOf } from '../stairs';
 import { type Drawn, DRAWN, chance } from './pen';
+import { kindsOf } from './signs';
 
 /** Numbers a mark: x, y, size, drawing, turned over (-1, 1), strength. */
 export const MARK = 6;
 /** Marks are kept in squares of so many cells. */
 export const TILE = 32;
+/** So far inside the sheet its frame is (index.ts), cells. */
+const FRAME = 19;
 /** CSS px a room where one scale gives way to the next. */
 export const SCALES = [0, 7, 16, 1e9] as const;
 
@@ -125,6 +129,9 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
     const t = o.kind[c]!;
     return o.inside[r] !== 0 || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
   };
+  const ways = stairsOf(o);
+  /** A room with so much to say has no space for a house beside its signs. */
+  const full = (r: number): boolean => kindsOf(o.map, r).length + (ways.at(r, 0) ? 1 : 0) + (ways.at(r, 1) ? 1 : 0) > 1;
   const wetAt = (c: number): boolean => c >= 0 && o.room[c]! >= 0 && isWet(o.kind[c]!);
   for (const [level, list] of [FAR, MID, NEAR].entries()) {
     const tilesW = Math.ceil(o.w / TILE);
@@ -158,7 +165,7 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
           if (level === 2 && d === 0) continue;
           let size = s.size * (1 - s.vary + 2 * s.vary * big) * (1 - 0.3 * thin);
           for (let turn = 0; turn < 4; turn++) {
-            let free = true;
+            let free = x - size * 0.4 > o.x0 + FRAME && x + size * 0.4 < o.x0 + o.w - FRAME && y > o.y0 + FRAME && y + size * 0.8 < o.y0 + o.h - FRAME;
             for (let v = 0; v <= size * 0.62 && free; v++) for (let u = -size * 0.36; u <= size * 0.36 && free; u += 0.9) {
               const e = kindAt(x + u, y + v);
               if (e >= 0 && (shut(e, level) || (level === 2 && o.room[e]! >= 0))) free = false;
@@ -202,7 +209,7 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
         } else if (t === T.MOUNTAINS) put(x + 0.4 + 0.2 * r(), y + 0.5 + 0.08 * r(), 0.84 + 0.14 * r(), 'peak', 1);
         else if (t === T.HILLS) put(x + 0.4 + 0.2 * r(), y + 0.52 + 0.1 * r(), 0.74 + 0.1 * r(), 'hill', 1);
         else if (t === T.BRUSH) put(x + 0.25 + 0.5 * r(), y + 0.6 + 0.12 * r(), 0.42, 'reed', 1);
-        else if (t === T.INDOORS && r() < 0.62) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, 'house', 1);
+        else if (t === T.INDOORS && r() < 0.62 && !full(room)) put(x + 0.5, y + 0.44 + 0.06 * r(), 0.76, 'house', 1);
       }
       yield;
     }

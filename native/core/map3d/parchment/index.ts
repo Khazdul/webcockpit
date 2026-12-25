@@ -189,6 +189,19 @@ vec4 soft(sampler2D t, vec2 p) { // a cubic B-spline over the cells
   vec2 p0 = (i - 0.5 + w1 / a) / s, p1 = (i + 1.5 + w3 / b) / s;
   return (texture(t, vec2(p0.x, p0.y)) * a.x + texture(t, vec2(p1.x, p0.y)) * b.x) * a.y + (texture(t, vec2(p0.x, p1.y)) * a.x + texture(t, vec2(p1.x, p1.y)) * b.x) * b.y;
 }
+// The same, reckoned here: near by, the card's own steps between two cells would be seen in a thin line.
+float byte(ivec2 k) { return texelFetch(uField, clamp(k, ivec2(0), ivec2(uGrid.zw) - 1), 0).r; }
+vec2 fine(vec2 p, vec2 b) {
+  vec2 u = p - uGrid.xy - 0.5, i = floor(u), f = u - i, g = 1.0 - f;
+  vec4 wx = vec4(g.x * g.x * g.x, 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, 0.0, f.x * f.x * f.x) / 6.0, wy = vec4(g.y * g.y * g.y, 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, 0.0, f.y * f.y * f.y) / 6.0;
+  wx.z = 1.0 - wx.x - wx.y - wx.w;
+  wy.z = 1.0 - wy.x - wy.y - wy.w;
+  float s = 0.0;
+  for (int j = 0; j < 4; j++) for (int k = 0; k < 4; k++) s += wx[k] * wy[j] * byte(ivec2(i) + ivec2(k - 1, j - 1));
+  u = b - uGrid.xy - 0.5; i = floor(u); f = u - i;
+  ivec2 n = ivec2(i);
+  return vec2(s, mix(mix(byte(n), byte(n + ivec2(1, 0)), f.x), mix(byte(n + ivec2(0, 1)), byte(n + ivec2(1, 1)), f.x), f.y));
+}
 uvec4 cell(vec2 c) {
   vec2 k = c - uGrid.xy;
   if (any(lessThan(k, vec2(0.0))) || any(greaterThanEqual(k, uGrid.zw))) return uvec4(0u);
@@ -227,7 +240,8 @@ void main() {
   if (edge < 0.0) {
     float under = smoothstep(-9.0, 0.0, edge) * 0.65;
     vec3 t = vec3(0.105, 0.078, 0.058) * (0.8 + 0.5 * texture(uNoise, vec2(p.x * 0.004, p.y * 0.05)).a) * (1.0 - under);
-    o = vec4(warm(t, l * l * 1.1), 1.0);
+    // (It goes into the dark before it ends.)
+    o = vec4(mix(vec3(0.03, 0.022, 0.016), warm(t, l * l * 1.1), smoothstep(-${TABLE - 20}.0, -45.0, edge)), 1.0);
     return;
   }
 
@@ -301,8 +315,9 @@ void main() {
       if (way == 0u) r = length(m);
       float two = smoothstep(11.0, 17.0, scale);
       red = max(red, (1.0 - two) * smoothstep(2.8, 3.8, scale) * LINE(r, max(0.06, u * 0.75)));
-      ink = max(ink, two * 0.85 * LINE(r - 0.17, max(0.014, u * 0.5)) * smoothstep(0.1, 0.3, n3.a + 0.12));
-      sheet *= 1.0 + 0.09 * two * step(r, 0.17);
+      // (A lighter and broken line, or the sides would be walls.)
+      ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
+      sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
     }
     sheet *= 1.0 + 0.045 * near;
   } else if (near > 0.0) {
@@ -315,7 +330,7 @@ void main() {
     }
     float reach = 0.2 + 0.22 * n3.r;
     if (r < reach) {
-      vec2 g = q * 3.1 + n2.rg * 2.0, gi = floor(g), gf = fract(g) - 0.5;
+      vec2 g = q * 3.1 + n2.rg * 0.8, gi = floor(g), gf = fract(g) - 0.5;
       float a = 6.2832 * fract(sin(dot(gi, vec2(12.99, 78.23))) * 437.58);
       float s = dot(gf, vec2(cos(a), sin(a)));
       ink = max(ink, near * 0.8 * LINE((abs(fract(s * 3.0) - 0.5)) / 9.3, max(0.012, u * 0.4)) * smoothstep(reach, reach * 0.7, r));
@@ -333,7 +348,8 @@ void main() {
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
   float dry = smoothstep(0.02, 0.3, fld.b);
-  float wet = mix(fld.r, texture(uField, (q - uGrid.xy) / uGrid.zw).r - 0.17, 0.72 * dry), gw = max(1e-5, length(vec2(dFdx(wet), dFdy(wet))) / uDpr);
+  vec2 two = scale > 60.0 && fld.r > 0.02 ? fine(p + hand * 1.6, q) : vec2(fld.r, texture(uField, (q - uGrid.xy) / uGrid.zw).r);
+  float wet = mix(two.x, two.y - 0.17, 0.72 * dry), gw = max(1e-5, length(vec2(dFdx(wet), dFdy(wet))) / uDpr);
   if (wet > 0.04) {
     float sd = (wet - 0.3) / gw, sd2 = (wet - 0.52) / gw;
     float shore = (1.0 - smoothstep(0.55, 1.35, abs(sd))) * press, inner = (1.0 - smoothstep(0.2, 1.0, abs(sd2))) * 0.45 * mid;
@@ -569,7 +585,8 @@ void main() {
       const [cx, cy] = [Math.floor(x + dx * t) - o.x0, Math.floor(y + dy * t) - o.y0];
       if (cx < 0 || cy < 0 || cx >= o.w || cy >= o.h) continue;
       const c = cy * o.w + cx;
-      if (rock[c] || (this.outside < 0.6 && !this.here?.rooms.has(room[c]!))) n++;
+      // (The ink runs out a room past the rock.)
+      if (rock[c] || rock[c - 1] || rock[c + 1] || rock[c - o.w] || rock[c + o.w] || (this.outside < 0.6 && !this.here?.rooms.has(room[c]!))) n++;
     }
     return n > N * (was ? 0.2 : 0.34);
   }
@@ -706,6 +723,12 @@ void main() {
           const to = map.terrain[map.outTo[map.outStart[r * DIR_COUNT + d]!]!]!;
           if (to === T.ROAD || to === T.CITY || what === SIDE.DOOR) way |= 1 << d;
         } else if (what !== SIDE.WALL) way |= 1 << d;
+      }
+      // A road that goes on as other ground does not end in a pocket.
+      if (k === T.ROAD && (way & (way - 1)) === 0) {
+        const on = open & ~way;
+        const over = way ? ((way & 5) << 1) | ((way & 10) >> 1) : 0;
+        way |= over & on || (on & -on);
       }
       cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | ((o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
