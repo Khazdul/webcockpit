@@ -46,7 +46,7 @@ export function marksOf(map: MapData, z: number): Float32Array {
       const f = map.exitFlags[slot]!;
       const door = (f & EXIT_FLAG.DOOR) !== 0;
       const hidden = door && (map.doorFlags[slot]! & DOOR_FLAG.HIDDEN) !== 0;
-      const much = hidden && !isNamed(map, slot) ? 0.34 : 1;
+      const much = hidden && !isNamed(map, slot) ? 0.6 : 1;
       if (d < 4) {
         const [x, y] = D[d]!;
         const side = d < 2 ? 0 : 1;
