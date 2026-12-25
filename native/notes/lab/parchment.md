@@ -39,6 +39,9 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
 
 **Cost** (Iris Xe, on mains, other builds running): 700 x 500 at two dots a px about 4 ms a frame (`look.mjs`); 1700 x 1100 dots 4 to 8 ms in the first round.
 Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).
+The weather's cost (2026-12-25, look.mjs at 3456 x 2160, 44 px a room, the camera moving): dry 9.5 to 9.8 ms a picture, rain 11.8, snow and fog as dry; at rest only rain
+asks for pictures, 8 a second.
+
 Getting ready is cut into some thousands of steps, taken for 3 ms at a time. The least of eight runs for each, on a loaded machine: under 5 ms, but for two
 that come once a start: the noise's picture (4.5 to 5.5 ms) and the sheet's title (5 to 7 ms). The longest stop seen in those runs was 8 to 16 ms, with the load in it.
 **The shared `worldOf` (`world.ts`) is still one step of about 150 ms**, for every style, when one is chosen
@@ -67,6 +70,9 @@ Each fault in the reviewer's list was looked up in the code first. What there is
   a sign's place in its room turns with the eye, so it stands beside the house at any yaw; doors in rooms with a house are drawn once more over it (`doorsOf`);
   names keep off the signs (`Look.signsAt`), and those of one's own room stand round the seal (`own`); hills and peaks by chance like the woods;
   a floor comes over the one before in 0.3 s (the ground is drawn twice meanwhile). The legend has lines too: wall, doors, road, hidden in violet.
+- **In the rock** a drop is a ragged lip with strokes down into black, lava a crust with cracks that glow (`../land/peril.ts` says which rooms), a bridge over
+  it a bridge; water on cave ink is blue. A flet (`isFlet`) is a round floor of planks, no tree on it. In the cells' third number, bits 4 to 6.
+- The drawings shrink or grow towards a change of scale (`grown`), so that a wood has nearly the same trees on both sides of 7 px.
 - **Great names** (`Look.fit`): 0.6 of their size in a pane of 550 px, whole from 1100; they slide in from the pane's edge, and wait when their own place is outside.
 - **Cost** (`look.mjs`, by turns, alone, mains, 1000 x 700 at 1.6): a frame 5.3 to 7.2 ms, before the night 3.9 to 7.5. Getting ready 1131 against 1004 (quiet pair).
 - **Left**: walls beside a soft shore stand as steps in the water; names' rims glow in snow; roads end square.
