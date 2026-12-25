@@ -7,7 +7,7 @@
 import { Director, eventState } from '../../../src/weather/director';
 import type { Categories, Geometry, PaneGeom, WeatherEvent, WeatherState } from '../../../src/weather/protocol';
 import { TURN_S, type TurnKind, glimpseBlocked, turnDusk, turnGlint, turnGlow, turnIntensity, turnOn, turnPalette, turnProgress, turnRays, turnStars } from '../../../src/weather/sunturn';
-import { bandEnd, setLeftBand } from '../../../src/weather/worker/band';
+import { LEFT_DARK, bandEnd, bandK, setLeftBand } from '../../../src/weather/worker/band';
 import { sunPoint, sunPsi } from '../../../src/weather/worker/beams';
 import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
@@ -92,8 +92,8 @@ export class SkyState {
   stars = 1;
   /** The day's sun, or the turn's; mostly outside the window. */
   readonly sun = { x: 0, y: 0, psi: 0, color: [...SUN] as Rgb };
-  /** `show`: how much of it is seen, clouds not counted; `u` 0 rises … 1 sets. */
-  readonly moon = { x: 0, y: 0, r: 40, u: -1, phase: 0.5, show: 0, day: 0 };
+  /** `show`: how much of it is seen, clouds not counted; `veil`: how much a sky covered all over hides of it (rain, snow); `u` 0 rises … 1 sets. */
+  readonly moon = { x: 0, y: 0, r: 40, u: -1, phase: 0.5, show: 0, day: 0, veil: 0 };
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
@@ -111,6 +111,8 @@ export class SkyState {
   coverTo = 0;
   /** Lightning now (passes/storm.ts writes it): where, how bright. */
   readonly flash = { x: 0, y: 0, k: 0 };
+  /** When the game last told of lightning, the clock's ms: the storm's other flashes follow from it (lightning.ts). */
+  told = -Infinity;
   /** What shines in this step: pushed by a pass's `step`, gone at the next. */
   readonly sparks: Spark[] = [];
   /** px a second (to the left: under 0), the gust now (0 to 1), and how far it has blown. */
@@ -134,6 +136,10 @@ export class SkyState {
   quality = 1;
 
   private greyTo = 0;
+  /** How far the day has gone, eased: 0 sunrise … 1 sunset. */
+  get hour(): number {
+    return this.turn ? (this.turn.kind === 'rise' ? 0 : 1) : clamp(this.sunU < 0 ? 0.4 : this.sunU, 0, 1);
+  }
   private sunU = -1;
   private wall = 0;
   private moonIn = 0;
@@ -186,8 +192,8 @@ export class SkyState {
     const d = this.director;
     const s = eventState(name, data);
     if (s) d.set(s);
-    if (name === 'strike' && (data as { storm?: unknown } | undefined)?.storm === true) d.stormFlash(this.now);
-    else if (name === 'storm.off') d.stormOff();
+    if (name === 'strike' && (data as { storm?: unknown } | undefined)?.storm === true) this.told = this.date();
+    else if (name === 'storm.off') this.told = -Infinity;
     if (name === 'sun.rise' || name === 'sun.set') d.turnEvent(name === 'sun.rise' ? 'rise' : 'set', (data as { from?: unknown } | undefined)?.from);
     if (name === 'gust') [this.gustAt, this.gustK] = [this.T, 1];
     if (name === 'moon.rise' && !(this.moon.u >= 0)) this.moonFree = 0;
@@ -334,8 +340,9 @@ export class SkyState {
     moonAt(moonPath(W, H, moon.r), moon.u, this.two);
     [moon.x, moon.y] = [this.two[0]!, this.two[1]!];
     const pal = this.turn ? 1 - 0.7 * this.turn.palette : 1;
-    const k = this.out * this.moonIn * moonBandK(moon.x, W) * pal * (1 - 0.7 * this.spell);
-    moon.day = k * this.day * 0.3;
+    const k = this.out * this.moonIn * moonBandK(moon.x, this.band > 0 ? this.band / LEFT_DARK : W) * pal * (1 - 0.7 * this.spell);
+    moon.veil = sst(0.4, 0.8, this.grey);
+    moon.day = k * this.day * 0.3 * (1 - moon.veil);
     moon.show = k * clamp(this.moonlit + this.dark * 0.65, 0, 1);
   }
 
@@ -395,8 +402,17 @@ export class SkyState {
 
   /** Where the dark band on the left ends (0: none). */
   get band(): number {
-    return bandEnd(this.geom.W);
+    const { W, out, cell } = this.geom;
+    // (By the window, as the web has it, but in a very wide one by the lines of 80 that it is there for: no empty dark field beside them.)
+    return Math.min(bandEnd(W), (out.x + 82 * cell.w) * 1.75);
   }
+  /** How much the sky must keep from behind the lines, 0 to 1: in a very wide window, where the band no longer does it. */
+  get clear(): number {
+    const W = bandEnd(this.geom.W);
+    return W > 0 ? sst(0, 0.12, 1 - this.band / W) : 0;
+  }
+  /** How much shows at x: the band's own curve (glsl.ts `band`). */
+  readonly bandK = (x: number): number => bandK(x, this.band / LEFT_DARK);
   /** Everything that a sky which stands still is drawn from, as one number: the same again needs no new picture. */
   still(): number {
     const v = [this.out, this.roof, this.day, this.moonlit, this.cover, this.grey, this.mix.fog, this.mix.rain, this.mix.snow, this.mix.down, this.moon.show, this.moon.day, this.spell, this.lift, ...PLACES.map((p) => this.place[p]), ...TRAITS.map((t) => this.look[t])];

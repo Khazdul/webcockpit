@@ -47,7 +47,7 @@ export function makeNoises(): Pick<Shared, 'noise' | 'volume'> {
   const g = gl();
   const flat = target(512, 512, 1, true);
   const volume = g.createTexture()!;
-  const none = Object.fromEntries((['uSize', 'uTime', 'uBand', 'uLight', 'uLightCol', 'uAmbient', 'uWind', 'uFlash', 'uReach[0]', 'uDark'] as (keyof typeof UNIFORMS)[]).map((k) => [k, k === 'uTime' || k === 'uBand' || k === 'uDark' ? 0 : k === 'uSize' ? [1, 1] : k === 'uReach[0]' ? new Float32Array(64) : [0, 0, 0]])) as unknown as Shared['values'];
+  const none = Object.fromEntries((['uSize', 'uTime', 'uBand', 'uLight', 'uLightCol', 'uAmbient', 'uWind', 'uFlash', 'uReach[0]', 'uClear', 'uDark'] as (keyof typeof UNIFORMS)[]).map((k) => [k, k === 'uTime' || k === 'uBand' || k === 'uDark' || k === 'uClear' ? 0 : k === 'uSize' ? [1, 1] : k === 'uReach[0]' ? new Float32Array(64) : [0, 0, 0]])) as unknown as Shared['values'];
   g.activeTexture(g.TEXTURE1);
   g.bindTexture(g.TEXTURE_3D, volume);
   g.texStorage3D(g.TEXTURE_3D, 1, g.RGBA8, 64, 64, 64);

@@ -13,7 +13,7 @@ import { hollowTexture, hollows } from './hollows';
 import { WIND, Weather } from './state';
 import { type Laid, Veil } from './veil';
 
-export { GLINT_GLSL, NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
+export { GLINT_GLSL, GLITTER_GLSL, NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
 export { VEIL_GLSL } from './veil';
 
 /** The texture unit it takes in the land's programs. */

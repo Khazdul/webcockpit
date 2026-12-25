@@ -16,7 +16,8 @@ game's hour, sun, moon and weather by itself, and hears lightning in the text (`
 | `index.ts` | `LandWeather`: what `land/index.ts` calls |
 
 The owner has chosen (2026-12-24): rain and clouds as they are; mist thin about the player, dense farther away; snow a little darker and
-bluer than white; a faint road of the moon (thin glints along the ripples, `glints` in glsl.ts, by how full the moon is; none when it is down
+bluer than white; a faint road of the moon (broken points, `glitter` in glsl.ts, from the water's own small waves: never
+noise stretched across the light's way, which lies as a comb of stripes over a river; by how full the moon is; none when it is down
 or new, or while the sun is up).
 
 Rules: signs, names, arrows and tokens are drawn over all of it. Clouds are thin where you stand. Roads are trodden in the snow. Floors
@@ -59,3 +60,7 @@ with heavy rain, 17 to 22 with snow, 15.4 to 16.7 fair. Which part of the rain i
 (sky, moon and snow each gave their blue); the morning is rosy with cool shadows, the evening gold (light.ts, for all looks); a storm is a little lower
 and colder than rain, but the wet darkens the ground less from far up, or the lands lose their colours there; names have a firmer dark round them on
 white land (`Look.firm`); no pale clouds over a dark land; birds' shadows are small and faint.
+
+**One sky.** Lightning after a told flash follows from the clock (`core/lightning.ts`): the maps and the sky behind the text each work out the same
+flashes on their own thread, near ones for half a minute, weak ones for 75 s. Heavy rain alone has none. Dawn is whole when the day begins
+(`map-light.ts`), as in the sky.

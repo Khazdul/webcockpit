@@ -47,9 +47,9 @@ describe('the light on the map', () => {
     expect(after(null, 400).late).toBeGreaterThan(0.6);
     expect(after('moon.rise', 410).moon).toBeGreaterThanOrEqual(0);
     expect(heard.moonUp).toBe(true);
-    // The grey of the dawn, and the day an hour later, from a low sun.
+    // The dawn, half way, and the day an hour later, from a low sun.
     expect(after('sun.rise', 500).day).toBe(0);
-    expect(after(null, 530)).toMatchObject({ sun: 0, day: 0.3 });
+    expect(after(null, 530)).toMatchObject({ sun: 0, day: 0.5 });
     expect(after('sun.light', 560)).toMatchObject({ sun: 0, day: 1, late: 0 });
     expect(after(null, 560 + 1200).sun).toBe(0.4);
     // The dark told of first, in the middle of a night; a sunrise that no day follows.
