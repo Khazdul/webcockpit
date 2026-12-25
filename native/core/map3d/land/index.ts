@@ -340,7 +340,7 @@ void main() {
   if (roofed) {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
     float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
-    vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+    vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8)))))) * ao + byLantern(a) * lantern(vP, n) * ao;
     if (hot) cave += a * vec3(3.9, 0.95, 0.15) * (1.0 - 0.75 * smoothstep(0.0, 0.9, vHigh)) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 turf = mix(vec3(0.050, 0.070, 0.022), vec3(0.115, 0.125, 0.044), g2.b);
@@ -499,7 +499,7 @@ class Things {
 }
 
 class Land implements Style {
-  readonly look: Look = { plane: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
+  readonly look: Look = { plane: true, fit: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;

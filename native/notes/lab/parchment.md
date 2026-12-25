@@ -70,6 +70,9 @@ Each fault in the reviewer's list was looked up in the code first. What there is
   a sign's place in its room turns with the eye, so it stands beside the house at any yaw; doors in rooms with a house are drawn once more over it (`doorsOf`);
   names keep off the signs (`Look.signsAt`), and those of one's own room stand round the seal (`own`); hills and peaks by chance like the woods;
   a floor comes over the one before in 0.3 s (the ground is drawn twice meanwhile). The legend has lines too: wall, doors, road, hidden in violet.
+- **In the rock** a drop is a ragged lip with strokes down into black, lava a crust with cracks that glow (`../land/peril.ts` says which rooms), a bridge over
+  it a bridge; water on cave ink is blue. A flet (`isFlet`) is a round floor of planks, no tree on it. In the cells' third number, bits 4 to 6.
+- The drawings shrink or grow towards a change of scale (`grown`), so that a wood has nearly the same trees on both sides of 7 px.
 - **Great names** (`Look.fit`): 0.6 of their size in a pane of 550 px, whole from 1100; they slide in from the pane's edge, and wait when their own place is outside.
 - **Cost** (`look.mjs`, by turns, alone, mains, 1000 x 700 at 1.6): a frame 5.3 to 7.2 ms, before the night 3.9 to 7.5. Getting ready 1131 against 1004 (quiet pair).
 - **Left**: walls beside a soft shore stand as steps in the water; names' rims glow in snow; roads end square.
