@@ -32,7 +32,7 @@ export function roomBox(info: Hovered, s: Readonly<Settings>, x: number, y: numb
     'wc-map-hover-contents': [ui.body!, { italic: true }],
     'wc-map-hover-exits': [ui.item!, {}],
     'wc-map-hover-note': [ui.hint!, { italic: true }],
-    sign: [ui.hint!, { bold: true }],
+    sign: [ui.item!, { bold: true }],
     own: [ui.item!, { italic: true }],
     more: [mix(ui.body!, lineHighlight(s.appearance.bg), 0.45), {}],
   };
