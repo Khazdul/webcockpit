@@ -6,6 +6,7 @@
 import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE, type MapData } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
+import { type Used, homesAt, parted, placeKind, usedOf } from './place-names';
 import type { Slow } from './slow';
 import type { Look } from './style';
 import { type World, SIDE, heightAt, inRock } from './world';
@@ -121,7 +122,7 @@ class Sheet {
 }
 
 /** A name of the map's own. */
-interface Name {
+export interface Name {
   x: number;
   y: number;
   z: number;
@@ -134,6 +135,8 @@ interface Name {
   to: number;
   /** The least matters most. */
   rank: number;
+  /** The same name where it belongs: this one, on the way there, is told only when that is not in the picture. */
+  twin?: Name;
 }
 /** A name of this frame: where in the picture (CSS px, its middle), already decided. */
 export interface Tag {
@@ -228,6 +231,60 @@ export function* landNames(map: MapData, hollow: (room: number) => boolean): Slo
   return out;
 }
 
+/** Read once a map, for all looks. */
+const USED = new WeakMap<MapData, Used>();
+/** Marks of the same name so near each other (rooms) are of one place. */
+const ONE_PLACE = 40;
+/** The map's marks of places, as names; those that say what a land's name says give way to it. */
+function* placesOf(map: MapData, lands: readonly Name[], at: (x: number, y: number, floor: number) => Pick<Name, 'x' | 'y' | 'z' | 'floor'>): Slow<Name[]> {
+  const im = map.infomarks;
+  const marks: (ReturnType<typeof at> & { text: string })[] = [];
+  for (let i = 0; i < im.count; i++) {
+    if (im.type[i] !== INFOMARK_TYPE.TEXT || INFOMARK_CLASS[im.cls[i]!] !== 'locality' || !im.text[i]!.trim()) continue;
+    marks.push({ ...at(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE, im.z1[i]!), text: im.text[i]!.trim() });
+  }
+  const used = USED.get(map) ?? (yield* usedOf(map, marks.map((m) => m.text)));
+  USED.set(map, used);
+  const near = yield* homesAt(map, marks);
+  const homes = yield* homesAt(map, lands);
+  const out: Name[] = [];
+  const towns = new Map<string, { name: Name; homes: number }[]>();
+  const note = (n: Name, twin?: Name): Name => Object.assign(n, { hand: 'note', from: 24, rank: 500, twin });
+  marks.forEach((m, i) => {
+    const kind = placeKind(m.text, used, near[i]);
+    const name: Name = { ...m, hand: 'town', from: kind === 'town' ? 5 : 14, to: 1e9, rank: kind === 'town' ? 10 : 300 };
+    out.push(name);
+    if (kind === 'note') return void note(name);
+    const [called, more] = parted(m.text);
+    name.text = called;
+    if (more) out.push(note({ ...name, y: name.y - 0.6, text: more }));
+    // (Two altars are two altars.)
+    const key = called.toLowerCase();
+    if (kind === 'town') towns.set(key, [...(towns.get(key) ?? []), { name, homes: near[i]!.homes }]);
+  });
+  for (const [key, all] of towns) {
+    // Where the houses are is the place itself: the others stand where one leaves the road for it.
+    all.sort((a, b) => b.homes - a.homes);
+    all.forEach(({ name }, i) => {
+      const own = all.slice(0, i).find((q) => q.name.hand === 'town' && q.name.floor === name.floor && Math.hypot(q.name.x - name.x, q.name.y - name.y) < ONE_PLACE);
+      if (own) note(name, own.name);
+    });
+    lands.forEach((land, l) => {
+      if (land.text.toLowerCase().replace(/^the /, '') !== key) return;
+      for (const { name, homes: here } of all) {
+        if (name.hand !== 'town' || name.floor !== land.floor || Math.hypot(name.x - land.x, name.y - land.y) >= ONE_PLACE * 1.5) continue;
+        name.from = Math.max(name.from, land.to);
+        // A town whose mark stands out by the road: nearer, the land's own name goes on where the houses are.
+        if (land.hand !== 'land' || homes[l]!.homes < here + 0.3) continue;
+        const own: Name = { ...land, hand: 'town', from: land.to, to: 1e9, rank: 10 };
+        out.push(own);
+        note(name, own);
+      }
+    });
+  }
+  return out;
+}
+
 /** Names of whole lands, and of places, rivers and notes, from the map's own marks. */
 export function* namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y) => heightAt(o, x, y)): Slow<Name[]> {
   const { map } = o;
@@ -236,6 +293,7 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     const at = place(n.x, n.y);
     return { ...n, ...at, z: at.z + (n.hand === 'realm' ? 1.5 : 0) };
   });
+  out.push(...(yield* placesOf(map, out.slice(), place)));
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
     if (im.type[i] !== INFOMARK_TYPE.TEXT) continue;
@@ -243,8 +301,7 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     if (!text) continue;
     const cls = INFOMARK_CLASS[im.cls[i]!];
     const at = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE, im.z1[i]!);
-    const minor = /altar|maze|jail|^MAHAL|WAY$|AREA$|STAIR|zone|area/i.test(text);
-    if (cls === 'locality') out.push({ ...at, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
+    if (cls === 'locality') continue;
     else if (cls === 'river') out.push({ ...at, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
     else if (cls === 'mob') out.push({ ...at, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
     else out.push({ ...at, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
@@ -284,6 +341,9 @@ const NEW = 5;
 
 /** `at`, moved so that what goes `half` to each side of it is between the two (in the middle when it is wider). */
 export const inside = (at: number, half: number, from: number, to: number): number => (to - from < 2 * Math.abs(half) ? (from + to) / 2 : Math.min(to - Math.abs(half), Math.max(from + Math.abs(half), at)));
+
+/** How far a name goes from its place to be whole in the picture, CSS px. */
+const SLIDE = 56;
 
 /** How large the great names are in a pane so wide (CSS px): 0.6 in the side column, whole from 1100. In steps, so that they are not all written again for each px. */
 export const fitting = (w: number): number => Math.round(Math.min(1, Math.max(0.5, 0.6 + (w - 550) * 0.00073)) * 10) / 10;
@@ -414,7 +474,7 @@ void main() {
       let w: Written | null = null;
       let pale = had?.pale ?? false;
       // (A name in the fog is not told.)
-      const much = n.floor === layer ? 1 : n.floor === 0 ? quiet : 0;
+      const much = n.twin && (this.seen.get(n.twin)?.a ?? 0) > 0 ? 0 : n.floor === layer ? 1 : n.floor === 0 ? quiet : 0;
       if (much > 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
@@ -431,14 +491,15 @@ void main() {
           w = write(n.text, n.hand, pale);
           // (The other letters are not written yet: those there are, meanwhile.)
           if (!w && had && was !== pale) w = write(n.text, n.hand, (pale = was));
-          // (One whose own place is outside waits.)
-          const here = !great || !this.fit || (p.x > 0 && p.x < cam.w && p.y > 0 && p.y < cam.h);
+          // (One whose own place is outside waits, and so does one that would go far from it to be whole.)
+          const here = (p.x > 0 && p.x < cam.w && p.y > 0 && p.y < cam.h);
           if (w && here) {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             const [up, side] = [w.h / dpr + 1, hw + 14];
-            const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2]] as const;
-            if (great && this.fit) p = { ...p, x: inside(p.x, hw - 4, 0, cam.w), y: inside(p.y, hh, 0, cam.h) };
+            const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2], [0, -1.5 * up], [0, 1.5 * up]] as const;
+            const own = p;
+            if (!great || this.fit) p = { ...p, x: inside(p.x, hw - 4, 0, cam.w), y: inside(p.y, hh - 2, 0, cam.h) };
             const { x, y } = p;
             const k0 = 1 / cam.scaleAt(p.d);
             const onIt = (i: number): boolean => {
@@ -446,7 +507,7 @@ void main() {
               const [u, v] = [x0 + cam.right[0]! * places[i]![0] * k0, y0 + cam.right[1]! * places[i]![0] * k0];
               return Math.abs(inside(u, rx, edge[0], edge[2]) - u) < 0.01 && Math.abs(inside(v, ry, edge[1], edge[3]) - v) < 0.01;
             };
-            const whole = (i: number): boolean => !great || !this.fit || (Math.abs(x + places[i]![0] - cam.w / 2) <= cam.w / 2 - hw + 5 && Math.abs(y + places[i]![1] - cam.h / 2) <= cam.h / 2 - hh + 1);
+            const whole = (i: number): boolean => (great && !this.fit) || ((great || Math.abs(x + places[i]![0] - own.x) < Math.max(SLIDE, places[i]![0] && side + 1)) && Math.abs(x + places[i]![0] - cam.w / 2) <= cam.w / 2 - hw + 5 && Math.abs(y + places[i]![1] - cam.h / 2) <= cam.h / 2 - hh + 1);
             const free = (i: number, air: number): boolean => onIt(i) && whole(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
             // (Where it stood it stays as long as it can: nothing jumps about as one turns.)
             const at = free(0, 8) ? 0 : had && free(k, -2) ? k : places.findIndex((_, i) => free(i, had ? 2 : 1));
