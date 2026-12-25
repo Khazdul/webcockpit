@@ -49,3 +49,5 @@ where nobody has been is drawn (`RISEN` in `../index.ts`: also not in the shadow
 `behind` meets the mist's plane at every height, or outlines are seen; what goes by height asks `vP.z / uLift`; the sea of mist is thin where it meets
 the ground; mountains' shadows are drawn of the same ground that is seen (over 40 px a room); lakes in caves (`mere` in dusk/ground.ts).
 In light.ts, for all looks: fog pales and dims the sun, and at sunrise and sunset the light goes out before it comes from the other side.
+Full screen by `drag.sh`, the card free, fair weather by day: near 62, 65, 66 pictures a second and 62 with the wheel (before 62, 63, 65 and 62), middle
+65, 66, 65 and 62 (66, 66, 64 and 62), far 65, 65, 64 and 60 (no quiet run of the build before). The moon's road and caves' lakes are not measured.
