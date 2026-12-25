@@ -154,6 +154,8 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** The scale changes too, picture by picture. */
+  benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
   rest?: number;
   /** As on the battery. */
@@ -359,7 +361,11 @@ Object.assign(window, {
       const { overlay } = (r as unknown as { on: { overlay: Record<string, unknown> } }).on;
       Object.assign(overlay, { ground: () => {}, top: () => false });
     }
-    if (o.over) {
+    if (o.over && o.style === 'flat') {
+      const at = [view.x + o.over[0], view.y + o.over[1]].map((q) => Math.floor(q));
+      r.point(map.x.findIndex((x, i) => x === at[0] && map.y[i] === at[1] && map.z[i] === view.layer));
+      for (let i = 0; i < 40; i++) (r.render(view), await new Promise((f) => setTimeout(f, 4)));
+    } else if (o.over) {
       const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
       r.projection?.roomAt(map, view, p.x, p.y);
     }
@@ -380,7 +386,7 @@ Object.assign(window, {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     for (let i = 0; i < (o.bench ?? 0); i++) {
       const a = performance.now();
-      r.render({ ...view, x: view.x + i * 0.02 });
+      r.render({ ...view, x: view.x + i * 0.02, ...(o.benchZoom ? { zoom: view.zoom * (1 + 0.004 * i) } : {}) });
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }

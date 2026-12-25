@@ -125,6 +125,9 @@ const CORD_STEPS = 18;
 /** Where along a cord its pieces meet: closer at its ends, where it bends. */
 const bend = (t: number): number => t - (0.75 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
 
+/** Seconds from the land's full light to none. */
+const DIMS_S = 0.42;
+
 /** The inlays with what each kind looks like. */
 function painted(data: Float32Array): Float32Array {
   const n = data.length / PARTS.inlay;
@@ -161,6 +164,8 @@ class Board implements Style {
   private readonly stock = new Map<number, Stock>();
   private zs: number[] = [];
   private layer = 0;
+  /** How bright the land is: all of it, or dimmed round the layer one is on; it takes a moment. */
+  private land = 1;
   private cells: { z: number; tex: WebGLTexture } | null = null;
   private cords: { z: number; all: Cords } | null = null;
   private crisp: WebGLTexture | null = null;
@@ -374,10 +379,13 @@ class Board implements Style {
     const inView = (x0: number, y0: number, x1: number, y1: number): boolean => x0 < b.maxX && x1 > b.minX && y0 < b.maxY && y1 > b.minY;
 
     // The layer one is on, and round it the land: dimmed, open where that layer's rooms are.
+    const lands = f.layer === 0 ? 1 : f.layer < 0 ? 0.12 : 0.34;
+    const step = f.dt / DIMS_S;
+    this.land = f.still ? lands : lands > this.land ? Math.min(lands, this.land + step) : Math.max(lands, this.land - step);
     const shown: [Stock, number][] = [];
     for (const z of f.layer === 0 ? [0] : [f.layer, 0]) {
       const s = this.stock.get(z);
-      if (s) shown.push([s, z === f.layer ? 1 : f.layer < 0 ? 0.12 : 0.34]);
+      if (s) shown.push([s, z === 0 ? this.land : 1]);
     }
     for (const [s, seen] of shown) {
       use('piece', seen);
@@ -440,7 +448,7 @@ class Board implements Style {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    return this.weather.wait(px / cam.dpr);
+    return this.land === lands ? this.weather.wait(px / cam.dpr) : 0;
   }
 
   /** A foot under every character, in their colour. */

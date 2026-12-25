@@ -227,8 +227,8 @@ function doorPostfix(flags: number): string {
 const DOOR_Y_OFFSET = [0.85, 0.35, 0.55, 0.7, 1.05, 0.2];
 const DOOR_NAME_BG = withAlpha(BLACK, 0.4);
 
-/** How much of a connection between two rooms is drawn, how much of the faint middle of a long one (0..1 each), and how wide its line is (1: as it is). */
-export type ConnectionShare = (a: number, b: number) => { alpha: number; middle: number; wide?: number };
+/** How much of a connection between two rooms is drawn, how much of the faint middle of a long one (0..1 each), how wide its line is (1: as it is), and its colour when that is another. */
+export type ConnectionShare = (a: number, b: number) => { alpha: number; middle: number; wide?: number; color?: RGBA };
 
 class ConnectionDrawer {
   readonly buf = new Buffers();
@@ -337,7 +337,7 @@ class ConnectionDrawer {
     }
     const how = this.share?.(left, right);
     if (how && how.alpha <= 0) return;
-    const color = normal ? WHITE : RED;
+    const color = how?.color ?? (normal ? WHITE : RED);
     const off = (p: Vec3): Vec3 => [p[0] + lx, p[1] + ly, p[2]];
     const pts = connectionLine(startDir, endDir, oneway, neighbours, dX, dY, lz, rz).map(off);
     const quads = normal ? this.buf.normalQuads : this.buf.redQuads;

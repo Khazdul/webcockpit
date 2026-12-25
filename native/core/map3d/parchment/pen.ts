@@ -3,11 +3,15 @@
 // 256 x 256 squares. Pure. Four parts a dot: the ink, the body (what stands in
 // front of what), the wash of the side in shade, and what is red.
 
+import { HANDS } from './hands';
+
 export const CELL = 256;
 export const COLS = 8;
-export const ROWS = 9;
+export const ROWS = 12;
 /** Where each kind begins, and how many there are. */
-export const DRAWN = { peak: [0, 8], hill: [8, 4], fir: [12, 4], tree: [16, 4], house: [20, 6], town: [26, 3], reed: [29, 3], rose: [32, 1] } as const;
+export const DRAWN = { peak: [0, 8], hill: [8, 4], fir: [12, 4], tree: [16, 4], house: [20, 6], town: [26, 3], reed: [29, 3], rose: [32, 1],
+  // Each land its own (hands.ts).
+  hole: [68, 3], hall: [71, 2], ruin: [73, 3], hut: [76, 2], logs: [78, 2], hold: [80, 2], den: [82, 2], keep: [84, 2], mallorn: [86, 2], flet: [88, 1], gnarl: [89, 3], birch: [92, 2], barrow: [94, 2] } as const;
 const SIGNS = ['skull', 'mage', 'cleric', 'warrior', 'ranger', 'scout', 'guild', 'bed', 'sword', 'shield', 'mug', 'paw', 'purse', 'crown', 'quest', 'claws', 'attention', 'key', 'boat', 'horseshoe', 'wheel', 'letter', 'chest', 'drop', 'herb', 'apple', 'helm', 'rune',
   'stair', 'ladder', 'perch', 'flight', 'shaft', 'mouth'] as const;
 export type SignName = (typeof SIGNS)[number];
@@ -20,7 +24,7 @@ export type Drawn = keyof typeof DRAWN;
 export type P = readonly [number, number];
 export const INK = 0;
 export const BODY = 1;
-const WASH = 2;
+export const WASH = 2;
 export const RED = 3;
 
 /** Numbers that look like chance, the same every time. */
@@ -266,7 +270,7 @@ function tree(p: Pen, x: number, foot: number, w: number, h: number): void {
 }
 
 /** A house from its corner: the gable to the left, the roof's long side to the right. */
-function house(p: Pen, x: number, foot: number, w: number, h: number, o: { gable?: number; chimney?: boolean; red?: boolean } = {}): void {
+export function house(p: Pen, x: number, foot: number, w: number, h: number, o: { gable?: number; chimney?: boolean; red?: boolean } = {}): void {
   const { r } = p;
   const g = o.gable ?? 0.4;
   const eave = foot + h * 0.46;
@@ -300,7 +304,7 @@ function house(p: Pen, x: number, foot: number, w: number, h: number, o: { gable
   for (const t of [0.35, 0.7]) p.fill([[mix(b, c, t), foot + h * 0.2], [mix(b, c, t), foot + h * 0.33], [mix(b, c, t) + w * 0.06, foot + h * 0.33], [mix(b, c, t) + w * 0.06, foot + h * 0.2]], INK, 0.8);
 }
 
-function tower(p: Pen, x: number, foot: number, w: number, h: number, pointed: boolean): void {
+export function tower(p: Pen, x: number, foot: number, w: number, h: number, pointed: boolean): void {
   const wall: P[] = [[x, foot], [x + w * 0.04, foot + h * 0.7], [x + w * 0.96, foot + h * 0.7], [x + w, foot]];
   p.fill(wall, BODY);
   p.fill([[x + w * 0.58, foot], [x + w * 0.58, foot + h * 0.7], [x + w * 0.96, foot + h * 0.7], [x + w, foot]], WASH, 0.85);
@@ -513,10 +517,9 @@ function sign(p: Pen, name: SignName): void {
     },
     flight: () => {
       // Down to the right, away from how the other rises, into a dark that fills the opening over its steps.
-      const [top, foot] = [0.86, 0.1];
-      p.line([[0.05, top], [0.95, top], [0.95, foot], [0.05, foot], [0.05, top]], 0.2, { part: BODY, ends: 1 });
+      const top = 0.86;
       const steps: readonly P[] = [[0.06, top], [0.28, top], [0.28, 0.67], [0.5, 0.67], [0.5, 0.48], [0.72, 0.48], [0.72, 0.29], [0.94, 0.29]];
-      p.fill([[0.06, foot], ...steps, [0.94, foot]], BODY);
+      p.line([...steps, [0.94, top], [0.06, top]], 0.2, { part: BODY, ends: 1 });
       p.fill([...steps.slice(1), [0.94, top]], BODY);
       p.fill([...steps.slice(1), [0.94, top]], WASH);
       p.line(steps, 0.085, { ends: 1 });
@@ -597,6 +600,7 @@ export function* draw(): Generator<Square | void> {
     }
   });
   yield* each('rose', () => rose(p));
+  for (const [kind, f] of Object.entries(HANDS)) yield* each(kind as Drawn, (i, r) => f(p, i, r));
   for (const name of SIGNS) {
     p.begin(SIGN_AT[name]);
     sign(p, name);
