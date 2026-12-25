@@ -4,7 +4,7 @@
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
 import { BALLOONS_ROW } from '../../../src/chrome/weather-model';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES, type WeatherSettings } from '../../../src/settings/types';
+import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
@@ -14,6 +14,7 @@ import type { Bar } from './bar';
 import { dockRows } from './dock-look';
 import type { NoticeKind } from '../lab';
 import { lab } from '../lab-now';
+import { type Own, weatherOwn } from '../weather-own';
 import { MAP_PAGES, type MapPage, mapperRows } from './mapper-rows';
 import { HexField, Mixer } from './pickers';
 import { type Option, Pen, Popup, alpha } from './popup';
@@ -289,16 +290,17 @@ export class SettingsPopup extends Popup {
 
   // ----------------------------------------------------------- weather
 
+  /** Three switches, none under another (weather-own.ts). */
   private weather(p: Pen): void {
-    const { weather: w } = this.store.get();
-    const row = (key: keyof WeatherSettings, label: string, help: string, dim: boolean): void => {
-      const draw = (): void => p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, w[key], (on) => this.store.update((d) => void (d.weather[key] = on))), { help });
-      if (dim) p.s.group('opacity="0.45"', draw);
-      else draw();
-    };
-    row('enabled', 'Weather behind the text', 'And behind the panes. The map always has its weather.', false);
-    row('body', 'Character effects', 'What befalls your character: asleep, stunned, dying', !w.enabled);
-    row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game', !w.enabled);
+    const w = this.store.get().weather;
+    const own = weatherOwn.get(w);
+    const row = (key: 'enabled' | keyof Own, label: string, help: string, on: boolean, set: (on: boolean) => void): void =>
+      p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, on, set), { help });
+    // (The two others stay as they are whatever is done with this one.)
+    row('enabled', 'Weather behind the text', 'Behind the panes too. The map always has its weather.', w.enabled, (on) => (weatherOwn.fix(w), this.store.update((d) => void (d.weather.enabled = on))));
+    const rowOwn = (key: keyof Own, label: string, help: string): void => row(key, label, help, own[key], (on) => (weatherOwn.set(w, key, on), this.ui.changed()));
+    rowOwn('body', 'Character effects', 'What befalls your character: asleep, stunned, dying');
+    rowOwn('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game');
   }
 
   // ----------------------------------------------------------- notices

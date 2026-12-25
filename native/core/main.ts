@@ -35,6 +35,7 @@ import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
 import { Weather } from './weather';
+import { weatherOwn } from './weather-own';
 import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
 import { RecordingPaneSurface } from '../../src/panes/script-surface';
@@ -323,9 +324,10 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers', room.id] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
+weatherOwn.subscribe(() => weather.sync());
 lab.subscribe(() => (weather.sync(), map.sync()));
 lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
-const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), under: sayUnder,
+const weather = new Weather({ bus, game, place, settings: store, own: weatherOwn, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), under: sayUnder,
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());
@@ -804,6 +806,12 @@ function settled(late = false): void {
   out(['settled', late]);
 }
 
+/** The settings are the player's own once the account, if there is one, has answered: the weather's switches start from them (weather-own.ts). */
+const ownSwitches = async (started: Promise<void>): Promise<void> => {
+  await started;
+  if ((currentSpace().kind === 'device' || cloud.answered) && !(await cloud.fresh())) weatherOwn.fix(store.get().weather);
+};
+
 Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
@@ -831,11 +839,11 @@ Object.assign(globalThis, {
             saveSettings();
           }
           ready(said);
-          return cloud.start();
+          return ownSwitches(cloud.start());
         }
         // The account's things first, and the profile its web client plays with.
         sys('Fetching the account...');
-        await Promise.race([cloud.start(), new Promise((r) => setTimeout(r, 10_000))]);
+        await Promise.race([ownSwitches(cloud.start()), new Promise((r) => setTimeout(r, 10_000))]);
         const chosen = store.get().profile;
         settings.profile = (await profiles.names()).includes(chosen) ? chosen : 'default';
         saveSettings();

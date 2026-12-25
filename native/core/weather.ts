@@ -2,6 +2,11 @@
 // without a page): the game's signals and the layout go to the weather's own
 // thread (core/sky.ts, app/src/sky.rs), which draws what lies behind the
 // text and over the panes. Nothing here waits for it.
+//
+// Three switches, none under another: the weather behind the text (the
+// synced one), what befalls the character, and the balloons (weather-own.ts).
+// Without the first the weather's thread draws only the second's effects,
+// and with the balloons alone it makes no sky at all.
 
 import type { Bus } from '../../src/core/bus';
 import { gmcpKey } from '../../src/core/types';
@@ -28,11 +33,14 @@ import { heardSky, listenToSky } from './heard-sky';
 import { LIFE_STEPS, type LifeAct } from './sky2/life/demo';
 import { LIFE, isLife } from './sky2/life/plan';
 import type { World } from './sky2/life/world';
+import type { WeatherOwn } from './weather-own';
 
 export interface WeatherHost {
   bus: Bus;
   game: GameState;
   settings: SettingsStore;
+  /** Character effects and Balloons. */
+  own: Pick<WeatherOwn, 'get'>;
   /** Where the character stands. */
   place: PlaceWatch;
   cockpit: Cockpit;
@@ -50,8 +58,9 @@ export interface WeatherHost {
 
 /** Nothing of the web's engine. */
 const NO_CATEGORIES = Object.fromEntries(Object.keys(ALL_CATEGORIES).map((k) => [k, false])) as unknown as Categories;
-/** The app has two switches where the web client has six: the weather, and what befalls the character. */
-const categoriesOf = ({ weather: { body } }: Readonly<Settings>): Categories => ({ ...ALL_CATEGORIES, body });
+/** What `#weather` can try without a sky. */
+const OF_BODY = ['stunned', 'dying', 'standing'];
+const NO_ROOM = '#weather: the window is too small to show it.';
 
 const S = 1000;
 /** What `#weather` can hold fast. */
@@ -118,8 +127,12 @@ export class Weather {
     });
   }
   private lost = false;
-  /** `#weather` shows what the player asks for, also without a connection. */
-  private trying = false;
+  /** `#weather` shows what the player asks for, whatever the switches say and also without a connection: a sky, or only the character's. */
+  private trySky = false;
+  private tryBody = false;
+  private get trying(): boolean {
+    return this.trySky || this.tryBody;
+  }
   private gone = false;
   private veil(on = this.lost): void {
     const gone = on && !this.demo && !this.trying;
@@ -134,28 +147,53 @@ export class Weather {
   sync(): void {
     const { h } = this;
     const s = h.settings.get();
-    const geom = s.weather.enabled && !this.held && h.playing() ? this.measure(s) : null;
-    h.cockpit.setSky(!!geom);
-    if (!geom) return this.end();
-    if (s.weather.balloons) this.unfollow ??= this.follow();
+    const { enabled } = s.weather;
+    if (enabled !== this.enabled) {
+      this.enabled = enabled;
+      // The switch goes before what `#weather` had asked for.
+      this.held = false;
+      if (!enabled && this.demo) return void (this.demoOff(), this.h.sys('The demo is over: the weather is off.'));
+      if (!this.demo) this.untry();
+    }
+    const own = h.own.get(s.weather);
+    const geom = h.playing() ? this.measure(s) : null;
+    this.sky = !!this.demo || this.trySky || (enabled && !this.held);
+    const body = !!this.demo || this.tryBody || own.body;
+    h.cockpit.setSky(!!geom && (this.sky || body || own.balloons));
+    if (geom && own.balloons) this.unfollow ??= this.follow();
     else this.leave();
+    if (!geom) return this.end(true);
+    if (!this.sky && !body) {
+      this.end();
+      // (A balloon that flies goes by the layout.)
+      if (this.geom && geometryDiff(this.geom, geom) !== 'none') h.post({ t: 'geom', g: (this.geom = geom) });
+      return;
+    }
     const theme = { bg: s.appearance.bg, fg: s.appearance.fg };
-    const cats = this.gone && themeInfo(theme.bg).light ? NO_CATEGORIES : this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
+    const cats = this.gone && themeInfo(theme.bg).light ? NO_CATEGORIES : { ...ALL_CATEGORIES, body };
+    const bare = !this.sky;
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
     // (The app's own sky is drawn for a dark page only: a light one has the web's engine.)
     const fresh = !themeInfo(theme.bg).light;
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', look: this.told() }, world: this.world(), gone: this.gone });
+      this.bare = bare;
+      h.post({ t: 'init', bare, geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', look: this.told() }, world: this.world(), gone: this.gone });
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
       if (kinds !== this.cats) h.post({ t: 'cats', cats });
+      if (bare !== this.bare) h.post({ t: 'bare', on: (this.bare = bare) });
       if (geometryDiff(this.geom, geom) === 'none') return void ([this.look, this.cats] = [look, kinds]);
       h.post({ t: 'geom', g: geom });
     }
     [this.geom, this.look, this.cats] = [geom, look, kinds];
   }
+
+  private enabled: boolean | null = null;
+  /** There is a sky behind the text now, or only what befalls the character: what the thread was told. */
+  private sky = false;
+  private bare = false;
 
   /** `#weather rain night`: tries a weather out over the game's, until `#weather` alone; gives what to say. */
   command(args: string): string {
@@ -172,18 +210,19 @@ export class Weather {
     const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(TRY_PLACES), ...Object.keys(SEASONS), ...LIVES];
     const odd = words.find((w) => !known.includes(w));
     if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. The sky and the places in turn: #weather demo; what lives in it: #weather demo life; the places: #weather demo places.`;
-    this.held = words[0] === 'off';
-    this.trying = words.length > 0 && !this.held;
-    this.sync();
-    if (this.held) return 'No weather until #weather.';
-    if (!this.signals) return '#weather: Weather is off (Settings, Weather).';
-    if (!words.length) {
-      this.signals.pin(null, true);
-      this.tried = {};
-      this.goTo(null);
-      this.season(undefined);
-      return "The weather is the game's again.";
+    const { enabled } = this.h.settings.get().weather;
+    if (!words.length || words[0] === 'off') {
+      this.held = words.length > 0 && enabled;
+      this.untry();
+      this.sync();
+      if (this.held) return 'No weather behind the text until #weather.';
+      return enabled ? "The weather is the game's again." : 'Weather behind the text is off (Settings, Weather).';
     }
+    this.held = false;
+    this.tryBody ||= words.some((w) => OF_BODY.includes(w));
+    this.trySky ||= words.some((w) => !OF_BODY.includes(w));
+    this.sync();
+    if (!this.signals) return NO_ROOM;
     const place = words.filter((w) => w in TRY_PLACES).at(-1);
     if (place) {
       this.tryPlace(TRY_PLACES[place]!());
@@ -198,7 +237,15 @@ export class Weather {
       else if ((EVENTS as readonly string[]).includes(w)) this.h.post({ t: 'event', name: w as WeatherEvent });
     }
     if (!this.fresh && words.some((w) => w in SEASONS || LIVES.includes(w))) return `${words.join(', ')}: only on a dark background (Settings, Appearance).`;
-    return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
+    return `Trying ${words.join(', ')}; #weather alone ${enabled ? "gives the game's back" : 'ends it'}.`;
+  }
+  /** The game's own again, as far as anything of it is shown. */
+  private untry(): void {
+    this.trySky = this.tryBody = false;
+    this.signals?.pin(null, true);
+    this.tried = {};
+    this.goTo(null);
+    this.season(undefined);
   }
   private tried: Partial<WeatherState> = {};
 
@@ -290,7 +337,8 @@ export class Weather {
       this.sync();
       if (!this.signals || !this.fresh) {
         this.demo = null;
-        return this.signals ? '#weather: the places are shown on a dark background only (Settings, Appearance).' : '#weather: Weather is off (Settings, Weather).';
+        this.sync();
+        return this.signals || themeInfo(this.h.settings.get().appearance.bg).light ? '#weather: the places are shown on a dark background only (Settings, Appearance).' : NO_ROOM;
       }
       this.playPlaces(this.demo);
       return `The places: about ${clockText(PLACES_SHOWN.length * PLACE_S * 1000)}. #weather stop ends it.`;
@@ -309,7 +357,7 @@ export class Weather {
     this.sync();
     if (!this.signals) {
       this.demo = null;
-      return '#weather: Weather is off (Settings, Weather).';
+      return NO_ROOM;
     }
     const t0 = Date.now();
     let next = 0;
@@ -368,7 +416,7 @@ export class Weather {
     if (!d) return false;
     clearTimeout(d.timer);
     this.demo = null;
-    this.trying = false;
+    this.trySky = this.tryBody = false;
     this.veil();
     this.tried = {};
     this.goTo(null);
@@ -389,18 +437,23 @@ export class Weather {
       return `Balloons: ${race || sub ? `race "${race ?? ''}", subrace "${sub ?? ''}"` : 'no race yet'}; the passenger is the ${passengerOf(race, sub)}.`;
     }
     if (c.kind !== 'balloon') return `#weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}], or #weather balloon race.`;
-    if (!this.signals) return '#weather: Weather is off (Settings, Weather).';
+    if (!this.h.playing() || !this.h.cockpit.inWeather()) return NO_ROOM;
     if (c.what === 'burst') SAMPLE_BURST.forEach((k, i) => setTimeout(() => this.send(k, c.passenger), i * BURST_GAP_MS));
     else this.send(c.what ? sampleNotice(c.what) : SAMPLE_KILLS[RATED[Math.floor(Math.random() * RATED.length)]!][0]!, c.passenger);
-    return this.h.settings.get().weather.balloons ? 'A balloon is on its way.' : 'Balloons are off in Settings, Weather; this one flies anyway.';
+    return this.h.own.get(this.h.settings.get().weather).balloons ? 'A balloon is on its way.' : 'Balloons are off in Settings, Weather; this one flies anyway.';
   }
   private said(k: string): string | null {
     const v = this.h.game.char.statusVars.get(k);
     return typeof v === 'string' ? v : null;
   }
   private send(notice: Notice, passenger: PassengerId = passengerOf(this.said('race'), this.said('subrace'))): void {
-    const at = this.h.cockpit.inWeather();
-    if (this.signals && at) this.h.post({ t: 'balloon', notice, passenger, sky: skyModeOf(this.signals.state()), dpr: at.cell.dpr });
+    const { h } = this;
+    const at = h.cockpit.inWeather();
+    const geom = h.playing() ? this.measure(h.settings.get()) : null;
+    if (!at || !geom) return;
+    // (Without the weather nobody has told the thread the layout.)
+    if (!this.signals) this.geom = geom;
+    h.post({ t: 'balloon', notice, passenger, sky: skyModeOf((this.signals ?? this.hear()).state()), dpr: at.cell.dpr, ...(this.signals ? {} : { geom }) });
   }
 
   /** Balloons is on: the kills of the run's chain before this one's, and the run's events from now (src/weather/balloons/notices.ts). */
@@ -432,16 +485,13 @@ export class Weather {
   /** `#weather off`: none, whatever the settings say. */
   private held = false;
 
-  private begin(): WeatherSignals {
-    const { bus, game, post } = this.h;
-    const vitals = (): ReturnType<typeof vitalsState> => vitalsState((k) => game.char.vitals.get(k));
-    let told = false;
+  private readonly vitals = (): ReturnType<typeof vitalsState> => vitalsState((k) => this.h.game.char.vitals.get(k));
+  /** The weather as the game has told it up to now; `to` hears of what comes. */
+  private hear(to: ConstructorParameters<typeof WeatherSignals>[0] = { setState: () => {}, emit: () => {} }): WeatherSignals {
+    const { game } = this.h;
     const signals = new WeatherSignals(
-      {
-        setState: (s, o) => told && post({ t: 'state', s, instant: !!o?.instant, settle: !!o?.settle }),
-        emit: (name, data) => told && post({ t: 'event', name, data }),
-      },
-      vitals(),
+      to,
+      this.vitals(),
       game.clock.state,
       Date.now(),
       Date.now,
@@ -454,6 +504,17 @@ export class Weather {
       if (clock === 'night') signals.gmcp('event.sun', { what: 'set' });
       if (moonUp) signals.gmcp('event.moon', { what: 'rise' });
     }
+    return signals;
+  }
+
+  private begin(): WeatherSignals {
+    const { bus, game, post } = this.h;
+    let told = false;
+    const signals = this.hear({
+      setState: (s, o) => told && post({ t: 'state', s, instant: !!o?.instant, settle: !!o?.settle }),
+      // (Thunder, a gust, a spell: of the sky.)
+      emit: (name, data) => told && this.sky && post({ t: 'event', name, data }),
+    });
     this.heed(true);
     // (What it said so far is in its state, which the start of the engine takes along.)
     told = true;
@@ -463,6 +524,7 @@ export class Weather {
     let read = '';
     let readFor: unknown = null;
     const reading = setInterval(() => {
+      if (!this.sky) return void (read = '');
       const no = `${this.h.cockpit.drawn} ${this.fresh}`;
       if (!this.fresh || (no === read && readFor === this.geom)) return;
       [read, readFor] = [no, this.geom];
@@ -473,11 +535,11 @@ export class Weather {
       () => clearTimeout(telling),
       () => clearInterval(reading),
       // A level gained: a light runs down the irons.
-      this.h.runs.subscribe((e) => void (e.type === 'level_up' && post({ t: 'life', word: 'gleam' }))),
+      this.h.runs.subscribe((e) => void (e.type === 'level_up' && this.sky && post({ t: 'life', word: 'gleam' }))),
       this.h.place.subscribe(() => this.tellWorld()),
       bus.on('text.line', () => {
         lines++;
-        if (!this.fresh) return;
+        if (!this.fresh || !this.sky) return;
         telling ??= setTimeout(() => {
           post({ t: 'text', lines });
           [lines, telling] = [0, undefined];
@@ -491,7 +553,7 @@ export class Weather {
       game.subscribe((part) => {
         if (part === 'char') {
           signals.character(game.char.name);
-          signals.vitals(vitals());
+          signals.vitals(this.vitals());
           this.heed();
         } else if (part === 'group') signals.bashed(game.group.selfBashed);
         else if (part === 'clock') {
@@ -507,15 +569,20 @@ export class Weather {
     this.unfollow?.();
     this.unfollow = null;
   }
-  private end(): void {
-    if (!this.signals) return;
+  /** No sky and nothing of the character's; `all`: the game view is gone, and the balloons with it. */
+  private end(all = false): void {
+    const on = !!this.signals;
     for (const f of this.stop.splice(0)) f();
-    this.signals = this.geom = null;
-    if (this.demoOff()) this.h.sys('The demo is over: the weather is not shown now.');
-    this.leave();
-    this.tried = {};
-    this.h.post({ t: 'off' });
-    this.goTo(null);
+    this.signals = null;
+    if (on || (all && this.geom)) this.h.post(all ? { t: 'off', all } : { t: 'off' });
+    if (all) this.geom = null;
+    if (!on) return;
+    if (this.demo) {
+      clearTimeout(this.demo.timer);
+      this.demo = null;
+      this.h.sys('The demo is over: the weather is not shown now.');
+    }
+    this.untry();
   }
 
   /** src/weather/geometry.ts `measureGeometry`; null while there is no layout. */

@@ -10,6 +10,7 @@ steps=$1 out=$(realpath -m "$2"); shift 2
 t=$(mktemp -d); trap 'kill $srv 2>/dev/null; rm -rf "$t"' EXIT
 port=$((20000 + RANDOM % 20000)); dir=${DIR:-$t/app}; mkdir -p "$dir"
 [ -n "$LAB" ] && echo "$LAB" > "$dir/lab.json"
+[ -n "$OWN" ] && echo "$OWN" > "$dir/weather.json" # (core/weather-own.ts)
 node tools/lab-mume.ts $port ${SECS:-60} > "$t/server.log" & srv=$!
 for _ in $(seq 100); do grep -q rooms "$t/server.log" && break; sleep 0.1; done
 { printf 'wait 1200\ntype Gittan\nkey Enter\nwait 300\ntype pw\nkey Enter\nwait 1500\n'; sed "s|^snap \(.*\)|snap $t/\1.ppm|" "$steps"; echo "shot $t/p.ppm"; } > "$t/steps"

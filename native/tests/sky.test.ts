@@ -3,16 +3,21 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Geometry, WeatherState } from '../../src/weather/protocol';
+import { sampleNotice } from '../../src/weather/balloons/feed';
 import type { ToSky } from '../core/sky';
 
 // A clock and a chance of the tests' own: a busy machine changes neither, and may take its time over them.
 const T0 = Date.UTC(2026, 11, 1, 20);
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
+/** Numbers a balloon in what is shown (core/balloons.ts). */
+const PLACE = 10;
 let steps: number[][];
 let shown: [number, number, boolean][];
+/** Balloons in each picture. */
+let flown: number[];
 let said: ToSky;
-const sky = globalThis as unknown as { skyMessage(b: unknown): void; skyShown(): void };
+const sky = globalThis as unknown as { skyMessage(b: unknown): void; skyShown(): void; skyDrawn(id: number, b: ArrayBuffer): void };
 
 const say = (m: ToSky): void => {
   said = m;
@@ -35,9 +40,9 @@ const geom: Geometry = {
 };
 const state = (s: Partial<WeatherState>): WeatherState =>
   ({ weather: ' ', fog: '', clock: 'day', sunU: 0.5, dayAt: -1, nightAt: -1, moonUp: false, moonPhase: 0.8, moonRiseAt: -1, moonSetAt: -1, position: 'standing', ...s });
-const begin = (s: Partial<WeatherState>): void =>
+const begin = (s: Partial<WeatherState>, bare = false): void =>
   say({
-    t: 'init', geom, theme: { bg: '#1e2326', fg: '#d3c6aa' }, moonSpeed: 1, state: state(s),
+    t: 'init', bare, geom, theme: { bg: '#1e2326', fg: '#d3c6aa' }, moonSpeed: 1, state: state(s),
     cats: { sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true },
   });
 
@@ -45,13 +50,20 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: T0 });
   let seed = 7;
   vi.spyOn(Math, 'random').mockImplementation(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
-  [steps, shown] = [[], []];
+  [steps, shown, flown] = [[], [], []];
   vi.stubGlobal('host', {
     now: () => Date.now() - T0,
     unpack: () => said,
     skyPlay: (l: Float32Array) => void steps.push([...l]),
     skyPixels: () => {},
-    skyPresent: (b: number, f: number, p: boolean) => void shown.push([b, f, p]),
+    skyPresent: (b: number, f: number, p: boolean, sheet = 0, _used = 0, places: ArrayLike<number> = []) => void (shown.push([b, f, p]), flown.push(sheet ? places.length / PLACE : 0)),
+    measure: (_f: string, _b: boolean, _i: boolean, size: number, track: number, text: string) => text.length * (size * 0.45 + track),
+    // (Its painter answers at once.)
+    skyArt: (id: number, _svg: string, scale: number) => void Promise.resolve().then(() => {
+      const b = new ArrayBuffer(24);
+      new Float32Array(b, 0, 5).set([0, 0, 1, 1, scale]);
+      sky.skyDrawn(id, b);
+    }),
   });
   vi.resetModules();
   await import('../core/sky');
@@ -95,4 +107,68 @@ it.each(['?skyWeather=storm&skyHour=15', '?skyWeather=snow&skyHour=22&skyMonth=0
   expect(await watch(2000)).toBeGreaterThan(5);
   expect(shown.at(-1)![2]).toBe(true);
   sound();
+});
+
+const sendUp = async (): Promise<void> => {
+  say({ t: 'balloon', notice: sampleNotice('superb'), passenger: 'dwarf', sky: 'night', dpr: 1, geom });
+  await vi.dynamicImportSettled();
+  await watch(500);
+  await vi.dynamicImportSettled();
+};
+/** Until the last is gone, a minute at the most. */
+const landed = async (): Promise<void> => {
+  for (let i = 0; i < 60 && flown.at(-1); i++) await watch(1000);
+  expect(flown.at(-1)).toBe(0);
+};
+
+it('a balloon flies with no weather at all, and nothing is drawn before it or after', async () => {
+  await sendUp();
+  await watch(3000);
+  expect(flown.at(-1)).toBe(1);
+  expect(shown.every(([b, f, p]) => !b && !f && !p)).toBe(true);
+  await landed();
+  const n = steps.length;
+  expect(await watch(5000)).toBe(0);
+  expect(steps.length).toBe(n);
+  expect(vi.getTimerCount()).toBe(0);
+  // And again.
+  await sendUp();
+  await watch(3000);
+  expect(flown.at(-1)).toBe(1);
+  sound();
+});
+
+it('the weather comes and goes, and the balloon flies on', async () => {
+  await sendUp();
+  await watch(3000);
+  begin({ weather: '"' });
+  await watch(1000);
+  expect([shown.at(-1)![0] > 0, flown.at(-1)]).toEqual([true, 1]);
+  say({ t: 'off' });
+  expect([shown.at(-1), flown.at(-1)]).toEqual([[0, 0, false], 1]);
+  expect(await watch(1000)).toBeGreaterThan(10);
+  expect(flown.at(-1)).toBe(1);
+  // The game view is left: gone at once.
+  say({ t: 'off', all: true });
+  expect(flown.at(-1)).toBe(0);
+  expect(await watch(2000)).toBe(0);
+});
+
+it("only the character's effects, by the web's engine: nothing but them", async () => {
+  begin({ weather: '"', fog: '=' }, true);
+  await watch(3000);
+  expect(shown.every(([b, f]) => !b && !f)).toBe(true);
+  const n = steps.length;
+  await watch(3000);
+  expect(steps.length).toBe(n);
+  say({ t: 'state', s: { position: 'dying' }, instant: false });
+  await watch(2000);
+  expect(shown.at(-1)![1]).toBeGreaterThan(0);
+  say({ t: 'state', s: { position: 'standing' }, instant: false });
+  await watch(20_000);
+  expect(shown.at(-1)!.slice(0, 2)).toEqual([0, 0]);
+  // The weather comes over it.
+  say({ t: 'bare', on: false });
+  await watch(3000);
+  expect(shown.at(-1)![0]).toBeGreaterThan(0);
 });

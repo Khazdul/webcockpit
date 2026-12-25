@@ -7,6 +7,7 @@ import type { RunEvent } from '../../src/runs/events';
 import { SettingsStore } from '../../src/settings/store';
 import type { Cockpit } from '../core/cockpit';
 import type { SendUp } from '../core/balloons';
+import { type Own, WeatherOwn } from '../core/weather-own';
 import { passengerOf } from '../../src/weather/balloons/passenger';
 import { PlaceWatch } from '../core/place';
 import { Weather } from '../core/weather';
@@ -21,7 +22,9 @@ function setup(chain: RunEvent[]) {
   const at = { W: 1200, H: 900, out: { x: 0, y: 0, w: 900, h: 880 }, panes: [], cell: { w: 9, h: 18, dpr: 2 } };
   const [all, said]: [ToSky[], string[]] = [[], []];
   const bus = new Bus();
+  const own = new WeatherOwn(null, () => {}, 'device');
   const weather = new Weather({
+    own,
     bus,
     place: new PlaceWatch(bus),
     game: new GameState(),
@@ -36,17 +39,18 @@ function setup(chain: RunEvent[]) {
     runs: { subscribe: (fn) => (tell.add(fn), () => void tell.delete(fn)), live: () => live, chain: () => Promise.resolve([...chain, ...live]) },
   });
   settings.subscribe(() => weather.sync());
+  own.subscribe(() => weather.sync());
   weather.sync();
   const happen = (e: RunEvent): void => {
     live.push(e);
     for (const fn of tell) fn(e);
   };
-  const turn = (on: boolean): void => settings.update((d) => void (d.weather.balloons = on));
+  const turn = (on: boolean, key: keyof Own = 'balloons'): void => own.set(settings.get().weather, key, on);
   return { all, bus, said, weather, settings, sent, happen, turn, /** (One listens all the while: a new level lights the irons.) */
     follows: () => tell.size > 1 };
 }
 
-it('is off until it is turned on, and stops when it or the weather is turned off', () => {
+it('is off until it is turned on, and stops when it is turned off, whatever the weather does', () => {
   const t = setup([]);
   expect(t.follows()).toBe(false);
   t.turn(true);
@@ -55,7 +59,7 @@ it('is off until it is turned on, and stops when it or the weather is turned off
   expect(t.follows()).toBe(false);
   t.turn(true);
   t.settings.update((d) => void (d.weather.enabled = false));
-  expect(t.follows()).toBe(false);
+  expect(t.follows()).toBe(true);
 });
 
 it("rates a kill by the chain's, and tells of a new level", async () => {
@@ -68,7 +72,7 @@ it("rates a kill by the chain's, and tells of a new level", async () => {
   expect(t.sent[0]).toMatchObject({ passenger: passengerOf(null), dpr: 2 });
 });
 
-it('#weather balloon sends one with Balloons off too, and says why none comes', () => {
+it('#weather balloon sends one with Balloons off too, and with the weather off', () => {
   const t = setup([]);
   expect(t.weather.command('balloon as elf superb')).toMatch(/flies anyway/);
   expect(t.sent).toHaveLength(1);
@@ -76,14 +80,16 @@ it('#weather balloon sends one with Balloons off too, and says why none comes', 
   expect(t.weather.command('balloon as dragon')).toMatch(/^#weather balloon/);
   expect(t.weather.command('balloon race')).toMatch(/no race yet/);
   t.settings.update((d) => void (d.weather.enabled = false));
-  expect(t.weather.command('balloon')).toMatch(/is off/);
-  expect(t.sent).toHaveLength(1);
+  t.turn(false, 'body');
+  expect(t.weather.command('balloon')).toMatch(/flies anyway/);
+  expect(t.sent).toHaveLength(2);
+  expect(t.sent[1]!.geom).toMatchObject({ W: 1200, H: 900 });
 });
 
 it('#weather demo plays the script and gives the game its weather back', () => {
   vi.useFakeTimers();
   const t = setup([]);
-  t.settings.update((d) => void (d.weather.body = false));
+  t.turn(false, 'body');
   expect(t.weather.command('demo hail')).toMatch(/^#weather demo \[sunrise\|/);
   expect(t.weather.command('demo')).toMatch(/^Weather demo: about \d:\d\d\./);
   expect(t.all.at(-1)).toMatchObject({ t: 'cats', cats: { body: true } });
@@ -104,7 +110,11 @@ it('#weather demo plays the script and gives the game its weather back', () => {
   const n = t.said.length;
   vi.advanceTimersByTime(300_000);
   expect(t.said).toHaveLength(n);
-  expect(t.weather.command('demo')).toMatch(/is off/);
+  // With the weather off it shows its own all the same, and leaves nothing.
+  expect(t.weather.command('demo rain')).toMatch(/^Weather demo/);
+  expect(t.all.at(-1)).toMatchObject({ t: 'init', bare: false });
+  t.weather.command('stop');
+  expect(t.all.at(-1)).toEqual({ t: 'off' });
   vi.useRealTimers();
 });
 

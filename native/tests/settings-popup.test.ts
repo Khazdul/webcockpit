@@ -7,6 +7,7 @@ import { SettingsStore } from '../../src/settings/store';
 import { Cockpit } from '../core/cockpit';
 import { LAB, type Lab, type MapStyle } from '../core/lab';
 import { lab } from '../core/lab-now';
+import { weatherOwn } from '../core/weather-own';
 import { MapFiles } from '../core/map-files';
 import { Bar } from '../core/ui/bar';
 import { GEAR_IDS } from '../core/ui/gear-popups';
@@ -39,7 +40,7 @@ const setup = (W: number, H: number) => {
     if (!h) throw new Error(`no ${id}`);
     h.press!(h.rect.x + 1, h.rect.y + 1, 1);
   };
-  const all = (): string => JSON.stringify([store.get(), lab.get(), flag.on, cockpit.isOn('map')]);
+  const all = (): string => JSON.stringify([store.get(), lab.get(), weatherOwn.get(store.get().weather), flag.on, cockpit.isOn('map')]);
   return { store, p, draw, hot, press, all };
 };
 beforeEach(() => lab.update(structuredClone(LAB) as Lab));
