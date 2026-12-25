@@ -107,7 +107,7 @@ interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
   w?: number; h?: number; dpr?: number;
-  /** Where: a room's name (its first), `#index`, or x, y. */
+  /** Where: a room's name (its first), `#index`, the room at `@x,y`, or x, y (nobody is there). */
   at?: string | [number, number];
   /** Among the rooms of that name. */
   n?: number;
@@ -183,6 +183,7 @@ r.setTokenSource({ image: (l) => (l.k === 'lib' ? drawn.get(l.id) ?? false : fal
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
+  if (name.startsWith('@')) { const [x, y] = name.slice(1).split(',').map(Number); for (let i = 0; i < map.roomCount; i++) if (map.x[i] === x && map.y[i] === y && map.z[i] === 0) return i; }
   for (let i = 0; i < map.roomCount; i++) if (map.names[i]!.toLowerCase().includes(name.toLowerCase()) && n-- <= 0) return i;
   throw new Error(`no room ${name}`);
 };

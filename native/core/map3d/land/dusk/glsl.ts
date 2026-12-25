@@ -2,6 +2,7 @@
 // and leaves; lamps that are lit one by one and throw their light on the
 // street; the air between near and far; and the picture's own tone at last.
 
+import { SIGHT_GLSL } from './sight';
 import { M } from './kit';
 import { STUFF, TILE } from './matter';
 
@@ -48,6 +49,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
   set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2);
+  set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0);
   return t;
 })();
 const v3 = (c: RGB): string => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
@@ -123,10 +125,10 @@ layout(location = 3) in vec4 aI; // x, y, turned, size
 layout(location = 4) in vec4 aJ; // height, skin, group, seed
 layout(location = 5) in vec2 aK; // where the ground is asked how high it is
 uniform mat4 uView;
-uniform float uOpen; // the house that is open from above
 uniform float uDrape;
 uniform float uIndoors;
 ${glsl.GRID}
+${SIGHT_GLSL}
 ${glsl.RISEN}
 out vec3 vP;
 out vec3 vN;
@@ -155,8 +157,8 @@ void main() {
   float up = risen(aI.xy);
   p.z *= up;
   // (What spans the water stands at a height of its own, aK, and slopes.)
-  if (uDrape > 1.5) p.z += (aK.x + aK.y * aAt.x) * uLift;
-  else p.z += mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
   bool hides = skin >= ${HIDES} || skin == ${SECRET};
   if (skin >= ${HIDES}) skin -= ${HIDES};
@@ -177,10 +179,12 @@ void main() {
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof)
   vSeed = vec3(seed, s2, s3);
   vAo = vec3(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a);
+  // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
+  p.z = stand(p, foot, aJ.z, aI.xy);
   gl_Position = uView * vec4(p, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
-  if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5) || up <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (!shown(aJ.z) || up <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
@@ -310,6 +314,7 @@ void main() {
       float g = 0.6 + 0.4 * m.b;
       col = mix(vec3(0.6, 0.10, 0.02), vec3(3.4, 1.35, 0.30), smoothstep(0.45, 0.8, m.b * 0.6 + big.b * 0.5)) * g;
     }
+    if (k == ${M.FLAME}) col = mix(vec3(2.3, 1.05, 0.20), vec3(1.25, 0.27, 0.03), smoothstep(0.045, 0.125, vAo.y + (big.b - 0.5) * 0.04));
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
     o.rgb = col;
   }
@@ -333,9 +338,10 @@ layout(location = 3) in vec4 aI;
 layout(location = 4) in vec4 aJ;
 layout(location = 5) in vec2 aK;
 uniform mat4 uView;
-uniform float uOpen, uDrape;
+uniform float uDrape;
 uniform vec3 uRight, uTop, uEyeAt;
 ${glsl.GRID}
+${SIGHT_GLSL}
 out vec2 vC;
 out vec3 vP;
 flat out vec2 vS;
@@ -344,8 +350,11 @@ void main() {
   vec3 q = aAt * vec3(aI.w, aI.w, aJ.x);
   vec3 p = vec3(aI.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y), q.z);
   vec2 out_ = vec2(c * aC.z - s * aC.w, s * aC.z + c * aC.w);
-  if (uDrape > 1.5) p.z += (aK.x + aK.y * aAt.x) * uLift;
-  else p.z += mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
+  p.z += foot;
+  float z = stand(p, foot, aJ.z, aI.xy);
+  low -= smoothstep(0.02, 0.12, p.z - z);
+  p.z = z;
   vec3 d = normalize(uEyeAt - p);
   // (Seen from behind there is none.)
   float facing = smoothstep(-0.05, 0.35, dot(normalize(vec3(out_, 0.25)), d));
@@ -354,9 +363,9 @@ void main() {
   p += (uRight * aC.x + uTop * aC.y) * size;
   vC = aC.xy;
   vP = p;
-  vS = vec2(aJ.w, facing * min(1.0, aS * 9.0));
+  vS = vec2(aJ.w, low * facing * min(1.0, aS * 9.0));
   gl_Position = uView * vec4(p, 1.0);
-  if (vS.y <= 0.0 || (aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (vS.y <= 0.0 || !shown(aJ.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const GLOW_FS = (glsl: { LIGHT: string }): string => /* glsl */ `#version 300 es
 precision highp float;
