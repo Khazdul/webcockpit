@@ -75,9 +75,9 @@ vec3 riftSeen(vec2 at, vec2 down, vec2 n, vec3 p) {
   float h = hit < 0.0 ? 2.2 : hit;
   vec2 q = at + down * h;
   float s = tiled(vec2((q.x + q.y) * 1.1, h * 2.1)).b * 0.55 + tiled(vec2((q.x - q.y) * 3.3, h * 5.3)).b * 0.45;
-  vec3 rock = mix(vec3(0.070, 0.066, 0.062), vec3(0.260, 0.240, 0.205), smoothstep(0.25, 0.75, s));
-  float open = exp(-h * 2.1);
+  vec3 rock = mix(vec3(0.085, 0.080, 0.074), vec3(0.330, 0.300, 0.255), smoothstep(0.25, 0.75, s));
+  float open = exp(-h * 1.25);
   // (The air far down there is a little blue by day.)
-  return lit(rock * open, vec3(0.0, 0.0, 1.0), p, 0.35 * exp(-h * 5.0), 0.15 + 0.85 * open) + uMist.rgb * 0.045 * (1.0 - open);
+  return lit(rock * open, vec3(0.0, 0.0, 1.0), p, 0.55 * exp(-h * 2.6), 0.2 + 0.8 * open) + uMist.rgb * 0.035 * (1.0 - open);
 }
 `;
