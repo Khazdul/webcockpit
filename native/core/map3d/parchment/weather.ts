@@ -14,6 +14,10 @@ const DROPS = 125;
 
 export class SheetWeather {
   private readonly now = new Weather();
+  /** How white the sheet is from snow or fog, 0 to 1: the names' rims go with it. */
+  get white(): number {
+    return Math.min(1, Math.max(0.8 * this.now.lying, 0.9 * this.at.fog)) * this.at.much;
+  }
   private readonly at = { fog: 0, falls: 0, time: 0, storm: 0, much: 1 };
   /** How the light bows, parts of its reach: to the side, and how much of it is left. */
   bow = { x: 0, left: 1 };

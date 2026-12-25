@@ -362,11 +362,17 @@ void main() {
       if ((way & 4u) != 0u) r = min(r, seg(m, vec2(0.6, 0.0)));
       if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
       if (way == 0u) r = length(m);
+      // (Where it goes on into a room that is no road it runs out, and is not cut at the edge.)
+      float out1 = 1.0;
+      for (int i = 0; i < 4; i++) {
+        uint k1 = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0))).r;
+        if ((way >> uint(i) & 1u) != 0u && ((k1 & 128u) == 0u || (k1 & 15u) != ${T.ROAD}u)) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+      }
       float two = smoothstep(13.0, 14.0, uMid) * float(over == 0u);
       red = max(red, (1.0 - smoothstep(13.0, 14.0, uMid)) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
       // (A lighter and broken line, or the sides would be walls.)
-      ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
-      sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
+      ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * out1 * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
+      sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * out1 * (1.0 - smoothstep(0.13, 0.18, r)));
     }
     sheet *= 1.0 + 0.045 * near;
   } else if (near > 0.0) {
@@ -395,8 +401,12 @@ void main() {
   }
 
   if (uSky.y > 0.0) {
+    // (Three looks of different size, one bent by the other: no pattern that comes again.)
+    float wide = texture(uNoise, mat2(0.54, 0.84, -0.84, 0.54) * p * 0.0087 + 0.13).a;
+    float drift = texture(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.0231 + 0.31 + 0.25 * wide).a;
+    float cloud = 0.4 * wide + 0.35 * drift + 0.25 * texture(uNoise, mat2(0.28, 0.96, -0.96, 0.28) * p * 0.0379 + vec2(0.25, -0.2) * drift).a;
     bool in1 = room && ((t.r >> 5) & 3u) != 0u;
-    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, n3.a, near), 0.5 * texture(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.0231 + 0.31).a + 0.5 * texture(uNoise, mat2(0.28, 0.96, -0.96, 0.28) * p * 0.0379 + 0.77).a);
+    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, texture(uNoise, mat2(0.88, 0.47, -0.47, 0.88) * p * 0.093 + 0.45 * vec2(wide, -drift)).a, near), cloud);
   }
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
@@ -516,7 +526,7 @@ void main() {
   float bend = 1.0 + 0.055 * (2.0 * step(0.5, fract(pf.x * 0.5)) - 1.0) + 0.04 * (2.0 * step(0.5, fract(pf.y * 0.5)) - 1.0);
   vec2 cut = (1.0 - smoothstep(vec2(0.0), max(vec2(0.1), vec2(u)), abs(away + side * 0.0))) * real;
 
-  vec3 k = mix(sheet, mix(dark, sheet * 0.42, far * 0.55), cave);
+  vec3 k = mix(sheet, mix(dark, sheet * 0.5, far * 0.8), cave);
   if (glow.r > 0.0) k = mix(k, glow, gone * known);
   ink *= 1.0 - 0.2 * far;
   k = mix(k, black(INK), inked(ink) * (0.9 + 0.06 * uCandle.z) * (1.0 - cave));
@@ -600,7 +610,7 @@ void main() {
     vec2 up = vec2(0.0, -1.0 / ${ROWS}.0);
     float top = max(t.g - texture(uAtlas, vUv.xy + up * 0.07, 0.5).g, 0.7 * (t.g - texture(uAtlas, vUv.xy + up * 0.16, 1.0).g));
     float n = texture(uNoise, vP.xy * 0.4 + vUv.xy * 9.0).a;
-    float on = max(smoothstep(0.1, 0.55, t.a), smoothstep(0.25, 0.65, top + 0.5 * (n - 0.5) + 0.34 * vUv.z * vUv.z));
+    float on = max(smoothstep(0.1, 0.55, t.a), smoothstep(0.25, 0.65, top * (0.35 + 1.3 * n) + 0.9 * (n - 0.5) + 0.34 * vUv.z * vUv.z));
     k = mix(k, WHITE, 0.92 * uSky.y * on);
   }
   float haze = veil(gl_FragCoord.xy);
@@ -1016,7 +1026,8 @@ void main() {
     const candle = candleOf({ night: dusk.night, cave: light.cave, live: light.live, time: light.time });
     this.weather.step(light, f.dt, f.still);
     const { bow } = this.weather;
-    this.tone = toneOf(candle.much, light.cave);
+    const tone = toneOf(candle.much, light.cave), white = this.weather.white * (1 - light.cave);
+    this.tone = [tone[0] * (1 + 0.1 * white), tone[1] * (1 + 0.22 * white), tone[2] * (1 + 0.42 * white)];
     this.inks(light.cave);
     this.outside = light.outside;
     const greyTo = f.grey ? 1 : 0;
