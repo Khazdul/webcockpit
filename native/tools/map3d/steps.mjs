@@ -8,9 +8,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** So much more than the changes beside it, of 255: over the whole picture, in the 5 % of it that changes most, and small spots of a thousand that became others. */
-const MEAN = 4, MOST = 9, BITS = 85;
-/** So many dots of a thousand may be others on the way back. */
-const AGAIN = 25;
+const MEAN = 2, MOST = 6, BITS = 20;
+/** So many dots of a thousand may be others on the way back (water has moved on). */
+const AGAIN = 40;
 const [out, list] = process.argv.slice(2);
 const at = (name, where, sky = { sun: 0.45, day: 1 }) => ({ name, at: where, sky });
 const places = list ? JSON.parse(readFileSync(list, 'utf8')) : [at('bree', 'Prancing Pony'), at('hobbiton', [156, -66]), at('lorien', '#13999'), at('rivendell', [388, -20]), at('fornost', 'Fornost'), at('wood', [530, -76]), at('pines', '#4846'),

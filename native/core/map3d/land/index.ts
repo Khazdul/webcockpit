@@ -177,7 +177,7 @@ const CUT = /* glsl */ `
     float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
     float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
     leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
-    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
+    if (y > 0.35 + 0.65 * uTufts || x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
   } else if (vLeaf.z > 0.5) {
     vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
     vec2 q = vLeaf.xy * 2.0 - 1.0;
@@ -569,7 +569,7 @@ class Land implements Style {
       const { data, start } = yield* grown.slowly(kind);
       yield* this.dusk.shades(kind, data);
       yield;
-      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind] && onHeart(crowns[kind], s[0])));
+      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind] && onHeart(crowns[kind], s[0], kind === 'pine')));
       yield;
     }
     this.stairs.make(o, (w) => (grown.cave[w.room]! >= 0 ? grown.cave[w.room]! + 1 : grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
@@ -672,14 +672,14 @@ class Land implements Style {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
-        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
       this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
     }
     for (const [kind, t] of this.made) {
       if (this.away(kind, light.cave)) continue;
-      this.dusk.sight.set(this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
+      this.dusk.sight.set(this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', kind === 'fern' ? 1 : tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
       const again = leafy && t.how === 'tree';
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);

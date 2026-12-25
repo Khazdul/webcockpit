@@ -122,16 +122,16 @@ export class Tree {
 /** So far inside the plain crown its heart is, when it has all its leaves (the crown's own size). */
 export const DEEP = 0.12;
 /** The leafy tree with the plain one's crown for a heart, `DEEP` inside where it was: grown out again (uFull) it is the plain tree, so that none jumps where leaves begin. */
-export function onHeart(leafy: Float32Array, plain: Float32Array): Float32Array {
+export function onHeart(leafy: Float32Array, plain: Float32Array, needles = false): Float32Array {
   const out: number[] = [];
   for (let i = 0; i < leafy.length; i += 7) if (leafy[i + 6] !== P.LEAF) out.push(...leafy.subarray(i, i + 7));
+  if (out.length === leafy.length && !needles) return leafy; // (What is bare, or leaves only.)
   const own = out.length;
   for (let i = 0; i < plain.length; i += 7) if (plain[i + 6] === P.LEAF) {
     const [x, y, z, a, b, c, part] = plain.subarray(i, i + 7) as unknown as [number, number, number, number, number, number, number];
     out.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
   }
-  // (Needles have none, and nor has what is bare.)
-  return out.length - own && own < leafy.length ? new Float32Array(out) : leafy;
+  return out.length > own ? new Float32Array(out) : leafy;
 }
 
 export interface Near { oak: Float32Array; pine: Float32Array; birch: Float32Array; gnarl: Float32Array; bush: Float32Array }

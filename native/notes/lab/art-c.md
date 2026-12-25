@@ -37,10 +37,10 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 
 ## No step as one zooms
 
-What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws nine places from 210 to 3 px a room and
+What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws ten places from 210 to 3 px a room and
 back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change stands out from those beside it, or when a place is another when one comes back to it. What it found, and what is there instead:
 
-- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown stays as the leafy tree's heart, tufts come at its edge (`uTufts`), then the heart shrinks and darkens (`uFull`, `uDark`), all between `LEAFY` 70 and `LEAVES` 90. Never two trees drawn at once: that cost 14 ms.
+- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 45 px tufts grow at its edge (`uTufts`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 70. A fir is its three cones with boughs that grow out of them. Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
 - The shadows of the houses' small parts went at 75 px: now at `FINE_SHADE` 40, where nobody sees them go.
 - The clouds' shadows went at 13 px: now less and less from 33 down. The tussocks came at 110 dots: now from 90 to 190.
 - A shadow map made from far away stayed when one came near: it is made anew when it is for more than 1.6 times as wide a picture.
@@ -52,6 +52,9 @@ back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change s
 - `Life` (`live.ts`: smoke, flames, flags, sails, birds, glow-worms, fish) is drawn as the rain is, on the land that is kept (`Style.air`), 15 pictures a second and 30 with birds. A picture with one sample a dot: cloth and sails have soft edges of their own (`edge()`).
 - What changes the land itself (clouds' shadows, water, crowns) asks at one beat, `BEAT` in `live.ts`; on the battery at half of it. Never a time of one's own.
 - Crowns ask only from 40 px a room, with a wood in the picture and while a gust blows (`wind.ts`: in fair weather about half of the time, in a storm always).
+- The clouds' shadows ask when they have gone some 4 CSS px, at most ten times a second and at least four.
+- The card's share of the time at rest, before and now by turns, 3456 x 2160, on mains (25 December, `rest` in `look.mjs`): Bree at 60 px 43 and 25 %, at 15 px 36 and 21, a wood at 45 px 39 and 30, Bree by night 52 and 31.
+  At the battery's pace (the switch, still on mains): 35 and 20, 37 and 16, 50 and 17. A small sample, 3 s each: some points up or down mean nothing.
 - A picture that has not been on the screen (`mapShown`, `app/src/main.rs`: the compositor says when) is the last one until somebody sees it: `platforms/linux/tools/map-rest.sh`.
 
 ## One wind (`wind.ts`)
