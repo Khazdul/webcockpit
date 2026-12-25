@@ -288,13 +288,16 @@ void main() {
 export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
 /** Those that are in the rock. */
 export const ROCKS = [3, 5] as const;
-/** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
+/** What of each cell the shaders look up, as numbers. */
+export interface Cells { cells: Uint8Array; sides: Uint8Array; wide: Uint8Array; flow: Uint8Array; soil: Uint8Array[]; waters: Uint8Array }
+export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
   const sides = new Uint8Array(n * 4);
   const far = new Uint8Array(n);
+  const mortal = perils(o);
+  yield;
   const corners = edges(o, sides, (r) => grown.over(r));
   yield;
   const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
@@ -348,15 +351,23 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);
   // (Lava goes slowly, as what stands does.)
-  const waters = Uint8Array.from(o.kind, (k, c) => (o.room[c]! >= 0 && stirring(perils(o)[o.room[c]!]!) ? 2 : !isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
-  for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
+  const waters = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    if (c % 32768 === 0) yield;
+    waters[c] = o.room[c]! >= 0 && stirring(mortal[o.room[c]!]!) ? 2 : !isWet(o.kind[c]!) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1;
+    wide[c * 2] = far[c]!;
+    wide[c * 2 + 1] = deep[c]!;
+  }
+  return { cells, sides, wide, flow: fl, soil: sheets, waters };
+}
+function* cellTextures(gl: GL, o: World, of: Cells): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
+  const four = { ...size, inner: gl.RGBA8, format: gl.RGBA };
+  const one = { cells: texture(gl, { ...four, data: of.cells, filter: gl.NEAREST }), sides: texture(gl, { ...four, data: of.sides, filter: gl.NEAREST }) };
   yield;
-  const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
+  const soil = of.soil.map((data) => texture(gl, { ...four, data }));
   yield;
-  const soil = sheets.map((data) => texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data }));
-  yield;
-  return { ...one, soil, waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: wide }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
+  return { ...one, soil, waters: of.waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: of.wide }), flow: texture(gl, { ...four, data: of.flow }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -386,11 +397,11 @@ export class Baked {
     this.cols = Math.ceil(o.w / TILE);
   }
   /** All of it: once it is through, it can be drawn with. */
-  *bake(grown: Grown): Slow {
+  *bake(cells: Cells): Slow {
     const { gl, o } = this;
     this.corner = cornerTexture(gl, o);
     yield;
-    Object.assign(this, yield* cellTextures(gl, o, grown));
+    Object.assign(this, yield* cellTextures(gl, o, cells));
     yield;
     const picture = (w: number, inner: number, type: number): WebGLTexture => {
       const t = texture(gl, { w: o.w * w, h: o.h * w, inner, format: gl.RGBA, type, data: null });

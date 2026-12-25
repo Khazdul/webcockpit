@@ -423,8 +423,9 @@ export class Life {
       put(this.spots, x!, y!, x! + c * u - s * v, y! + s * u + c * v, sz!, Puff.SMOKE, chance(Math.floor(x!), Math.floor(y!), 77), group!);
     }
     for (let i = 0; i < mills.length; i += 7) put(this.still, mills[i]!, mills[i + 1]!, Thing.SAILS, ...mills.subarray(i, i + 7));
+    perils(o);
     for (let r = 0; r < map.roomCount; r++) {
-      if (r % 1024 === 0) yield;
+      if (r % 256 === 0) yield;
       if (map.z[r] !== 0) continue;
       const [x, y] = [map.x[r]!, map.y[r]!];
       const name = map.names[r]!;

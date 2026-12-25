@@ -1,6 +1,7 @@
 // What ready.mjs runs: a look made for a card that only counts.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { deserialize, serialize } from 'node:v8';
 import { readMm2 } from '../../../src/map/mm2';
 import { STYLES } from '../../core/map3d/index';
 import { clock, whole } from '../../core/map3d/slow';
@@ -24,6 +25,12 @@ const gl = new Proxy({}, {
     return /^(create|get)/.test(k) ? {} : undefined;
   }),
 }) as unknown as WebGL2RenderingContext;
+// (`KEPT=<folder>`: what is kept from one time to the next, as the app does.)
+const dir = process.env.KEPT;
+const shelf = dir ? {
+  get: (k: string): unknown => (existsSync(`${dir}/${k}`) ? deserialize(readFileSync(`${dir}/${k}`)) : undefined),
+  put: (k: string, v: unknown): void => writeFileSync(`${dir}/${k}`, serialize(v)),
+} : null;
 const name = process.argv[2] as Exclude<keyof typeof STYLES, 'flat'>;
 let [was, at, all] = ['shaders asked for', performance.now(), 0];
 clock.said = (next) => {
@@ -33,18 +40,22 @@ clock.said = (next) => {
   [was, at] = [next, performance.now()];
 };
 const drawing = (_: string, width: number, height: number) => ({ width, height, data: new Uint8Array(width * height * 4) });
-const style = STYLES[name]({ gl, drawing, tiles: () => null, changed: () => {} } as never);
+const style = STYLES[name]({ gl, drawing, tiles: () => null, changed: () => {}, shelf } as never);
 clock.said('world');
-const world = whole(worldSlowly(map));
+const world = whole(worldSlowly(map, shelf));
 clock.said(name);
 style.setWorld(world);
 let longest = 0;
+const long: string[] = [];
 for (let done = false; !done; ) {
   const a = performance.now();
   done = style.prepare();
-  longest = Math.max(longest, performance.now() - a);
+  const ms = performance.now() - a;
+  longest = Math.max(longest, ms);
+  if (ms > 12) long.push(`${was} ${ms.toFixed(0)}`);
 }
 clock.said('');
 console.log([...kinds].map(([k, ms]) => `${k} ${ms.toFixed(0)}`).join(', '));
 console.log(`${name}: ${all.toFixed(0)} ms, the longest piece ${longest.toFixed(1)} (4 asked for); ${(bytes / 1048576).toFixed(1)} MB for the card, print ${print.digest('hex').slice(0, 16)}`);
+if (long.length) console.log(`pieces over 12 ms: ${long.join(', ')}`);
 process.exit();

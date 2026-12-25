@@ -7,12 +7,13 @@ import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
-import type { Way } from '../stairs';
+import { type Way, stairsOf } from '../stairs';
 import { T, type World, heightAt, inRock } from '../world';
+import { type Shelf, kept } from '../kept';
 import { type Slow, part, some } from '../slow';
-import { Baked, painters } from './bake';
+import { Baked, cellsOf, painters } from './bake';
 import { PIER_UP, SHIP_UP, deckAt } from './crossing';
-import { CHUNK, Grown, KINDS, type Kind } from './grow';
+import { CHUNK, Grown, type GrownKept, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
 import { EVEN, FLOOR_GLSL, KIND, ROCKS, ROCK_GLSL } from './rock';
@@ -27,7 +28,7 @@ import { Connections } from '../connections';
 import { OtherLayer } from './layer';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
-import { Dusk, FINE_SHADE, type View } from './dusk';
+import { Dusk, FINE_SHADE, type Housed, Houses, type View } from './dusk';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
@@ -419,9 +420,10 @@ const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
 
+const NOISE = 256;
 /** Slopes of a noise that repeats, the noise, and another. */
-function* noiseTile(gl: GL): Slow<WebGLTexture> {
-  const n = 256;
+function* noiseTile(): Slow<{ data: Uint8Array }> {
+  const n = NOISE;
   let s = 91;
   const next = (): number => ((s = (s * 16807) % 2147483647) / 2147483647);
   const field = function* (first: number, octaves: number): Slow<Float32Array> {
@@ -455,7 +457,7 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
     d[i * 4 + 2] = a[i]! * 255;
     d[i * 4 + 3] = b[i]! * 255;
   }
-  return texture(gl, { w: n, h: n, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d, mips: true, repeat: true });
+  return { data: d };
 }
 
 type How = 'tree' | 'afloat' | 'door' | 'crag';
@@ -497,9 +499,34 @@ class Things {
   }
 }
 
+/** What of the land hangs on the map alone and takes long: what grows, the houses, and where they are. */
+interface Reckoned extends Pick<Housed, 'spots'> {
+  grown: GrownKept;
+  houses: Omit<Housed, 'spots'>;
+  things: Map<Kind, { data: Float32Array; start: Int32Array }>;
+}
+function* reckoned(o: World): Slow<Reckoned> {
+  part('growing');
+  const grown = new Grown(o);
+  yield* grown.grow();
+  const all = new Houses(o, grown);
+  yield* all.make();
+  part('trees in order');
+  const things: Reckoned['things'] = new Map();
+  for (const kind of [...KINDS].reverse()) {
+    const of = yield* grown.slowly(kind);
+    yield* all.shades(kind, of.data);
+    yield;
+    things.set(kind, of);
+  }
+  const { spots, ...houses } = all.done();
+  return { grown: grown.kept(), houses, things, spots };
+}
+
 class Land implements Style {
   readonly look: Look = { plane: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
+  private readonly shelf: Shelf | null;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
@@ -533,6 +560,7 @@ class Land implements Style {
 
   constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
+    this.shelf = h.shelf ?? null;
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
     this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL + ROCK_GLSL + FLOOR_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
@@ -589,42 +617,48 @@ class Land implements Style {
   private *make(o: World): Slow {
     const { gl } = this;
     part('noise');
-    this.noise ??= yield* noiseTile(gl);
+    this.noise ??= texture(gl, { w: NOISE, h: NOISE, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, ...(yield* kept(this.shelf, 'noise', noiseTile)), mips: true, repeat: true });
     yield;
-    const grown = (this.grown = new Grown(o));
-    part('growing');
-    yield* grown.grow();
+    const land = yield* kept(this.shelf, 'land', () => reckoned(o));
+    const grown = (this.grown = new Grown(o, land.grown));
     part('houses');
-    yield* this.dusk.make(o, grown);
-    part('shapes of trees');
-    const of = (made ??= { ...shapes(), ...woodShapes() });
-    const crowns: Partial<Record<Kind, Float32Array>> = { ...nearTrees(), ...nearWoods() };
-    yield;
+    yield* this.dusk.make(land.houses);
     part('trees');
-    for (const kind of [...KINDS].reverse()) {
-      const s = of[kind];
-      const { data, start } = yield* grown.slowly(kind);
-      yield* this.dusk.shades(kind, data);
+    if (!made) {
+      const own = shapes();
       yield;
-      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
+      made = { ...own, ...woodShapes() };
+      yield;
+    }
+    const of = made;
+    const near = nearTrees();
+    yield;
+    const crowns: Partial<Record<Kind, Float32Array>> = { ...near, ...nearWoods() };
+    yield;
+    for (const [kind, { data, start }] of land.things) {
+      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, of[kind], data, start, crowns[kind]));
       yield;
     }
     part('stairs, ties, layer');
+    stairsOf(o);
+    yield;
     this.stairs.make(o, (w) => (grown.cave[w.room]! >= 0 ? grown.cave[w.room]! + 1 : grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
+    yield;
     this.layer.make(o);
     yield;
     part('shade');
-    yield* this.dusk.finish(o);
+    yield* this.dusk.finish(o, land.spots);
     part('weather, life');
     yield* this.weather.setWorld(o);
     yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     part('cells');
+    const cells = yield* kept(this.shelf, 'cells', () => cellsOf(o, grown));
     this.baked = new Baked(gl, o, this.painters);
-    yield* this.baked.bake(grown);
+    yield* this.baked.bake(cells);
   }
 
   private drawGround(p: Program, m: Mesh, chunks: readonly number[]): void {

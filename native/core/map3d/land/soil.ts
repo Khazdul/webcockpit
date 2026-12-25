@@ -36,7 +36,7 @@ export function* soilOf(o: World): Slow<Soil> {
   const n = w * h;
   let v = new Float32Array(n * CHANNELS);
   for (let c = 0; c < n; c++) {
-    if (c % 16384 === 0) yield;
+    if (c % 8192 === 0) yield;
     const r = atlas.near[c]!;
     const [own, next, part] = r < 0 ? [OF[0]!, OF[0]!, 0] : [OF[atlas.land[r]!]!, OF[atlas.next[r]!]!, atlas.blend[r]!];
     for (let k = 0; k < CHANNELS; k++) v[c * CHANNELS + k] = own[k]! * (1 - part) + next[k]! * part;
@@ -59,7 +59,7 @@ export function* soilOf(o: World): Slow<Soil> {
   }
   const sheets = [0, 1, 2, 3].map(() => new Uint8Array(n * 4));
   for (let c = 0; c < n; c++) {
-    if (c % 32768 === 0) yield;
+    if (c % 8192 === 0) yield;
     for (let k = 0; k < CHANNELS; k++) sheets[k >> 2]![c * 4 + (k & 3)] = Math.round(v[c * CHANNELS + k]! * 255);
   }
   return { sheets };

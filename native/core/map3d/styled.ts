@@ -23,6 +23,7 @@ import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { LightNow, NOON, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
+import type { Shelf } from './kept';
 import { type Slow, clock, part, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
@@ -51,8 +52,10 @@ export interface StyledHost {
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
   failed(why: string): void;
+  /** What is kept of the map that is there now (kept.ts). */
+  shelf?(): Shelf | null;
   /** A look has been made ready. */
-  made?(name: MapStyle, parts: readonly Part[]): void;
+  made?(name: MapStyle, parts: readonly Part[], longest: number): void;
 }
 
 /** A look in 3D: the one that is shown, or the next, which is made ready beside it. */
@@ -198,9 +201,10 @@ export class StyledRenderer implements Renderer {
   /** A look, in pieces of a ms or so; what has been made of it goes by `free`. */
   private *make(name: Exclude<MapStyle, 'flat'>, map: MapData, free: (() => void)[], done: (s: Side) => void): Slow {
     const { h } = this;
+    const shelf = h.shelf?.() ?? null;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange });
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange, shelf });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -211,7 +215,7 @@ export class StyledRenderer implements Renderer {
     void symbols.then(() => (loaded = true));
     yield;
     part('world');
-    const world = yield* worldSlowly(map);
+    const world = yield* worldSlowly(map, shelf);
     yield;
     style.setWorld(world);
     while (!style.prepare()) yield true;
@@ -225,7 +229,7 @@ export class StyledRenderer implements Renderer {
     part('waiting for signs');
     yield* until(() => loaded);
     part('');
-    h.made?.(name, this.held.parts);
+    h.made?.(name, this.held.parts, this.held.longest);
     done(side);
   }
   private drop(s: Side | null): void {

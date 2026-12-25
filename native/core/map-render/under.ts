@@ -108,7 +108,7 @@ export class Under {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-    this.made = { p: whole(programSteps(gl, VS, FS, ['uView', 'uW', 'uGrid', 'uBox', 'uHow', 'uYou'])), vao: gl.createVertexArray()!, tex, gl };
+    this.made = { p: whole(programSteps(gl, VS, FS, ['uView', 'uW', 'uGrid', 'uBox', 'uHow', 'uYou'], true)), vao: gl.createVertexArray()!, tex, gl };
     this.floor = NaN;
   }
   private fill(gl: GL, z: number): void {

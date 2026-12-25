@@ -1,6 +1,7 @@
 // Where the time goes while a look is made ready.
 // node tools/map3d/ready.mjs [land|board|parchment] [profile]: makes it without a graphics card; the time of each part, and
-//   a print of all the card would have been given (the same before and after a change that is only to be quicker).
+//   a print of all the card would have been given (the same before and after a change that is only to be quicker,
+//   and with KEPT=<folder>, twice: what is kept from one start to the next).
 // node tools/map3d/ready.mjs <x.cpuprofile> [lines]: a profile (that, or look.mjs with `"profile": true`):
 //   what each takes with what it calls, then what each does itself; ms.
 import { spawnSync } from 'node:child_process';
