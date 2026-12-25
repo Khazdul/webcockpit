@@ -201,3 +201,12 @@ The map calls these 33 rooms caverns; the owner wants them as paved halls (2026-
 - The floor is one all the way. No torch hangs where the room's words say that it is dark or that its lanterns are broken.
 - With another map file: a room that has the name is paved, one that has lost it is a cave like the rest, and nothing breaks.
   `tests/halls.test.ts` fails when no room has the names any more: then `PAVED` follows the new names or goes.
+
+## Half as grey from afar (the owner's answer B)
+
+- `greyDeep` in land/grey.ts: down to 36 px a room all of the grey (the map opens at 44), from 11 px on half of it, evenly by the zoom's
+  logarithm between: seven notches of the wheel, at most 0.12 of the grey in one. A number set for each picture, nothing looked up.
+- The ground, what stands on it and the birds share it; the sea of mist is as it was.
+- The rim is as strong as before. The shadow at the rooms' edge grows a little as the grey lets go, for snow and night, where the colours
+  tell least. Under about 5 px a room there is no rim to see, as before; there colour alone tells.
+- Pictures land/68 (Lothlorien) and 69 (the Shire), before and after at four distances.
