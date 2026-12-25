@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
+import { Stride } from '../core/map3d/stride';
 import { DIR_COUNT, EXIT_FLAG, type MapData } from '../../src/map/model';
 import { EMPTY_SCENE, type Scene } from '../../src/map/scene';
 import { defaultView, pxPerRoom } from '../../src/map/view';
@@ -35,6 +36,11 @@ const drawing = (svg: string, width: number, height: number): { width: number; h
   return { width, height, data };
 };
 
+const standing = (on: MapData, room: number): Stride => {
+  const s = new Stride();
+  s.step(room, on.x[room]! + 0.5, on.y[room]! + 0.5, 1, true);
+  return s;
+};
 let map: MapData;
 let o: World;
 let deadly: number[];
@@ -83,7 +89,7 @@ it.each(['land', 'parchment', 'board'] as const)('%s: no name lies on a death tr
       cam.lift = style.lift?.(px) ?? 1;
       cam.step({ ...defaultView(), x, y, zoom: px / pxPerRoom(1, 0), layer }, 0, true);
       Object.assign(style, name === 'board' ? { layer } : name === 'parchment' ? { onto: { now: layer, was: layer, much: 1 } } : {});
-      overlay.walk(scene, 1, cam.lift);
+      overlay.walk(scene, 1, cam.lift, new Stride());
       for (let i = 0; i < 30; i++) {
         rounds.length = 0;
         if (!overlay.top(cam, scene, 1, 1, layer)) break;
@@ -120,7 +126,7 @@ it('the arrow at the token warns of every way to a death trap, of no other, and 
   const arrows = (room: number, fog: { at(): number; hides(room: number): boolean } | null): Record<number, number> => {
     const scene: Scene = { ...EMPTY_SCENE, room, located: true };
     cam.step({ ...defaultView(), x: map.x[room]! + 0.5, y: map.y[room]! + 0.5, zoom: 0.7, layer: map.z[room]! }, 0, true);
-    overlay.walk(scene, 1);
+    overlay.walk(scene, 1, 1, standing(map, room));
     overlay.top(cam, scene, 1, 1, map.z[room]!, fog);
     const { data } = (overlay as unknown as { signV: { data: Float32Array } }).signV;
     const n: Record<number, number> = {};

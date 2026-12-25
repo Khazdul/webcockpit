@@ -6,6 +6,7 @@
 // Zoom means what it means on the flat map: at the place looked at, a room is
 // pxPerRoom(zoom) CSS px wide. North is up until the player turns it.
 
+import type { Stride } from './stride';
 import { type View, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, fitRooms, pxPerRoom } from '../../../src/map/view';
 
 /** The angle of view, top to bottom. */
@@ -19,6 +20,9 @@ export const PITCH_MIN = 24 * DEG;
 export const PITCH_MAX = 89 * DEG;
 /** Seconds it takes to come (nearly) there: a step, the wheel, a turn back to north. */
 const GLIDE = 0.18;
+/** In a run the icon is so far ahead of the middle (rooms), and that changes only in so long (s). */
+const LEAD = 0.4;
+const STEADY = 0.5;
 const WHEEL = 0.09;
 const TURN = 0.16;
 /** Further than this many widths of the picture away it is a jump, not a glide. */
@@ -173,6 +177,7 @@ export class Camera {
     const b = dy / (s * Math.sin(this.pitch));
     const x = a * c - b * n;
     const y = a * n + b * c;
+    this.follows = false;
     this.sx.set(this.sx.at + x);
     this.sy.set(this.sy.at + y);
     this.to.x += x;
@@ -221,8 +226,8 @@ export class Camera {
 
   // ----------------------------------------------------------------- the frames
 
-  /** On towards `v` for `dt` seconds; true: it is still on its way. `still`: there at once. */
-  step(v: View, dt: number, still = false): boolean {
+  /** On towards `v` for `dt` seconds; true: it is still on its way. `still`: there at once. `own`: one's icon, stepped already: while the view is of its room it comes after it. */
+  step(v: View, dt: number, still = false, own: Stride | null = null): boolean {
     const { to } = this;
     const glide = this.gait.step(v.x !== to.x || v.y !== to.y, dt);
     [to.x, to.y, to.zoom] = [v.x, v.y, v.zoom];
@@ -230,7 +235,7 @@ export class Camera {
     const away = Math.hypot(v.x - this.sx.at, v.y - this.sy.at) * pxPerRoom(Math.min(v.zoom, this.zoom), 0);
     const jump = this.fresh || still || away > JUMP * Math.max(this.w, this.h);
     if (jump) {
-      this.fresh = false;
+      this.fresh = this.follows = false;
       this.sx.set(v.x);
       this.sy.set(v.y);
       this.szoom.set(zoom);
@@ -241,8 +246,15 @@ export class Camera {
       }
     } else if (dt > 0) {
       const d = Math.min(0.1, dt);
-      this.sx.step(v.x, glide, d);
-      this.sy.step(v.y, glide, d);
+      if (own && own.roomX === v.x && own.roomY === v.y) {
+        this.after(this.leadX, this.sx, own.x, own.dx, own.toX, own.even, d);
+        this.after(this.leadY, this.sy, own.y, own.dy, own.toY, own.even, d);
+        this.follows = true;
+      } else {
+        this.follows = false;
+        this.sx.step(v.x, glide, d);
+        this.sy.step(v.y, glide, d);
+      }
       this.szoom.step(zoom, WHEEL, d);
       this.sz.step(this.lift * this.ground(v.x, v.y), glide * 2, d);
       this.syaw.step(this.yawTo, TURN, d);
@@ -253,6 +265,7 @@ export class Camera {
     const on = Math.max(Math.abs(v.x - this.sx.at), Math.abs(v.y - this.sy.at), Math.abs(this.lift * this.ground(v.x, v.y) - this.sz.at)) * s > 1
       || Math.abs(zoom - this.szoom.at) > 0.0008 || Math.abs(this.yawTo - this.syaw.at) > 0.0008 || Math.abs(this.tiltTo - this.stilt.at) > 0.0008;
     if (!on && !jump) {
+      this.follows = false;
       this.sx.set(v.x);
       this.sy.set(v.y);
       this.szoom.set(zoom);
@@ -261,6 +274,20 @@ export class Camera {
     }
     this.look();
     return on;
+  }
+
+  private follows = false;
+  private readonly leadX = new Spring(0);
+  private readonly leadY = new Spring(0);
+  /** The view after the icon at `at`, which has just moved by `by`: what is worked out is how far the icon is ahead. That stands still in a run, whatever the
+   *  icon does (or it would tremble on the screen); from a single step the view comes softly after. */
+  private after(lead: Spring, view: Spring, at: number, by: number, way: number, even: number, dt: number): void {
+    lead.at = at - by - view.at + (1 - even) * by;
+    if (!this.follows) lead.v = -view.v;
+    lead.step(even * LEAD * way, GLIDE + (STEADY - GLIDE) * even, dt);
+    const to = at - lead.at;
+    view.v = (to - view.at) / dt;
+    view.at = to;
   }
 
   private look(): void {

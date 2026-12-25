@@ -19,6 +19,7 @@ import { type Drawing, Labels, type Tag, Taken } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
 import { StairSigns } from './stair-signs';
+import { type Stride, WALK_MAX } from './stride';
 import { type SignsMore, Symbols } from './symbols';
 import { type World, SIDE, heightAt, roomOn } from './world';
 import { DIR_COUNT, EXIT_FLAG, type MapData } from '../../../src/map/model';
@@ -77,9 +78,6 @@ export function apart(all: { p: Seen; still: boolean }[], size: (d: number) => n
     return { d: p.d, x: p.x + dx * k, y: p.y + dy * k };
   });
 }
-/** Further than this, in rooms, a character does not walk: it is simply there. */
-const WALK_MAX = 7;
-const YOU = -1;
 
 type Rgb = readonly [number, number, number];
 const rgb = (c: number): Rgb => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
@@ -370,8 +368,12 @@ void main() {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
   }
 
+  /** Where one's own icon is. */
+  private get self(): { x: number; y: number } | undefined {
+    return this.you ? { x: this.you[0], y: this.you[1] } : undefined;
+  }
   /** The characters walk on; true while one does. Before the frame's drawing: `you` is where the lantern is. */
-  walk(scene: Scene, dt: number, lift = 1): boolean {
+  walk(scene: Scene, dt: number, lift: number, own: Stride): boolean {
     this.lift = lift;
     if (!this.world) return false;
     const { map } = this.world;
@@ -393,10 +395,8 @@ void main() {
       } else on = true;
       return w;
     };
-    if (this.valid(scene.room)) {
-      const w = go(YOU, scene.room);
-      this.you = [w.x, w.y, this.height(scene.room, w.x, w.y)];
-    } else this.you = null;
+    if (this.valid(scene.room)) this.you = [own.x, own.y, this.height(scene.room, own.x, own.y)];
+    else this.you = null;
     for (const m of scene.members) if (this.valid(m.room)) go(m.id, m.room);
     for (const [id, w] of this.walkers) if (w.seen !== this.turn) this.walkers.delete(id);
     return on;
@@ -406,14 +406,14 @@ void main() {
   feet(cam: Camera, scene: Scene): { x: number; y: number; z: number; size: number; color: number }[] {
     const out: { x: number; y: number; z: number; size: number; color: number }[] = [];
     const rooms = new Set<number>();
-    const add = (w: Walker | undefined, room: number, color: number): void => {
+    const add = (w: { x: number; y: number } | undefined, room: number, color: number): void => {
       if (!w || rooms.has(room)) return;
       rooms.add(room);
       const z = this.height(room, w.x, w.y);
       const p = cam.project(w.x, w.y, z);
       if (p) out.push({ x: w.x, y: w.y, z, size: tokenRoom(cam.scaleAt(p.d)), color });
     };
-    if (this.valid(scene.room)) add(this.walkers.get(YOU), scene.room, scene.color);
+    if (this.valid(scene.room)) add(this.self, scene.room, scene.color);
     for (const m of scene.members) if (this.valid(m.room)) add(this.walkers.get(m.id), m.room, m.color);
     return out;
   }
@@ -434,10 +434,12 @@ void main() {
     if (this.valid(scene.room) && this.you) {
       const c = rgb(scene.color);
       const [x, y] = this.you;
+      // (Around the room, not under the icon: it answers in the first picture, and the icon comes into it.)
+      const [rx, ry] = [map.x[scene.room]! + 0.5, map.y[scene.room]! + 0.5];
       const ring: number[] = [];
       for (let i = 0; i < 28; i++) {
         const a = (i / 28) * 2 * Math.PI;
-        const [u, v] = [x + 0.4 * Math.cos(a), y + 0.4 * Math.sin(a)];
+        const [u, v] = [rx + 0.4 * Math.cos(a), ry + 0.4 * Math.sin(a)];
         ring.push(u, v, this.height(scene.room, u, v) + LIFT);
       }
       ribbons.line(ring, this.look.ring ?? c, scene.located ? 0.9 : 0.4, 0.05, 1.8, false, true);
@@ -537,7 +539,7 @@ void main() {
     /** Where the tokens are drawn: middle and half the size, with the arrows round the player's own. */
     const taken: { x: number; y: number; r: number }[] = [];
     const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
-    const at = (room: number, w: Walker): NonNullable<ReturnType<typeof rooms.get>> => {
+    const at = (room: number, w: { x: number; y: number }): NonNullable<ReturnType<typeof rooms.get>> => {
       let q = rooms.get(room);
       if (!q) rooms.set(room, (q = { x: w.x, y: w.y, z: this.height(room, w.x, w.y), list: [], names: [], color: 0, you: false }));
       return q;
@@ -548,7 +550,7 @@ void main() {
       const hp = face && t?.hp && face.hp !== null && face.hp < 1 ? Math.max(0, face.hp) : -1;
       return { face, ring: (r << 16) | (g << 8) | b, hp, arc: hp < 0 || !t ? 0 : t.colors[vitalTone(hp)] };
     };
-    const self = this.walkers.get(YOU);
+    const { self } = this;
     if (self && this.valid(scene.room)) {
       const q = at(scene.room, self);
       q.you = true;

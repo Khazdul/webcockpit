@@ -1106,7 +1106,7 @@ void main() {
 
     const step = this.step;
     if (f.you) {
-      const [x, y] = [Math.floor(f.you[0]), Math.floor(f.you[1])];
+      const [x, y] = [o.map.x[f.scene.room!]!, o.map.y[f.scene.room!]!];
       if (x !== step.x || y !== step.y) this.step = { x, y, age: step.x < 1e8 ? 0 : step.age };
       else step.age += f.dt;
     }
