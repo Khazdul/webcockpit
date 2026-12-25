@@ -88,7 +88,7 @@ export interface World {
   atlas: Atlas;
   island: Int32Array;
   islands: Island[];
-  /** The ground's height in the middle of the room; rooms of another layer LAYER_STEP a layer above or below it. */
+  /** The ground's height in the middle of the room; rooms of another layer LAYER_STEP a layer above or below it (the board's). */
   floor: Float32Array;
   /** SIDE for N S E W, with NEXT. */
   side: Uint8Array;
