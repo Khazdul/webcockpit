@@ -46,8 +46,8 @@ export function boardLight(l: Readonly<Light>): Light {
   // Never straight from behind the eye, nor along the rows: walls each way need their shadows.
   const dir: [number, number, number] = [(d[0] / flat) * Math.cos(el), Math.max(-0.55, d[1] / flat) * Math.cos(el), Math.sin(el)];
   const n = Math.hypot(...dir);
-  // Fog scatters the day's light: it comes from all sides, and the board is no darker for it.
-  const pale = 0.3 * l.foggy * (1 - l.night);
+  // Fog and rain scatter the day's light: it comes from all sides, and day is told from night in any weather.
+  const pale = Math.max(0.3 * l.foggy, 0.15 * Math.min(1, l.wet / 0.7)) * (1 - l.night);
   const least = (a: Rgb, b: Rgb): [number, number, number] => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
   const times = (a: Rgb, k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
   return {

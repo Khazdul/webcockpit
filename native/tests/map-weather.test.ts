@@ -206,6 +206,10 @@ describe('the weather on the board', () => {
     expect(run({ weather: "'" }).wait(12)).toBe(Infinity);
     expect(run({ weather: "'", live: false }).wait(60)).toBe(Infinity);
   });
+  it('tells day from night in rain and storm', () => {
+    const sees = (o: object) => { const l = boardLight(sky(o)); return l.sun[1] * l.dir[2] + l.sky[1]; };
+    for (const weather of ["'", '"']) expect(sees({ weather })).toBeGreaterThan(1.25 * sees({ weather, sun: -1, day: 0 }));
+  });
   it('is no darker in fog by day than under a grey sky', () => {
     const all = (o: object) => { const l = boardLight(sky(o)); return l.sun[1] * l.dir[2] + l.sky[1]; };
     expect(all({ fog: '=' })).toBeGreaterThan(all({ weather: '~' }));

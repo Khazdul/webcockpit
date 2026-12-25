@@ -127,9 +127,11 @@ void main() {
   bool water = vB.w > 6.5 && vB.w < 10.5;
   if (uSky.y > 0.01) {
     // In the joints and along the edges, deepest in the corners.
-    vec2 e = min(vUv, 1.0 - vUv);
+    vec4 to = vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x);
+    if (water) to += 9.0 * step(vOver, vec4(-0.5)); // (None where water goes on.)
+    vec2 e = vec2(min(to.z, to.w), min(to.x, to.y));
     float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
-    float at = exp(-e.x / 0.075) + exp(-e.y / 0.075) + bevel;
+    float at = exp(-e.x / 0.075) + exp(-e.y / 0.075) + bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
     float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
     a = mix(a, SNOW, uSky.y * out_ * max(on, water ? 0.0 : 0.16));
   }
