@@ -85,7 +85,7 @@ void main() {
     vec2 out_ = vec2(cos(round_), sin(round_)), side = vec2(-out_.y, out_.x);
     float tall = high * (0.65 + 0.35 * fract(b * 0.618 + h.y)) * (flower || blooms && b == 0.0 ? 1.25 : 1.0);
     // It bends before the wind, tips most, and quivers.
-    float blows = gust(at) + uGust.z, own = dot(at, vec2(41.0, 29.0)) + b;
+    float blows = (gust(at) + uGust.z) * uSways.x, own = dot(at, vec2(41.0, 29.0)) + b;
     vec2 bend = out_ * (0.35 + 0.35 * h.y) + WAY * blows * (0.40 + 0.22 * sin(uGust.w * even(2.3 + h.x) + own)) + side * blows * 0.12 * sin(uGust.w * even(4.1 + 2.0 * h.z) + own * 1.7);
     float down = 1.0 / sqrt(1.0 + dot(bend, bend) * up * up);
     vec3 p = vec3(at + out_ * 0.022 * uGrass.z * h.z + bend * up * up * tall * down, g.r + up * tall * down);

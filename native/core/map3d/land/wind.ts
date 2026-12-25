@@ -12,6 +12,19 @@ const GOES = 1.7;
 /** The sway's clock begins anew after this, s; every pace in it is a whole number of turns in that time (`even`), so that nobody sees it. */
 const ROUND = 2 * Math.PI * 1000;
 
+/**
+ * How much all that grows sways, by the weather's wind (../light.ts): fog, fair, snow, clouds, rain, a storm. The one number a weather to
+ * change when it is too much or too little: it is to be seen by who looks for it (the owner, 25 December). 1: as it first was.
+ */
+const SWAYS = [[0.1, 0.45], [0.3, 0.5], [0.4, 0.5], [0.55, 0.48], [0.7, 0.42], [1, 0.42]] as const;
+/** So much of the leaves' own trembling where each is seen by itself (levels.ts `crowns`): there the same looks larger. */
+const SINGLE = 0.6;
+export const swaysAt = (now: number): number => {
+  const wind = Math.min(1, now);
+  const i = Math.max(1, SWAYS.findIndex(([w]) => w >= wind)), [[a, p], [b, q]] = [SWAYS[i - 1]!, SWAYS[i]!];
+  return p + (q - p) * Math.min(1, Math.max(0, (wind - a) / (b - a)));
+};
+
 /** Uneven and smooth, 0..1: lengths of time that share no beat. */
 const waves = (time: number): number => {
   const at = (every: number, k: number): number => {
@@ -39,6 +52,8 @@ export class Wind {
   gust = 0.5;
   /** The weather's wind, 0..1. */
   much = 0.3;
+  /** Whether leaves are seen one by one. */
+  single = false;
   private last = 0;
 
   /** To the time of this picture, s. */
@@ -52,13 +67,13 @@ export class Wind {
     this.sails = (this.sails + dt * (0.54 + 0.41 * wind)) % (2 * Math.PI);
     this.folds = (this.folds + dt * (3.2 + 4.2 * wind)) % (2 * Math.PI);
     this.gusts += dt * GOES * (0.7 + 0.8 * wind);
-    this.sway = (this.sway + dt * (0.6 + 1.1 * wind)) % ROUND;
+    this.sway = (this.sway + dt * (0.43 + 0.75 * wind)) % ROUND;
     this.gust = gustAt(time, wind);
   }
   /** For GUST_GLSL. */
   give(p: Program): Program {
     const m = this.much * this.much;
-    return p.set('uGust', this.gust * (0.48 + 2.9 * m), this.gusts, 0.52 + 0.9 * m, this.sway);
+    return p.set('uSways', swaysAt(this.much), this.single ? SINGLE : 1).set('uGust', this.gust * (0.48 + 2.9 * m), this.gusts, 0.52 + 0.9 * m, this.sway);
   }
 }
 
@@ -79,6 +94,7 @@ float gust(vec2 p) {
  * direction of its own, large ones slower; the crown's parts go after the stem, and its leaves tremble on top. With GUST_GLSL.
  */
 export const SWAY_GLSL = /* glsl */ `
+uniform vec2 uSways; // how much all sways, and how much of that single leaves tremble
 // (By tone, grow.ts: how far it bends for its height, and how its leaves tremble. Firs are stiff, willows soft, birches shimmer.)
 const vec2 GIVES[36] = vec2[36](
   vec2(0.90, 1.0), vec2(0.95, 1.1), vec2(0.60, 0.5), vec2(0.52, 0.45), vec2(1.40, 2.4), vec2(0.85, 0.9), vec2(1.05, 1.3), vec2(2.5, 1.0), vec2(2.5, 0.8), vec2(0.0), vec2(0.0),
@@ -102,8 +118,8 @@ vec3 swayed(vec2 foot, vec3 at, float high, int tone, bool crown, bool leaf) {
     float limb = now * even(pace * 2.1) + own + dot(at, vec3(5.3, 4.1, 3.7)), twig = now * even(pace * 3.3) + dot(at, vec3(-3.9, 6.1, 4.7));
     go += vec3(sin(limb) + 0.5 * sin(twig), 0.8 * cos(limb + 1.3) + 0.5 * sin(twig + 2.0), 0.6 * sin(limb + 2.4)) * 0.014 * at.z * min(gives.x, 1.6);
   }
-  if (leaf) go += (0.0035 + 0.0035 * sin(now * even(1.1 + odd.y) + dot(at, vec3(9.0, 7.0, 8.0)))) * gives.y / max(high, 0.4)
+  if (leaf) go += uSways.y * (0.0035 + 0.0035 * sin(now * even(1.1 + odd.y) + dot(at, vec3(9.0, 7.0, 8.0)))) * gives.y / max(high, 0.4)
     * sin(now * even(6.0 + 3.0 * odd.y) + dot(at, vec3(37.0, 23.0, 29.0)) + vec3(0.0, 2.1, 4.2));
-  return go * high * blows;
+  return go * high * blows * uSways.x;
 }
 `;
