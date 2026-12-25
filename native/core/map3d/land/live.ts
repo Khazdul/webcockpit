@@ -4,6 +4,7 @@
 // the land's own shaders). Only near by and in the picture; where it stands
 // still for a while it says when it wants to be drawn next.
 
+import { burning, gapes, perils } from './peril';
 import { UNSEEN_GLSL } from '../../fog/unseen';
 import { MOB_FLAGS } from '../../../../src/map/model';
 import { type GL, Floats, Mesh, Program } from '../gl';
@@ -58,7 +59,7 @@ uniform vec3 uSize; // of the picture; 1: the depth is uDepth's
 bool hidden() { return uSize.z > 0.5 && texture(uDepth, gl_FragCoord.xy / uSize.xy).r < gl_FragCoord.z; }
 `;
 
-const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY }
+const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY, EMBER }
 const PUFFS = 11;
 const PUFF_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -144,6 +145,13 @@ void main() {
       size = mix(0.055, 0.016, age);
       vInk = vec4(mix(vec3(3.4, 1.7, 0.45), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
+  } else if (what == ${Puff.EMBER} && n < 7.5) {
+    // Over lava: sparks that wander up and go out.
+    float pace = 0.10 + 0.08 * odd(n), age = fract(uTime * pace + odd(n + 3.0)), turn = floor(uTime * pace + odd(n + 3.0));
+    p.xy += (vec2(odd(n + 7.0 + turn), odd(n + 11.0 + turn)) - 0.5) * 0.7 + 0.05 * sin(uTime * 0.9 + vec2(0.0, 1.7) + n * 2.3) * age;
+    p.z += 0.62 * age - 0.05;
+    size = mix(0.030, 0.012, age);
+    vInk = vec4(mix(vec3(3.2, 1.3, 0.30), vec3(1.8, 0.35, 0.05), age) * smoothstep(0.0, 0.08, age) * (1.0 - age) * aJ.y, 0.0);
   } else if (what == ${Puff.SPRAY} && n < 7.5) {
     // The mist at a waterfall's foot: it wells up and out, and is gone.
     float age = fract(uTime * 0.16 + odd(n + 2.0));
@@ -376,7 +384,8 @@ export class Life {
       if (inRock(o.inside[r]!)) {
         const what = burns(map, r);
         const under = -1 - grown.cave[r]!; // (below 0: a cave)
-        if (what === 'fire') put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under);
+        if (burning(perils(o)[r]!)) put(this.spots, x, y, x + 0.5, y + 0.5, 0, Puff.EMBER, seed, under);
+        if (what === 'fire' && !gapes(perils(o)[r]!)) put(this.spots, x, y, x + FIRE_AT[0], y + FIRE_AT[1], 0, Puff.FIRE, seed, under);
         if (o.inside[r] === HALL) {
           const d = torchOn(o, r, seed);
           if (d >= 0) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.39 + (d < 2 ? torchAlong(o, r) : 0), y + 0.5 + DY[d]! * 0.39 + (d < 2 ? 0 : torchAlong(o, r)), 0.23, Puff.TORCH, chance(x, y, 90 + d), under);

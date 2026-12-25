@@ -4,6 +4,7 @@
 //
 // The rule of the map comes first: a room's middle and its ways out are free.
 
+import { gapes, perils } from '../peril';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
@@ -12,6 +13,7 @@ import { CAMP_AT, DX, DY, PIER_UP, burns, campAt, fordAt } from '../crossing';
 import { KIND, SHINE, kindOf, lookOf, shineOf, torchesOf } from '../rock';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
+import { LAY, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
@@ -197,6 +199,10 @@ export class Placing {
   /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
   private rock(r: number): void {
     const { map } = this.o;
+    // (Where one falls or burns nobody has put a bed; where the rock came down it lies.)
+    const mark = perils(this.o)[r]!;
+    if (gapes(mark)) return;
+    if (mark) return this.add('yard:rubble', map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 1, 1, YARDS[0]!, -this.grown.cave[r]! - 1, 0.4);
     const mobs = map.mobFlags[r]!;
     const said = useOf(map.names[r]!, mobs);
     // (What is called a room or a hole there is most often only that.)
@@ -619,6 +625,7 @@ export class Placing {
       return [x + 0.5 + QUARTER[i]![0] * 0.345, y + 0.5 + QUARTER[i]![1] * 0.345, i * (Math.PI / 2)];
     };
     const v = chance(x, y, 150);
+    const lay = grown.lay[(y - o.y0) * o.w + x - o.x0]!;
     const set = (what: Yard, p: [number, number, number] | null, shade = 0.12, sk = skin): void => {
       if (!p) return;
       this.add(`yard:${what}`, p[0], p[1], p[2], 1, 1, sk, 0, seed);
@@ -668,7 +675,9 @@ export class Placing {
       const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench'];
       set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
     } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
-    else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12) set('bales', any(6), 0.14);
+    else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12 && !tilled(lay)) set('bales', any(6), 0.14);
+    else if (tilled(lay) === LAY.WHEAT && v < 0.22) set('bales', any(6), 0.14);
+    else if (tilled(lay) && tilled(lay) !== LAY.ORCHARD && tilled(lay) !== LAY.VINES && v > 0.9) set('scarecrow', any(6), 0.06);
   }
 
   /** A bridge, a pier or a ferry, over the water. */

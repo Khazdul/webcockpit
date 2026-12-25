@@ -77,8 +77,8 @@ export const FIRE_AT = [0.72, 0.7] as const;
 export const TORCH_AT = [0.37, 0.22] as const;
 export const torchSpot = (d: number): [number, number] => [0.5 + DX[d]! * TORCH_AT[0] + (d < 2 ? TORCH_AT[1] : 0), 0.5 + DY[d]! * TORCH_AT[0] + (d < 2 ? 0 : TORCH_AT[1])];
 
-/** Tones (grow.ts) of the rock round a cave: ROUGH, HEWN and PILLAR + its look. */
-export const ROCKS = { ROUGH: 64, HEWN: 128, PILLAR: 160 } as const;
+/** Tones (grow.ts) of the rock round a cave: ROUGH, HEWN and PILLAR + its look; + HOT in the light of lava. */
+export const ROCKS = { ROUGH: 64, HEWN: 128, PILLAR: 160, HOT: 256 } as const;
 export const isTunnel = (o: World, r: number): boolean => o.map.terrain[r] !== T.CAVERN;
 
 const n3 = (c: Rgb): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;

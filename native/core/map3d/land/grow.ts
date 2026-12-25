@@ -10,8 +10,9 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
-import { LAY, REEDS, layOf } from './lay';
+import { LAY, REEDS, ROWS, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
+import { burning, gapes, perils, stirring } from './peril';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
@@ -252,7 +253,7 @@ export class Grown {
     const c = j * o.w + i;
     const r = o.room[c]!;
     const [x, y] = [o.x0 + i, o.y0 + j];
-    if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
+    if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
@@ -363,6 +364,7 @@ export class Grown {
     const far = o.dist[c]!;
     if (r < 0 && far > 17) return;
     this.reeds(c, r, x, y);
+    if (r >= 0 && tilled(this.lay[c]!)) return this.crops(r, x, y, this.lay[c]!);
     // Elves live among trees: birches and beeches stand round what they have built.
     const grove = r < 0 && far < 3 && t === T.FIELD && /^(elves|galadhrim)$/.test(folkOf(o.atlas, o.atlas.near[c]!));
     let trees = 0;
@@ -448,6 +450,22 @@ export class Grown {
     }
   }
 
+  /** Vines on their rows, fruit trees in lines. (Corn, furrows and cabbages are painted: dusk/paint.ts.) */
+  private crops(r: number, x: number, y: number, lay: number): void {
+    const [vines, orchard] = [tilled(lay) === LAY.VINES, tilled(lay) === LAY.ORCHARD];
+    if (!vines && !orchard) return;
+    const n = vines ? 5 : 2;
+    for (let i = 0; i < ROWS; i++) for (let k = 0; k < n; k++) {
+      if (orchard && i === 1) continue;
+      const [a, b] = [(i + 0.5) / ROWS, (k + 0.5) / n];
+      const [u, v] = lay & LAY.ALONG ? [a, b] : [b, a];
+      if (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.19 || !this.open(r, u, v, vines ? 0.02 : 0.06) || !this.dry(x + u, y + v)) continue;
+      const q = chance(x, y, 230 + i * 8 + k) * 0.99;
+      const s = vines ? 0.075 + 0.015 * q : 0.25 + 0.05 * q;
+      if (vines) this.add('bush', x + u, y + v, q * 6.28, s * 1.25, s * 1.25, s * 1.7, TONE.bush + 0.35 * q);
+      else this.add('oak', x + u, y + v, q * 6.28, s * 1.05, s * 1.05, s, (q > 0.8 ? TONE.beech : TONE.oak) + 0.5 * q);
+    }
+  }
   /** Reeds in a marsh, thick at its rim, and some along a still shore that is told to have them. */
   private reeds(c: number, r: number, x: number, y: number): void {
     const { o } = this;
@@ -557,14 +575,19 @@ export class Grown {
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
       const h = high * (0.92 + 0.16 * v);
+      const [mine, its] = [perils(o)[r]!, to < 0 ? 0 : perils(o)[to]!];
+      // (The light of lava lies on the walls round it.)
+      const lit = burning(mine) || burning(its) ? tone + ROCKS.HOT : tone;
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
       if (open === SIDE.WALL) {
-        this.add(kind, mx, my, turn, 1 + wide, wide, h, tone + v, group);
+        this.add(kind, mx, my, turn, 1 + wide, wide, h, lit + v, group);
         continue;
       }
+      // (Nothing stands between a bridge and what it goes over.)
+      if (gapes(mine) && gapes(its)) continue;
       // An opening, 0.36 wide, with or without a door.
-      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
+      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, lit + v, group);
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
   }

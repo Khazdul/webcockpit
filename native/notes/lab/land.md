@@ -131,3 +131,10 @@ painting. A marsh (by name, or shallow water in a land of marshes that does not 
 of it, moss, sedge and black mud between; peat colours the water, never so grey as the greyed land. Reeds are a kind of `grow.ts`: 5 to 8 clumps
 a room at its rim, two along other shores whose text has reeds, none under 24 px a room; they sway. Not made: dead stumps, and more
 valley mist (a marsh is water in every cell, and so has already the most there is). Picture: land/59.
+
+## Tilled land (list, 8)
+
+Also `lay.ts`: a field is tilled only when its words say so (wheat, turnips, pipe-weed, cultivated, vineyard ...) or when it lies within two
+rooms of a farm in a farmed land, and then by blocks; most of the map's "fields" are grass and stay so. Fields that hang together have
+one crop and rows one way (three a room, painted: no cost a picture); vines and fruit trees stand on their rows and keep out of the ways. Corn is
+always gold: the map has no seasons. A scarecrow or shocks now and then. Picture: land/60.

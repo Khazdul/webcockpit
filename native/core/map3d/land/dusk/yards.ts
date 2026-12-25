@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'talan', 'talanRail', 'talanEdge', 'gangway'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble', 'talan', 'talanRail', 'talanEdge', 'gangway'] as const;
 export type Yard = (typeof YARD)[number];
 /** Half as wide as a floor among the crowns is, and its eight corners. */
 export const TALAN = 0.44;
@@ -92,6 +92,13 @@ export function yardModel(what: Yard, fine: boolean): Model {
         for (const s of [-1, 1]) k.box(0.165, 0.225, s * 0.055 - 0.017, s * 0.055 + 0.017, -0.06, 0.125, M.ROCK, 'b');
         k.box(0.13, 0.235, -0.088, 0.088, 0.125, 0.158, M.ROCK).quad([0.19, -0.04, -0.02], [0.19, 0.04, -0.02], [0.19, 0.04, 0.126], [0.19, -0.04, 0.126], M.DARK);
       } else k.beam([-0.25, 0.02, -0.05], [-0.262, 0.02, 0.15], 0.05, M.ROCK, 5);
+      break;
+    }
+    case 'rubble': {
+      // The roof has come down: broken rock over all of the floor, beams in it.
+      const n = fine ? 16 : 7;
+      for (let i = 0; i < n; i++) { const [a, q] = [i * 2.4, 0.33 * Math.sqrt((i + 0.5) / n)]; const s = (fine ? 0.07 : 0.1) * (1.3 - q * 1.6) + 0.035 * next(); k.lump([Math.cos(a) * q, Math.sin(a) * q, 0.16 * (1 - q * 2.4) + 0.02], [s * 1.2, s, s * 0.85], 0, 0.24, i * 3 + 1, M.ROCK, 1); }
+      for (const [x, y, u, w, z] of [[-0.32, -0.12, 0.2, 0.1, 0.3], [0.3, -0.24, -0.06, 0.12, 0.26], [-0.1, 0.33, 0.14, -0.05, 0.28]] as const) k.beam([x, y, -0.02], [u, w, z], 0.045, M.BEAM, 4);
       break;
     }
     case 'stones':
@@ -283,6 +290,13 @@ export function yardModel(what: Yard, fine: boolean): Model {
       break;
     case 'logs': for (let i = 0; i < 9; i++) { const row = i < 4 ? 0 : i < 7 ? 1 : 2; const c = (i - [0, 4, 7][row]!) * 0.046 + row * 0.023 - 0.07; k.beam([c, -0.075, 0.022 + row * 0.04], [c, 0.075, 0.022 + row * 0.04], 0.032, M.BARK, 6); } break;
     case 'bales': k.put(0, 0, 0, 0.2, () => { k.lathe(-0.03, 0, [[0.085, -0.02], [0.105, 0.04], [0.095, 0.1], [0.07, 0.15], [0.03, 0.215], [0, 0.23]], 11, M.HAY, 0.2).beam([-0.03, 0, 0.2], [-0.025, 0.004, 0.27], 0.008); k.box(0.085, 0.16, -0.06, 0.05, -0.02, 0.055, M.HAY, 'b'); }); break;
+    case 'scarecrow':
+      k.beam([0, 0, -0.05], [0, 0, 0.3], 0.013).beam([-0.1, 0, 0.215], [0.1, 0.01, 0.225], 0.011);
+      // A coat over the sticks, straw at the cuffs, and a hat.
+      k.lathe(0, 0, [[0.052, 0.09], [0.034, 0.2], [0.012, 0.245]], 7, M.CLOTH, 0.4);
+      for (const s of [-1, 1]) k.box(Math.min(s * 0.02, s * 0.085), Math.max(s * 0.02, s * 0.085), -0.014, 0.02, 0.185, 0.24, M.CLOTH, '').lump([s * 0.1, 0.004, 0.215], [0.02, 0.014, 0.016], 0, 0.3, 5 + s, M.HAY);
+      k.lump([0, 0, 0.278], [0.028, 0.027, 0.032], 1, 0.06, 3, M.HAY).lathe(0, 0, [[0.055, 0.294], [0.026, 0.302], [0.018, 0.34], [0, 0.345]], 9, M.BARK, 0.3);
+      break;
     case 'flowers':
       // A bed with a kerb of stone all round, dark earth, and flowers in rows, each a tuft with its bloom.
       // (Its sides slope, so that the sky reaches them.)
