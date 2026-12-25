@@ -85,3 +85,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 06:00 Watch: nine at work, land waits for a number, load 4, 4.0 GB free, on mains. The speed track has written its notes (cde729ac).
 - 06:05 Last round over the three done; a way into a death trap gets a red arrow of its own shape (place), Parchment's missing exits (parchment). The keys' late answer mended (7f02529d), under test by the reader. Picture for the harbour question ready.
 - 06:18 Noon mended (the map went dark for 2.5 s once a MUME day): 30 days stepped, at most 5 degrees a second. Red arrows into death traps, names off signs, Board's snow, Parchment's trails and exits, birds and small life: all merged.
+- 06:21 Last round, the Landscape in use: heavy rain's own lightning (already mended by sky), flets upstairs and the roof's black moment (art-a), the sun's steps (art-c). Sky and place finished.
