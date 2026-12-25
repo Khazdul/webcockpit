@@ -43,7 +43,7 @@ use textpane::TextPane;
 use std::{
     num::NonZeroU32,
     collections::{HashMap, HashSet},
-    sync::mpsc::channel,
+    sync::{atomic::Ordering::Relaxed, mpsc::channel},
     time::{Duration, Instant},
 };
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -236,6 +236,8 @@ struct App {
     /// The weather's last picture: drawn next, or drawn and not yet wanted by the screen.
     sky_new: bool,
     sky_awaited: bool,
+    /// The windows that will say when the map's picture in them is on the screen (map::SHOWN).
+    map_awaited: HashSet<WindowId>,
     macros: HashSet<String>,
     clipboard: Option<Clipboard>,
     quit: bool,
@@ -572,6 +574,15 @@ impl App {
         }
     }
 
+    /// Only to say that the map's picture is on the screen there.
+    fn map_shown_in(&mut self, id: WindowId) -> bool {
+        let due = self.map_awaited.remove(&id);
+        if due && !self.unseen {
+            map::SHOWN.store(true, Relaxed);
+        }
+        due
+    }
+
     fn copy(&self, t: String, primary: bool) {
         if self.playing {
             println!("copied {t:?}"); // a check leaves the clipboard alone
@@ -792,7 +803,9 @@ impl App {
         }
         // The weather gets no further than the screen asks for: a window that nobody sees has none.
         let sky = std::mem::take(&mut self.sky_new);
-        if sky {
+        // Nor does what moves by itself on the map.
+        let map = std::mem::take(&mut win.gfx.map_drawn) && !map::SHOWN.load(Relaxed);
+        if sky || map {
             win.window.pre_present_notify();
         }
         win.surface.swap().expect("swap");
@@ -814,6 +827,12 @@ impl App {
             win.window.request_redraw();
             self.sky_awaited = true;
         }
+        if map && self.playing {
+            map::SHOWN.store(true, Relaxed);
+        } else if map {
+            win.window.request_redraw();
+            self.map_awaited.insert(win.window.id());
+        }
         for (id, own) in self.own.values_mut() {
             own.surface.make_current().expect("make current");
             let grid = own.grid();
@@ -824,8 +843,18 @@ impl App {
                 own.picture(&format!("{path}.{id}"));
             }
             // A check's windows are never shown: they would come up where somebody works.
-            if !self.playing {
-                own.surface.swap().expect("swap");
+            let map = std::mem::take(&mut own.gfx.map_drawn) && !map::SHOWN.load(Relaxed);
+            if self.playing {
+                map::SHOWN.fetch_or(map, Relaxed);
+                continue;
+            }
+            if map {
+                own.window.pre_present_notify();
+            }
+            own.surface.swap().expect("swap");
+            if map {
+                own.window.request_redraw();
+                self.map_awaited.insert(own.window.id());
             }
         }
         for (e, w, _) in self.editors.values_mut() {
@@ -1946,8 +1975,12 @@ impl ApplicationHandler<AppEvent> for App {
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
                 }
-                if std::mem::take(&mut self.sky_awaited) {
+                let map = self.map_shown_in(id);
+                let sky = std::mem::take(&mut self.sky_awaited);
+                if sky {
                     let _ = self.to_sky.send(sky::SkyIn::Shown);
+                }
+                if sky || map {
                     return; // it only says that the last picture is on the screen
                 }
                 self.draw();
@@ -2199,6 +2232,7 @@ fn main() {
         to_sky: to_sky.clone(),
         sky_new: false,
         sky_awaited: false,
+        map_awaited: HashSet::new(),
         macros: HashSet::new(),
         clipboard: None,
         quit: false,

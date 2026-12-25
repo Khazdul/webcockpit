@@ -45,6 +45,8 @@ export interface StyledHost {
   now(): number;
   /** The computer is on mains (without it: yes). */
   mains?(): boolean;
+  /** The last picture has been on the screen: false while nobody sees the map, and then nothing is drawn for what only moves by itself. */
+  shown?(): boolean;
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
@@ -68,6 +70,8 @@ const WORK_MS = 3;
 const PAUSE_MS = 2;
 /** How long the one goes over into the other, ms. */
 const FADE_MS = 320;
+/** So often a map that nobody sees asks whether somebody does, ms. */
+const UNSEEN = 250;
 
 export class StyledRenderer implements Renderer {
   private readonly flat: OverMap;
@@ -384,6 +388,7 @@ export class StyledRenderer implements Renderer {
     this.last = now;
     this.flat.setTies(this.ties, view.layer);
     this.flat.still = this.still;
+    this.flat.over = this.over;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -461,6 +466,11 @@ export class StyledRenderer implements Renderer {
     if (now - this.mainsAt > 5000) [this.onMains, this.mainsAt] = [this.h.mains?.() ?? true, now];
     return this.onMains;
   }
+  /** What moves by itself wants its next picture: only if the last one was seen. */
+  private readonly again = (): void => {
+    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, UNSEEN);
+    else this.ask();
+  };
   private onMains = true;
   private mainsAt = -Infinity;
   private draw(view: View): void {
@@ -540,7 +550,7 @@ export class StyledRenderer implements Renderer {
     else {
       // (When the hand has rested a moment: the picture with all its dots.)
       const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
-      if (Number.isFinite(wait)) this.timer = setTimeout(this.ask, wait);
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, wait);
     }
   }
 

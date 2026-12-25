@@ -1,0 +1,299 @@
+// What the flat map says more clearly than its tiles do: a hidden door is
+// violet, and where the ground is dark (Shimrod's caves) its doors, its walls
+// and its ways up and down have a pale mark, as large as they are. Then the
+// room under the mouse in a thin frame, and from afar a ring round the player
+// and a dot for each of the group. And the lines' dark rim over snow and sand.
+//
+// How dark the ground is the card reads from the tiles themselves, so it holds
+// for every tileset and season; nothing is worked out for a picture.
+
+import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData, TERRAIN_ROAD } from '../../../src/map/model';
+import { roadIndex } from '../../../src/map/render/rooms';
+import { L128 } from '../../../src/map/render/textures';
+import type { View } from '../../../src/map/view';
+import { type GL, type Shader, programSteps } from './field';
+import { type Grid, gridOf, whole } from './light-grid';
+
+export const VIOLET: readonly [number, number, number] = [0.78, 0.55, 1];
+const PALE: readonly [number, number, number] = [0.93, 0.86, 0.72];
+
+export const KIND = { BAR: 0, ARROW: 1, RING: 2, DOT: 3, FRAME: 4 } as const;
+/** Numbers a mark: its room (x, y, z); where in it; kind; how it is turned; colour and strength; from how many CSS px a room; 1: only on a dark floor, 2: only where it is all but black. */
+export const EACH = 13;
+
+const D = [[0.5, 1], [0.5, 0], [1, 0.5], [0, 0.5]] as const;
+/** Indoors, tunnel, cavern: the tiles whose doors and stairs are lost in the dark. Out of doors the tiles are left as MMapper's users know them. */
+const ROOFED: ReadonlySet<number> = new Set([1, 13, 14]);
+/**
+ * Has a door a name, from either side? 966 of the map's 2587 hidden doors have none: the shops'
+ * of Tharbad and their like. They are violet too, but fainter: there is nothing to say to them.
+ */
+export function isNamed(map: MapData, slot: number): boolean {
+  if (map.doorNames.get(slot)) return true;
+  const back = (slot % DIR_COUNT) ^ 1;
+  for (let k = map.outStart[slot]!; k < map.outStart[slot + 1]!; k++) if (map.doorNames.get(map.outTo[k]! * DIR_COUNT + back)) return true;
+  return false;
+}
+/** The marks of a layer. */
+export function marksOf(map: MapData, z: number): Float32Array {
+  const out: number[] = [];
+  for (let r = 0; r < map.roomCount; r++) {
+    if (map.z[r] !== z) continue;
+    const dim = ROOFED.has(map.terrain[r]!) ? 1 : 2;
+    const put = (x: number, y: number, kind: number, turn: number, c: readonly number[], a: number, from: number, dark: number): void => void out.push(map.x[r]!, map.y[r]!, z, x, y, kind, turn, c[0]!, c[1]!, c[2]!, a, from, dark);
+    for (let d = 0; d < 6; d++) {
+      const slot = r * DIR_COUNT + d;
+      const f = map.exitFlags[slot]!;
+      const door = (f & EXIT_FLAG.DOOR) !== 0;
+      const hidden = door && (map.doorFlags[slot]! & DOOR_FLAG.HIDDEN) !== 0;
+      const much = hidden && !isNamed(map, slot) ? 0.6 : 1;
+      if (d < 4) {
+        const [x, y] = D[d]!;
+        const side = d < 2 ? 0 : 1;
+        if (hidden) put(x, y, KIND.BAR, side, VIOLET, much, 14, 0);
+        else if (door) put(x, y, KIND.BAR, side, PALE, 0.85, 14, dim);
+        // (Its walls: a hair within them, longer than a door.)
+        if (!(f & EXIT_FLAG.EXIT)) put(x, y, KIND.BAR, side + 2, PALE, 0.36, 18, dim);
+      } else if (f & EXIT_FLAG.EXIT) {
+        const up = d === 4;
+        const [x, y] = up ? [0.5, 0.8] : [0.5, 0.2];
+        put(x, y, KIND.ARROW, up ? 1 : -1, hidden ? VIOLET : PALE, Math.max(much, 0.7), 14, hidden ? 0 : dim);
+      }
+    }
+  }
+  return new Float32Array(out);
+}
+
+const HEAD = /* glsl */ `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform vec4 uView;
+uniform highp sampler2D uGrid;  // which tile lies there, and one more; 0: none
+uniform sampler2DArray uTiles;
+uniform vec4 uBox;
+// How light the tile of a square is, 0..1 as the eye has it; -1: there is none.
+float light(vec2 at) {
+  ivec2 c = ivec2(floor(at - uBox.xy));
+  if (c.x < 0 || c.y < 0 || c.x >= int(uBox.z) || c.y >= int(uBox.w)) return -1.0;
+  float t = floor(texelFetch(uGrid, c, 0).r * 255.0 + 0.5);
+  if (t < 0.5) return -1.0;
+  return dot(textureLod(uTiles, vec3(0.5, 0.5, t - 1.0), 12.0).rgb, vec3(0.3, 0.59, 0.11));
+}
+`;
+const VS = `${HEAD}
+layout(location = 0) in vec3 aRoom;
+layout(location = 1) in vec2 aIn;
+layout(location = 2) in vec2 aKind;
+layout(location = 3) in vec4 aColor;
+layout(location = 4) in vec2 aWhen;
+uniform vec3 uPx; // the canvas, CSS px, and px a room
+out vec2 vP;
+flat out vec2 vKind;
+flat out vec4 vColor;
+void main() {
+  float a = aColor.a * (aWhen.x > 0.0 ? smoothstep(aWhen.x, aWhen.x * 1.35, uPx.z) : 1.0);
+  if (a > 0.0 && aWhen.y > 0.5) a *= aWhen.y < 1.5 ? 1.0 - smoothstep(0.285, 0.33, light(aRoom.xy + 0.5)) : 1.0 - smoothstep(0.15, 0.2, light(aRoom.xy + 0.5));
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (a < 0.02) return;
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  float reach = aKind.x < 0.5 ? (aKind.y > 1.5 ? uPx.z * 0.5 + 1.0 : uPx.z * 0.18 + 5.0) : aKind.x < 1.5 ? uPx.z * 0.11 + 6.0 : aKind.x < 3.5 ? uPx.z * 0.5 + 18.0 : uPx.z * 0.5 + 4.0;
+  vP = c * reach;
+  vec4 p = vec4((aRoom.xy + aIn - uView.xy) * uView.zw, 0.0, 60.0 - 7.0 * aRoom.z);
+  p.xy += vP * 2.0 / uPx.xy * p.w;
+  gl_Position = p;
+  vKind = aKind;
+  vColor = vec4(aColor.rgb, a);
+}`;
+const FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vP;
+flat in vec2 vKind;
+flat in vec4 vColor;
+uniform vec3 uPx;
+out vec4 o;
+float box(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float tri(vec2 p, float h) { p.x = abs(p.x); return max(-p.y - h * 0.62, dot(p - vec2(0.0, h * 0.75), normalize(vec2(1.37, 1.0)))); }
+void main() {
+  float s = uPx.z, d, rim = 1.3, dark = 0.7;
+  if (vKind.x < 0.5) {
+    vec2 p = mod(vKind.y, 2.0) > 0.5 ? vP.yx : vP;
+    bool wall = vKind.y > 1.5;
+    vec2 h = wall ? vec2(s * 0.5, 0.45) : vec2(s * 0.16, clamp(s * 0.03, 1.0, 3.0));
+    d = box(p, h, h.y);
+    if (wall) { rim = 0.01; dark = 0.0; }
+  } else if (vKind.x < 1.5) {
+    d = tri(vec2(vP.x, vP.y * vKind.y), clamp(s * 0.1, 3.0, 9.0));
+  } else if (vKind.x < 2.5) {
+    d = abs(length(vP) - max(8.0, s * 0.72)) - 1.0;
+  } else if (vKind.x < 3.5) {
+    d = length(vP) - max(4.2, s * 0.3);
+  } else {
+    d = abs(box(vP, vec2(s * 0.5 + 0.5), 2.0)) - 0.65;
+    rim = 1.0;
+    dark = 0.55;
+  }
+  float in1 = 1.0 - smoothstep(-0.5, 0.5, d);
+  float out1 = (1.0 - smoothstep(rim - 0.5, rim + 0.7, d)) * dark * (1.0 - in1);
+  float a = in1 + out1;
+  if (a < 0.004) discard;
+  o = vec4((vColor.rgb * in1 + vec3(0.02) * out1) / a, a * vColor.a);
+}`;
+const RIM_VS = `${HEAD}
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 aColor;
+uniform vec3 uPx;
+uniform vec2 uOff; // CSS px
+out vec2 vAt;
+out float vA;
+void main() {
+  vec4 p = vec4((aPos.xy - uView.xy) * uView.zw, 0.0, 60.0 - 7.0 * aPos.z);
+  p.xy += uOff * 2.0 / uPx.xy * p.w;
+  gl_Position = p;
+  vAt = aPos.xy;
+  vA = aColor.a;
+}`;
+const RIM_FS = `${HEAD}
+in vec2 vAt;
+in float vA;
+uniform vec4 uInk; // the rim's colour; 1: under white lines, 0: under dark ones
+out vec4 o;
+void main() {
+  float l = light(vAt);
+  if (l < 0.0) discard;
+  float a = uInk.a > 0.5 ? smoothstep(0.36, 0.62, l) * 0.5 : (1.0 - smoothstep(0.16, 0.32, l)) * 0.5;
+  o = vec4(uInk.rgb, a * vA);
+}`;
+
+const LAYOUT = [3, 2, 2, 4, 2] as const;
+interface Mesh {
+  vao: WebGLVertexArrayObject;
+  vbo: WebGLBuffer;
+  n: number;
+}
+interface Made {
+  gl: GL;
+  marks: Shader;
+  rims: Shader;
+  tex: WebGLTexture;
+  still: Mesh;
+  live: Mesh;
+}
+/** One mark of this moment. */
+export type Mark = readonly [x: number, y: number, z: number, inX: number, inY: number, kind: number, turn: number, r: number, g: number, b: number, a: number, from: number, dark: number];
+
+export class Marks {
+  private map: MapData | null = null;
+  private grid: Grid | null = null;
+  private floor = NaN;
+  private made: Made | null = null;
+
+  setMap(map: MapData | null): void {
+    this.map = map;
+    this.grid = map && gridOf(map);
+    this.floor = NaN;
+  }
+  private make(gl: GL): Made {
+    if (this.made) return this.made;
+    const mesh = (): Mesh => {
+      const m = { vao: gl.createVertexArray()!, vbo: gl.createBuffer()!, n: 0 };
+      gl.bindVertexArray(m.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+      let at = 0;
+      LAYOUT.forEach((n, i) => {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, n, gl.FLOAT, false, EACH * 4, at * 4);
+        gl.vertexAttribDivisor(i, 1);
+        at += n;
+      });
+      gl.bindVertexArray(null);
+      return m;
+    };
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    const names = ['uView', 'uGrid', 'uTiles', 'uBox', 'uPx'];
+    return (this.made = { gl, marks: whole(programSteps(gl, VS, FS, names)), rims: whole(programSteps(gl, RIM_VS, RIM_FS, [...names, 'uOff', 'uInk'])), tex, still: mesh(), live: mesh() });
+  }
+  /** The layer in view, on the card. */
+  private lay(gl: GL, z: number): void {
+    if (z === this.floor) return;
+    const [m, g, made] = [this.map!, this.grid!, this.made!];
+    this.floor = z;
+    const tiles = new Uint8Array(g.w * g.h);
+    for (let r = 0; r < m.roomCount; r++) {
+      const [x, y] = [m.x[r]! - g.x, m.y[r]! - g.y];
+      if (m.z[r] === z && x < g.w && y < g.h) tiles[y * g.w + x] = 1 + (m.terrain[r] === TERRAIN_ROAD ? L128.road(roadIndex(m, r)) : L128.terrain(m.terrain[r]!));
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, made.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, g.w, g.h, 0, gl.RED, gl.UNSIGNED_BYTE, tiles);
+    this.put(gl, made.still, marksOf(m, z), gl.STATIC_DRAW);
+  }
+  private put(gl: GL, m: Mesh, data: Float32Array, how: number): void {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data, how);
+    m.n = data.length / EACH;
+  }
+  private use(gl: GL, p: Shader, view: View, kx: number, ky: number, w: number, h: number, tiles: WebGLTexture): void {
+    const g = this.grid!;
+    gl.useProgram(p.p);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.made!.tex);
+    gl.uniform1i(p.u.uGrid!, 0);
+    gl.uniform1i(p.u.uTiles!, 1);
+    gl.uniform4f(p.u.uView!, view.x, view.y, kx, ky);
+    gl.uniform4f(p.u.uBox!, g.x, g.y, g.w, g.h);
+    gl.uniform3f(p.u.uPx!, w, h, (kx * w) / 2 / (60 - 7 * view.layer));
+  }
+  /** What the map itself has, over its rooms and lines. */
+  still(gl: GL, view: View, kx: number, ky: number, w: number, h: number, tiles: WebGLTexture): void {
+    if (!this.map) return;
+    const { marks, still } = this.make(gl);
+    this.lay(gl, view.layer);
+    if (!still.n) return;
+    this.use(gl, marks, view, kx, ky, w, h, tiles);
+    gl.bindVertexArray(still.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, still.n);
+    gl.bindVertexArray(null);
+  }
+  /** What is so just now. */
+  live(gl: GL, view: View, w: number, h: number, tiles: WebGLTexture, list: readonly Mark[]): void {
+    if (!this.map || !list.length) return;
+    const { marks, live } = this.make(gl);
+    this.lay(gl, view.layer);
+    this.put(gl, live, new Float32Array(list.flat()), gl.DYNAMIC_DRAW);
+    this.use(gl, marks, view, (5280 * view.zoom) / w, (5280 * view.zoom) / h, w, h, tiles);
+    gl.bindVertexArray(live.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, live.n);
+    gl.bindVertexArray(null);
+  }
+  /** The rim of the lines that are drawn after this, where the ground is as light as they are (or as dark). */
+  rims(gl: GL, view: View, kx: number, ky: number, w: number, h: number, tiles: WebGLTexture, lines: { vao: WebGLVertexArrayObject; count: number }, darkLines: boolean): void {
+    if (!this.map || !lines.count) return;
+    const { rims: p } = this.make(gl);
+    this.lay(gl, view.layer);
+    this.use(gl, p, view, kx, ky, w, h, tiles);
+    gl.uniform4f(p.u.uInk!, ...(darkLines ? [0.95, 0.94, 0.9, 0] : [0.05, 0.07, 0.1, 1]) as [number, number, number, number]);
+    gl.bindVertexArray(lines.vao);
+    for (const [x, y] of [[0, 1], [0.87, -0.5], [-0.87, -0.5]] as const) {
+      gl.uniform2f(p.u.uOff!, x, y);
+      gl.drawArrays(gl.TRIANGLES, 0, lines.count);
+    }
+    gl.bindVertexArray(null);
+  }
+  dispose(): void {
+    if (!this.made) return;
+    const { gl, marks, rims, tex, still, live } = this.made;
+    for (const p of [marks, rims]) gl.deleteProgram(p.p);
+    gl.deleteTexture(tex);
+    for (const m of [still, live]) {
+      gl.deleteVertexArray(m.vao);
+      gl.deleteBuffer(m.vbo);
+    }
+    this.made = null;
+  }
+}

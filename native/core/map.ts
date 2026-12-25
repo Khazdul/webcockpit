@@ -118,6 +118,7 @@ const core = new MapWorkerCore({
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
       mains: () => host.onMains(),
+      shown: () => host.mapShown(),
       failed: (why) => post({ t: 'fell', why }),
     });
     styled.setSky(sky);

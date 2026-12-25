@@ -19,6 +19,9 @@ import type { MapData } from '../../src/map/model';
 import type { Scene, SceneFound } from '../../src/map/scene';
 import { type View, pxPerRoom } from '../../src/map/view';
 import { FlatMap } from './map-render/flat';
+import { KIND, type Mark } from './map-render/marks';
+import { badgesOf } from './map3d/badges';
+import { Symbols } from './map3d/symbols';
 import { FOUND_INK, signSvg } from './ui/pins';
 
 type GL = WebGL2RenderingContext;
@@ -275,7 +278,9 @@ const SIGN = 128;
 export class OverMap extends FlatMap {
   private readonly g: GL;
   private rooms: MapData | null = null;
-  private own: Pick<Scene, 'route' | 'pins' | 'found' | 'kept' | 'spot' | 'room'> = { room: null };
+  private own: Pick<Scene, 'route' | 'pins' | 'found' | 'kept' | 'spot' | 'room'> & Partial<Pick<Scene, 'members' | 'color'>> = { room: null };
+  /** The room the mouse rests on; -1: none. */
+  over = -1;
   private line: Prog | null = null;
   private sign: Prog | null = null;
   private ring: Prog | null = null;
@@ -315,6 +320,7 @@ export class OverMap extends FlatMap {
     for (const m of this.marks) if (m) g.deleteBuffer(m.vbo);
     for (const v of [this.vao, this.none, ...this.marks.map((m) => m?.vao)]) if (v) g.deleteVertexArray(v);
     for (const p of [this.line, this.sign, this.ring, this.dots]) if (p) g.deleteProgram(p.p);
+    this.badges?.dispose();
     super.dispose();
   }
 
@@ -334,6 +340,7 @@ export class OverMap extends FlatMap {
   drawOver(v: View): void {
     const m = this.rooms;
     const { route, pins, found, kept, spot } = this.own;
+    if (m) this.drawLive(this.g, v, this.now(m, v));
     if (!m || (!route && !pins && !found && !kept && !spot)) return;
     const { g } = this;
     g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA);
@@ -363,6 +370,41 @@ export class OverMap extends FlatMap {
       this.put(v, `${q.pin}|${q.color}`, at, [-size / 2 + off, -size * 0.94 - off, size, size]);
     }
     g.bindVertexArray(null);
+  }
+
+  private badges: Symbols | null = null;
+  override render(v: View): void {
+    super.render(v);
+    this.holds(v);
+  }
+  /** What the player's room holds, over the edge of the token that hides it. */
+  private holds(v: View): void {
+    const m = this.rooms;
+    const r = this.own.room;
+    const s = pxPerRoom(v.zoom, v.layer);
+    if (!m || r === null || r < 0 || r >= m.roomCount || m.z[r] !== v.layer || s < 28 || (!m.mobFlags[r] && !m.loadFlags[r])) return;
+    if (!this.badges) {
+      this.badges = new Symbols(this.g, this.again);
+      void this.badges.load();
+    }
+    const [x, y] = [this.px.w / 2 + (m.x[r]! + 0.5 - v.x) * s, this.px.h / 2 - (m.y[r]! + 0.96 - v.y) * s];
+    this.badges.row(this.px.w, this.px.h, x, y, Math.max(7, Math.min(14, s * 0.16)), badgesOf(m.mobFlags[r]!, m.loadFlags[r]!).slice(0, 3));
+  }
+
+  /** The room under the mouse in a frame; and from afar, where a token is only a square, a ring round the player and a dot for each other. */
+  private now(m: MapData, v: View): Mark[] {
+    const s = pxPerRoom(v.zoom, v.layer);
+    const out: Mark[] = [];
+    const put = (r: number, kind: number, ink: readonly [number, number, number], a: number): void => void out.push([m.x[r]!, m.y[r]!, m.z[r]!, 0.5, 0.5, kind, 0, ...ink, a, 0, 0]);
+    const on = (r: number | null): r is number => r !== null && r >= 0 && r < m.roomCount;
+    const far = 1 - Math.min(1, Math.max(0, (s - 15) / 5));
+    if (far > 0) {
+      const { room, members = [], color } = this.own;
+      for (const q of members) if (on(q.room) && q.room !== room) put(q.room, KIND.DOT, inkOf(q.color), far);
+      if (on(room) && color !== undefined) put(room, KIND.RING, inkOf(color), far);
+    }
+    if (on(this.over) && m.z[this.over] === v.layer && s >= 5) put(this.over, KIND.FRAME, [1, 0.95, 0.82], 0.9);
+    return out;
   }
 
   private mark(v: View, { rooms, weak }: SceneFound, s: number, kept: 0 | 1): void {
