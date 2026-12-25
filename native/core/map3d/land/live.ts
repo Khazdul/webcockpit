@@ -144,8 +144,8 @@ void main() {
       vInk = vec4(mix(vec3(3.4, 1.7, 0.45), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
   } else if (what == ${Puff.SHADE} && n < 0.5) {
-    p += vec3(aC.xy * aJ.y * 1.1, 0.0);
-    vInk = vec4(0.0, 0.0, 0.0, -0.5);
+    p += vec3(aC.xy * aJ.y * 0.72, 0.0);
+    vInk = vec4(0.0, 0.0, 0.0, -0.24);
   } else if (what == ${Puff.RING} && n < 1.5) {
     // A fish has been up: two rings that widen.
     float age = aJ.y * 1.25 - n * 0.25;
@@ -216,6 +216,8 @@ void main() {
     float t = uTime * 1.1 + aJ.y * 9.0;
     float beat = smoothstep(-0.2, 0.3, sin(t * 0.9 + aJ.y * 20.0));
     float w = abs(q.x);
+    // (One that flies by close to the eye would hide the room one is in.)
+    q *= smoothstep(1.5, 4.0, distance(aI.xyz, uFrom));
     q.z += w * (0.16 + beat * 0.62 * sin(uTime * 11.0 + aJ.y * 30.0 - w * 1.1));
   } else if (uWhat == ${Thing.FLAG}) {
     float along = q.x;

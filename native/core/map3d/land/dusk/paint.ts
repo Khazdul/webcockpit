@@ -2,11 +2,13 @@
 // town's stones and the houses' floors left to what is drawn on top.
 
 import { GROUND_GLSL } from '../bake';
+import { SOIL_GLSL } from '../soil';
 
 export const DUSK_PAINT = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vP;
 ${GROUND_GLSL}
+${SOIL_GLSL}
 uniform highp sampler2D uGround;
 out vec4 o;
 
@@ -19,19 +21,28 @@ void main() {
   vec4 g = texture(uGround, (p - uGrid.xy) / uGrid.zw);
   float steep = length(g.yz);
   float n1 = fbm(p * 0.35), n2 = fbm(p * 1.7 + 11.0), n3 = fbm(p * 6.0 + 3.0), n4 = noise(p * 26.0);
-  float d = farAt(p);
 
   // Grass, from fresh in the lows to dry on the heights, with flowers in some places.
   vec3 grass = mix(vec3(0.064, 0.104, 0.030), vec3(0.142, 0.158, 0.050), smoothstep(0.3, 0.72, n1 * 0.6 + n2 * 0.45));
   grass = mix(grass, vec3(0.200, 0.170, 0.080), 0.6 * smoothstep(0.55, 0.8, n2));
   grass *= 0.8 + 0.4 * n3;
+  // Each land has its own: open ground most, a wood's floor and the hills with something left of what they are.
+  Soil soil = soilAt(p);
+  vec3 plain = grass;
+  grass = soiled(grass, soil, p, n1, n2, n3, n4);
   vec3 brush = mix(vec3(0.115, 0.125, 0.045), vec3(0.195, 0.165, 0.07), n2) * (0.7 + 0.6 * n3);
   vec3 floor_ = mix(vec3(0.035, 0.055, 0.018), vec3(0.085, 0.07, 0.032), smoothstep(0.35, 0.7, n2)) * (0.7 + 0.6 * n3);
   vec3 heath = mix(vec3(0.165, 0.155, 0.055), vec3(0.235, 0.185, 0.095), n2) * (0.75 + 0.5 * n3);
+  vec3 turn = grass / max(plain, vec3(0.02));
+  brush = mix(brush, mix(grass, brush * turn, 0.5) * 0.92, 0.7);
+  floor_ = mix(floor_, mix(grass * 0.5, floor_ * turn, 0.35), 0.7);
+  heath = mix(heath, mix(grass, heath * turn, 0.4), 0.7);
   // Rock with layers that lean.
   float strata = noise(vec2(g.x * 7.0 + n2 * 3.0, n1 * 6.0));
   vec3 rock = mix(vec3(0.105, 0.102, 0.105), vec3(0.235, 0.215, 0.195), strata * 0.65 + n3 * 0.35);
   rock = mix(rock, vec3(0.17, 0.135, 0.1), 0.35 * smoothstep(0.5, 0.75, n1));
+  // (Lichen and rust in it: grey is land without rooms, grey.ts.)
+  rock *= soil.rock * mix(vec3(1.10, 1.0, 0.80), vec3(1.0, 1.02, 0.74), smoothstep(0.42, 0.62, n2));
   float bare = smoothstep(0.45, 1.0, steep + (n3 - 0.5) * 0.7);
   vec3 c = grass * l.w[0] + brush * l.w[1] + floor_ * l.w[2] + mix(heath, rock, bare * 0.8) * l.w[3];
   vec3 alp = mix(rock, heath * 0.85, 0.45 * (1.0 - bare) * smoothstep(0.35, 0.6, n2));
@@ -70,12 +81,16 @@ void main() {
     bvec4 way = notEqual(s & 7, ivec4(0));
     float tread = k.r == 2 || all(way) ? 0.0 : k.r == 3 ? 0.75 : 1.0;
     float pw = (1.0 - smoothstep(0.025, 0.085, path + (n3 - 0.5) * 0.05)) * 0.5 * tread * (1.0 - water);
-    c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3), pw);
+    float under = dot(c, vec3(0.3, 0.6, 0.1));
+    c = mix(c, vec3(0.225, 0.175, 0.105) * (0.75 + 0.5 * n3) * mix(1.0, 0.72, smoothstep(0.16, 0.24, under)), pw);
     float rd = 1.0 - smoothstep(0.14, 0.18, road + (n3 - 0.5) * 0.06);
     float ruts = smoothstep(0.010, 0.032, abs(road - 0.066 + (n3 - 0.5) * 0.014));
-    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.74, 0.70, 0.66), min(1.0, l.w[5] * 1.4));
+    vec3 dirt = mix(vec3(0.27, 0.20, 0.125), vec3(0.40, 0.315, 0.205), n3 * 0.6 + n4 * 0.4) * mix(0.82, 1.0, ruts) * mix(vec3(1.0), vec3(0.74, 0.70, 0.66), min(1.0, l.w[5] * 1.4)) * mix(vec3(1.0), soil.rock, 0.35);
+    // On pale ground a road is paler still, on sand and snow it is trodden dark: it is to be seen in every land.
+    float light = dot(c, vec3(0.3, 0.6, 0.1));
+    dirt *= 1.0 + 0.50 * smoothstep(0.11, 0.18, light) * (1.0 - smoothstep(0.32, 0.38, light)) - 0.60 * smoothstep(0.34, 0.42, light);
     float verge = (1.0 - smoothstep(0.16, 0.30, road + (n3 - 0.5) * 0.1)) * 0.75;
-    c = mix(c, vec3(0.085, 0.075, 0.035), verge * (1.0 - water));
+    c = mix(c, mix(vec3(0.085, 0.075, 0.035), c * 0.34, smoothstep(0.11, 0.18, light)), verge * mix(1.0, 1.2, smoothstep(0.11, 0.18, light)) * (1.0 - water));
     c = mix(c, dirt, rd * (1.0 - water * 0.6));
   }
   if (k.b == 2) {

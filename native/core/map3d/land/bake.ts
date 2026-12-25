@@ -9,6 +9,7 @@ import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
 import { edges } from './grey';
+import { soilOf } from './soil';
 import { type Slow, until } from '../slow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
@@ -270,7 +271,7 @@ void main() {
 }`;
 
 /** What of each cell the shaders look up. */
-function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture }> {
+function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[] }> {
   const n = o.w * o.h;
   const { map } = o;
   const cells = new Uint8Array(n * 4);
@@ -338,6 +339,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       for (const k of [0, 1]) flow[c * 2 + k] = 0.5 * flow[c * 2 + k]! + 0.24 * (flow[(c - 1) * 2 + k]! + flow[(c + 1) * 2 + k]! + flow[(c - o.w) * 2 + k]! + flow[(c + o.w) * 2 + k]!);
     }
   }
+  const { sheets } = yield* soilOf(o);
   const fl = new Uint8Array(n * 4);
   for (let c = 0; c < n; c++) {
     if (c % 65536 === 0) yield;
@@ -346,13 +348,15 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     fl[c * 4] = 128 + (x / l) * 127;
     fl[c * 4 + 1] = 128 + (y / l) * 127;
     fl[c * 4 + 2] = o.kind[c] === T.RAPIDS ? 255 : 0;
-    fl[c * 4 + 3] = 255;
+    fl[c * 4 + 3] = sheets[3]![c * 4 + 3]!; // how many flowers stand there
   }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   yield;
   const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
   yield;
-  return { ...one, far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
+  const soil = sheets.map((data) => texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data }));
+  yield;
+  return { ...one, soil, far: texture(gl, { ...size, inner: gl.R8, format: gl.RED, data: far }), flow: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: fl }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -364,6 +368,8 @@ export class Baked {
   sides!: WebGLTexture;
   far!: WebGLTexture;
   flow!: WebGLTexture;
+  /** What the ground is like (soil.ts): only while it is painted. */
+  private soil: WebGLTexture[] = [];
   ground!: WebGLTexture;
   paint!: WebGLTexture;
   private fbo: WebGLFramebuffer[] = [];
@@ -410,6 +416,8 @@ export class Baked {
     }
     yield* until(() => this.progs.every((p) => p.done));
     while (!this.step()) yield;
+    for (const t of this.soil) gl.deleteTexture(t);
+    this.soil = [];
     yield;
     gl.bindTexture(gl.TEXTURE_2D, this.paint);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -434,7 +442,7 @@ export class Baked {
       const p = this.progs[pass]!.use();
       p.set('uTile', o.x0 + x, o.y0 + y, Math.min(TILE, o.w - x), Math.min(TILE, o.h - y)).set('uGrid', ...gridOf(o));
       p.tex('uCorner', 0, this.corner).tex('uCells', 1, this.cells).tex('uSides', 2, this.sides).tex('uFar', 3, this.far);
-      if (pass) p.tex('uGround', 4, this.ground);
+      if (pass) p.tex('uGround', 4, this.ground), this.soil.forEach((t, k) => p.tex(`uSoil${k}`, 5 + k, t));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.bindVertexArray(null);
@@ -445,7 +453,7 @@ export class Baked {
   }
   dispose(): void {
     const { gl } = this;
-    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint]) if (t) gl.deleteTexture(t);
+    for (const t of [this.corner, this.cells, this.sides, this.far, this.flow, this.ground, this.paint, ...this.soil]) if (t) gl.deleteTexture(t);
     for (const f of this.fbo) gl.deleteFramebuffer(f);
     gl.deleteVertexArray(this.vao);
   }

@@ -13,9 +13,10 @@ import type { Hand, HandName } from '../labels';
 import { HEIGHT_GLSL } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
-import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
+import { type Marks, MARK, SCALES, TILE, empties, wideEmpty, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
+import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { crossingsOf } from './crossing';
 import { SheetWeather, WEATHER_GLSL } from './weather';
@@ -143,6 +144,8 @@ class Parchment implements Style {
   private noise: WebGLTexture | null = null;
   private atlas: WebGLTexture | null = null;
   private title: { tex: WebGLTexture; w: number; h: number } | null = null;
+  private legend: WebGLTexture | null = null;
+  private free: { x: number; y: number; w: number } | null = null;
   private corner: WebGLTexture | null = null;
   /** What is drawn on the sheet, for each floor (z) of the map. */
   private readonly floors = new Map<number, Floor>();
@@ -284,7 +287,13 @@ void main() {
   sheet *= 1.0 - 0.45 * seep;
   vec3 dark = vec3(0.125, 0.092, 0.072) * (0.75 + 0.6 * n2.a) * (0.9 + 0.35 * (texture(uNoise, p * 0.6).b - 0.5));
 
-  dark = mix(sheet * vec3(0.4, 0.33, 0.3), dark, smoothstep(3.0, 6.5, scale));
+  // From afar a cave is a hollow, hatched and with a line round it, no spilt ink.
+  float hollow = 1.0 - smoothstep(3.4, 6.5, scale);
+  if (cave > 0.0 && hollow > 0.0) {
+    float h1 = fract((q.x - q.y) * 0.62 + n2.r * 0.5) - 0.5, line = 1.0 - smoothstep(0.13, 0.13 + 1.24 * u + 0.05, abs(h1));
+    float rim = (1.0 - smoothstep(0.44, 0.62, cv)) * step(0.36, cv);
+    dark = mix(dark, sheet * mix(vec3(0.7, 0.64, 0.58), vec3(0.24, 0.18, 0.15), clamp(line * (0.75 + 0.4 * n3.a) + rim, 0.0, 1.0)), hollow);
+  }
 
   float ink = 0.0, wall = 0.0, red = 0.0;
   float near = smoothstep(9.0, 20.0, scale), mid = smoothstep(2.6, 7.0, scale);
@@ -324,7 +333,7 @@ void main() {
       if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
       if (way == 0u) r = length(m);
       float two = smoothstep(11.0, 17.0, scale) * float(over == 0u);
-      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(2.8, 3.8, scale) * LINE(r, max(0.06, u * 0.75)));
+      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(6.0, 8.0, scale) * LINE(r, max(0.06, u * 0.75)));
       // (A lighter and broken line, or the sides would be walls.)
       ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
       sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
@@ -350,9 +359,9 @@ void main() {
   if (below) { ink *= 0.3; wall *= 0.3; red *= 0.3; }
   // Roads from afar run smoothly.
   float road = wsh.b;
-  if (road > 0.05 && scale < 3.8) {
+  if (road > 0.05 && scale < 8.0) {
     float gr = max(1e-5, length(vec2(dFdx(road), dFdy(road))) / uDpr);
-    red = max(red, (1.0 - smoothstep(2.8, 3.8, scale)) * smoothstep(-0.7, 0.5, (road - 0.4) / gr) * press);
+    red = max(red, (1.0 - smoothstep(6.0, 8.0, scale)) * smoothstep(-0.7, 0.5, (road - mix(0.4, 0.585, smoothstep(2.5, 6.0, scale))) / gr) * press);
   }
 
   if (uSky.y > 0.0) {
@@ -475,7 +484,7 @@ void main() {
   // (Half known, or far from any room, it is paler; the body stays whole, or what is behind would shine through.)
   float known = drawn(aMark.xy, late);
   float beyond = step(1.5, abs(aMore.x)) * uGrey;
-  vInk = vec3(aMore.y * known * (1.0 - 0.3 * beyond), mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
+  vInk = vec3(aMore.y * known, mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
   up = up * (2.0 - up);
   float size = aMark.z;
   vec2 cellAt = vec2(mod(aMark.w, ${COLS}.0), floor(aMark.w / ${COLS}.0));
@@ -504,7 +513,9 @@ void main() {
   vec2 d = dFdx(vUv.xy) * vec2(${CELL * COLS}.0, ${CELL * ROWS}.0);
   float far = clamp(log2(max(1.0, length(d))) * 0.5, 0.0, 1.4);
   vec3 k = paper(vP.xy + vec2(0.0, vP.z), u) * 1.07;
-  k *= 1.0 - 0.27 * t.b * vInk.x;
+  // (Where no room is: the outline only, finer and browner, the paper within.)
+  t.r = mix(t.r, clamp((t.r - 0.1) * 1.05, 0.0, 1.0), vInk.z);
+  k *= 1.0 - 0.27 * t.b * vInk.x * (1.0 - 0.72 * vInk.z);
   k = mix(k, vec3(0.47, 0.12, 0.08), t.a * 0.62 * vInk.x);
   if (uSky.x > 0.01) k *= 1.0 - 0.06 * uSky.x;
   if (uSky.y > 0.01) {
@@ -517,7 +528,7 @@ void main() {
   }
   float haze = veil(gl_FragCoord.xy);
   k = veiled(k, haze);
-  k = mix(k, black(mix(vec3(0.13, 0.075, 0.05), vec3(0.36, 0.23, 0.14), vInk.z)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
+  k = mix(k, black(mix(vec3(0.13, 0.075, 0.05), vec3(0.27, 0.165, 0.1), vInk.z)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
   k *= vInk.y;
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   k = warm(k, veiled(lamp(gl_FragCoord.xy), haze));
@@ -555,14 +566,21 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
-uniform float uText;
+uniform float uText;                        // 0: a drawing; 1: letters; 2: letters in a frame; 3: a drawing in red
 ${PAPER_GLSL}
 in vec2 vUv;
 out vec4 o;
 void main() {
   vec4 t = texture(uTex, vUv);
-  float ink = uText > 0.5 ? t.a : t.r, a = max(ink, t.a) * 0.82 * uAir.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
-  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), uText > 0.5 ? 1.0 : clamp(ink * 1.2, 0.0, 1.0));
+  bool letters = uText > 0.5 && uText < 2.5;
+  float ink = letters ? t.a : t.r;
+  if (uText > 1.5 && letters) {
+    vec2 e = min(vUv, 1.0 - vUv) * vec2(1.75, 1.0), w = fwidth(vUv) * vec2(1.75, 1.0);
+    float d = min(e.x, e.y), l = max(w.x, w.y);
+    ink = max(ink, max(1.0 - smoothstep(0.004, 0.004 + l, abs(d - 0.008)), 0.8 * (1.0 - smoothstep(0.0015, 0.0015 + l, abs(d - 0.024)))));
+  }
+  float a = max(ink, t.a) * 0.82 * uAir.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
+  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), letters ? 1.0 : uText > 2.5 ? 0.0 : clamp(ink * 1.2, 0.0, 1.0));
   o = vec4(warm(k, lamp(gl_FragCoord.xy)) * a, a);
 }`);
     // The signs: turned to the eye, never smaller than one can read.
@@ -733,12 +751,18 @@ void main() {
     yield;
     this.marks = yield* strew(o, this.floors.get(0)!.rock, over);
     this.spots = yield* empties(o, 22);
+    const [rose, title] = this.spots;
+    this.free = yield* wideEmpty(o, 24, LEGEND.h / LEGEND.w, rose && title ? [{ ...rose, w: Math.min(62, rose.r * 1.05), h: Math.min(62, rose.r * 1.05) }, { ...title, w: Math.min(70, title.r * 1.5), h: 14 }] : []);
     yield;
     yield;
     if (!this.title) {
       const [w, h] = [700, 130];
       const at = `x="${w / 2}" text-anchor="middle" fill="#fff"`;
       const p = this.h.drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} y="59" font-family="Cinzel" font-weight="700" font-size="56" letter-spacing="8">Middle-earth</text><text ${at} y="106" font-family="Cormorant Garamond" font-weight="700" font-style="italic" font-size="32" letter-spacing="1.5">as far as it has been walked</text></svg>`, w, h);
+      yield;
+      const q = this.h.drawing(legendSvg(), LEGEND.w, LEGEND.h);
+      yield;
+      this.legend = texture(gl, { ...bytes, w: q.width, h: q.height, data: q.data, mips: true });
       yield;
       this.title = { tex: texture(gl, { ...bytes, w: p.width, h: p.height, data: p.data, mips: true }), w, h };
     }
@@ -877,7 +901,7 @@ void main() {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    this.lying(common, b);
+    this.lying(common, b, cam.scale);
     // The drawings, those at the back first; one scale dries as the next is drawn, in a moment: whoever
     // stops there has one of them whole. (A little to and fro does not change it.)
     const s = cam.scale;
@@ -933,8 +957,9 @@ void main() {
     f.ground();
     return age < 1.9 || this.turned < 1 || this.grey !== greyTo ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
   }
-  private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
+  private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {
     const [one, two] = this.spots;
+    const three = this.free;
     if (!one || !two) return;
     const inside = (x: number, y: number, w: number, h: number): boolean => x + w > b.minX && x - w < b.maxX && y + h > b.minY && y - h < b.maxY;
     const r = Math.min(62, one.r * 1.05);
@@ -948,6 +973,19 @@ void main() {
     const w = Math.min(70, two.r * 1.5);
     if (inside(two.x, two.y, w, w)) {
       common(this.flat).set('uAt', two.x, two.y, w, (w * t.h) / t.w).set('uUvAt', 0, 0, 1, 1).set('uText', 1).tex('uTex', 5, t.tex);
+      this.page.draw();
+    }
+    if (!three || !this.legend) return;
+    const a = three.w;
+    const c = (a * LEGEND.h) / LEGEND.w;
+    if (!inside(three.x, three.y, a, c)) return;
+    common(this.flat).set('uAt', three.x, three.y, a, c).set('uUvAt', 0, 0, 1, 1).set('uText', 2).tex('uTex', 5, this.legend);
+    this.page.draw();
+    // (Too small to be told apart: the words' lines are enough.)
+    if (scale * a < 120) return;
+    const p = common(this.flat).tex('uTex', 5, this.atlas);
+    for (const s of legendSigns) {
+      p.set('uAt', three.x + (s.x * 2 - 1) * a, three.y - (s.y * 2 - 1) * c, s.w * 2 * a, s.h * 2 * c).set('uUvAt', (s.cell % COLS) / COLS, Math.floor(s.cell / COLS) / ROWS, 1 / COLS, 1 / ROWS).set('uText', s.red ? 3 : 0);
       this.page.draw();
     }
   }
@@ -993,7 +1031,7 @@ void main() {
     this.connections.dispose();
     for (const m of [...this.sheets, ...this.quads.map((q) => q.mesh), this.page, this.signs]) m.dispose();
     this.empty();
-    for (const t of [this.noise, this.atlas, this.title?.tex]) if (t) gl.deleteTexture(t);
+    for (const t of [this.noise, this.atlas, this.title?.tex, this.legend]) if (t) gl.deleteTexture(t);
   }
 }
 

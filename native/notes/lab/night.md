@@ -49,3 +49,5 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 02:33 Watch: all nine at work, five wait their turn to measure (the pause between two is shorter now).
 - 02:40 Flat's three rounds merged (2188e9eb), 2.6 to 3.4 ms a picture. The wind on film seen and good. Second reviews begin: Flat and Board; the app itself as a player uses it.
 - 02:43 Insides show what a room is, only one's own cave opens (05e230dd; cost not measured yet). Bridges by folk, the White Ship, falls and rapids seen: falls in mid river sent back. Lands' own ground seen: Dol Guldur and Isengard too near the grey, sent back.
+- 02:52 Seen and approved: all 45 lands' own ground (land/58, for the owner), Parchment's list with each land its own hand (d7ee9b9f), Board's rounds 1 and 2 (f5ae969c), night snow, morning and evening. Woods: far tones sent back. The queue for measuring now goes by who has waited longest; Board, Parchment, woods and insides are not measured yet.
+- 03:01 Watch: all at work, load low (the measuring queue holds the card), 9 wait. Two more fresh reviewers begin: Landscape under and above ground, and Parchment after its mending.
