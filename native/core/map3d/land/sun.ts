@@ -72,7 +72,7 @@ export class Sun {
     const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || (moving && now - o.at < KEEP));
     // (Nor is one kept that was made for so much more of the land that its dots are too large here.)
     const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY), fine = o && (o.wide <= wide * (moving ? 2 : 1.6) || (moving && now - o.at < KEEP));
-    if (o && same && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > 0.99995) return false;
+    if (o && same && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > (moving ? 0.99995 : 0.99998)) return false; // (Half a degree; a third at rest, where the sun creeps: nobody sees a shadow step.)
     const grow = (moving ? 0.3 : 0.16) * wide;
     const box = (this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow });
     this.has = { ...box, dir: [...dir], key, up, at: now, wide: wide + 2 * grow };

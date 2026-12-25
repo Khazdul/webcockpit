@@ -35,6 +35,7 @@ import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { bodyOf, DEEP, nearTrees, onHeart } from './dusk/trees';
+import { floorAt } from './dusk/aloft';
 import { GLINT_GLSL, GLITTER_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
@@ -636,6 +637,10 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
+    if (o && o.map.z[room]! > 0) {
+      const floor = floorAt(o, room);
+      return floor === null ? 0 : this.layer.rise(o.map.z[room]!, floor - heightAt(o, x, y));
+    }
     const ship = this.grown?.ship.get(room);
     if (ship && ship !== 'quay') return SHIP_UP[ship === 'deck' ? 1 : 0];
     if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
@@ -798,13 +803,14 @@ class Land implements Style {
     // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
     const leaves = (cam.scale - LEAFY) / (LEAVES - LEAFY);
     const [tufts, thins] = [Math.min(1, Math.max(0, leaves * 1.4)), Math.min(1, Math.max(0, leaves * 2 - 1))];
+    const deep = (p: Program): Program => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground);
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
         for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(kind === 'fern' ? 1 : leaves).loose) this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
-      this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
+      this.dusk.deep(what, deep);
       gl.colorMask(true, true, true, true);
     }
     const calm = this.weather.none && !this.dusk.sight.any ? (this.calm[leafy ? 1 : 0] ??= new Program(gl, 'things, quiet', quiet(thingVs('stand', false), leafy), quiet(THING_FS.replace(CUT, ''), leafy))) : null;
@@ -862,6 +868,8 @@ class Land implements Style {
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
     this.layer.draw(f, common);
+    const [layer, much] = this.layer.over;
+    if (layer) this.dusk.aloft(what, deep, (p) => common(p).tex('uPaint', 4, b.paint), layer, much);
     f.cloth();
     this.connections.draw(f);
     f.ground();

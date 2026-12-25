@@ -8,6 +8,7 @@ import { type GL, Mesh, Program } from '../gl';
 import type { Light } from '../light';
 import type { Frame } from '../style';
 import { T, type World, inRock } from '../world';
+import { aloftAt, risenTo } from './dusk/aloft';
 
 /** How much of the land goes: under it, and over it. (By `Light.outside`, in its own shaders: a veil over the picture cost 0.7 ms.) */
 const [UNDER, OVER] = [0.78, 0.5];
@@ -54,6 +55,12 @@ export function roomsOf(o: World, layer: number): { data: Float32Array; rooms: n
   return { data: Float32Array.from(data), rooms };
 }
 
+/** Those that have nothing of their own (dusk/aloft.ts). */
+function plainOf(o: World, layer: number): Float32Array {
+  const { data, rooms } = roomsOf(o, layer);
+  return Float32Array.from(rooms.flatMap((r, i) => (aloftAt(o, r) ? [] : [...data.subarray(i * EACH, (i + 1) * EACH)])));
+}
+
 const CELLS = 6;
 /** So far out from the room its edge goes. */
 const RIM = 0.22;
@@ -74,6 +81,7 @@ precision highp float;
 layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec4 aRoom;
 uniform mat4 uView;
+uniform vec4 uAway;
 ${ground}
 out vec3 vP;
 out vec2 vAt;
@@ -81,7 +89,8 @@ flat out vec2 vWhat;
 void main() {
   vAt = mix(vec2(-${RIM}), vec2(1.0 + ${RIM}), aAt);
   vec2 p = aRoom.xy + vAt;
-  vP = vec3(p, groundOf(p).r);
+  // (A floor of boards is level.)
+  vP = vec3(p, groundOf(uAway.z > 0.0 && abs(aRoom.z - 3.0) < 0.5 ? aRoom.xy + 0.5 : p).r);
   vWhat = aRoom.zw;
   gl_Position = uView * vec4(vP, 1.0);
 }`, /* glsl */ `#version 300 es
@@ -165,11 +174,19 @@ void main() {
     this.goes = this.much !== to;
     return (this.layer > 0 ? OVER : UNDER) * this.much * (1 - 0.45 * light.night);
   }
+  /** What stands over the land: its layer (0: nothing does) and how much of it. */
+  get over(): readonly [number, number] {
+    return [this.much > 0 && this.layer > 0 ? this.layer : 0, this.much];
+  }
+  /** What is on that layer and stands `up` over the ground when all of it is there, now. */
+  rise(layer: number, up: number): number {
+    return layer === this.layer ? up * risenTo(this.much) : 0;
+  }
   /** Over all of the land, before what is laid on the ground. */
   draw(f: Frame, common: (p: Program) => Program): void {
     const { gl } = this;
     if (this.much <= 0 || !this.world) return;
-    if (this.given !== this.layer) this.all.give(roomsOf(this.world, (this.given = this.layer)).data);
+    if (this.given !== this.layer) this.all.give(plainOf(this.world, (this.given = this.layer)));
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // Whatever stands there, one sees them; and what is laid on the ground is laid on them.

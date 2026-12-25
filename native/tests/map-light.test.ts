@@ -113,6 +113,7 @@ describe('the light through whole days', () => {
       if (i % (5 / DT) === 0) m.look();
       const was = { dir: [...l.now.dir], sun: [...l.now.sun], sky: [...l.now.sky] };
       l.step(DT);
+      l.creep(DT);
       const { now } = l;
       const up = to!.sun >= 0;
       since = up === wasUp ? since + DT : 0;
@@ -140,6 +141,23 @@ describe('the light through whole days', () => {
       expect(seen.noon, 'the least of a day').toBeGreaterThan(0.8);
     }
   }, 60_000);
+  it('lets the sun creep with the pictures there are, asks for none of its own, and leaves alone how much lives', () => {
+    const l = new LightNow();
+    const at = { sun: 0.3, day: 1, moon: 0, moonU: 0, weather: ' ', fog: '', place: 'open' } as unknown as SkyNow;
+    l.set(at);
+    l.calm(true);
+    l.set({ ...at, sun: 0.305 });
+    expect(l.step(0.016)).toBe(false);
+    expect(l.idle).toBeGreaterThanOrEqual(1000);
+    for (let i = 0; i < 60; i++) l.creep(0.1);
+    l.now.dir.forEach((v, i) => expect(v).toBeCloseTo(lightOf({ ...at, sun: 0.305 }).dir[i]!));
+    expect([l.now.live, l.idle]).toEqual([0.6, Infinity]);
+    l.calm(false);
+    expect(l.now.live).toBe(1);
+    // (Clouds are news, and glide.)
+    l.set({ ...at, sun: 0.31, weather: '~' });
+    expect(l.step(0.016)).toBe(true);
+  });
   it('nor when the clock corrects itself by minutes', () => {
     // (Every 200 s it finds itself up to a quarter of an hour of the game's, or three hours, wrong.)
     for (const most of [15, 180]) {

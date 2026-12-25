@@ -131,6 +131,7 @@ uniform mat4 uView;
 uniform float uDrape;
 uniform float uIndoors; // 1: in a house, 2: in the rock
 uniform float uCasts; // 1: for the shadows
+uniform vec2 uAloft; // up in a tree (aloft.ts): how far it is there; 1: only makes room for itself
 ${glsl.GRID}
 ${SIGHT_GLSL}
 ${glsl.RISEN}
@@ -141,6 +142,7 @@ out vec4 vAo; // shade, height over the ground, gloss, how near a chimney
 flat out vec4 vBase; // colour, moss
 flat out ivec3 vWhat; // stuff, layer, indoors
 flat out vec3 vSeed;
+flat out float vOwn; // a house's outside: how far it is open
 invariant gl_Position;
 ${ROCK_GLSL}
 const vec3 WALLS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.wall)).join(', ')});
@@ -183,7 +185,7 @@ void main() {
   else if (k == ${M.DOOR}) col = hides ? vec3(0.185, 0.080, 0.260) : OF[skin].y == ${S.SCALE} ? vec3(0.40, 0.255, 0.080) : OF[skin].x == ${S.ASHLAR} ? vec3(0.075, 0.075, 0.082) : DOORS[int(s2 * 5.99)];
   else if (k == ${M.FLOOR}) { col = FLOORS[skin] * (0.9 + 0.2 * s2); layer = OF[skin].y == ${S.SCALE} || OF[skin].x == ${S.ASHLAR} ? ${S.FLAG} : OF[skin].x == ${S.RUBBLE} || OF[skin].x == ${S.CLOTH} ? ${S.EARTH} : ${S.PLANK}; }
   else if (k == ${M.STONE} || k == ${M.TURF} || k == ${M.BLOCK} || k == ${M.FLAG} || k == ${M.ROCK}) moss = 0.5;
-  else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
+  else if (k == ${M.LEAF}) { if (uDrape > 1.5 && OF[skin].y == ${S.SCALE}) col = vec3(0.330, 0.205, 0.028); col *= 0.75 + 0.6 * s2; } // (a mallorn is golden)
   // Within, each people has its own wood and stone: the Elves' are pale, the Dwarves' dark and grey, the Orcs' black with soot.
   if (uIndoors > 0.5 && !hides) {
     bool elf = OF[skin].y == ${S.SCALE}, dwarf = OF[skin].x == ${S.ASHLAR}, orc = OF[skin].y == ${S.CLOTH} && OF[skin].x == ${S.PLANK};
@@ -200,11 +202,14 @@ void main() {
   // (The hill round an open hole is out of doors.)
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (uIndoors > 1.5 ? 3 : abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof; 3: the rock)
   vSeed = vec3(seed, s2, s3);
+  vOwn = vWhat.z == 0 && aJ.z > 0.5 && uCasts < 0.5 ? openOf(aJ.z) : 0.0;
   vAo = vec4(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a, aM.x - float(k));
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
   p.z = stand(p, foot, aJ.z, aI.xy);
+  if (uAloft.x < 1.0) { vec2 mid = floor(aI.xy) + 0.5; p = mix(vec3(mid, groundOf(mid).r), p, uAloft.x); } // (it grows out of the middle of its room)
   gl_Position = uView * vec4(p, 1.0);
+  if (uAloft.y > 0.5) gl_Position.z = gl_Position.w * 0.99999;
   // (A house that is open is not drawn, and only then what is in it.)
   // (Nor does falling water throw a shadow: light goes through it.)
   if (!shown(aJ.z) || up <= 0.0 || (uCasts > 0.5 && k == ${M.FALL})) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -231,6 +236,7 @@ in vec4 vAo;
 flat in vec4 vBase;
 flat in ivec3 vWhat;
 flat in vec3 vSeed;
+flat in float vOwn;
 out vec4 o;
 void main() {
   int k = vWhat.x;
@@ -268,7 +274,7 @@ void main() {
     vec3 fire = mix(vec3(2.9, 1.20, 0.30), vec3(3.3, 1.75, 0.62), heart - 0.4) * heart * (0.62 + 0.5 * odd);
     vec3 col = mix(glass, fire, up * (k == ${M.LAMP} ? 1.0 : mix(0.35, 1.0, step(0.22, odd))));
     col = mix(col, vec3(0.03, 0.022, 0.016) * (uSkyCol * 2.0 + uSunCol * 0.3 + up * 1.4), bars);
-    own = vWhat.z == 3 ? col : mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
+    own = vWhat.z == 3 ? col : mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : max(uOutside, min(1.0, vOwn * 4.0)));
     o.rgb = own;
   } else {
     vec2 tile = TILE[vWhat.y];
@@ -370,7 +376,9 @@ void main() {
       col = mix(col, ((uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 + lantern(vP, n) * 0.35 + WARM * up * 0.6) * (0.50 + 0.95 * s), max(white * 0.88, 0.46 * smoothstep(0.12, 0.30, down)));
       col += flashed(vec3(0.16, 0.19, 0.24), wn, vP);
     }
-    if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
+    // (The house that opens or closes is not dim like the rest: its roof takes on the light within as it sinks, or it is a dark lid over it.)
+    if (vOwn > 0.0) col = mix(col, vec3(0.40, 0.21, 0.085) * (0.75 + 0.5 * m.b) * (1.0 - 0.3 * uLamp), 0.65 * smoothstep(0.0, 0.7, vOwn));
+    if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : max(uOutside, min(1.0, vOwn * 4.0)));
     o.rgb = col;
   }
   float far = texture(uFar, at).r * 32.0;

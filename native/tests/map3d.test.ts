@@ -407,8 +407,9 @@ describe('the candle by the parchment', () => {
     // As map-light.ts says it: a little more of the night each time.
     for (let day = 0.92; day > -0.01; day -= 0.08) {
       l.set({ ...NOON, day: Math.max(0, day) });
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 340; i++) {
         l.step(1 / 60);
+        l.creep(1 / 60);
         const { much } = candleOf(l.now);
         expect(much - was).toBeLessThan(0.02);
         expect(much).toBeGreaterThanOrEqual(was - 1e-9);

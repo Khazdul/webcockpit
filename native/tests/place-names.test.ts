@@ -34,8 +34,8 @@ describe('what a mark of a place is', () => {
 
 describe('the names from afar', () => {
   it('has no name twice within a distance at any scale, but on the way there', () => {
-    for (const px of [2, 5.2, 7, 10, 14, 20, 30, 60]) {
-      const at = names.filter((n) => (n.hand === 'town' && n.rank < 100 || n.hand === 'land' || n.hand === 'realm') && px >= n.from && px <= n.to);
+    for (const px of [2, 5.2, 5.49, 5.5, 5.51, 7, 10, 14, 20, 30, 60]) {
+      const at = names.filter((n) => (n.hand === 'town' && n.rank < 100 || n.hand === 'land' || n.hand === 'realm') && px >= n.from && px < n.to);
       for (const a of at) for (const b of at) if (a !== b && a.floor === b.floor && a.text.toLowerCase() === b.text.toLowerCase()) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.text} ${px}`).toBeGreaterThan(39);
     }
   });
@@ -52,5 +52,13 @@ describe('the names from afar', () => {
     expect(bree.map((n) => n.hand)).toEqual(['realm', 'land', 'town', 'note']);
     expect(bree[2]!.from).toBe(bree[1]!.to);
     expect([bree[2]!.x, bree[3]!.twin]).toEqual([bree[1]!.x, bree[2]]);
+  });
+  it('keep a note in the square it is written in', () => {
+    for (const t of ['4s', '7s', '10s', '13s', '17s']) {
+      const n = names.find((q) => q.text === t && q.hand === 'note')!;
+      expect([n.cell![0], map.x.some((x, r) => x === n.cell![0] && map.y[r] === n.cell![1] && map.z[r] === n.floor)], t).toEqual([111, true]);
+    }
+    expect(names.filter((n) => n.hand === 'mob').every((n) => n.cell)).toBe(true);
+    expect(names.filter((n) => n.hand === 'town').some((n) => n.cell)).toBe(false);
   });
 });
