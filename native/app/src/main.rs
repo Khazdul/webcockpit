@@ -1318,32 +1318,6 @@ impl App {
         }
     }
 
-    /// Another window has the keys (said by its focus, or by a key in it: either may come first): a field in the one
-    /// before loses them, and has them again when its own window does. What is typed in the client is never a pane's.
-    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
-        if self.key_win == win {
-            return;
-        }
-        self.key_win = win;
-        if let Some(f) = &self.panes.focus {
-            let home = self.panes.window_of(&f.pane);
-            if home != self.key_win {
-                let text = f.input.text();
-                self.tell_field("blur", text);
-                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
-            }
-        }
-        let back = self.left.remove(&self.key_win);
-        if self.panes.focus.is_none()
-            && let Some(f) = back
-            && !self.modal
-            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
-        {
-            self.panes.focus = Some(f);
-        }
-        self.draw_soon(el);
-    }
-
     /// Text for the line that has the keys: a pane's field, or the input line.
     fn paste(&mut self, t: &str) {
         let most = self.panes.focused().map(|f| f.6);
