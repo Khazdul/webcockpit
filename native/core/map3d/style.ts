@@ -68,6 +68,8 @@ export interface Look {
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */
   signs?: boolean;
+  /** One floor of the map is drawn in the land and the others open in it: its names and signs stay, quieter, when one is on another. */
+  plane?: boolean;
   /** It shows the ways up and down (stairs.ts) from every distance itself: their shared marks (stair-signs.ts) stay away. */
   stairs?: boolean;
 }

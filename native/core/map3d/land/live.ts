@@ -11,18 +11,13 @@ import { LIGHT_GLSL, setLight } from '../light';
 import type { Slow } from '../slow';
 import { type Frame, gridOf } from '../style';
 import { BUILDING, HALL, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
-import { DX, DY, burns } from './crossing';
+import { CAMP_AT, campAt, DX, DY, burns } from './crossing';
 import { CHUNK, EACH, type Grown, chance } from './grow';
 import { torchAlong, torchOn } from './hall';
 import type { Box } from './sun';
 
 /** What a room's name says of what stands there. */
 const SAYS = {
-  camp: /\bcamp(fire|site)?\b/i,
-  /** Nobody is there now, or it is only near by. */
-  cold: /abandoned|deserted|discarded|empty|ruin|\bold\b|\b(west|east|north|south|edge|outside|before|behind|near|overlooking|above|entrance|leading|path|road|trail|track|front)\b/i,
-  mill: /\bwindmill\b|\bmill$/i,
-  ruin: /ruin|broken|burned|road|yard|by |near|before|front|old/i,
   light: /^(top of (the )?)?lighthouse$/i,
 } as const;
 const INN = 1 << (MOB_FLAGS as readonly string[]).indexOf('rent');
@@ -93,12 +88,13 @@ void main() {
       // Its light on the ground round it.
       size = 0.62 + 0.05 * sin(uTime * 9.0 + aJ.x * 50.0) + 0.04 * sin(uTime * 23.0);
       p += vec3(aC.xy * size, 0.05);
-      vInk = vec4(vec3(1.5, 0.55, 0.13) * 0.34 * aJ.y, 0.0);
+      // (By day it is not seen: a fire has half its strength then.)
+      vInk = vec4(vec3(1.5, 0.55, 0.13) * 0.34 * smoothstep(0.55, 1.0, aJ.y), 0.0);
       size = 0.0;
     } else {
       float age = fract(uTime * (0.9 + 0.35 * odd(n)) + odd(n + 3.0));
-      p.xy += (vec2(odd(n + 7.0), odd(n + 11.0)) - 0.5) * 0.12 * (1.0 - age) + uWind.xy * uWind.z * 0.1 * age;
-      p.z += 0.05 + 0.24 * age;
+      p.xy += (vec2(odd(n + 7.0), odd(n + 11.0)) - 0.5) * 0.12 * (1.0 - age) + uWind.xy * uWind.z * 0.06 * age;
+      p.z += 0.03 + 0.18 * age;
       size = mix(0.085, 0.025, age);
       vInk = vec4(mix(vec3(3.4, 1.5, 0.35), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
@@ -202,8 +198,13 @@ void main() {
     q.y += along * 0.42 * sin(uTime * 5.2 - along * 7.0 + aJ.y * 9.0) * (0.35 + 0.5 * uWind.z);
     q.z -= along * along * 0.35 * (1.0 - min(1.0, uWind.z));
   } else {
-    float a = uTime * (0.35 + 0.55 * uWind.z) + aJ.y * 6.3;
-    if (q.y < 0.5) q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz;
+    // (Its y is in rooms, so that small sails stand as far out. A ruin's stand still, and two of them have lost their canvas.)
+    bool dead = aJ.y < 0.0;
+    vec2 k = abs(q.xz);
+    if (dead && (k.x > k.y ? q.x : q.z) < 0.0) q.xz = clamp(q.xz, k.x > k.y ? vec2(-1.0, -0.02) : vec2(-0.02, -1.0), k.x > k.y ? vec2(1.0, 0.02) : vec2(0.02, 1.0));
+    float a = dead ? 0.35 - aJ.y : uTime * (0.35 + 0.55 * uWind.z) + aJ.y * 6.3;
+    q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz;
+    q.y /= aJ.x;
   }
   float c = cos(aI.w), s = sin(aI.w);
   vAt = uWhat == ${Thing.SAILS} ? aAt.xz : aAt.xy;
@@ -223,7 +224,7 @@ out vec4 o;
 vec3 sail() {
   vec2 q = abs(vAt);
   float r = max(q.x, q.y), w = min(q.x, q.y);
-  float lath = max(smoothstep(0.42, 0.46, abs(fract(r * 8.0) - 0.5)), max(smoothstep(0.014, 0.008, abs(w - 0.13)), max(step(w, 0.022), smoothstep(0.224, 0.23, w))));
+  float lath = max(smoothstep(0.42, 0.46, abs(fract(r * 8.0) - 0.5)), max(smoothstep(0.014, 0.008, abs(w - 0.13)), max(max(step(w, 0.022), step(r, 0.05)), smoothstep(0.224, 0.23, w))));
   float patch_ = fract(sin(dot(vec2(floor(r * 8.0 + 0.5), step(0.13, w)), vec2(12.9, 78.2))) * 437.5);
   return mix(mix(vec3(0.225, 0.180, 0.120), vec3(0.300, 0.255, 0.180), patch_), vec3(0.075, 0.048, 0.028), lath);
 }
@@ -249,12 +250,17 @@ const flag = (): number[] => {
   for (let i = 0; i < 6; i++) quad(i / 7.5, (i + 1) / 7.5, 0.02 + 0.012 * i, 0.36 - 0.012 * i);
   return out;
 };
-/** Four sails, that turn about y. */
+/** Four sails on an axle, that turn about y before a mill whose middle is at 0. */
 const sails = (): number[] => {
   const out: number[] = [];
+  // The axle, out of the mill's cap.
+  for (let i = 0; i < 6; i++) {
+    const [p, q] = [i, i + 1].map((n) => [0.042 * Math.cos((n * Math.PI) / 3), 0.042 * Math.sin((n * Math.PI) / 3)]) as [number[], number[]];
+    out.push(p[0]!, -0.15, p[1]!, q[0]!, -0.15, q[1]!, q[0]!, -0.52, q[1]!, p[0]!, -0.15, p[1]!, q[0]!, -0.52, q[1]!, p[0]!, -0.52, p[1]!, p[0]!, -0.52, p[1]!, q[0]!, -0.52, q[1]!, 0, -0.53, 0);
+  }
   for (let i = 0; i < 4; i++) {
     const [c, s] = [Math.cos((i * Math.PI) / 2), Math.sin((i * Math.PI) / 2)];
-    const at = (r: number, w: number): number[] => [c * r - s * w, 0, s * r + c * w];
+    const at = (r: number, w: number): number[] => [c * r - s * w, w < 0.021 ? -0.496 : -0.49, s * r + c * w];
     for (const [r0, r1, w0, w1] of [[0, 1, -0.02, 0.02], [0.22, 0.96, 0.02, 0.24]] as const) out.push(...at(r0, w0), ...at(r1, w0), ...at(r1, w1), ...at(r0, w0), ...at(r1, w1), ...at(r0, w1));
   }
   return out;
@@ -284,7 +290,8 @@ export class Life {
     this.shapes = [BIRD, flag(), sails()].map((s) => new Mesh(gl, [[0, 3]], new Float32Array(s), null, [[1, 4], [2, 3]]));
   }
 
-  *setWorld(o: World, grown: Grown, data: Float32Array): Slow {
+  /** `data`: the smoke of the houses; `mills`: the sails, as `Placed` (dusk/place.ts) says. */
+  *setWorld(o: World, grown: Grown, data: Float32Array, mills: Float32Array): Slow {
     this.clear();
     const { map } = o;
     const chunk = (x: number, y: number): number => Math.floor((y - o.y0) / CHUNK) * grown.cols + Math.floor((x - o.x0) / CHUNK);
@@ -301,7 +308,7 @@ export class Life {
       const [u, v] = [0.255 * sx!, 0.115 * sy!];
       put(this.spots, x!, y!, x! + c * u - s * v, y! + s * u + c * v, sz!, Puff.SMOKE, chance(Math.floor(x!), Math.floor(y!), 77), group!);
     }
-    const milled = new Set<number>();
+    for (let i = 0; i < mills.length; i += 7) put(this.still, mills[i]!, mills[i + 1]!, Thing.SAILS, ...mills.subarray(i, i + 7));
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 1024 === 0) yield;
       if (map.z[r] !== 0) continue;
@@ -322,15 +329,10 @@ export class Life {
         for (const d of walls.slice(0, seed < 0.4 ? 2 : 1)) put(this.spots, x, y, x + 0.5 + DX[d]! * 0.37 + (d < 2 ? 0.22 : 0), y + 0.5 + DY[d]! * 0.37 + (d < 2 ? 0 : 0.22), 0.2, Puff.TORCH, chance(x, y, 90 + d), UNDER);
         continue;
       }
-      if (o.inside[r] === OUTSIDE && SAYS.camp.test(name) && !SAYS.cold.test(name) && !isWet(o.kind[(y - o.y0) * o.w + x - o.x0]!)) put(this.spots, x, y, x + 0.22, y + 0.7, 0, Puff.FIRE, seed, 0);
+      if (campAt(o, r)) put(this.spots, x, y, x + CAMP_AT[0], y + CAMP_AT[1], 0.01, Puff.FIRE, seed, 0);
       if (SAYS.light.test(name)) put(this.spots, x, y, x + 0.5, y + 0.5, 1.15, Puff.LAMP, seed, 0);
-      const group = grown.group[r]! + 1;
       const roof = o.inside[r] === BUILDING && grown.small(r);
       if (map.mobFlags[r]! & INN && !inRock(o.inside[r]!)) put(this.still, x, y, Thing.FLAG, x + (roof ? 0.86 : 0.93), y + (roof ? 0.18 : 0.93), roof ? 0.92 : 0.8, 0, 0.42, seed, 0);
-      if (SAYS.mill.test(name) && !SAYS.ruin.test(name) && roof && !milled.has(group)) {
-        milled.add(group);
-        put(this.still, x, y, Thing.SAILS, x + 0.5, y + 0.03, 0.72, 0, 0.62, seed, group);
-      }
     }
     this.world = o;
   }

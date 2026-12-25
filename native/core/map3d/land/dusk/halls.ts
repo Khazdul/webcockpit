@@ -4,7 +4,7 @@
 // shapes, turned. Pure.
 
 import type { Roof } from './folk';
-import { arcade, board, column, dormer, gate, pane, stack } from './houses';
+import { arcade, board, dormer, gate, pane, pier, stack } from './houses';
 import { Kit, M, type Model, type V } from './kit';
 
 /** Which sides go on: at the end of a wing, along it, round a corner, three ways, four. */
@@ -141,7 +141,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
         } else if (roof === 'leafed') {
           for (const x of [-0.18, 0.18]) k.put(x, 0, 0, 0, () => { arch(k, 0.045, 0.1, 0.24); });
           const cols = [x0! - (leftOn ? 0 : 0.105), -0.165, 0.165, x1! + (rightOn ? 0 : 0.105)];
-          for (const x of cols) if (Math.abs(x) < 0.49) column(k, x, -0.105, 0.03, 0.41, 0.0145, M.PALE, 6);
+          for (const x of cols) if (Math.abs(x) < 0.49) pier(k, x, -0.105, 0.03, 0.26, 0.438, 0.0145, 6);
           for (let i = 0; i < 3; i++) { const [a, b] = [cols[i]!, cols[i + 1]!]; k.put(0, -0.105, 0, 0, () => arcade(k, (a + b) / 2, (b - a) / 2, 0.26, 0.385, 0.44, M.PALE, 0.01, 4)); }
         }
       });

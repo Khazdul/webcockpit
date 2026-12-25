@@ -7,6 +7,7 @@
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { type Way, stairsOf } from './stairs';
+import type { SignsMore } from './symbols';
 import type { World } from './world';
 
 /** A room this wide (CSS px) begins to show them. */
@@ -68,7 +69,7 @@ void main() {
     this.mesh = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4], [2, 3]]);
   }
   /** `covered`: what stands there cannot be seen from outside. */
-  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null, covered: (w: Way) => boolean): void {
+  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null, covered: (w: Way) => boolean, more: SignsMore = {}): void {
     if (!this.shown || cam.scale < FROM * 0.8) return;
     const { v } = this;
     const { map } = o;
@@ -77,14 +78,17 @@ void main() {
     for (const w of stairsOf(o).all) {
       const r = w.room;
       const [x, y] = [map.x[r]! + w.x, map.y[r]! + w.y];
-      if (map.z[r] !== layer || x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
+      const much = map.z[r] === layer ? 1 : map.z[r] === 0 ? more.quiet ?? 0 : 0;
+      // (Where the player stands the arrows round the token say it.)
+      if (much <= 0 || r === more.own?.room || x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
       const p = cam.project(x, y, height(r, x, y));
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
       const px = cam.scaleAt(p.d);
       const seen = markSeen(px, !w.what || covered(w));
       if (seen <= 0 || (fog && fog.at(map.x[r]! + 0.5, map.y[r]! + 0.5) <= 0.55)) continue; // (Not told, as the names.)
       const s = Math.min(9, Math.max(4.6, px * 0.135));
-      v.push(p.x, p.y, s, seen, w.up ? 0 : 1, w.hidden ? 1 : 0, w.climb && s > 5 ? 1 : 0);
+      if (seen * much > 0.3) more.taken?.round(p.x, p.y, s);
+      v.push(p.x, p.y, s, seen * much, w.up ? 0 : 1, w.hidden ? 1 : 0, w.climb && s > 5 ? 1 : 0);
     }
     if (!v.n) return;
     const { gl } = this;

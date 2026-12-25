@@ -25,7 +25,7 @@ export const TONE = {
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'slab', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const mix32 = (a: number): number => {
@@ -139,6 +139,13 @@ export class Grown {
       if (b) this.bridges.set(r, b);
       else if (ferryAt(this.o, r)) this.ferries.add(r);
     }
+    // What is left between two bridges in a row is no island with a bridge's head on each side.
+    for (const r of [...this.bridges.keys()]) for (const d of [0, 2]) {
+      const to = beside(this.o, r, d);
+      if (to < 0 || this.bridges.has(to) || !this.bridges.has(beside(this.o, to, d))) continue;
+      const b = bridgeAt(this.o, to, true);
+      if (b && b.north === (d === 0)) this.bridges.set(to, b);
+    }
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.wood = yield* woods(this.o);
     while (!this.step(1)) yield;
@@ -173,7 +180,6 @@ export class Grown {
     if (this.y < o.h) return false;
     if (this.y === o.h) {
       this.y++;
-      for (let r = 0; r < o.map.roomCount; r++) if (o.map.z[r] !== 0) this.aloft(r);
     }
     return true;
   }
@@ -275,7 +281,7 @@ export class Grown {
   }
 
   /** No water there, or less than so much. */
-  private dry(x: number, y: number, much = 0.3): boolean {
+  dry(x: number, y: number, much = 0.3): boolean {
     return waterNear(this.o, x, y, (r) => this.bridges.has(r) || this.ferries.has(r)) < much;
   }
   /** A place for a thing in the cell that is in nobody's way, or null. */
@@ -377,12 +383,6 @@ export class Grown {
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
     }
   }
-  /** A room of another layer: a floor in the air. */
-  private aloft(r: number): void {
-    const { map } = this.o;
-    this.add('slab', map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 1, 1, 1, TONE.stone + 0.5, this.o.floor[r]!);
-  }
-
   /** All of a kind, chunk by chunk, and where each begins. */
   of(kind: Kind): { data: Float32Array; start: Int32Array } {
     return whole(this.slowly(kind));
