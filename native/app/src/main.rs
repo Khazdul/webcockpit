@@ -190,6 +190,8 @@ struct App {
     menu_pane: String,
     /// The window that the last key came to: '' the client's, else a pane's.
     key_win: String,
+    /// The fields that lost the keys when another window got them, by their window: they have them again with it.
+    left: HashMap<String, scene::Focus>,
     /// The start page's last picture has not been wanted by the screen yet; the core was told that nobody sees it.
     awaited: bool,
     unseen: bool,
@@ -841,7 +843,14 @@ impl App {
 
     /// Opens and closes the panes' own windows as the core has it.
     fn own_windows(&mut self, el: &ActiveEventLoop) {
-        self.own.retain(|_, (id, _)| self.panes.own().any(|b| b.id == *id));
+        // A window that goes takes the keys of its field along: neither the client nor a new window goes on in it.
+        for (_, (id, _)) in self.own.extract_if(|_, (id, _)| !self.panes.own().any(|b| b.id == *id)).collect::<Vec<_>>() {
+            self.left.remove(&id);
+            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id) {
+                self.panes.seq += 1;
+                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "blur", text: f.input.text(), seq: self.panes.seq });
+            }
+        }
         let (Some(screen), Some(cell)) = (&self.screen, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
         for b in self.panes.own() {
             if let Some((_, w)) = self.own.values().find(|o| o.0 == b.id) {
@@ -1151,6 +1160,32 @@ impl App {
         }
     }
 
+    /// Another window has the keys (said by its focus, or by a key in it: either may come first): a field in the one
+    /// before loses them, and has them again when its own window does. What is typed in the client is never a pane's.
+    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
+        if self.key_win == win {
+            return;
+        }
+        self.key_win = win;
+        if let Some(f) = &self.panes.focus {
+            let home = self.panes.window_of(&f.pane);
+            if home != self.key_win {
+                let text = f.input.text();
+                self.tell_field("blur", text);
+                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
+            }
+        }
+        let back = self.left.remove(&self.key_win);
+        if self.panes.focus.is_none()
+            && let Some(f) = back
+            && !self.modal
+            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
+        {
+            self.panes.focus = Some(f);
+        }
+        self.draw_soon(el);
+    }
+
     /// Text for the line that has the keys: a pane's field, or the input line.
     fn paste(&mut self, t: &str) {
         let most = self.panes.focused().map(|f| f.6);
@@ -1407,7 +1442,7 @@ impl App {
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
             Over(pane) => {
-                self.key_win = pane.clone();
+                self.change_win(el, pane.clone());
                 self.over = pane;
             }
             Press { name, mods, key } => {
@@ -1741,6 +1776,9 @@ impl ApplicationHandler<AppEvent> for App {
             if !self.playing {
                 let _ = self.to_sky.send(sky::SkyIn::Focus(on));
             }
+            if on && !self.editors.contains_key(&id) && !self.tools.contains_key(&id) {
+                self.change_win(el, self.own.get(&id).map_or(String::new(), |o| o.0.clone()));
+            }
             if look::blink() {
                 self.draw_soon(el);
             }
@@ -1817,7 +1855,7 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::Occluded(on) => self.seen(!on),
             WindowEvent::ModifiersChanged(m) => self.set_mods(system::held(m.state())),
             WindowEvent::KeyboardInput { event, .. } => {
-                self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                self.change_win(el, self.own.get(&id).map_or(String::new(), |o| o.0.clone()));
                 self.on_key(el, event);
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -2033,6 +2071,7 @@ fn main() {
         modal: false,
         menu_pane: String::new(),
         key_win: String::new(),
+        left: HashMap::new(),
         awaited: false,
         unseen: false,
         menu_drag: false,
