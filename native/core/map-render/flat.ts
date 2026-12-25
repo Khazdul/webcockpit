@@ -72,6 +72,7 @@ export class FlatMap extends WebGLMapRenderer {
   private dress: ReturnType<typeof dressed> | null = null;
   private readonly says = new Marks();
   /** Called by map-over.ts, under the characters. */
+  protected readonly spot = { over: -1 };
   protected drawLive(gl: GL, view: View, list: readonly Mark[]): void {
     const { size, tiles } = this;
     if (tiles) this.says.live(gl, view, size.w / size.dpr, size.h / size.dpr, tiles.a128, list);
@@ -87,7 +88,10 @@ export class FlatMap extends WebGLMapRenderer {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
-    const { verts, on } = this.names.step(letters, { view, w: size.w / size.dpr, h: size.h / size.dpr, dpr: size.dpr, light: isLightBackground(this.back), tokens: this.people, fog }, dt, this.still);
+    const { verts, on } = this.names.step(letters, { view, w: size.w / size.dpr, h: size.h / size.dpr, dpr: size.dpr, light: isLightBackground(this.back), tokens: this.people, you: this.you ?? -1, over: this.spot.over, fog }, dt, this.still);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const { tiles } = this;
+    if (tiles) this.says.plates(gl, view, size.w / size.dpr, size.h / size.dpr, size.dpr, tiles.a128, verts && this.names.plates());
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawLetters(verts);
     if (on) this.again();
@@ -101,6 +105,7 @@ export class FlatMap extends WebGLMapRenderer {
     if (!data || now === this.tied) return;
     this.tied = now;
     const all = ties.mode === 'all';
+    this.says.ways = ties.mode !== 'off';
     const rooms = [...ties.own.keys(), ...ties.near.keys()];
     this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, this.dress!.of((a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.4 * ties.whole(a, b) }))) : null);
   }

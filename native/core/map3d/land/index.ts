@@ -63,7 +63,8 @@ vec3 seaAt(vec3 p) {
 const BEHIND = /* glsl */ `
 vec3 behind(vec3 p, float high) {
   float t = (high - uEye.z) / min(p.z - uEye.z, -0.01);
-  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 0.3, 3.0));
+  // (In a cave and in a house it is as dim as all that is outside: no bright day lies round one there.)
+  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 0.3, 3.0)) * mix(0.07, 1.0, uOutside);
 }
 `;
 /** Fog of war: what stands where nobody has been is not there; where it thins what stands comes up out of it. */
@@ -137,14 +138,14 @@ void main() {
   vec3 w = vec3(p.xy, q.z) * vec3(5.3, 5.3, 9.0);
   vec2 j = vec2(sin(w.x * 1.7 + w.y * 2.3 + w.z), sin(w.y * 1.9 - w.x * 2.7 + w.z * 1.3)) * 0.5 + vec2(sin(w.x * 4.1 - w.y * 3.3), sin(w.x * 3.7 + w.y * 4.3)) * 0.3;
   // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
-  float dressed = step(19.5, aJ.z) * dug;
+  float dressed = step(19.5, aJ.z) * (1.0 - step(35.99, aJ.z) * step(aJ.z, 36.99)) * dug;
   p.xy += j * 0.045 * (1.0 - dressed);
   p.z *= dug;
   p.z -= 0.3 * (1.0 - dug); // (from outside there is no wall: the ground itself is the rock over it)
   p.z *= dressed + (1.0 - dug) * (1.0 - dressed) + dug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w < -0.5 ? p.z * dug - 0.3 * (1.0 - dug) : p.z; // a door in the rock' : ''}
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
-  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
+  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5) + step(3.5, aPart) * step(aPart, 5.5)) * aJ.y;
   // No tree stands quite straight; the old ones lean.
   int of_ = int(vPart.y);
   if (aJ.w == 0.0) p.xy += (vec2(fract(aI.x * 7.31), fract(aI.y * 9.17)) - 0.5) * q.z * (of_ < 7 || of_ == 26 || of_ == 27 || of_ == 29 || of_ == 33 ? 0.17 : of_ == 28 || of_ == 30 ? 0.42 : 0.0);
@@ -236,7 +237,7 @@ flat in float vDug;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 out vec4 o;
-const vec3 TONE[35] = vec3[35](
+const vec3 TONE[36] = vec3[36](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
   vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
@@ -244,15 +245,17 @@ const vec3 TONE[35] = vec3[35](
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150),
   vec3(0.031, 0.050, 0.039), vec3(0.062, 0.073, 0.046), vec3(0.058, 0.071, 0.025), vec3(0.018, 0.052, 0.024), vec3(0.150, 0.142, 0.130), vec3(0.085, 0.066, 0.045),
-  vec3(0.070, 0.112, 0.026), vec3(0.080, 0.112, 0.044), vec3(0.125, 0.132, 0.136));
+  vec3(0.070, 0.112, 0.026), vec3(0.080, 0.112, 0.044), vec3(0.125, 0.132, 0.136), vec3(0.150, 0.158, 0.050));
 ${ENDED}
 ${LINE_GLSL}
 ${GREY_GLSL}
 flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
+  bool hot = tone >= 36;
+  if (hot) tone = tone == 36 ? 15 : 20;
   vec3 n = normalize(vN);
-  vec3 t = TONE[min(tone, 34)];
+  vec3 t = TONE[min(tone, 35)];
   float near = smoothstep(14.0, 50.0, uPx);
   float leaf = 1.0;
   ${CUT}
@@ -280,7 +283,12 @@ void main() {
     n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
     ao = mix(0.42, 1.0, smoothstep(0.1, 0.85, vHigh));
     thin = 0.3;
-  } else if (part == 0) {
+  } else if (part == 4) {
+    // Reeds: dark in the clump, dry at the tip.
+    a = mix(a, vec3(0.255, 0.205, 0.095), 0.75 * vSeed.x * smoothstep(0.3, 1.0, vHigh)) * mix(0.35, 1.15, smoothstep(0.0, 0.7, vHigh));
+    thin = 0.3;
+  } else if (part == 5) a = vec3(0.085, 0.045, 0.022);
+  else if (part == 0) {
     a = tone == 4 ? vec3(0.42, 0.4, 0.36) * (0.5 + 0.8 * step(0.45, g2.b)) : tone == 6 ? vec3(0.30, 0.275, 0.23) * (0.7 + 0.5 * g2.b) : tone == 1 ? vec3(0.155, 0.145, 0.125) : tone == 26 ? vec3(0.052, 0.046, 0.041)
       : tone >= 30 ? t * (0.55 + 0.9 * g2.b) : vec3(0.1, 0.07, 0.045);
     // Moss, on what lies and on the old ones' feet.
@@ -303,13 +311,13 @@ void main() {
     }
     if (tone == 14) a *= 0.8 + 0.4 * step(0.12, fract(vP.z * 14.0 + g.b));
   } else if (part == 3) a = tone == 18 ? t : vec3(0.15, 0.09, 0.045) * (0.8 + 0.4 * g2.b);
-  else if (part == 4) a = vec3(0.17, 0.15, 0.135) * (0.6 + 0.8 * g2.b);
 
   vec3 col;
   if (roofed) {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
     float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
     vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+    if (hot) cave += a * vec3(3.9, 0.95, 0.15) * (1.0 - 0.75 * smoothstep(0.0, 0.9, vHigh)) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 turf = mix(vec3(0.050, 0.070, 0.022), vec3(0.115, 0.125, 0.044), g2.b);
     vec3 shut = lit(mix(mix(vec3(0.090, 0.084, 0.072), vec3(0.205, 0.188, 0.158), g.b * 0.6 + g2.b * 0.4), turf, 0.8 * smoothstep(0.50, 0.68, g.a * 0.7 + 0.3 * n.z) * smoothstep(0.35, 0.8, n.z)), n, vP, sunAt(vP, n), 0.9);
@@ -431,6 +439,7 @@ type How = 'tree' | 'afloat' | 'door' | 'crag';
 /** How each kind stands, and from where on it is plainer (rank.ts). */
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
+  reed: ['tree', STEPS.reed],
   murk: ['tree', STEPS.tree], elder: ['tree', STEPS.tree], willow: ['tree', STEPS.tree], mallorn: ['tree', STEPS.tree], snag: ['tree', STEPS.tree],
   log: ['tree', STEPS.log], fern: ['tree', STEPS.fern], web: ['tree', STEPS.web], bower: ['tree', STEPS.web],
   boat: ['afloat', STEPS.small], door: ['door', STEPS.small],

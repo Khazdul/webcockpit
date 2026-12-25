@@ -50,4 +50,12 @@ where nobody has been is drawn (`RISEN` in `../index.ts`: also not in the shadow
 the ground; mountains' shadows are drawn of the same ground that is seen (over 40 px a room); lakes in caves (`mere` in dusk/ground.ts).
 In light.ts, for all looks: fog pales and dims the sun, and at sunrise and sunset the light goes out before it comes from the other side.
 Full screen by `drag.sh`, the card free, fair weather by day: near 62, 65, 66 pictures a second and 62 with the wheel (before 62, 63, 65 and 62), middle
-65, 66, 65 and 62 (66, 66, 64 and 62), far 65, 65, 64 and 60 (no quiet run of the build before). The moon's road and caves' lakes are not measured.
+65, 66, 65 and 62 (66, 66, 64 and 62), far 65, 65, 64 and 60 (no quiet run of the build before). Measured since (look.mjs `bench`, a drawn picture's
+time at 3456 x 2160 with the camera moving, two rounds, others at work on the machine): the moon's road costs nothing that is seen (13.5 ms with a full
+moon, 13.6 with none), a cave with a lake 10.8 ms, one without 12.8. Heavy rain far out 16.0 to 16.4 ms (fair 14 to 14.7); near, over Bree, 18 to 22
+with heavy rain, 17 to 22 with snow, 15.4 to 16.7 fair. Which part of the rain it is did not show: without the wet shine, or without what falls, it was 18 to 20.
+
+**The same night, the lands in every weather** (12 places and 10 lands, in four weathers, dusk and dawn): snow by night is slate and not royal blue
+(sky, moon and snow each gave their blue); the morning is rosy with cool shadows, the evening gold (light.ts, for all looks); a storm is a little lower
+and colder than rain, but the wet darkens the ground less from far up, or the lands lose their colours there; names have a firmer dark round them on
+white land (`Look.firm`); no pale clouds over a dark land; birds' shadows are small and faint.

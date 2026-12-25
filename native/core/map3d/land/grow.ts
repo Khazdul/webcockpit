@@ -10,7 +10,9 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
+import { LAY, REEDS, ROWS, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
+import { burning, gapes, perils, stirring } from './peril';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
@@ -24,10 +26,12 @@ export const CHUNK = 16;
 export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
-  murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34,
+  murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34, reed: 35,
+  /** Rock and laid stone in the light of lava. */
+  hotRock: 36, hotHewn: 37,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower', 'reed'] as const;
 export type Kind = (typeof KINDS)[number];
 /** Those of woods.ts. */
 export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern' | 'web' | 'bower';
@@ -165,6 +169,8 @@ export class Grown {
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
+  /** By cell (lay.ts). */
+  lay: Uint8Array = new Uint8Array(0);
 
   constructor(private readonly o: World) {
     this.cols = Math.ceil(o.w / CHUNK);
@@ -173,6 +179,7 @@ export class Grown {
   }
   /** All of it. */
   *grow(): Slow {
+    this.lay = yield* layOf(this.o);
     this.bridges = yield* bridgesOf(this.o);
     this.falls = fallsOf(this.o);
     this.ship = shipOf(this.o);
@@ -247,7 +254,7 @@ export class Grown {
     const c = j * o.w + i;
     const r = o.room[c]!;
     const [x, y] = [o.x0 + i, o.y0 + j];
-    if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
+    if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
@@ -357,6 +364,8 @@ export class Grown {
     const t = o.kind[c]!;
     const far = o.dist[c]!;
     if (r < 0 && far > 17) return;
+    this.reeds(c, r, x, y);
+    if (r >= 0 && tilled(this.lay[c]!)) return this.crops(r, x, y, this.lay[c]!);
     // Elves live among trees: birches and beeches stand round what they have built.
     const grove = r < 0 && far < 3 && t === T.FIELD && /^(elves|galadhrim)$/.test(folkOf(o.atlas, o.atlas.near[c]!));
     let trees = 0;
@@ -439,6 +448,36 @@ export class Grown {
           this.add('bush', x + u, y + w, a * 40, s * 1.2, s * 1.2, s, TONE.bush + a * 0.99);
         }
       }
+    }
+  }
+
+  /** Vines on their rows, fruit trees in lines. (Corn, furrows and cabbages are painted: dusk/paint.ts.) */
+  private crops(r: number, x: number, y: number, lay: number): void {
+    const [vines, orchard] = [tilled(lay) === LAY.VINES, tilled(lay) === LAY.ORCHARD];
+    if (!vines && !orchard) return;
+    const n = vines ? 5 : 2;
+    for (let i = 0; i < ROWS; i++) for (let k = 0; k < n; k++) {
+      if (orchard && i === 1) continue;
+      const [a, b] = [(i + 0.5) / ROWS, (k + 0.5) / n];
+      const [u, v] = lay & LAY.ALONG ? [a, b] : [b, a];
+      if (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.19 || !this.open(r, u, v, vines ? 0.02 : 0.06) || !this.dry(x + u, y + v)) continue;
+      const q = chance(x, y, 230 + i * 8 + k) * 0.99;
+      const s = vines ? 0.075 + 0.015 * q : 0.25 + 0.05 * q;
+      if (vines) this.add('bush', x + u, y + v, q * 6.28, s * 1.25, s * 1.25, s * 1.7, TONE.bush + 0.35 * q);
+      else this.add('oak', x + u, y + v, q * 6.28, s * 1.05, s * 1.05, s, (q > 0.8 ? TONE.beech : TONE.oak) + 0.5 * q);
+    }
+  }
+  /** Reeds in a marsh, thick at its rim, and some along a still shore that is told to have them. */
+  private reeds(c: number, r: number, x: number, y: number): void {
+    const { o } = this;
+    const marsh = this.lay[c] === LAY.MARSH;
+    const n = marsh ? (isWet(o.kind[c]!) ? 5 + Math.floor(chance(x, y, 110) * 4) : 2) : r >= 0 && isWet(o.kind[c]!) && REEDS.test(o.map.descs[r]!) ? 2 : 0;
+    for (let k = 0; k < n; k++) {
+      const p = this.spot(r, x, y, k + 111, 0.03);
+      if (!p) continue;
+      const v = chance(x, y, k + 130) * 0.99;
+      const s = 0.2 + 0.1 * v;
+      this.add('reed', p[0], p[1], v * 40, s, s, 0.24 + 0.12 * chance(x, y, k + 150), TONE.reed + v);
     }
   }
 
@@ -538,14 +577,19 @@ export class Grown {
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
       const h = high * (0.92 + 0.16 * v);
+      const [mine, its] = [perils(o)[r]!, to < 0 ? 0 : perils(o)[to]!];
+      // (The light of lava lies on the walls round it.)
+      const lit = burning(mine) || burning(its) ? (kind === 'hewn' ? TONE.hotHewn : TONE.hotRock) : tone;
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
       if (open === SIDE.WALL) {
-        this.add(kind, mx, my, turn, 1 + wide, wide, h, tone + v, group);
+        this.add(kind, mx, my, turn, 1 + wide, wide, h, lit + v, group);
         continue;
       }
+      // (Nothing stands between a bridge and what it goes over.)
+      if (gapes(mine) && gapes(its)) continue;
       // An opening, 0.36 wide, with or without a door.
-      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
+      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, lit + v, group);
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
   }
