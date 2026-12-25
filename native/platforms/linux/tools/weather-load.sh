@@ -4,7 +4,7 @@
 # weather-load.sh ['#weather heavy night'...] (typed first). APP=... : another build.
 # Processor: % of one core, by thread. Card: % of its time (what the driver counts for the app). Pictures: commits a second.
 # LAB='{"map":{"fog":true}}': the switches (core/lab.ts). OWN='{"device":{"body":false,"balloons":true}}': Character effects and
-# Balloons (core/weather-own.ts); with '#weather off' there are only these.
+# Balloons (core/weather-own.ts); with '#weather off' there are only these. WAIT=50: so long before it looks, s.
 cd "$(dirname "$0")/../../.." || exit 1
 SECS=150 . platforms/linux/tools/nested.sh
 # (Its window is hidden, so its screen stands still: a screen without one has a clock of its own.)
@@ -16,6 +16,7 @@ WAYLAND_DEBUG=1 "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > /dev/null 
 say Ole; say x 1.5
 [ $# -gt 0 ] || set -- '#weather heavy night'
 for s in "$@"; do say "$s"; done
+sleep ${WAIT:-0}
 ticks() { for f in /proc/$app/task/*; do echo "$(cut -d'(' -f2 "$f/stat" | cut -d')' -f1 | tr ' ' _) $(sed 's/.*) //' "$f/stat" | awk '{print $12 + $13}')"; done 2> /dev/null | awk '{n[$1] += $2} END {for (k in n) print k, n[k]}' | sort; }
 card() { cat /proc/$app/fdinfo/* 2> /dev/null | awk '/^drm-client-id/ {c = $2} /^drm-engine-render/ {n[c] = $2} END {for (k in n) s += n[k]; printf "%d", s / 1000}'; }
 look() {

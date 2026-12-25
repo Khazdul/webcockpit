@@ -18,6 +18,24 @@ The weather behind the whole client, drawn by the graphics card (`core/sky2/`). 
 - **The text comes first**: the window tells how far each row reaches and the sky gives way. The map, and the character's and the group's
   numbers, are kept clear of blood.
 
+## Three switches, none under another
+
+Settings, Weather: Weather behind the text, Character effects, Balloons (the owner, 2026-12-25: some want only balloons). In the web client
+the two others need the first, and that goes for its settings: `src/` is as it was.
+
+- **The first** is the synced setting (`weather.enabled`). **The two others** are the app's own, in `weather.json` in its data folder
+  (`core/weather-own.ts`), a pair for each account and one for no account. They are never sent. They start once as what the synced
+  settings came to (`enabled && body`, `enabled && balloons`): when the account has answered after the start, or at the first touch of a
+  switch. So whoever had the weather off has all three off after the update.
+- **Several computers**: the first switch goes along as before; the two others are chosen on each. A new computer starts from the
+  settings in the account, which hold what `body` and `balloons` were before the app got its own: a later choice in the app is not there.
+- **Only balloons**: no sky engine is made, and the weather's thread is asleep between them (it is not even started before the first).
+- **Only the character**: the engine has one pass (`fewPasses`) and stands as if under a roof (`SkyState.bare`): no picture between the
+  effects. When the weather is turned on the other passes are made, and what has begun goes on.
+- A balloon in the air stays there whatever is turned on or off, and goes with the game view.
+- `#weather off` is the first switch only, until `#weather` or until that switch is touched. A try, the demo and `#weather balloon`
+  show themselves with everything off, and leave nothing.
+
 ## To try
 
 1. It is there on every dark page background, without a switch of its own (`weather.fresh` was taken away on 2026-12-24, in 6c796609). A light

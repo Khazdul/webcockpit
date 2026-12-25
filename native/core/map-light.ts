@@ -3,7 +3,7 @@
 // thread when it has changed enough to be seen, and only while a map in 3D is
 // chosen. The place is the one the weather has settled on (weather.ts `placed`):
 // running in and out of doors does not blink. The map always has its weather:
-// the switch Weather is the window's. Until the client knows the game's date it goes by what the
+// the switch Weather behind the text is the window's. Until the client knows the game's date it goes by what the
 // game has said of the sun and the moon (heard-sky.ts), as the sky does.
 
 import type { GameState } from '../../src/gmcp/state';
