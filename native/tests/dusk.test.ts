@@ -160,7 +160,7 @@ describe('the near view, the film at dusk', () => {
     const m = innerModel('hide');
     for (let i = 0; i < m.data.length; i += CORNER) expect(m.data[i + 5]).toBeGreaterThan(0.9);
     // Nothing stands out past its own part of the room.
-    for (const i of INNER) if (!/^(floor|wall|door|rug|hide)/.test(i)) { const d = innerModel(i).data; for (let j = 0; j < d.length; j += CORNER) expect(Math.abs(d[j]!) < 0.24 && d[j + 1]! > -0.2 && d[j + 1]! < 0.16 && d[j + 2]! < 0.45, i).toBe(true); }
+    for (const i of INNER) if (!/^(floor|wall|door|rug|hide|rails)/.test(i)) { const d = innerModel(i).data; for (let j = 0; j < d.length; j += CORNER) expect(Math.abs(d[j]!) < 0.24 && d[j + 1]! > -0.2 && d[j + 1]! < 0.16 && d[j + 2]! < 0.45, i).toBe(true); }
   });
 
   it('knows who lives where on the real map, and leaves ways and middles free', async () => {
@@ -199,7 +199,7 @@ describe('the near view, the film at dusk', () => {
       const [x, y] = [list.data[i]!, list.data[i + 1]!];
       if (/^hole:(hill|tall|knoll|grass)$/.test(key)) over.add(roomAt(x, y));
       if (key === 'in:floor') floors.add(roomAt(x, y));
-      if (/^(in|on|rock):/.test(key) && (INNER as readonly string[]).includes(key.replace(/^\w+:/, '')) && !/:(floor|wallIn|wallGap|doorIn|rug|hide)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
+      if (/^(in|on|rock):/.test(key) && (INNER as readonly string[]).includes(key.replace(/^\w+:/, '')) && !/:(floor|wallIn|wallGap|doorIn|rug|hide|rails)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
     }
     // What gives way is told from the open house's own rooms, and no others.
     const inn = map.names.findIndex((n) => n === 'The Prancing Pony Lounge');
