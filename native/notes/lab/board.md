@@ -35,3 +35,11 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 - Tried on the integrated Intel card of this machine only.
 
 **Next, if the owner likes it**: calmer far out; a piece that rises a little under the mouse.
+
+## Its weather
+
+`board-weather.ts` (GLSL and what drives it; what has come of the weather is the Landscape's `Weather`, `land/weather/state.ts`). Rain: slate and
+tiles darker, a film that shows the sky and the lantern, pools (`pool`) with rings where drops fall. Snow: in the joints, along the tiles' edges, on
+the walls, as drifts by the pieces' feet. Fog: mist low on the table (`misted`, less with height), thinner about the player; `boardLight` lifts the
+light from above in fog by day, or the shared light would make the board darker. Rooms with a roof, signs and the middle of a tile are left alone.
+Pictures asked for: 15 a second while rain falls and a room is over 22 px, else none.
