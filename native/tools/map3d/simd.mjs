@@ -1,6 +1,7 @@
 // What the graphics card's compiler makes of the 3D map's programs (Intel, Mesa): node tools/map3d/simd.mjs <style> [out.json]
 // or node tools/map3d/simd.mjs <list.json> ([name, vertex, fragment][]). For each: v or f, how many corners or dots at once
 // (a fragment program with no SIMD16 is slow for its size: it needs too many registers), instructions, cycles, spills, sends.
+// (A program that is the same as one before it is not built again: then the names after it are one off. Look at the sizes.)
 // The first way writes the programs' sources to out.json, to be changed and tried in the second. No card time to speak of.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';

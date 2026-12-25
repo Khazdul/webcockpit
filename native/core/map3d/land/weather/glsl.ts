@@ -6,6 +6,9 @@
 
 import { VEIL_GLSL } from './veil';
 
+/** A shader with none of it falling, lying, flashing or drifting (`LandWeather.none`): the compiler leaves out all that asks. */
+export const fair = (glsl: string): string => glsl.replace(/^uniform (vec4 (?:uWeather|uFlash|uValley));/gm, 'const $1 = vec4(0.0);');
+
 export const WEATHER_GLSL = /* glsl */ `
 uniform vec4 uWeather; // wet, white (0..1), moon- and starlight on water, seconds
 uniform vec4 uFlash;   // where, how bright
