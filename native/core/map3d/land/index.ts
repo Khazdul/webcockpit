@@ -666,7 +666,7 @@ class Land implements Style {
     this.airy = this.weather.airy(f) || (less >= 1 && this.life.airy);
     this.within = less < 1;
     const beat = f.light.live ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity;
-    const water = px > 5 && this.waterIn(box, seen) ? beat : Infinity;
+    const water = px > 5 && this.waterIn(box, seen) ? beat * (cam.scale > 30 ? 1 : 2) : Infinity;
     // (From further up nobody sees a crown move.)
     const crowns = cam.scale > 40 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
     return this.layer.goes || giving ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);

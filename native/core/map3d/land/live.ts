@@ -388,9 +388,9 @@ export class Life {
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
     const cloud = [0.62 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
-    // (They have soft edges and go slowly: seen from high up every other beat is enough.)
-    const calm = (light.live > 0.9 ? 1 : 2) * (f.cam.scale < 28 ? 2 : 1);
-    if (next - half <= hi) return { cloud, wait: BEAT * calm };
+    // (They have soft edges and go slowly: a step of some 4 px is not seen, so from high up they need few pictures.)
+    const steps = 4000 / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale);
+    if (next - half <= hi) return { cloud, wait: Math.min(2.5 * BEAT, Math.max(BEAT, steps)) * (light.live > 0.9 ? 1 : 2) };
     // (They come from the other side: `at` falls as time goes.)
     const until = ((lo - (next - 1 + half)) * BANK.every) / (BANK.speed * (0.7 + 0.6 * light.wind));
     return { cloud, wait: Math.max(200, until * 1000) };
