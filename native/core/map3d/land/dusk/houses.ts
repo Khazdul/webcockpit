@@ -680,6 +680,76 @@ function ruin(fine: boolean, seed: number): Kit {
   k.foot = [w, d];
   return k;
 }
+/** What is left of an Elves' hall: white walls that have come down, columns whole and broken, a corner of the roof, and holly. No window has glass, nothing burns. */
+function fallen(fine: boolean, seed: number, round: boolean): Kit {
+  const k = new Kit();
+  const next = rand(seed);
+  const [w, d, floor] = [0.37, 0.31, 0.03];
+  if (round) k.lathe(0, 0, [[0.45, DEEP], [0.45, 0.014], [0.41, 0.014], [0.41, floor], [0, floor]], fine ? 20 : 10, M.PALE, 0.9);
+  else k.box(-w - 0.08, w + 0.08, -d - 0.1, d + 0.08, DEEP, 0.014, M.PALE, 'b').box(-w - 0.04, w + 0.04, -d - 0.06, d + 0.04, 0, floor, M.PALE, 'b');
+  // A piece of wall from a to b, so high at each end, broken on top.
+  const wall = (a: V, b: V, n: number): void => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    k.put(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0]), () => {
+      let h = a[2];
+      for (let i = 0; i < n; i++) {
+        const [u, v] = [(l * i) / n, (l * (i + 1)) / n];
+        const e = i + 1 === n ? b[2] : Math.max(0.05, a[2] + ((b[2] - a[2]) * (i + 1)) / n + (next() - 0.5) * 0.17);
+        const t = 0.024;
+        k.quad([u, -t, floor], [v, -t, floor], [v, -t, e], [u, -t, h], M.WALL, { nv: fine ? 2 : 1 }).quad([v, t, floor], [u, t, floor], [u, t, h], [v, t, e], M.WALL, { nv: fine ? 2 : 1 });
+        k.quad([u, -t, h], [v, -t, e], [v, t, e], [u, t, h], M.PALE);
+        if (i === 0) k.quad([u, t, floor], [u, -t, floor], [u, -t, h], [u, t, h], M.WALL);
+        if (i + 1 === n) k.quad([v, -t, floor], [v, t, floor], [v, t, e], [v, -t, e], M.WALL);
+        h = e;
+      }
+    });
+  };
+  const post = (x: number, y: number, h: number): void => {
+    if (!fine) k.box(x - 0.02, x + 0.02, y - 0.02, y + 0.02, floor, h, M.PALE, 'b');
+    else if (h > 0.36) column(k, x, y, floor, h, 0.02);
+    else k.lathe(x, y, [[0.036, floor], [0.036, floor + 0.02], [0.021, floor + 0.036], [0.018, h], [0, h - 0.012]], 7, M.PALE, 0.55);
+  };
+  const lying = (x: number, y: number, turn: number, long: number): void => {
+    const [c, s] = [Math.cos(turn) * long, Math.sin(turn) * long];
+    k.beam([x, y, floor + 0.018], [x + c, y + s, floor + 0.018], 0.036, M.PALE, fine ? 7 : 4);
+  };
+  if (round) {
+    const at = (i: number, h: number, r = 0.27): V => [Math.cos((i / 12) * 2 * Math.PI) * r, Math.sin((i / 12) * 2 * Math.PI) * r, h];
+    const tall = [0.2, 0.34, 0.5, 0.56, 0.52, 0.42, 0.3, 0.14];
+    for (let i = 0; i < 7; i++) wall(at(i - 0.5, tall[i]!), at(i + 0.5, tall[i + 1]!), fine ? 2 : 1);
+    for (let i = 0; i < 9; i++) { const p = at(i * (12 / 9) + 0.6, 0, 0.365); post(p[0], p[1], [0.38, 0.38, 0.38, 0.38, 0.3, 0.12, 0.07, 0.2, 0.09][i]!); }
+    // The low roof between the wall and the columns still stands behind.
+    const n = fine ? 5 : 2;
+    for (let i = 0; i < n; i++) { const [a, b] = [0.8 + (i * 3.6) / n, 0.8 + ((i + 1) * 3.6) / n]; k.quad(at(a, 0.38, 0.42), at(b, 0.38, 0.42), at(b, 0.47, 0.27), at(a, 0.47, 0.27), M.ROOF, { soft: 0.5 }); }
+    lying(-0.02, -0.36, 0.5, 0.26);
+  } else {
+    const n = fine ? 5 : 2;
+    wall([w - 0.05, d - 0.05, 0.40], [-w + 0.05, d - 0.05, 0.47], n);
+    wall([-w + 0.05, d - 0.05, 0.47], [-w + 0.05, -d + 0.08, 0.16], n);
+    wall([w - 0.05, -0.06, 0.11], [w - 0.05, d - 0.05, 0.40], fine ? 3 : 1);
+    wall([-w + 0.05, -d + 0.08, 0.16], [-0.16, -d + 0.08, 0.07], fine ? 2 : 1);
+    const high = [0.42, 0.42, 0.22, 0.09, 0.42, 0.13, 0.3];
+    ([[-w, 0.02], [-0.02, 0.02], [w, -d], [w / 3, -d], [-w, d], [-w / 3, -d], [-w, -d]] as const).forEach(([x, y], i) => post(x, y, high[i]!));
+    // The roof over one corner, torn off.
+    const [m, e] = [fine ? 5 : 2, 0.42];
+    for (let i = 0; i < m; i++) {
+      const [a, b] = [-w - 0.05 + (i * (w + 0.09)) / m, -w - 0.05 + ((i + 1) * (w + 0.09)) / m];
+      const rag = (q: number): number => (fine ? 0.055 * Math.sin(q * 7.3 + seed) : 0);
+      const [y0, y1, top] = [-0.03 + rag(i), -0.03 + rag(i + 1), d * 0.55];
+      k.quad([a, y0, e - 0.01], [b, y1, e - 0.01], [b, top, e + 0.17], [a, top, e + 0.17], M.ROOF, { soft: 0.5 });
+      k.quad([b, d + 0.06, e + 0.02], [a, d + 0.06, e + 0.02], [a, top, e + 0.17], [b, top, e + 0.17], M.ROOF, { soft: 0.5 });
+      if (fine) k.quad([a, y0, e - 0.035], [b, y1, e - 0.035], [b, y1, e - 0.01], [a, y0, e - 0.01], M.PALE);
+    }
+    lying(0.02, -0.17, 0.35, 0.3);
+  }
+  if (fine) {
+    for (let i = 0; i < 12; i++) { const [a, r, q] = [next() * 6.28, 0.1 + 0.3 * next(), 0.014 + 0.024 * next()]; k.lump([Math.cos(a) * r, Math.sin(a) * r * 0.8, floor + q * 0.4], [q * 1.4, q, q], 0, 0.25, seed + i, i % 3 ? M.PALE : M.WALL, 1); }
+    // Holly has come in, dark and round.
+    for (const [x, y, s] of [[w - 0.02, d - 0.02, 1], [-w - 0.02, -0.2, 0.7], [0.14, d - 0.13, 0.6]] as const) k.lump([x, y, 0.1 * s], [0.085 * s, 0.08 * s, 0.15 * s], 1, 0.25, seed + 31 + Math.round(s * 9), M.LEAF);
+  }
+  k.foot = [w, d];
+  return k;
+}
 /** A green mound: with a door of three great stones (a barrow), or a hole shored up with beams. */
 function mound(fine: boolean, seed: number, barrow: boolean): Kit {
   const k = new Kit();
@@ -830,6 +900,7 @@ const MAKE: Readonly<Record<Exclude<Home, 'smial'>, Make>> = {
   hovel: (f) => hovel(f, 6),
   mill: (f) => mill(f),
   wagon: (f) => wagon(f),
+  fallen: (f) => fallen(f, 11, false),
 };
 /** The second shape of some, so that a street is not one house many times. */
 const OTHER: Partial<Record<Home, readonly Make[]>> = {
@@ -837,6 +908,7 @@ const OTHER: Partial<Record<Home, readonly Make[]>> = {
   hut: [(f) => hut(f, 4)],
   tower: [(f) => tower(f, 2)],
   ruin: [(f) => ruin(f, 29)],
+  fallen: [(f) => fallen(f, 23, true)],
   elven: [(f) => elvenRound(f), (f) => elvenHall(f)],
 };
 /** So many shapes there are of a house. */

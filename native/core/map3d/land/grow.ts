@@ -148,6 +148,7 @@ export const AFLOAT = 1e6;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
+export type GrownKept = Pick<Grown, 'wet' | 'group' | 'cave' | 'bridges' | 'ferries' | 'falls' | 'ship' | 'plunges' | 'piers' | 'lay'> & { size: number[] };
 export class Grown {
   /** Per kind and chunk, the most needed first. */
   private readonly lists = new Map<Kind, Map<number, Floats>>();
@@ -173,10 +174,17 @@ export class Grown {
   /** By cell (lay.ts). */
   lay: Uint8Array = new Uint8Array(0);
 
-  constructor(private readonly o: World) {
+  /** `was`: what `kept` gave of one that has grown. */
+  constructor(private readonly o: World, was?: GrownKept) {
     this.cols = Math.ceil(o.w / CHUNK);
     this.rows = Math.ceil(o.h / CHUNK);
     this.wet = new Uint8Array(this.cols * this.rows);
+    if (was) Object.assign(this, was);
+  }
+  /** What it is asked for once its things are handed out (`slowly`): only facts, no functions. */
+  kept(): GrownKept {
+    const { wet, group, cave, bridges, ferries, falls, ship, plunges, piers, size, lay } = this;
+    return { wet, group, cave, bridges, ferries, falls, ship, plunges, piers, size, lay };
   }
   /** All of it. */
   *grow(): Slow {
@@ -513,9 +521,11 @@ export class Grown {
     }
   }
 
+  /** Where there is water near (shore.ts `known`): from when it is known what the river goes on under. */
+  private damp: Uint8Array | null = null;
   /** No water there, or less than so much. */
   dry(x: number, y: number, much = 0.3): boolean {
-    return waterNear(this.o, x, y, this.over) < much;
+    return waterNear(this.o, x, y, this.over, (this.damp ??= new Uint8Array(this.o.w * this.o.h))) < much;
   }
   /** Nobody walks there: off the middle, the ways out and the stairs. */
   private open(r: number, u: number, v: number, wide: number, middle = 0): boolean {
@@ -558,8 +568,17 @@ export class Grown {
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
       const [a, b] = [terrainOf(o, r), terrainOf(o, to)];
       if (isWet(a) || isWet(b)) {
-        // Stones in the stream.
-        for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
+        // Stones in the stream; in the middle of the water a few that stand together, somewhere along the side: three in a row on every side were beads on a string.
+        if (isWet(a) && isWet(b)) {
+          const at = 0.22 + 0.56 * chance(x, y, 60 + d);
+          for (let k = 0; k < 3; k++) {
+            const t = at + (k ? (k - 1.5) * 0.22 + 0.08 * (chance(x, y, k + d * 9 + 62) - 0.5) : 0);
+            const off = (chance(x, y, k * 5 + d + 9) - 0.5) * 0.18;
+            const s = [0.11, 0.05, 0.07][k]! * (0.75 + 0.6 * chance(x, y, k + d * 9));
+            const v = chance(x, y, k * 11 + d) * 0.99;
+            this.add('rock', d === 0 ? x + t : x + 1 + off, d === 0 ? y + 1 + off : y + t, v * 6.28, s * 1.25, s, s * 0.8, TONE.rock + v);
+          }
+        } else for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);
       } else if (a === T.MOUNTAINS || b === T.MOUNTAINS || (a === T.HILLS && b === T.HILLS)) {
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.15 + 0.1 * chance(x, y, k + d * 9), TONE.rock);
       } else if (a === T.CITY || b === T.CITY) continue;

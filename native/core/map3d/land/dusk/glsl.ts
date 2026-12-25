@@ -123,7 +123,7 @@ export const things = (glsl: { GRID: string; RISEN: string }): string => /* glsl
 precision highp float;
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
-layout(location = 2) in vec4 aM; // stuff, u, v, shade
+layout(location = 2) in vec4 aM; // stuff (and of a roof how near its chimney is), u, v, shade
 layout(location = 3) in vec4 aI; // x, y, turned, size
 layout(location = 4) in vec4 aJ; // height, skin, group, seed
 layout(location = 5) in vec2 aK; // where the ground is asked how high it is
@@ -136,7 +136,7 @@ ${glsl.RISEN}
 out vec3 vP;
 out vec3 vN;
 out vec2 vUv;
-out vec3 vAo; // shade, height over the ground, gloss
+out vec4 vAo; // shade, height over the ground, gloss, how near a chimney
 flat out vec4 vBase; // colour, moss
 flat out ivec3 vWhat; // stuff, layer, indoors
 flat out vec3 vSeed;
@@ -199,7 +199,7 @@ void main() {
   // (The hill round an open hole is out of doors.)
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (uIndoors > 1.5 ? 3 : abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof; 3: the rock)
   vSeed = vec3(seed, s2, s3);
-  vAo = vec3(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a);
+  vAo = vec4(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a, aM.x - float(k));
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
   p.z = stand(p, foot, aJ.z, aI.xy);
@@ -225,7 +225,7 @@ ${glsl.WEATHER}
 in vec3 vP;
 in vec3 vN;
 in vec2 vUv;
-in vec3 vAo;
+in vec4 vAo;
 flat in vec4 vBase;
 flat in ivec3 vWhat;
 flat in vec3 vSeed;
@@ -326,7 +326,10 @@ void main() {
 
     float out_ = vWhat.z == 1 || vWhat.z == 3 ? 0.0 : 1.0;
     float wet = uWeather.x * (1.0 - uWeather.y) * out_;
-    a = whitened(soaked(a, 0.85 * out_), flat_, big.b * 0.5 + m.b * 0.3 + 0.2, 0.95 * out_);
+    a = soaked(a, 0.85 * out_);
+    float grain = big.b * 0.5 + m.b * 0.3 + 0.2;
+    bool roof = k == ${M.ROOF} || k == ${M.TURF} || k == ${M.HAY} || k == ${M.CLOTH};
+    a = roof ? whiteRoof(a, flat_, grain, vAo.w * 2.5, 0.95 * out_) : whitened(a, flat_, grain, 0.95 * out_);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);
     float sh = softSun(vP, flat_) * cloudy(vP.xy);
     float open = ao * (1.0 - 0.55 * t.r * low * (1.0 - abs(flat_.z)));
@@ -349,8 +352,11 @@ void main() {
     } else if (vWhat.z > 0) {
       // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
+      vec3 sky = col;
       col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
       // (By night nothing is as bright as the fire: pale stone near it is held.)
+      // (A ruin has no roof: the day comes in, and snow there is as white as beside it.)
+      if (vWhat.z == 2) col = mix(sky, col, 0.3 + 0.4 * uNow.x);
       float bright = max(dot(col, vec3(0.3, 0.6, 0.1)), 1e-3), over = max(0.0, bright - 0.26);
       col *= mix(1.0, (bright - over + over / (1.0 + 2.0 * over)) / bright, uLamp);
     }

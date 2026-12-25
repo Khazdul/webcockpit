@@ -7,6 +7,7 @@ import type { Scene } from '../../../src/map/scene';
 import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
+import type { Shelf } from './kept';
 import type { Drawing, Hand, HandName } from './labels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
@@ -133,6 +134,8 @@ export interface StyleHost {
   tiles(): LoadedTiles | null;
   /** What it was waiting for is there: a frame is wanted. */
   changed(): void;
+  /** Where what hangs on the map alone is kept from one start to the next, if there is such a place. */
+  shelf?: Shelf | null;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 

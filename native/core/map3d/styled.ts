@@ -23,7 +23,8 @@ import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { LightNow, NOON, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
-import { type Slow, some, until } from './slow';
+import type { Shelf } from './kept';
+import { type Slow, clock, part, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
 import { type Ties, TiesNow } from './ties';
@@ -51,6 +52,10 @@ export interface StyledHost {
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
   failed(why: string): void;
+  /** What is kept of the map that is there now (kept.ts). */
+  shelf?(): Shelf | null;
+  /** A look has been made ready. */
+  made?(name: MapStyle, parts: readonly Part[], longest: number): void;
 }
 
 /** A look in 3D: the one that is shown, or the next, which is made ready beside it. */
@@ -65,9 +70,11 @@ interface Side {
   born: number;
 }
 
-/** Ms worked at a time on the next look, and the pause after it, in which the thread draws and hears. */
-const WORK_MS = 3;
-const PAUSE_MS = 2;
+/** Ms worked at a time on the next look, and the pause after it, in which the thread draws and hears (the text has a thread of its own). */
+const WORK_MS = 8;
+const PAUSE_MS = 0;
+/** A part of the making began when so much work was done, ms, and at this time since the choice; '': the end. */
+export interface Part { name: string; work: number; at: number }
 /** How long the one goes over into the other, ms. */
 const FADE_MS = 320;
 /** So often a map that nobody sees asks whether somebody does, ms. */
@@ -118,7 +125,7 @@ export class StyledRenderer implements Renderer {
   second = 7;
   frames = 0;
   /** The longest the thread was held while a look was made ready, ms, and how long it took in all. */
-  readonly held = { longest: 0, all: 0 };
+  readonly held = { longest: 0, all: 0, parts: [] as Part[] };
 
   private readonly h: StyledHost;
   /** The kept land (Stage.kept) is not as it would be drawn now. The air's own timer asks without this. */
@@ -158,9 +165,17 @@ export class StyledRenderer implements Renderer {
     if (name === 'flat' || !map || this.on?.name === name) return;
     const free: (() => void)[] = [];
     const work = (this.work = { steps: this.make(name, map, free, (s) => (work.made = s)), free, made: null as Side | null });
-    Object.assign(this.held, { longest: 0, all: 0 });
+    const a = this.h.now();
+    Object.assign(this.held, { longest: 0, all: 0, parts: [] });
+    clock.said = (name) => {
+      const { held, begun } = this;
+      held.parts.push({ name, work: held.all + (begun ? performance.now() - begun : 0), at: this.h.now() - a });
+    };
+    part('shaders asked for');
     this.push();
   }
+  /** When the piece now at work began. */
+  private begun = 0;
   private cancel(): void {
     clearTimeout(this.pushing);
     for (const f of this.work?.free ?? []) f();
@@ -170,24 +185,38 @@ export class StyledRenderer implements Renderer {
     this.pushing = setTimeout(() => {
       const { work } = this;
       if (!work) return;
-      const a = performance.now();
+      const a = (this.begun = performance.now());
       try {
         if (!some(work.steps, WORK_MS)) this.push();
         else this.h.onChange();
       } catch (e) {
+        if (this.anew(e)) return;
         this.fail(e);
       }
       const ms = performance.now() - a;
       this.held.longest = Math.max(this.held.longest, ms);
       this.held.all += ms;
+      this.begun = 0;
     }, PAUSE_MS);
   }
+  /** What was kept of the map may be why a look fails: once it is made without. */
+  private anew(e: unknown): boolean {
+    const shelf = this.dropped ? null : this.h.shelf?.();
+    if (!shelf) return false;
+    this.dropped = true;
+    console.log(`map: ${this.name} is made anew, without what was kept: ${e instanceof Error ? e.message : String(e)}`);
+    shelf.drop();
+    this.begin();
+    return true;
+  }
+  private dropped = false;
   /** A look, in pieces of a ms or so; what has been made of it goes by `free`. */
   private *make(name: Exclude<MapStyle, 'flat'>, map: MapData, free: (() => void)[], done: (s: Side) => void): Slow {
     const { h } = this;
+    const shelf = h.shelf?.() ?? null;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange });
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange, shelf });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -197,15 +226,22 @@ export class StyledRenderer implements Renderer {
     let loaded = false;
     void symbols.then(() => (loaded = true));
     yield;
-    const world = yield* worldSlowly(map);
+    part('world');
+    const world = yield* worldSlowly(map, shelf);
     yield;
     style.setWorld(world);
     while (!style.prepare()) yield true;
+    part('names, signs');
     yield* overlay.setWorld(world, style);
     const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), born: h.now() };
     free.push(() => side.drape?.dispose());
     if (this.lit) this.drapeOver(side);
-    yield* until(() => Program.allDone && loaded);
+    part('waiting for shaders');
+    yield* until(() => Program.allDone);
+    part('waiting for signs');
+    yield* until(() => loaded);
+    part('');
+    h.made?.(name, this.held.parts, this.held.longest);
     done(side);
   }
   private drop(s: Side | null): void {

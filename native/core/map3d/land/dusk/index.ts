@@ -5,10 +5,10 @@
 
 import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
-import type { Slow } from '../../slow';
+import { type Slow, part } from '../../slow';
 import type { World } from '../../world';
 import { type Grown, KINDS, TREES } from '../grow';
-import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
+import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, type Joined, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { spanModel } from './bridges';
@@ -99,52 +99,30 @@ export interface View {
   light: Readonly<Light>;
 }
 
-export class Dusk {
-  private readonly prog: Program;
-  private readonly dark: Program;
-  private readonly glow: Program;
-  readonly ground: Program;
-  /** The same without what is only seen near by (px <= 40). */
-  readonly plain: Program;
-  private few: Program[][] | null = null;
-  private readonly matter: Matter;
-  private readonly touch: Touch;
-  /** What gives way before the house that is open. */
-  readonly sight: Sight;
-  private made: Thing[] = [];
-  /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
-  mills: Float32Array = new Float32Array(0);
-  smoke: Float32Array = new Float32Array(0);
-  /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
-  bare: ReadonlySet<number> = new Set();
-  private placing: Placing | null = null;
-
-  constructor(private readonly gl: GL, private readonly glsl: Glsl, private readonly landVs: string) {
-    this.prog = new Program(gl, 'dusk', things(glsl), THINGS_FS(glsl));
-    this.dark = new Program(gl, 'dusk shadows', things(glsl), NOTHING);
-    this.glow = new Program(gl, 'dusk glow', GLOW_VS(glsl), GLOW_FS(glsl));
-    this.ground = new Program(gl, 'dusk ground', landVs, groundFs(glsl));
-    this.plain = new Program(gl, 'dusk ground, far', landVs, groundFs(glsl, true));
-    this.matter = new Matter(gl);
-    this.touch = new Touch(gl);
-    this.sight = new Sight(gl);
+/** All that stands of houses, as numbers for the card: it hangs on the map alone (../../kept.ts). */
+export interface Housed {
+  list: { key: Key; start: Int32Array; data: Float32Array; steps: Steps; shapes: Joined[]; by: Trio<number>; gleams: Float32Array | null }[];
+  bare: ReadonlySet<number>;
+  smoke: Float32Array;
+  mills: Float32Array;
+  /** For touch.ts. */
+  spots: Float32Array;
+}
+/** Puts them where they stand, and makes their shapes. */
+export class Houses {
+  private readonly placing: Placing;
+  private readonly list: Housed['list'] = [];
+  constructor(o: World, private readonly grown: Grown) {
+    this.placing = new Placing(o, grown);
   }
-
-  /** For patches with only so much in them, in fair weather (ground.ts `Has`): built when the map is there, not before it; null until then. */
-  some(has: Has.NOTHING | Has.WATER, far: boolean): Program | null {
-    this.few ??= [Has.NOTHING, Has.WATER].map((h) => [false, true].map((far) => new Program(this.gl, `dusk ground, ${h ? 'wet' : 'dry'}`, this.landVs, groundFs(this.glsl, far, h))));
-    const p = this.few[has]![far ? 1 : 0]!;
-    return p.done ? p : null;
-  }
-  /** Houses and all, before the land's own things are asked for. */
-  *make(o: World, grown: Grown): Slow {
-    const { gl } = this;
-    yield* this.matter.make();
-    const placing = (this.placing = new Placing(o, grown));
+  /** Before the land's own things are asked for. */
+  *make(): Slow {
+    const { grown, placing } = this;
+    part('placing');
     yield* placing.all();
-    this.bare = placing.bare;
     const chunks = grown.cols * grown.rows;
     const { spots, smoke, lists } = placing.out;
+    part('shapes of houses');
     for (const [key, of] of lists) {
       yield;
       const s = shapeOf(key);
@@ -159,25 +137,16 @@ export class Dusk {
       const data = new Float32Array(n * EACH);
       for (const [c, l] of of) data.set(l.data, start[c]! * EACH);
       this.lights(key, s.shapes[0], data, spots, smoke);
-      const meshes: Mesh[] = [];
-      for (const m of new Set(s.shapes)) {
-        const { data: at, index } = joined(m.data, CORNER);
-        yield;
-        const q = new Mesh(gl, [[0, 3], [1, 3], [2, 4]], at, index, [[3, 4], [4, 4], [5, 2]]);
-        meshes.push(meshes[0] ? q.like(meshes[0]) : q.give(data));
-      }
       const all = [...new Set(s.shapes)];
-      const by = s.shapes.map((m) => meshes[all.indexOf(m)]!);
-      let glow: Mesh | null = null;
-      if (s.shapes[0].gleams.length) {
-        const g: number[] = [];
-        for (const { at, to, size } of s.shapes[0].gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
-        glow = new Mesh(gl, [[0, 3], [1, 4], [2, 1]], new Float32Array(g), null, [[3, 4], [4, 4], [5, 2]]).like(meshes[0]!);
+      const shapes: Joined[] = [];
+      for (const m of all) {
+        yield;
+        shapes.push(joined(m.data, CORNER));
       }
-      this.made.push({ key, draw: (rank, first, n) => by[rank]!.draw(first, n), meshes, glow, start, steps: s.steps });
+      const g: number[] = [];
+      for (const { at, to, size } of s.shapes[0].gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
+      this.list.push({ key, start, data, steps: s.steps, shapes, by: s.shapes.map((m) => all.indexOf(m)) as unknown as Trio<number>, gleams: g.length ? new Float32Array(g) : null });
     }
-    this.smoke = smoke.data.slice();
-    this.mills = new Float32Array(placing.out.mills);
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
@@ -204,11 +173,71 @@ export class Dusk {
   }
   /** What `grown` made of a kind, for the shade under it. */
   *shades(kind: (typeof KINDS)[number], data: Float32Array): Slow {
-    if (this.placing && (TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
+    if ((TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
   }
-  *finish(o: World): Slow {
-    yield* this.touch.make(o, this.placing!.out.spots.data);
-    this.placing = null;
+  done(): Housed {
+    const { bare, out } = this.placing;
+    return { list: this.list, bare, smoke: out.smoke.data.slice(), mills: new Float32Array(out.mills), spots: out.spots.data.slice() };
+  }
+}
+
+export class Dusk {
+  private readonly prog: Program;
+  private readonly dark: Program;
+  private readonly glow: Program;
+  readonly ground: Program;
+  /** The same without what is only seen near by (px <= 40). */
+  readonly plain: Program;
+  private few: Program[][] | null = null;
+  private readonly matter: Matter;
+  private readonly touch: Touch;
+  /** What gives way before the house that is open. */
+  readonly sight: Sight;
+  private made: Thing[] = [];
+  /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
+  mills: Float32Array = new Float32Array(0);
+  smoke: Float32Array = new Float32Array(0);
+  /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
+  bare: ReadonlySet<number> = new Set();
+
+  constructor(private readonly gl: GL, private readonly glsl: Glsl, private readonly landVs: string) {
+    this.prog = new Program(gl, 'dusk', things(glsl), THINGS_FS(glsl));
+    this.dark = new Program(gl, 'dusk shadows', things(glsl), NOTHING);
+    this.glow = new Program(gl, 'dusk glow', GLOW_VS(glsl), GLOW_FS(glsl));
+    this.ground = new Program(gl, 'dusk ground', landVs, groundFs(glsl));
+    this.plain = new Program(gl, 'dusk ground, far', landVs, groundFs(glsl, true));
+    this.matter = new Matter(gl);
+    this.touch = new Touch(gl);
+    this.sight = new Sight(gl);
+  }
+
+  /** For patches with only so much in them, in fair weather (ground.ts `Has`): built when the map is there, not before it; null until then. */
+  some(has: Has.NOTHING | Has.WATER, far: boolean): Program | null {
+    this.few ??= [Has.NOTHING, Has.WATER].map((h) => [false, true].map((far) => new Program(this.gl, `dusk ground, ${h ? 'wet' : 'dry'}`, this.landVs, groundFs(this.glsl, far, h))));
+    const p = this.few[has]![far ? 1 : 0]!;
+    return p.done ? p : null;
+  }
+  /** Houses and all, as `Houses` reckoned them. */
+  *make({ list, bare, smoke, mills }: Omit<Housed, 'spots'>): Slow {
+    const { gl } = this;
+    yield* this.matter.make();
+    this.bare = bare;
+    this.smoke = smoke;
+    this.mills = mills;
+    for (const { key, start, data, steps, shapes, by, gleams } of list) {
+      yield;
+      const meshes: Mesh[] = [];
+      for (const { data: at, index } of shapes) {
+        const q = new Mesh(gl, [[0, 3], [1, 3], [2, 4]], at, index, [[3, 4], [4, 4], [5, 2]]);
+        meshes.push(meshes[0] ? q.like(meshes[0]) : q.give(data));
+      }
+      const glow = gleams && new Mesh(gl, [[0, 3], [1, 4], [2, 1]], gleams, null, [[3, 4], [4, 4], [5, 2]]).like(meshes[0]!);
+      this.made.push({ key, draw: (rank, first, n) => meshes[by[rank]]!.draw(first, n), meshes, glow, start, steps });
+    }
+  }
+  /** The light and the shade on the ground, last. */
+  *finish(o: World, spots: Float32Array): Slow {
+    yield* this.touch.make(o, spots);
   }
 
   private each(p: Program, v: View, go: (t: Thing) => void): void {

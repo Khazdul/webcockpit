@@ -17,6 +17,7 @@ import { type Atlas, atlasOf, landOf } from './atlas';
 import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
 import { type Slow, whole } from './slow';
+import { type Shelf, kept } from './kept';
 import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
 /** Terrain ordinals (src/map/model.ts TERRAIN). */
@@ -186,10 +187,13 @@ export function worldOf(map: MapData): World {
   return w;
 }
 /** The same in pieces. */
-export function* worldSlowly(map: MapData): Slow<World> {
+export function* worldSlowly(map: MapData, shelf?: Shelf | null): Slow<World> {
   const had = WORLDS.get(map);
   if (had) return had;
-  const w = yield* slowWorld(map);
+  const w: World = { map, ...(yield* kept(shelf, 'world', function* () {
+    const { map: _, ...rest } = yield* slowWorld(map);
+    return rest;
+  })) };
   WORLDS.set(map, w);
   return w;
 }

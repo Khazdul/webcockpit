@@ -182,7 +182,7 @@ export class FlatMap extends WebGLMapRenderer {
 
   private begin(gl: GL): LitField {
     if (!this.made) {
-      this.made = { field: new LitField(gl, VS, ['uView', 'uW'], this.again), veil: whole(programSteps(gl, VS, VEIL_FS, ['uView', 'uW', 'uColor'])), vao: gl.createVertexArray()!, gl };
+      this.made = { field: new LitField(gl, VS, ['uView', 'uW'], this.again), veil: whole(programSteps(gl, VS, VEIL_FS, ['uView', 'uW', 'uColor'], true)), vao: gl.createVertexArray()!, gl };
       this.made.field.set(this.data!, this.lit!);
     }
     return this.made.field;

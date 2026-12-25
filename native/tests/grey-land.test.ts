@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import { LAB, LabStore } from '../core/lab';
-import { EDGE, edges, greyNow } from '../core/map3d/land/grey';
+import { CORNER_WET, EDGE, edges, greyNow } from '../core/map3d/land/grey';
 import { OUTSIDE, SIDE, type World, isWet, worldOf } from '../core/map3d/world';
 
 let o: World;
@@ -21,20 +21,66 @@ it('has an edge on every side between a room and land without one, and on no oth
   const wrong: string[] = [];
   for (let c = o.w; c < o.w * (o.h - 1); c++) {
     [o.w, -o.w, 1, -1].forEach((by, d) => {
-      const e = sides[c * 4 + d]!;
+      const e = sides[c * 4 + d]! & 3;
       const r = o.room[c + by]!;
       // (Said once for the many: a matcher for each side of the map takes seconds.)
       if (e > 0 !== (o.room[c] === -1 && r !== -1)) wrong.push(`${c} ${d}`);
       if (!e) return;
       count[e]!++;
       const open = o.inside[r] === OUTSIDE && (o.side[r * 4 + (d ^ 1)]! & 7) !== SIDE.WALL;
-      if (e !== (isWet(o.map.terrain[r]!) ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM)) wrong.push(`${c} ${d}: ${e}`);
+      if (e !== (isWet(o.map.terrain[r]!) && o.inside[r] === OUTSIDE ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM)) wrong.push(`${c} ${d}: ${e}`);
     });
   }
   expect(wrong).toEqual([]);
   expect(count[EDGE.RIM]).toBeGreaterThan(5000);
   expect(count[EDGE.OPEN]).toBeGreaterThan(400);
   expect(count[EDGE.SHORE]).toBeGreaterThan(100);
+});
+/** RIM_GLSL's `edgeOf` for a cell without a room, in numbers: how far from the rooms' edge (1: far), and how much of a rim (-1: a shore). */
+function edgeAt(c: number, x: number, y: number): [number, number] {
+  const R = 0.13;
+  const [fx, fy] = [x > 0.5, y > 0.5];
+  const q = [0.5 - Math.abs(x - 0.5), 0.5 - Math.abs(y - 0.5)] as const;
+  const at = (fx ? 0 : 1) + (fy ? 0 : 2);
+  const shore = (sides[c * 4 + at]! & CORNER_WET) !== 0;
+  const corner = shore || (corners[c]! & (1 << at)) !== 0;
+  const side = [sides[c * 4 + (fx ? 2 : 3)]! & 3, sides[c * 4 + (fy ? 0 : 1)]! & 3] as const;
+  if (side[0] || side[1]) {
+    const k = side[0] && (!side[1] || q[0] < q[1]) ? 0 : 1;
+    let far: number = q[k]!;
+    const end = q[1 - k]!;
+    if (!(side[0] && side[1]) && !corner && end < R) far = Math.hypot(far + R, R - end) - R;
+    return [far, side[k] === EDGE.SHORE ? -1 : 1];
+  }
+  return corner ? [Math.hypot(q[0] + R, q[1] + R) - R, shore ? -1 : 1] : [1, 1];
+}
+it('has no cut in the grey from one cell to the next, by water neither', () => {
+  const cuts: string[] = [];
+  for (let c = o.w; c < o.w * (o.h - 1); c++) {
+    if (o.room[c] !== -1) continue;
+    for (let p = 0.02; p < 1; p += 0.06) {
+      for (const [to, a, b] of [[c + 1, edgeAt(c, 0.999, p), () => edgeAt(c + 1, 0.001, p)], [c + o.w, edgeAt(c, p, 0.999), () => edgeAt(c + o.w, p, 0.001)]] as const) {
+        if (o.room[to] !== -1) continue;
+        const [q, r] = [a[0], b()[0]];
+        // (From 0.29 of a room on it is all grey.)
+        if (Math.abs(Math.min(q, 0.29) - Math.min(r, 0.29)) > 0.06) cuts.push(`${c} ${to} ${p.toFixed(2)}: ${q.toFixed(2)} ${r.toFixed(2)}`);
+      }
+    }
+  }
+  expect(cuts.length, cuts.slice(0, 5).join('; ')).toBe(0);
+});
+it('takes water in the rock for rock: it has a rim, no shore', () => {
+  let n = 0;
+  for (let c = o.w; c < o.w * (o.h - 1); c++) {
+    const r = o.room[c]!;
+    if (r < 0 || !isWet(o.map.terrain[r]!) || o.inside[r] === OUTSIDE) continue;
+    [o.w, -o.w, 1, -1].forEach((by, d) => {
+      if (o.room[c + by] !== -1) return;
+      expect(sides[(c + by) * 4 + (d ^ 1)]! & 3).toBe(EDGE.RIM);
+      n++;
+    });
+  }
+  expect(n).toBeGreaterThan(30);
 });
 it('is round where a room sticks out, and only there', () => {
   let n = 0;

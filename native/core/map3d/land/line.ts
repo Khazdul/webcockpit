@@ -12,7 +12,7 @@ export const FAINT = 0.078;
 
 /**
  * lined(c, k, grain): c, a colour of the screen (after `shown`, and `veiled`),
- * with a line on it; k: how much of it is here (0..1); grain: 0..1, noise that lies still on the ground.
+ * with a line on it; k: how much of it is here (0..1); grain: 0..1, of a place on the ground, and near alike all along a line.
  */
 export const LINE_GLSL = /* glsl */ `
 uniform float uPale; // how many of the lines are lighter than the ground

@@ -163,14 +163,14 @@ void main() {
 export type GL = WebGL2RenderingContext;
 export type Shader = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 
-/** Made in steps: the graphics driver takes some ms for each. */
-export function* programSteps(gl: GL, vs: string, fs: string, names: readonly string[]): Steps<Shader> {
+/** Made in steps: the graphics driver takes some ms for each. `now`: it is wanted for this very picture, before all that a look in 3D has asked for. */
+export function* programSteps(gl: GL, vs: string, fs: string, names: readonly string[], now = false): Steps<Shader> {
   const u = (p: WebGLProgram): Shader['u'] => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
   if ('build' in gl) {
     // The app has a thread for it (app/src/map.rs).
     const { build, built } = gl as unknown as { build(vs: string, fs: string): WebGLProgram; built(p: WebGLProgram, wait: boolean): string | null };
     const p = build(vs, fs);
-    let why = built(p, false);
+    let why = built(p, now);
     for (; why === null; why = built(p, false)) yield;
     if (why) throw new Error(`map layers: ${why}`);
     return { p, u: u(p) };
