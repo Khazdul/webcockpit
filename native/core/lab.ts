@@ -18,6 +18,8 @@ export interface Lab {
     fog: boolean;
     /** Thin lines between the rooms, on Landscape. */
     grid: boolean;
+    /** Land without rooms is greyed, with a rim round the rooms, on Landscape. */
+    grey: boolean;
     /** Lines between rooms that are joined but not beside each other, for each kind of map. */
     connections: Record<MapStyle, Ties>;
     /** The layers drawn over the map (track 3 names them). */
@@ -37,7 +39,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'land', fog: false, grid: true, connections: { flat: 'all', board: 'near', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
+  map: { style: 'land', fog: false, grid: true, grey: true, connections: { flat: 'all', board: 'near', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };

@@ -12,9 +12,9 @@ import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
-import { doorOf } from '../hall';
+import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
-import { FOLK, type Home, folkAt, homeOf, roofOf, useOf } from './folk';
+import { FOLK, type Home, folkAt, homeOf, keptUp, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
 import type { Fall } from '../flow';
@@ -28,7 +28,7 @@ import type { Yard } from './yards';
 
 /** x, y, turned, size; height, skin, group, seed; where the ground is asked. */
 export const EACH = 10;
-/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `hole:hill` (hobbits.ts), `in:table`, `in:dug:bank` (seen in the open house only), `on:table` (always), `yard:well`. */
+/** `home:timber`, `home:timber:2`, `hall:tiled:end`, `porch:tiled`, `inn:tiled`, `stack:tiled`, `hole:hill` (hobbits.ts), `in:table`, `in:dug:bank` (seen in the open house only), `on:table` (always), `rock:table` (in the cave one is in), `yard:well`. */
 export type Key = string;
 
 const SKINS: Readonly<Record<Home, readonly number[]>> = {
@@ -58,7 +58,9 @@ const FLAGS = 8;
 /** What stands with its back to a side, or a hill outside it: its +y goes out there. */
 const AWAY = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
 /** Half as wide as a thing along a wall. */
-const WIDE: Partial<Record<Inner, number>> = { hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2 };
+const WIDE: Partial<Record<Inner, number>> = {
+  hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2, kegs: 0.15, arms: 0.19, loaves: 0.19, dresser: 0.17, cages: 0.18, bolts: 0.18, herbs: 0.18, forge: 0.2, stall: 0.18, altar: 0.19, maps: 0.14, antlers: 0.13, letters: 0.16, chains: 0.13, throne: 0.19, banner: 0.09, desk: 0.14, bench: 0.17, longfire: 0.19, spit: 0.17, bow: 0.17, lantern: 0.09,
+};
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
@@ -165,11 +167,25 @@ export class Placing {
     }
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 512 === 0) yield;
-      if (map.z[r] === 0 && (o.inside[r] === OUTSIDE || grown.over(r))) this.outside(r);
+      if (map.z[r] !== 0) continue;
+      if (o.inside[r] === OUTSIDE || grown.over(r)) this.outside(r);
+      else if (grown.cave[r]! >= 0) this.rock(r);
     }
     for (const f of grown.falls) this.fall(f);
     yield;
     this.lanterns();
+  }
+  /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
+  private rock(r: number): void {
+    const { map } = this.o;
+    const use = useOf(map.names[r]!, map.mobFlags[r]);
+    // (What is called a room or a hole there is most often only that.)
+    if (use === 'plain' || use === 'cottage' || (use === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!))) return;
+    const [x, y] = [map.x[r]!, map.y[r]!];
+    const folk = folkAt(this.o, r);
+    const torch = torchOn(this.o, r, chance(x, y, 78));
+    const free = [0, 1, 2, 3].filter((d) => this.side(r, d) === SIDE.WALL && d !== torch);
+    this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, pillarsOf(this.o, r, 0).length > 0);
   }
 
   private house(g: number, l: readonly number[]): void {
@@ -334,7 +350,7 @@ export class Placing {
     const at = group < 0 ? 'in' : 'on';
     const put = (what: Inner | `dug:${Hole}` | `shell:${Shell}${ShellPart}`, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
     // (Hobbits have flags under their kitchens, and boards elsewhere.)
-    if (dug && /^(kitchen|store)$/.test(useOf(o.map.names[r]!))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
+    if (dug && /^(kitchen|bakery|store|smithy)$/.test(useOf(o.map.names[r]!, o.map.mobFlags[r]))) this.add(`${at}:floor`, x + 0.5, y + 0.5, 0, 1, 1, FLAGS, group, seed);
     else put(shell ? `shell:${shell}Floor` : 'floor', x + 0.5, y + 0.5, 0);
     const wall = shell ? 0.465 : 0.5;
     const free: number[] = [];
@@ -361,19 +377,28 @@ export class Placing {
     this.furnish(r, folk, free, at, skin, group, seed);
   }
   /** What the room is used for, along its walls (`free`) and in its corners. */
-  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number): void {
+  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number, pillars = false): void {
     const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
+    // (The rock's walls are thicker than a house's.)
+    const rock = at === 'rock';
+    const thick = rock ? 0.05 : 0;
     // (Not before a way up or down.)
     const stairs = stairsOf(this.o);
     const clear = (u: number, w: number, wide: number, deep = wide): boolean => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => onStairs(stairs, r, u + i * wide, w + j * deep)));
     const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
-    const use = useOf(this.o.map.names[r]!);
-    const corners = [0, 1, 2, 3].sort((a, b) => chance(x, y, 100 + a) - chance(x, y, 100 + b));
-    const walls = free.sort((a, b) => chance(x, y, 110 + a) - chance(x, y, 110 + b));
+    const mobs = this.o.map.mobFlags[r]!;
+    const use = useOf(this.o.map.names[r]!, mobs);
+    if (folk === FOLK.RUIN && keptUp(mobs)) folk = FOLK.MEN;
+    const had = new Set<Inner>();
+    // (What says what the room is comes first, and to the north, where it is best seen: they are taken from the end.)
+    const late = (north: boolean, k: number): number => chance(x, y, k) + (north ? 1 : 0);
+    const corners = (pillars ? [] : [0, 1, 2, 3]).sort((a, b) => late(a < 2, 100 + a) - late(b < 2, 100 + b));
+    const walls = free.sort((a, b) => late(a !== 1, 110 + a) - late(b !== 1, 110 + b));
     let left = use === 'plain' ? 1 : 6;
     for (const [i, [was, where]] of FURNISH[use].entries()) {
-      const what = instead(was, folk);
+      const what = instead(was, folk, had);
       if (!what || !left) continue;
+      had.add(what);
       if (where === 'm') {
         put(what, x + 0.5, y + 0.5, chance(x, y, 120) < 0.5 ? 0 : Math.PI / 2);
         continue;
@@ -387,8 +412,8 @@ export class Placing {
         while (!at_ && walls.length) {
           d = walls.pop()!;
           for (const off of [0, -0.09, 0.09, -0.16, 0.16]) {
-            const [u, w] = [0.5 + DX[d]! * 0.405 + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * 0.405 + Math.abs(DX[d]!) * off];
-            if (Math.abs(off) + wide > 0.43 || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
+            const [u, w] = [0.5 + DX[d]! * (0.405 - thick) + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * (0.405 - thick) + Math.abs(DX[d]!) * off];
+            if (Math.abs(off) + wide > 0.43 - thick || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
             at_ = [u, w];
             break;
           }
@@ -396,15 +421,15 @@ export class Placing {
         if (!at_) continue;
         const [px, py] = [x + at_[0], y + at_[1]];
         put(what, px, py, AWAY[d]!);
-        if (what === 'hearth') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+        if (!rock && (what === 'hearth' || what === 'forge' || what === 'longfire' || what === 'spit')) this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
       } else {
         const wide = what === 'bed' ? 0.13 : 0.09;
         let q = corners.pop();
         while (q !== undefined && !clear(0.5 + QUARTER[q]![0] * 0.33, 0.5 + QUARTER[q]![1] * 0.33, wide)) q = corners.pop();
         if (q === undefined) continue;
         const [qx, qy] = QUARTER[q]!;
-        const out = what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325;
-        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
+        const out = (what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325) - thick;
+        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 - thick : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 - thick : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
       }
     }
   }

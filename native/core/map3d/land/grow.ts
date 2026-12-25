@@ -100,6 +100,25 @@ function* groups(o: World, home: (r: number) => boolean): Slow<{ of: Int32Array;
   }
   return { of, size };
 }
+/** Which cave a room in the rock is in, `from` and up; -1 for all others. What lies side by side in the rock is one, and what a way joins. */
+function* cavesOf(o: World, inIt: (r: number) => boolean, from: number): Slow<Int32Array> {
+  const { map } = o;
+  const of = new Int32Array(map.roomCount).fill(-1);
+  const up = new Int32Array(map.roomCount).map((_, r) => r);
+  const top = (r: number): number => {
+    while (up[r] !== r) r = up[r] = up[up[r]!]!;
+    return r;
+  };
+  for (let r = 0; r < map.roomCount; r++) {
+    if (r % 2048 === 0) yield;
+    if (map.z[r] !== 0 || !inIt(r)) continue;
+    for (const d of [0, 2]) if (beside(o, r, d) >= 0 && inIt(beside(o, r, d))) up[top(beside(o, r, d))] = top(r);
+    for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) if (map.z[map.outTo[k]!] === 0 && inIt(map.outTo[k]!)) up[top(map.outTo[k]!)] = top(r);
+  }
+  let n = from;
+  for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && inIt(r)) of[r] = of[top(r)]! >= 0 ? of[top(r)]! : (of[top(r)] = n++);
+  return of;
+}
 const beside = (o: World, r: number, d: number): number => {
   if (o.map.z[r] !== 0) return -1;
   return o.room[(o.map.y[r]! + DY[d]! - o.y0) * o.w + o.map.x[r]! + DX[d]! - o.x0] ?? -1;
@@ -107,8 +126,6 @@ const beside = (o: World, r: number, d: number): number => {
 
 /** `group` of what rides on the water. */
 export const AFLOAT = 1e6;
-/** `group` of a door in the rock: it shows only when one is in there. */
-const UNDER_ROCK = 0.25;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
@@ -120,6 +137,8 @@ export class Grown {
   readonly cols: number;
   readonly rows: number;
   group: Int32Array = new Int32Array(0);
+  /** By room: its cave, numbered on from the houses; -1: not in the rock. */
+  cave: Int32Array = new Int32Array(0);
   /** By room. */
   bridges: ReadonlyMap<number, Bridge> = new Map();
   readonly ferries = new Set<number>();
@@ -154,10 +173,19 @@ export class Grown {
       }
     }
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
+    this.cave = yield* cavesOf(this.o, (r) => inRock(this.o.inside[r]!) && !this.hole(r), this.size.length);
     this.wood = yield* woods(this.o);
     while (!this.step(1)) yield;
   }
 
+  /** So many houses there are: higher numbers are caves. */
+  get houses(): number {
+    return this.size.length;
+  }
+  /** What opens when one is in a room: its house or its cave, from 1; or -1. */
+  within(r: number): number {
+    return Math.max(this.home(r) ? this.group[r]! : -1, this.cave[r] ?? -1) + 1 || -1;
+  }
   /** In a house of few rooms, which has a roof. */
   small(r: number): boolean {
     return this.group[r]! >= 0 && (this.size[this.group[r]!]! <= ROOFED || this.hole(r));
@@ -202,7 +230,7 @@ export class Grown {
     if (r >= 0) this.afloat(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
-    if (r >= 0 && o.inside[r] === CAVE) return this.cave(r, x, y);
+    if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
     if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
     this.wild(c, r, x, y);
     if (r >= 0) this.fences(r, x, y);
@@ -352,19 +380,21 @@ export class Grown {
     this.add('door', x, y, turn, 0.36, 0.075, high, (hidden ? TONE.secret : TONE.wood) + 0.5, group);
   }
 
-  private cave(r: number, x: number, y: number): void {
+  private dig(r: number, x: number, y: number): void {
     const t = this.o.map.terrain[r]!;
-    this.walls(r, x, y, 'crag', 0, t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
+    this.walls(r, x, y, 'crag', t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
   }
   /** A hall hewn in the rock. */
   private hall(r: number, x: number, y: number): void {
-    this.walls(r, x, y, 'hewn', 0, smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
+    this.walls(r, x, y, 'hewn', smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
     const v = chance(x, y, 78);
-    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) if (!onStairs(stairsOf(this.o), r, u, w, s * 0.5)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99, this.cave[r]! + 1);
   }
   /** Round a room with a roof: every closed side, once for two rooms, and pieces beside the openings. */
-  private walls(r: number, x: number, y: number, kindHere: Kind, group: number, toneHere: number, wideHere: number, high: number): void {
+  private walls(r: number, x: number, y: number, kindHere: Kind, toneHere: number, wideHere: number, high: number): void {
     const { o } = this;
+    // (Below 0 for a door: a thing of a house has its house's number.)
+    const group = this.cave[r]! + 1;
     for (let d = 0; d < 4; d++) {
       const to = beside(o, r, d);
       const s = o.side[r * 4 + d]!;
@@ -376,8 +406,6 @@ export class Grown {
       const [mx, my] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5];
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
-      // (Earth lies over it: no wall is seen from outside.)
-      if (inRock(o.inside[r]!)) group = o.earth[r] && (to < 0 || !same || o.earth[to]) ? UNDER_ROCK : 0;
       const h = high * (0.92 + 0.16 * v);
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
@@ -387,7 +415,7 @@ export class Grown {
       }
       // An opening, 0.36 wide, with or without a door.
       for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
-      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
+      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
   }
   /** Where all of a kind stand, only to look at: `of` hands them out once, and then they are gone from here. */

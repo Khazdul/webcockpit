@@ -95,7 +95,7 @@ function pageTabs(p: Pen, page: MapPage): void {
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
-  const { style, search, pins, grid, connections } = lab.get().map;
+  const { style, search, pins, grid, grey, connections } = lab.get().map;
   const left = at.x + e(1.077);
   cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
     const { value, label } = STYLES[i]!;
@@ -104,7 +104,12 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
-  pale(p, style !== 'land', () => p.setting('Room grid', (x, y) => p.toggle('map-grid', x, y, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed()))));
+  pale(p, style !== 'land', () => {
+    const { y } = p;
+    p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });
+    p.y = y;
+    p.setting('Grey out land without rooms', (x, v) => p.toggle('map-grey', x, v, grey, (on) => (lab.update({ map: { grey: on } }), p.p.ui.changed())), { from: at.x + at.w * 0.4, wide: at.w * 0.6 });
+  });
   p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
   const third = at.w / 3;
   const row = p.y;

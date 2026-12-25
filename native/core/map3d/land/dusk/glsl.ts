@@ -49,7 +49,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
   set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2); set(M.FALL, [0.10, 0.16, 0.17], S.PLASTER, 0.5);
-  set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0);
+  set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0); set(M.STEEL, [0.165, 0.180, 0.210], S.PLASTER, 0.9);
   return t;
 })();
 const v3 = (c: RGB): string => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
@@ -126,7 +126,7 @@ layout(location = 4) in vec4 aJ; // height, skin, group, seed
 layout(location = 5) in vec2 aK; // where the ground is asked how high it is
 uniform mat4 uView;
 uniform float uDrape;
-uniform float uIndoors;
+uniform float uIndoors; // 1: in a house, 2: in the rock
 ${glsl.GRID}
 ${SIGHT_GLSL}
 ${glsl.RISEN}
@@ -156,6 +156,7 @@ void main() {
   vUv = aM.yz * aI.w;
   float up = risen(aI.xy);
   p.z *= up;
+  if (uIndoors > 1.5) p.z *= dugOf(aJ.z);
   // (What spans the water stands at a height of its own, aK, and slopes.)
   float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
   p.z += foot;
@@ -176,7 +177,7 @@ void main() {
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
   vBase = vec4(col, moss);
   // (The hill round an open hole is out of doors.)
-  vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof)
+  vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (uIndoors > 1.5 ? 3 : abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof; 3: the rock)
   vSeed = vec3(seed, s2, s3);
   vAo = vec3(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a);
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
@@ -245,7 +246,7 @@ void main() {
     vec3 fire = mix(vec3(2.9, 1.20, 0.30), vec3(3.3, 1.75, 0.62), heart - 0.4) * heart * (0.62 + 0.5 * odd);
     vec3 col = mix(glass, fire, up * (k == ${M.LAMP} ? 1.0 : mix(0.35, 1.0, step(0.22, odd))));
     col = mix(col, vec3(0.03, 0.022, 0.016) * (uSkyCol * 2.0 + uSunCol * 0.3 + up * 1.4), bars);
-    own = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
+    own = vWhat.z == 3 ? col : mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
     o.rgb = own;
   } else {
     vec2 tile = TILE[vWhat.y];
@@ -296,7 +297,7 @@ void main() {
     }
     if (k == ${M.PALE} || k == ${M.WALL}) a *= mix(vec3(0.80, 0.76, 0.70), vec3(1.0), ao);
 
-    float out_ = vWhat.z == 1 ? 0.0 : 1.0;
+    float out_ = vWhat.z == 1 || vWhat.z == 3 ? 0.0 : 1.0;
     float wet = uWeather.x * (1.0 - uWeather.y) * out_;
     a = whitened(soaked(a, 0.85 * out_), flat_, big.b * 0.5 + m.b * 0.3 + 0.2, 0.95 * out_);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);
@@ -310,11 +311,15 @@ void main() {
     // A sheen: slate, wet stone, gilding.
     float sheen = pow(max(0.0, dot(n, normalize(uSunDir + v))), 34.0) * gloss;
     col += uSunCol * sheen * 0.42 * sh + uSkyCol * gloss * 0.22 * pow(1.0 - max(0.0, dot(n, v)), 3.0) * open;
-    if (k == ${M.GOLD}) col += a * (uSunCol * 0.5 * pow(max(0.0, dot(reflect(-v, n), uSunDir)), 6.0) * sh + uSkyCol * 0.5);
+    if (k == ${M.GOLD} || k == ${M.STEEL}) col += a * (uSunCol * 0.5 * pow(max(0.0, dot(reflect(-v, n), uSunDir)), 6.0) * sh + uSkyCol * 0.5);
     // The light that falls out of the houses beside.
     float up = lamplight(t, at) * exp(-max(0.0, vAo.y) * (k == ${M.TURF} ? 11.0 : 3.2));
     col += a * WARM * up * 2.4;
-    if (vWhat.z > 0) {
+    if (vWhat.z == 3) {
+      // In the rock: the same cold gleam that lies on its walls, and the lantern.
+      col = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+      if (k == ${M.GOLD} || k == ${M.STEEL}) col += a * lantern(vP, n) * pow(max(0.0, dot(reflect(-v, n), normalize(uLantern.xyz + vec3(0.0, 0.0, 0.55) - vP))), 8.0) * 2.0;
+    } else if (vWhat.z > 0) {
       // In a house: lamps, and the hearth's glow in the room.
       float hearth = t.g;
       col = col * 0.62 + a * WARM * ((0.34 + 0.55 * uLamp) * open + hearth * (1.5 + 0.8 * uLamp));
@@ -323,8 +328,9 @@ void main() {
       float g = 0.6 + 0.4 * m.b;
       col = mix(vec3(0.6, 0.10, 0.02), vec3(3.4, 1.35, 0.30), smoothstep(0.45, 0.8, m.b * 0.6 + big.b * 0.5)) * g;
     }
-    if (k == ${M.FLAME}) col = mix(vec3(2.3, 1.05, 0.20), vec3(1.25, 0.27, 0.03), smoothstep(0.045, 0.125, vAo.y + (big.b - 0.5) * 0.04));
-    col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
+    // (Hot and yellow where one looks into it, red along its edge.)
+    if (k == ${M.FLAME}) col = mix(vec3(1.35, 0.27, 0.03), vec3(2.9, 1.55, 0.34), smoothstep(0.35, 0.95, abs(dot(flat_, v)) + (big.b - 0.5) * 0.3) * mix(1.0, 0.55, smoothstep(0.045, 0.125, vAo.y)));
+    if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
     o.rgb = col;
   }
   float far = texture(uFar, at).r * 32.0;

@@ -29,7 +29,7 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^yard:stepping$|^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^yard:stepping$|^rock:(rug|hide)$|^(in|on):(floor|wallIn|wallGap|rug|hide|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** It has a height of its own (things in glsl.ts). */
 const SPANS = /^span:/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
@@ -41,6 +41,9 @@ const WALL: Steps = { plain: 36, far: 14, none: 0 };
 /** Gone before the house itself is only walls and roof. */
 const PART: Steps = { plain: 12.5, far: 12.5, none: 12.5 };
 const SMALL: Steps = { plain: 26, far: 13, none: 13 };
+
+/** From so many CSS px a room shadows have all that the houses have (part of what a kept shadow goes by: ../index.ts). */
+export const FINE_SHADE = 40;
 
 interface Thing {
   key: Key;
@@ -171,7 +174,7 @@ export class Dusk {
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = key.startsWith('in:') || key.startsWith('on:');
+    const inner = /^(in|on|rock):/.test(key);
     if (inner) return;
     const house = /^(home|hall|hole:(?!garden))/.test(key);
     for (let i = 0; i < data.length; i += EACH) {
@@ -206,15 +209,16 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
-      const how = SPANS.test(t.key) ? 8 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
-      if (how !== was) p.set('uDrape', how & 8 ? 2 : how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
+      if (!this.sight.dug && t.key.startsWith('rock:')) continue;
+      const how = SPANS.test(t.key) ? 16 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0) + (t.key.startsWith('rock:') ? 8 : 0);
+      if (how !== was) p.set('uDrape', how & 16 ? 2 : how & 1).set('uIndoors', how & 8 ? 2 : (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
       go(t);
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
     const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
+      if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */
