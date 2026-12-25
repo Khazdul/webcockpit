@@ -281,10 +281,11 @@ describe('the parchment', () => {
 describe('what people have made by the water and under the rock', () => {
   const is = (name: string): number => map.names.findIndex((n, r) => n === name && map.z[r] === 0);
   it('finds the bridges, not what lies beside or under them, nor a ford', () => {
-    expect(bridgeAt(o, is('Brandywine Bridge'))).toMatchObject({ north: false, stone: true, great: true });
-    expect(bridgeAt(o, is('Bridge across Stockbrook'))).toMatchObject({ north: true, stone: true });
-    expect(bridgeAt(o, is('A Wooden Bridge'))).toMatchObject({ stone: false });
-    expect(bridgeAt(o, roomOn(o, 45, -47, 0))).toMatchObject({ stone: false }); // (its door is a plank)
+    expect(bridgeAt(o, is('Brandywine Bridge'))).toMatchObject({ north: false, style: 'great' });
+    expect(bridgeAt(o, is('Bridge across Stockbrook'))).toMatchObject({ north: true, style: 'hobbit' });
+    expect(bridgeAt(o, is('A Wooden Bridge'))).toMatchObject({ style: 'plank' });
+    for (const [n, style] of [['Iron Bridge', 'iron'], ['Old Rope Bridge', 'rope'], ['A Graceful Bridge', 'elf'], ['The Crumbled Bridge', 'ruin'], ['A Fallen Tree Bridges the River', 'log'], ['Gilded Suspension Bridge', 'gilded'], ['A Stone Bridge', 'dwarf'], ['Covered Bridge over a Confluence', 'covered']] as const) expect(bridgeAt(o, is(n)), n).toMatchObject({ style });
+    expect(bridgeAt(o, roomOn(o, 45, -47, 0))).toMatchObject({ style: 'plank' }); // (its door is a plank)
     for (const n of ['East of the Bridge', 'Budge Ford', 'Under the Bridge', 'Bridgefields', 'A Natural Bridge', 'Trail by the Bridge', 'The Causeway']) expect(bridgeAt(o, is(n)), n).toBeNull();
     const all = [...map.names.keys()].filter((r) => bridgeAt(o, r));
     expect(all.length).toBeGreaterThan(40);
@@ -299,7 +300,7 @@ describe('what people have made by the water and under the rock', () => {
   it('keeps the trees off the water, and the river under its bridges', () => {
     const g = new Grown(o);
     whole(g.grow());
-    const over = (r: number): boolean => g.bridges.has(r);
+    const over = g.over;
     let n = 0;
     for (const kind of TREES) {
       const { data } = g.of(kind);

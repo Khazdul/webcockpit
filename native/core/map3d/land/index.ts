@@ -11,7 +11,7 @@ import type { Way } from '../stairs';
 import { T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
-import { deckAt } from './crossing';
+import { PIER_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
@@ -82,7 +82,7 @@ void main() {
   gl_Position = uView * vec4(vP, 1.0);
 }`;
 
-const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
+const thingVs = (how: 'stand' | 'drape', rough: boolean): string => /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
@@ -129,8 +129,7 @@ void main() {
   p.z -= 0.3 * (1.0 - uDug); // (from outside there is no wall: the ground itself is the rock over it)
   p.z *= dressed + (1.0 - uDug) * (1.0 - dressed) + uDug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w > 0.2 && aJ.w < 0.3 ? p.z * uDug - 0.3 * (1.0 - uDug) : p.z; // a door in the rock' : ''}
-  // (Aloft, a bridge: its height goes with the land, and it slopes.)
-  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
+  ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
   // No tree stands quite straight; the old ones lean.
   int of_ = int(vPart.y);
@@ -399,15 +398,14 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
   return texture(gl, { w: n, h: n, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d, mips: true, repeat: true });
 }
 
-type How = 'tree' | 'afloat' | 'door' | 'crag' | 'span';
+type How = 'tree' | 'afloat' | 'door' | 'crag';
 /** How each kind stands, and from where on it is plainer (rank.ts). */
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
   murk: ['tree', STEPS.tree], elder: ['tree', STEPS.tree], willow: ['tree', STEPS.tree], mallorn: ['tree', STEPS.tree], snag: ['tree', STEPS.tree],
   log: ['tree', STEPS.log], fern: ['tree', STEPS.fern], web: ['tree', STEPS.web], bower: ['tree', STEPS.web],
-  boat: ['afloat', STEPS.small], ferry: ['afloat', STEPS.small], door: ['door', STEPS.small],
+  boat: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
-  bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
 };
 
 /** All of a kind: its three shapes, on one list of places. */
@@ -442,10 +440,10 @@ class Land implements Style {
   readonly look: Look = { plane: true };
   private readonly gl: GL;
   private readonly dusk: Dusk;
-  private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
   private readonly leaves: Program;
-  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
   readonly holes = true;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
@@ -477,7 +475,7 @@ class Land implements Style {
     this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
-      crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
+      crag: new Program(gl, name, thingVs('drape', true), fs),
     });
     this.things = make(THING_FS.replace(CUT, ''), 'things');
     // (No leaves to cut out: `discard` keeps the card from leaving out what is hidden.)
@@ -501,6 +499,7 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
+    if (o && this.grown?.piers.has(room)) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
   };
@@ -511,7 +510,7 @@ class Land implements Style {
     const o = this.world;
     if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
     if (inRock(o.inside[w.room]!) && !this.grown.hole(w.room)) return this.dug < 0.5;
-    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
+    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room);
   };
   setWorld(o: World): void {
     this.clear();
@@ -540,7 +539,7 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
-    this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room), (w) => grown.hole(w.room));
+    this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.over(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
     this.layer.make(o);
@@ -589,7 +588,7 @@ class Land implements Style {
     const how = [open, 1, this.clock, 1] as const;
     const ferns = Math.min(1, Math.max(0.01, cam.scale / STEPS.fern.none - 1));
     const sized = (kind: Kind, t: Things): number => (kind === 'fern' ? ferns : t.how === 'tree' ? size : 1);
-    const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
+    const pick = (p: { stand: Program; drape: Program; crag: Program }, t: Things): Program => (t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     const near = px > 34;
     const what: View = { seen: view, px, css: cam.scale, light };
@@ -605,7 +604,7 @@ class Land implements Style {
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
-        setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
       this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));

@@ -1,18 +1,21 @@
-// The flat map with its layers lit (field.ts, core/map-layers.ts): the web
-// client's renderer and two draws of its own, each one triangle over the
+// The flat map with its layers lit (field.ts, core/map-layers.ts), names of its
+// own (names.ts) and calm mazes (crowd.ts): the web client's renderer and, for
+// the layers, two draws of its own, each one triangle over the
 // picture: the lit rooms under the walls and signs, the patches from afar
 // over the rooms. What is not lit steps back under both.
 
 import type { AssetResolver } from '../../../src/map/assets';
 import type { MapData } from '../../../src/map/model';
-import { type RGBA, isTransparentBackground } from '../../../src/map/render/palette';
+import { type RGBA, isLightBackground, isTransparentBackground } from '../../../src/map/render/palette';
 import type { RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
 import type { View } from '../../../src/map/view';
 import { type Scene } from '../../../src/map/scene';
-import { buildConnectionsOf } from '../../../src/map/render/connections';
+import { type ConnectionShare, buildConnectionsOf } from '../../../src/map/render/connections';
 import type { TiesNow } from '../map3d/ties';
 import type { PlaceKind } from '../place';
+import { calmly } from './crowd';
+import { FlatNames, peopled } from './names';
 import { Under } from './under';
 import { whole } from './light-grid';
 import { type GL, LitField, type Shader, nearness, programSteps, softLevel } from './field';
@@ -40,7 +43,7 @@ export class FlatMap extends WebGLMapRenderer {
   /** Made at the first draw that needs it; what is large goes when nothing is lit. */
   private made: { field: LitField; veil: Shader; vao: WebGLVertexArrayObject; gl: GL } | null = null;
   private back: RGBA = [0, 0, 0, 1];
-  private size = { w: 1, dpr: 1 };
+  private size = { w: 1, h: 1, dpr: 1 };
   /** The shadow over the rooms under the sky while the character is under a roof. */
   private readonly under = new Under();
   private you: number | null = null;
@@ -54,6 +57,28 @@ export class FlatMap extends WebGLMapRenderer {
   override setScene(scene: Scene): void {
     super.setScene(scene);
     this.you = scene.room;
+    this.people = peopled(scene.room, scene.members);
+  }
+
+  private readonly names = new FlatNames();
+  private people: readonly number[] = [];
+  /** For checks: the names are there at once. */
+  still = false;
+  private last = 0;
+  protected override shareOf(map: MapData): ConnectionShare {
+    return calmly(map);
+  }
+  /** Over the fog, so that a name is seen whole or not at all: called by map3d/styled.ts. */
+  drawNames(gl: GL, view: View, fog: { turn: number; at(x: number, y: number): number } | null): void {
+    const { letters, size } = this;
+    if (!letters) return;
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
+    this.last = now;
+    const { verts, on } = this.names.step(letters, { view, w: size.w / size.dpr, h: size.h / size.dpr, dpr: size.dpr, light: isLightBackground(this.back), tokens: this.people, fog }, dt, this.still);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawLetters(verts);
+    if (on) this.again();
   }
 
   private tied = '';
@@ -71,6 +96,8 @@ export class FlatMap extends WebGLMapRenderer {
   constructor(gl: GL, assets: AssetResolver, onChange: () => void = () => {}, style?: TileStyle) {
     super(gl, assets, onChange, style);
     this.again = onChange;
+    this.ways.texts = true;
+    this.ways.above = 0.2;
   }
   /** Layers are lit that are not drawn yet. */
   get waits(): boolean {
@@ -82,13 +109,14 @@ export class FlatMap extends WebGLMapRenderer {
   }
   override resize(width: number, height: number, dpr: number): void {
     super.resize(width, height, dpr);
-    this.size = { w: Math.max(1, width), dpr: dpr > 0 ? dpr : 1 };
+    this.size = { w: Math.max(1, width), h: Math.max(1, height), dpr: dpr > 0 ? dpr : 1 };
   }
   override setMap(map: MapData | null): void {
     super.setMap(map);
     this.data = map;
     this.tied = '';
     this.under.setMap(map);
+    this.names.setMap(map, this.doorTexts);
     this.setLayers(null);
   }
   setLayers(layers: RoomLayers | null): void {

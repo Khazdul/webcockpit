@@ -70,8 +70,8 @@ export interface Look {
   signs?: boolean;
   /** One floor of the map is drawn in the land and the others open in it: its names and signs stay, quieter, when one is on another. */
   plane?: boolean;
-  /** It shows the ways up and down (stairs.ts) from every distance itself: their shared marks (stair-signs.ts) stay away. */
-  stairs?: boolean;
+  /** It shows the ways up and down (stairs.ts) itself: their shared marks (stair-signs.ts) stay away; a number: from rooms so wide (CSS px), the marks from half of that. */
+  stairs?: boolean | number;
 }
 
 export interface Style {
@@ -117,6 +117,8 @@ export interface StyleHost {
   drawing: Drawing;
   /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
   tiles(): LoadedTiles | null;
+  /** What it was waiting for is there: a frame is wanted. */
+  changed(): void;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 
