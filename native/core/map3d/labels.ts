@@ -355,6 +355,8 @@ const NEW = 5;
 /** `at`, moved so that what goes `half` to each side of it is between the two (in the middle when it is wider). */
 export const inside = (at: number, half: number, from: number, to: number): number => (to - from < 2 * Math.abs(half) ? (from + to) / 2 : Math.min(to - Math.abs(half), Math.max(from + Math.abs(half), at)));
 
+/** How soon a name that makes way is at its new place: seen to go there (half a second), not to jump. */
+const GLIDE = 5;
 /** How far a name goes from its place to be whole in the picture, CSS px. */
 const SLIDE = 56;
 
@@ -550,7 +552,7 @@ void main() {
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {
-        const go = Math.hypot(tx - dx, ty - dy) < 0.4 ? 1 : 1 - Math.exp(-dt * 11);
+        const go = Math.hypot(tx - dx, ty - dy) < 0.4 ? 1 : 1 - Math.exp(-dt * GLIDE);
         [dx, dy] = [dx + (tx - dx) * go, dy + (ty - dy) * go];
         if (go < 1) on = true;
         this.seen.set(n, { a, k, dx, dy, pale });
