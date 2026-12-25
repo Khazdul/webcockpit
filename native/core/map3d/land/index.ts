@@ -793,7 +793,7 @@ class Land implements Style {
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
-    this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within);
+    this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within).tex('uPaint', 4, b.paint);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const patches = blocks.patches(seen, cam);

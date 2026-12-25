@@ -135,6 +135,8 @@ export class MapFinder {
   private abouts = 0;
   /** What is done when the room is known, instead of its card. */
   private then: ((a: About | null) => void) | null = null;
+  /** It is the card that comes, and it takes the keys. */
+  private opens = false;
 
   constructor(private readonly env: FinderEnv) {}
 
@@ -369,9 +371,10 @@ export class MapFinder {
 
   // ------------------------------------------------------------ the room card
 
-  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void): void {
+  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void, opens = false): void {
     this.close(true);
     this.then = then ?? null;
+    this.opens = opens;
     this.env.hush();
     this.env.say({ t: 'about', n: ++this.abouts, at });
   }
@@ -399,7 +402,16 @@ export class MapFinder {
   }
   /** Something was pressed that waits for what the map's thread finds. */
   get hurried(): boolean {
-    return this.open && this.hasty.length > 0;
+    return (this.open && this.hasty.length > 0) || (this.opens && this.then !== null);
+  }
+  /** Nobody waits for it any more: an answer that comes now moves no keys. */
+  giveUp(): void {
+    this.hasty = [];
+    if (!this.opens || !this.then) return;
+    this.then = null;
+    this.abouts++;
+    this.env.sys('The map did not answer. Try #map note again.');
+    this.env.changed();
   }
   /** A card is on its way or there: the map is to be seen. */
   get wanted(): boolean {
@@ -562,7 +574,7 @@ export class MapFinder {
           const pin = PINS.find((p) => p === more[0]!.toLowerCase());
           env.own.set(a.room, a.key, { text: pin ? rest.slice(pin.length).trim() : rest, ...(pin ? { pin } : {}) });
           env.sys(`Noted on ${a.name}.`);
-        });
+        }, !rest);
       default:
         return this.look(args);
     }
