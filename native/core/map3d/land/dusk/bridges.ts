@@ -137,6 +137,10 @@ export function spanModel(what: string, d: Detail): Model {
   else if (what === 'mole') mole(k, d);
   else if (what === 'stumps') stumps(k, d, next);
   else if (what === 'ferry') ferry(k, d);
+  else if (what === 'ship') ship(k, d);
+  else if (what === 'fallhigh') fall(k, d, next);
+  else if (what === 'sill') sill(k, d, next);
+  else if (what === 'sillLeft' || what === 'sillRight') bank(k, d, next, what === 'sillLeft' ? -1 : 1);
   else {
     const { style, part, worn } = piece(what);
     const deck: Line = (x) => rise(style, part, x);
@@ -378,6 +382,96 @@ function stumps(k: Kit, d: Detail, next: () => number): void {
   for (let i = 0; i < 5; i += d > 1 ? 2 : 1) { const [x, y, z] = [-0.42 + i * 0.21, 0.1 * Math.sin(i * 3), 0.05 + 0.16 * next()]; k.box(x - 0.042, x + 0.042, y - 0.042, y + 0.042, -UNDER, z, M.STONE, 'b', d ? 1 : 2); }
   if (d > 0) return;
   for (let i = 0; i < 4; i++) k.lump([-0.35 + 0.7 * next(), 0.2 * (next() - 0.5) + 0.2, -0.02], [0.06, 0.05, 0.045], 0, 0.3, i + 2, M.ROCK, 1);
+}
+/** Water over a sill of rock (or off a cliff), towards -y; a room wide. */
+function fall(k: Kit, d: Detail, next: () => number): void {
+  const top = 0.78;
+  const rock = (x: number, y: number, z: number, a: number, b: number, c: number): Kit => k.lump([x, y, z], [a, b, c], 0, 0.2, Math.floor(next() * 99), M.WET, 1);
+  {
+    const [x0, x1, y0, t] = [-0.36, 0.34, 0, top];
+    const n = [8, 5, 3][d]!;
+    // From the lip out and down; its middle hangs back, as water has worn it.
+    const line: readonly (readonly [number, number])[] = d > 1 ? [[0.12, t], [-0.02, t * 0.9], [-0.12, -0.1]] : [[0.24, t * 0.96], [0.06, t], [-0.02, t * 0.93], [-0.065, t * 0.7], [-0.1, t * 0.32], [-0.13, -0.1]];
+    const at = (i: number, j: number): V => {
+      const q = (2 * i) / n - 1;
+      const narrow = 1 - (j > 1 ? 0.025 * j : 0);
+      return [(x0 + x1) / 2 + ((x1 - x0) / 2) * q * narrow, y0 + line[j]![0] + 0.04 - 0.07 * q * q, line[j]![1] - (j < 5 && !d ? 0.012 * (1 + Math.sin(i * 2.3 + x0 * 9)) : 0)];
+    };
+    for (let i = 0; i < n; i++) for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
+  }
+  // The rock that it comes over, stepped and broken.
+  for (const s of sides) {
+    rock(s * 0.45, 0.06, top * 0.42, 0.13, 0.2, top * 0.75);
+    if (d < 2) rock(s * 0.41, -0.13, 0.03, 0.08, 0.09, 0.2).lump([s * 0.33, 0.27, top * 0.55], [0.12, 0.12, top * 0.62], 0, 0.2, 5 + s, M.WET, 1);
+  }
+  for (const x of d > 1 ? [0] : [-0.24, 0, 0.22]) rock(x, 0.33, top * 0.34, d > 1 ? 0.4 : 0.19, 0.13, top * 0.62);
+  if (d < 2) for (const [x, q] of [[-0.36, 0.14], [-0.1, 0.17], [0.15, 0.13], [0.38, 0.16]] as const) rock(x, 0.45, 0.04, q, 0.1, 0.2 + q);
+  if (d) return;
+  for (const [x, y, q] of [[-0.2, -0.21, 0.05], [0.06, -0.26, 0.04], [0.25, -0.19, 0.055], [-0.03, -0.17, 0.03]] as const) rock(x, y, 0.0, q, q, q * 0.8);
+  for (const [x, y] of [[-0.44, 0.12], [0.42, 0.2]] as const) k.lump([x, y, top * 1.08], [0.08, 0.08, 0.04], 0, 0.25, 7, M.TURF);
+}
+/** A river goes over a low sill, one room of it; a piece fits the next, and at the banks `sillLeft` and `sillRight` end it. */
+function sill(k: Kit, d: Detail, next: () => number): void {
+  const n = [10, 5, 2][d]!;
+  // From the river above, flat, over the lip, down and under.
+  const line: readonly (readonly [number, number])[] = d > 1 ? [[0.32, -0.015], [0.03, 0.12], [-0.1, -0.02]] : [[0.34, -0.02], [0.16, 0.085], [0.05, 0.125], [-0.015, 0.11], [-0.055, 0.06], [-0.085, -0.03]];
+  const wave = (x: number): number => 0.035 * Math.sin(x * 2 * Math.PI) + 0.018 * Math.sin(x * 6 * Math.PI);
+  const at = (i: number, j: number): V => { const x = i / n - 0.5; return [x, line[j]![0] + wave(x), line[j]![1] * (1 + (d ? 0 : 0.12 * Math.sin(x * 8 * Math.PI)))]; };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
+    const [x, u] = [i / n - 0.5, (i + 1) / n - 0.5];
+    k.quad([x, wave(x) - 0.45, 0.004], [u, wave(u) - 0.45, 0.004], [u, wave(u) - 0.05, 0.045], [x, wave(x) - 0.05, 0.045], M.FOAM, { unit: true });
+  }
+  // Wet stones stand up in the lip, and some lie below it.
+  const some = d > 1 ? 1 : 3;
+  for (let i = 0; i < some; i++) { const x = (i + 0.5) / some - 0.5 + (next() - 0.5) * 0.2; const q = 0.04 + 0.035 * next(); k.lump([x, wave(x) + 0.01, 0.1], [q * 1.3, q, q * 1.1], 0, 0.22, i * 7 + 1, M.WET, 1); }
+  if (!d) for (let i = 0; i < 4; i++) { const q = 0.025 + 0.03 * next(); k.lump([next() * 0.9 - 0.45, -0.13 - 0.2 * next(), 0], [q * 1.3, q, q], 0, 0.22, i * 5 + 2, M.WET, 1); }
+}
+/** The bank's end of a sill: its water goes in under the stones there. */
+function bank(k: Kit, d: Detail, next: () => number, s: number): void {
+  const line = [[0.34, -0.02], [0.05, 0.13], [-0.015, 0.115], [-0.085, -0.03]] as const;
+  for (let j = 0; j + 1 < line.length; j++) {
+    const [p, q] = [line[j]!, line[j + 1]!];
+    if (s > 0) k.quad([0, q[0], q[1]], [0.3, q[0], q[1]], [0.3, p[0], p[1]], [0, p[0], p[1]], M.FALL, { soft: 0.5 });
+    else k.quad([-0.3, q[0], q[1]], [0, q[0], q[1]], [0, p[0], p[1]], [-0.3, p[0], p[1]], M.FALL, { soft: 0.5 });
+  }
+  for (const [x, y, q, h] of (d > 1 ? [[0.2, 0.05, 0.16, 0.14]] : [[0.1, 0.06, 0.08, 0.11], [0.22, 0.1, 0.13, 0.17], [0.24, -0.08, 0.1, 0.11], [0.36, 0.02, 0.11, 0.12], [0.16, 0.24, 0.09, 0.08], [0.1, -0.12, 0.05, 0.05]]) as [number, number, number, number][]) k.lump([s * x, y, h * 0.35], [q, q * 0.9, h], 0, 0.22, Math.floor(next() * 99), M.WET, 1);
+}
+/** The White Ship: three rooms long, its bow to +x, a swan's neck there; three masts with their sails furled. */
+function ship(k: Kit, d: Detail): void {
+  const n = [18, 9, 5][d]!;
+  const L = 1.32;
+  const wide = (t: number): number => 0.3 * (t > 0 ? 1 - t ** 2.6 : 1 - 0.55 * (-t) ** 3.2) ** 0.75;
+  const deck = (t: number): number => 0.115 + 0.09 * Math.abs(t) ** 2.2;
+  const strakes: readonly (readonly [number, number])[] = d > 1 ? [[0.3, -0.24], [1, 1]] : [[0.12, -0.26], [0.68, -0.12], [0.93, 0.3], [1, 1]];
+  // (Heights below 0 as they are, the others in parts of the rail's.)
+  const at = (i: number, j: number, s: number): V => { const t = (2 * i) / n - 1; const [w, z] = strakes[j]!; const rail = deck(t) + 0.055; return [t * L * (1 - (z < 0 ? 0.09 : 0.05 * (1 - z)) * Math.abs(t)), s * wide(t) * w, z < 0 ? z : z * rail]; };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j + 1 < strakes.length; j++) { k.quad(at(i, j, -1), at(i + 1, j, -1), at(i + 1, j + 1, -1), at(i, j + 1, -1), M.PALE, { soft: 0.4 }).quad(at(i + 1, j, 1), at(i, j, 1), at(i, j + 1, 1), at(i + 1, j + 1, 1), M.PALE, { soft: 0.4 }); }
+    const [t, u] = [(2 * i) / n - 1, (2 * (i + 1)) / n - 1];
+    const [a, b] = [wide(t) * 0.94, wide(u) * 0.94];
+    k.quad([t * L, -a, deck(t)], [u * L, -b, deck(u)], [u * L, b, deck(u)], [t * L, a, deck(t)], M.PLANK);
+    if (d < 2) for (const s of sides) k.beam([t * L, s * wide(t), deck(t) + 0.06], [u * L, s * wide(u), deck(u) + 0.06], 0.017, M.GOLD, 4);
+  }
+  // Its stern is cut off square; the bow rises into the swan's neck.
+  for (let j = 0; j + 1 < strakes.length; j++) k.quad(at(0, j, 1), at(0, j, -1), at(0, j + 1, -1), at(0, j + 1, 1), M.PALE);
+  const neck: readonly V[] = [[L - 0.12, 0, 0.14], [L + 0.07, 0, 0.26], [L + 0.13, 0, 0.4], [L + 0.07, 0, 0.53], [L + 0.06, 0, 0.63], [L + 0.13, 0, 0.69]];
+  for (let i = 0; i + 1 < neck.length; i++) k.beam(neck[i]!, neck[i + 1]!, 0.1 - 0.012 * i, M.PALE, d ? 5 : 8);
+  k.lump([L + 0.14, 0, 0.695], [0.05, 0.034, 0.034], d ? 0 : 1, 0.05, 2, M.PALE).beam([L + 0.18, 0, 0.685], [L + 0.25, 0, 0.655], 0.026, M.GOLD, 4);
+  for (const [x, h, w] of [[0.66, 1.0, 0.27], [0.02, 1.28, 0.34], [-0.72, 0.82, 0.22]] as const) {
+    const z = deck(x / L);
+    k.beam([x, 0, z - 0.04], [x, 0, h], 0.036, M.PALE, d ? 4 : 7).lathe(x, 0, [[0.022, h], [0.016, h + 0.03], [0, h + 0.07]], d ? 4 : 7, M.GOLD, 0.4);
+    // The yard, and the sail rolled up under it in soft folds.
+    k.beam([x + 0.02, -w, h * 0.8], [x + 0.02, w, h * 0.8], 0.02, M.PALE, 4);
+    const m = d ? 1 : 4;
+    for (let i = 0; i < m; i++) for (const s of sides) k.lump([x + 0.03, s * w * ((i + 0.5) / m) * 0.92, h * 0.8 - 0.033], [0.035, (w / m) * 0.56, 0.032 + 0.006 * (i % 2)], 0, 0.12, i, M.PALE);
+    if (d) continue;
+    for (const s of sides) for (const b of [-0.13, -0.05, 0.05]) k.beam([x, s * 0.01, h * 0.93], [x + b, s * wide((x + b) / L) * 0.97, z + 0.05], 0.006, M.HAY, 3);
+  }
+  if (d > 1) return;
+  // A cabin aft with lit windows, a lamp at the stern and one at the bow.
+  k.box(-1.22, -0.92, -0.14, 0.14, 0.1, 0.3, M.PALE, 'b').quad([-1.26, -0.17, 0.3], [-0.88, -0.17, 0.3], [-0.88, 0, 0.36], [-1.26, 0, 0.36], M.GOLD).quad([-0.88, 0.17, 0.3], [-1.26, 0.17, 0.3], [-1.26, 0, 0.36], [-0.88, 0, 0.36], M.GOLD);
+  for (const [x, z] of [[-L + 0.03, 0.42], [L - 0.2, 0.36]] as const) k.beam([x, 0, 0.18], [x, 0, z], 0.014, M.PALE, 4).lathe(x, 0, [[0.014, z], [0.032, z + 0.03], [0.024, z + 0.07], [0, z + 0.1]], 7, M.LAMP, 0.3).gleam(x, 0, z + 0.05, 0.2);
 }
 /** A broad flat raft with rails and a landing board at each end, and posts for the rope that it goes along. */
 function ferry(k: Kit, d: Detail): void {

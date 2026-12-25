@@ -251,6 +251,8 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
   }
   yield;
   let n = 0;
+  /** The names of doors there are, by the name: a door that both its rooms name, or two side by side, has it once. */
+  const named = new Map<string, Name[]>();
   const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
   for (const [slot, text] of map.doorNames) {
     if (++n % 1000 === 0) yield;
@@ -259,7 +261,18 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     if (d > 5) continue;
     const hidden = d < 4 ? (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN : (map.doorFlags[slot]! & 1) !== 0;
     const at = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1], map.z[r]!);
-    out.push({ ...at, z: at.z + 0.25, text: text + lockOf(map.doorFlags[slot]!), hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
+    const full = text + lockOf(map.doorFlags[slot]!);
+    const same = named.get(text) ?? [];
+    const near = same.find((q) => q.floor === at.floor && Math.hypot(q.x - at.x, q.y - at.y) < 1.1);
+    if (near) {
+      // (What either side knows is said.)
+      if (hidden) near.hand = 'hidden';
+      if (full.length > near.text.length) near.text = full;
+      continue;
+    }
+    const name: Name = { ...at, z: at.z + 0.25, text: full, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 };
+    out.push(name);
+    named.set(text, [...same, name]);
   }
   yield;
   return out.sort((a, b) => a.rank - b.rank);
@@ -288,6 +301,7 @@ export class Labels {
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
   private within: Look['within'];
+  private clear: Look['clear'];
   private tone: Look['tone'];
   private firm: Look['firm'];
 
@@ -322,6 +336,7 @@ void main() {
     this.pale = { ...this.hands, ...look.pale };
     this.dark = look.dark;
     this.within = look.within;
+    this.clear = look.clear;
     this.tone = look.tone;
     this.firm = look.firm;
     this.seen.clear();
@@ -378,6 +393,11 @@ void main() {
     const s = cam.scale;
     const box = cam.bounds(1200);
     const edge = this.within?.();
+    const kept = this.clear?.();
+    if (kept) {
+      const at = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => cam.project(kept[i!]!, kept[j!]!, 0.1));
+      if (at.every((q) => q)) busy.add(Math.min(...at.map((q) => q!.x)), Math.min(...at.map((q) => q!.y)), Math.max(...at.map((q) => q!.x)), Math.max(...at.map((q) => q!.y)));
+    }
     for (const n of this.names) {
       const had = this.seen.get(n);
       let a = had?.a ?? 0;

@@ -117,7 +117,9 @@ export function stairShapes(): Readonly<Record<Stair, Trio<Float32Array>>> {
     rod(tree, p(a, 0.145, 0.52), p(a, 0.145, 0.605), 0.005, Q.WOOD);
   }
   ladder(tree, 0, -0.17, -0.02, -0.14, 0.58, 8, Q.WOOD, 0.036, 0.007);
-  tree.lump([0.0, 0.02, 0.86], [0.17, 0.16, 0.15], 1, 0.12, 64, Q.LEAF).lump([0.1, 0.08, 0.76], [0.09, 0.09, 0.08], 0, 0.1, 66, Q.LEAF);
+  // (Clumps, like the other crowns; near by the tufts of `bower` in woods.ts lie round them.)
+  tree.lump([0.02, 0.03, 0.93], [0.11, 0.105, 0.095], 0, 0.13, 64, Q.LEAF).lump([-0.08, 0.06, 0.84], [0.1, 0.1, 0.085], 0, 0.13, 65, Q.LEAF).lump([0.08, -0.045, 0.85], [0.105, 0.1, 0.085], 0, 0.13, 67, Q.LEAF)
+    .lump([0.1, 0.08, 0.77], [0.095, 0.095, 0.08], 0, 0.13, 66, Q.LEAF).lump([-0.05, -0.08, 0.82], [0.085, 0.085, 0.07], 0, 0.13, 68, Q.LEAF);
   const tree2 = S().stem(0.055, 0.045, 0.7, Q.BARK, 0, 0, 4).box(-0.13, 0.13, -0.13, 0.13, 0.49, 0.53, Q.WOOD).lump([0, 0.02, 0.85], [0.18, 0.17, 0.17], 0, 0.12, 64, Q.LEAF);
   ladder(tree2, 0, -0.17, -0.02, -0.14, 0.58, 4, Q.WOOD, 0.036, 0.01);
 
@@ -184,7 +186,7 @@ export type Under = (w: Way) => number;
 /** What a tree's leaves are like, by its land: 0 green, 1 golden, 2 dark. */
 function leaf(o: World, r: number): number {
   const { woods } = landOf(o.atlas, r);
-  return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' ? 2 : 0;
+  return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' || woods === 'ancient' ? 2 : 0;
 }
 
 function fair(o: World, r: number): boolean {
@@ -327,7 +329,14 @@ void main() {
   if (part == ${Q.WOOD}) a = made(0, vP, g, n) * 0.85;
   else if (part == ${Q.TURF}) a = of(${STUFF.GRASS}, vec3(0.092, 0.125, 0.038), vP, n);
   else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
-  else if (part == ${Q.LEAF}) { a = (vHow.z > 1.5 ? vec3(0.036, 0.054, 0.028) : vHow.z > 0.5 ? vec3(0.40, 0.25, 0.045) : vec3(0.070, 0.105, 0.028)) * (0.55 + 0.9 * g2.b); n = normalize(n + vec3((g2.rg - 0.5) * 1.1, 0.0)); ao = mix(0.5, 1.0, smoothstep(0.7, 1.0, vL.z)); }
+  else if (part == ${Q.LEAF}) {
+    // (Leaves as on the crowns in ./index.ts.)
+    vec3 w = abs(n);
+    vec4 l = texture(uStuff, vec3((w.z > 0.5 ? vP.xy : w.x > w.y ? vP.yz : vP.xz) * 2.6 + vHow.y, ${STUFF.LEAF}.0));
+    a = (vHow.z > 1.5 ? vec3(0.034, 0.052, 0.034) : vHow.z > 0.5 ? vec3(0.340, 0.200, 0.033) : vec3(0.070, 0.105, 0.028)) * mix(0.45, 1.5, mix(0.58, smoothstep(0.08, 0.72, l.b), smoothstep(16.0, 52.0, uPx)));
+    n = normalize(n + vec3((g2.rg - 0.5) * 0.8 + (l.rg - 0.5) * 0.8, 0.0));
+    ao = mix(0.5, 1.0, smoothstep(0.7, 1.0, vL.z));
+  }
   else if (part == ${Q.ROPE}) a = vec3(0.42, 0.34, 0.20) * (0.7 + 0.5 * step(0.5, fract(vL.z * 40.0 + vL.x * 30.0)));
   else if (part == ${Q.ROCK}) { a = of(${STUFF.PLASTER}, mix(vec3(0.150, 0.144, 0.136), vec3(0.235, 0.215, 0.185), g.b), vP, n) * (0.8 + 0.4 * g.z); ao = 0.6 + 0.4 * smoothstep(0.0, 0.2, vL.z); }
   if (part == ${Q.FLIGHT} || part == ${Q.SHAFT}) {

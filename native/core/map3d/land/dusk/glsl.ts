@@ -48,7 +48,8 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.LAMP, [0.30, 0.22, 0.12], S.PLASTER, 0.5); set(M.BLOOM, [0.085, 0.115, 0.035], S.LEAF, 0); set(M.WATER, [0.02, 0.05, 0.06], S.PLASTER, 1);
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
-  set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2);
+  set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2); set(M.FALL, [0.10, 0.16, 0.17], S.PLASTER, 0.5);
+  set(M.FOAM, [0.10, 0.16, 0.17], S.PLASTER, 0.4); set(M.WET, [0.098, 0.096, 0.090], S.PLASTER, 0.55);
   set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0); set(M.STEEL, [0.165, 0.180, 0.210], S.PLASTER, 0.9);
   return t;
 })();
@@ -285,6 +286,22 @@ void main() {
       vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
       a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
     }
+    if (k == ${M.FOAM}) {
+      // Torn, and drawn out down the river until it is as the water is.
+      float t = uNow.w, out_ = 1.0 - vUv.y;
+      float f = tiled(vP.xy * 1.9 + vec2(0.0, t * 0.05)).b * 0.6 + tiled(vP.xy * 5.3 - vec2(t * 0.04, 0.0)).a * 0.4;
+      a = mix(vec3(0.030, 0.062, 0.088), vec3(0.42, 0.48, 0.51), 0.85 * smoothstep(0.40, 0.72, f + 0.24 - 0.5 * out_) * (1.0 - smoothstep(0.6, 1.0, out_)));
+      n = flat_;
+    }
+    if (k == ${M.FALL}) {
+      // Threads that run down, whiter towards the foot.
+      vec3 w = abs(flat_);
+      float along = w.x > w.y ? vP.y : vP.x, z = vP.z / max(uLift, 0.05), t = uNow.w;
+      float s = tiled(vec2(along * 4.1, z * 0.30 + t * 0.15)).b * 0.5 + tiled(vec2(along * 9.7 + 0.3, z * 0.55 + t * 0.26)).a * 0.5;
+      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.10 * smoothstep(0.5, 0.9, w.z)) * (1.0 - 0.88 * smoothstep(0.72, 0.93, w.z));
+      a = mix(vec3(0.050, 0.095, 0.115), vec3(0.46, 0.52, 0.55), white * (0.62 + 0.38 * tiled(vec2(along * 6.0, z * 1.6 + t * 0.4)).b));
+      n = flat_;
+    }
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.34 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
     if (k == ${M.CLOTH} && vWhat.z > 0) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.3 * (w < 0.25 ? vec3(1.0, 0.42, 0.30) : w < 0.5 ? vec3(0.42, 0.58, 0.75) : w < 0.75 ? vec3(0.50, 0.75, 0.42) : vec3(1.0)); }
     if (k == ${M.PAGES}) { float b = floor(vUv.x * 55.0); float h = fract(sin(b * 91.7) * 437.5); a = mix(vec3(0.20, 0.06, 0.04), h < 0.5 ? vec3(0.08, 0.13, 0.09) : vec3(0.26, 0.17, 0.07), step(0.3, h)) * (0.35 + 0.65 * step(0.16, fract(vUv.x * 55.0))); }
@@ -322,6 +339,9 @@ void main() {
       // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
       col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
+      // (By night nothing is as bright as the fire: pale stone near it is held.)
+      float bright = max(dot(col, vec3(0.3, 0.6, 0.1)), 1e-3), over = max(0.0, bright - 0.26);
+      col *= mix(1.0, (bright - over + over / (1.0 + 2.0 * over)) / bright, uLamp);
     }
     if (k == ${M.EMBER}) {
       float g = 0.6 + 0.4 * m.b;
