@@ -664,6 +664,13 @@ void main() {
   float w = px * 1.2;
   float line = max(smoothstep(0.35 + w, 0.35, abs(r + 3.0)), smoothstep(0.09 + w, 0.09, abs(r + 4.0)));
   a = mix(a, uInlay, line);
+  // Its rim: a raised moulding, and the dark of the room beyond it.
+  vec2 out_ = e.x > e.y ? vec2(sign(vP.x - uEdgeBox.x), 0.0) : vec2(0.0, sign(vP.y - uEdgeBox.y));
+  float up = smoothstep(-2.5 - w, -2.4 + w, r) * smoothstep(-1.9 + w, -2.0 - w, r), down = smoothstep(-0.7 - w, -0.6 + w, r) * smoothstep(0.1 + w, 0.0 - w, r);
+  n = normalize(n + vec3(out_ * (down - up) * 1.1, 0.0));
+  a *= 1.0 + 0.5 * smoothstep(-2.5 - w, -2.4 + w, r);
+  float on_ = 1.0 - smoothstep(0.0 - w, 0.1 + w, r);
+  a *= mix(0.10, 1.0, on_);
   a *= 1.0 - 0.45 * uSky.x;
   // The shadow the pieces throw, and how they close off the light around their feet.
   float dark = 0.0, near = 9.0;
@@ -685,11 +692,11 @@ void main() {
   if (uSky.y > 0.01) {
     // Drifts about the pieces, and thin in the table's grain.
     float g = drift(vP.xy * 0.9 + 5.0);
-    a = mix(a, SNOW * 0.92, uSky.y * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.45 * (g - 0.5)) + 0.08 + 0.17 * smoothstep(0.36, 0.78, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
+    a = mix(a, SNOW * 0.92, uSky.y * on_ * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.45 * (g - 0.5)) + 0.08 + 0.17 * smoothstep(0.36, 0.78, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
   }
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;
-  c = wetted(c, vP, 0.35 + 0.65 * pool(vP.xy), 1.0 - dark);
+  c = wetted(c, vP, on_ * (0.35 + 0.65 * pool(vP.xy)), 1.0 - dark);
   c = mix(c, uMist.rgb * 0.5, smoothstep(2.2, 5.0, far));
   o = vec4(fogged(misted(shown(c), vP, 1.0), vP), 1.0);
 }`);

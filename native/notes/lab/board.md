@@ -18,6 +18,7 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
   and the shafts (south-west) by `signAt`: up to three in a room, the first alone under some 40 px, only what matters under 15. No riding is a small cross cut in
   the south-east corner, seen from some 30 px. Of the tileset's own pictures of these only the streams are left.
 - What lies on a piece is drawn nearer the eye by a hundredth of a room along the line of sight (`lying`), never through a wall.
+- **The table** ends in a raised rim outside its brass lines, with the dark of the room beyond.
 - **At night** lanterns burn on the posts of doors, with a pool of light on both sides, and inns and shops have a warm floor (`FLOOR`); a death trap's is dark red at every hour.
 - Under 34 px a room the shared marks for up and down (stair-signs.ts, `Look.stairs` a number) stand where the stairs and shafts are too small.
 - Fog of war: table, pieces and walls go into the same dark banks (`fogged`), signs and cords go out. It has the one look, also when ink is chosen.
