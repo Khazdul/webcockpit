@@ -30,12 +30,12 @@ export function woodShapes(): Record<Wood, Trio<Float32Array>> {
     .lump([0.06, 0.02, 0.86], [0.2, 0.19, 0.24], 0, 0.14, 61, P.LEAF).lump([0.17, -0.05, 0.62], [0.2, 0.18, 0.13], 0, 0.14, 63, P.LEAF).lump([-0.1, 0.1, 0.68], [0.2, 0.2, 0.14], 0, 0.14, 65, P.LEAF).lump([0.02, -0.14, 0.45], [0.14, 0.15, 0.09], 0, 0.14, 67, P.LEAF).data;
   const murk2 = new Shape().lump([0.03, 0.01, 0.7], [0.27, 0.26, 0.36], 0, 0.17, 61, P.LEAF).data;
   const elder = new Shape().stem(0.17, 0.075, 0.4, P.BARK, 0.02, 0, 6)
-    .lump([0.05, 0.05, 0.7], [0.36, 0.34, 0.25], 1, 0.16, 71, P.LEAF).lump([0.36, -0.1, 0.52], [0.26, 0.26, 0.16], 0, 0.16, 73, P.LEAF).lump([-0.32, 0.18, 0.55], [0.28, 0.26, 0.17], 0, 0.16, 75, P.LEAF).lump([-0.12, -0.34, 0.5], [0.25, 0.24, 0.15], 0, 0.16, 77, P.LEAF).data;
+    .lump([0.12, 0.17, 0.72], [0.25, 0.23, 0.2], 0, 0.16, 71, P.LEAF).lump([0.1, -0.12, 0.74], [0.24, 0.22, 0.2], 0, 0.16, 72, P.LEAF).lump([-0.12, 0.02, 0.76], [0.24, 0.24, 0.2], 0, 0.16, 74, P.LEAF).lump([0.36, -0.1, 0.52], [0.26, 0.26, 0.16], 0, 0.16, 73, P.LEAF).lump([-0.32, 0.18, 0.55], [0.28, 0.26, 0.17], 0, 0.16, 75, P.LEAF).lump([-0.12, -0.34, 0.5], [0.25, 0.24, 0.15], 0, 0.16, 77, P.LEAF).data;
   const elder2 = new Shape().lump([0, 0, 0.58], [0.53, 0.5, 0.38], 0, 0.2, 71, P.LEAF).data;
   const willow = new Shape().stem(0.09, 0.06, 0.4, P.BARK, 0.05, 0).skirt(0.06, 0.92, 0.5, 9, 81, P.LEAF).lump([0, 0, 0.6], [0.36, 0.35, 0.26], 1, 0.12, 83, P.LEAF).data;
   const willow2 = new Shape().lump([0, 0, 0.45], [0.46, 0.45, 0.44], 0, 0.12, 83, P.LEAF).data;
   const mallorn = new Shape().stem(0.055, 0.032, 0.75, P.BARK, 0, 0, 6)
-    .lump([0, 0, 0.92], [0.28, 0.27, 0.27], 1, 0.12, 91, P.LEAF).lump([0.14, 0.08, 0.66], [0.25, 0.24, 0.14], 0, 0.12, 93, P.LEAF).lump([-0.15, -0.08, 0.6], [0.25, 0.25, 0.14], 0, 0.12, 95, P.LEAF).data;
+    .lump([0.08, 0.06, 0.92], [0.21, 0.2, 0.22], 0, 0.13, 91, P.LEAF).lump([-0.1, 0.05, 0.98], [0.2, 0.2, 0.2], 0, 0.13, 92, P.LEAF).lump([0.01, -0.11, 0.86], [0.21, 0.2, 0.2], 0, 0.13, 94, P.LEAF).lump([0.14, 0.08, 0.66], [0.25, 0.24, 0.14], 0, 0.12, 93, P.LEAF).lump([-0.15, -0.08, 0.6], [0.25, 0.25, 0.14], 0, 0.12, 95, P.LEAF).data;
   const mallorn2 = new Shape().stem(0.05, 0.04, 0.5, P.BARK, 0, 0, 3).lump([0, 0, 0.8], [0.34, 0.33, 0.38], 0, 0.13, 91, P.LEAF).data;
   const snag = new Shape();
   for (const [a, b, r] of DEAD) limb(snag, a, b, r, r * 0.45);
@@ -61,6 +61,7 @@ export function woodShapes(): Record<Wood, Trio<Float32Array>> {
     log: trio(log.data), fern: trio(fern.data),
     // (Threads: they are seen only with the leaves.)
     web: trio(new Shape().flat([0, 0, 0], [0, 0, 0], [0, 0, 0], P.WOOD).data),
+    bower: trio(new Shape().flat([0, 0, 0], [0, 0, 0], [0, 0, 0], P.WOOD).data),
   };
 }
 
@@ -78,10 +79,10 @@ export function nearWoods(): Partial<Record<Wood, Float32Array>> {
   // (Beards of lichen under the boughs.)
   for (const [x, y] of [[0.44, -0.02], [0.3, -0.24], [-0.4, 0.06], [-0.2, 0.32], [0, -0.44], [-0.26, -0.26], [0.2, 0.28], [0.1, -0.2]] as const) elder.hang([x, y, 0.5], 0.1, 0.24);
   const willow = new Tree(81).limb([0, 0, -0.1], [0.06, 0.01, 0.34], 0.1, 0.07, 7).limb([0.05, 0, 0.3], [0.2, 0.12, 0.62], 0.045, 0.014, 4).limb([0.05, 0, 0.3], [-0.17, -0.1, 0.62], 0.045, 0.014, 4).limb([0.05, 0, 0.32], [0.08, -0.17, 0.66], 0.035, 0.012, 4)
-    .heart([0, 0, 0.62], [0.27, 0.26, 0.15], 7).tufts([0, 0, 0.66], [0.34, 0.33, 0.22], 34, 0.22, -0.1);
+    .heart([0, 0, 0.62], [0.27, 0.26, 0.15], 7).tufts([0, 0, 0.68], [0.4, 0.39, 0.22], 52, 0.24, -0.3);
   for (let i = 0; i < 38; i++) {
     const [t, r] = [i * 2.39996, 0.29 + 0.19 * ((i * 0.618) % 1)];
-    willow.hang([Math.cos(t) * r, Math.sin(t) * r, 0.74 - r * 0.42], 0.13, 0.46 + 0.12 * ((i * 0.37) % 1));
+    willow.hang([Math.cos(t) * r, Math.sin(t) * r, 0.84 - r * 0.42], 0.17, 0.42 + 0.26 * ((i * 0.37) % 1));
   }
   const mallorn = new Tree(91).limb([0, 0, -0.1], [0, 0, 0.5], 0.062, 0.042, 8).limb([0, 0, 0.5], [0, 0, 1.0], 0.042, 0.012, 6).limb([0, 0, 0.45], [0.2, 0.11, 0.66], 0.024, 0.008, 4).limb([0, 0, 0.42], [-0.2, -0.1, 0.6], 0.024, 0.008, 4).limb([0, 0, 0.5], [-0.08, 0.18, 0.72], 0.02, 0.008, 4)
     .heart([0, 0, 0.94], [0.19, 0.18, 0.18]).heart([0.15, 0.08, 0.68], [0.14, 0.13, 0.07], 5).heart([-0.16, -0.08, 0.62], [0.14, 0.14, 0.07], 5)
@@ -92,5 +93,7 @@ export function nearWoods(): Partial<Record<Wood, Float32Array>> {
   const fern = new Tree(111).boughs(0.02, 0.85, 7, -0.62, 0).boughs(0.02, 0.6, 5, -1.3, 0.5).data;
   // A wheel between two trunks, and sheets that hang where it was torn.
   const web = new Tree(121).web([0, 0, 0.62], [0.25, 1, 0.12], 0.95).web([0.32, 0.2, 0.42], [1, -0.35, 0.5], 0.6).web([-0.3, 0.15, 0.36], [-0.5, 0.6, 0.9], 0.62).data;
-  return { web, murk, elder: elder.data, willow: willow.data, mallorn, snag: snag.data, fern };
+  // (Round the crown of the tree in ../land/stairs.ts.)
+  const bower = new Tree(131).tufts([0, 0.02, 0.87], [0.205, 0.195, 0.185], 60, 0.15, -0.8).tufts([0.1, 0.08, 0.76], [0.1, 0.1, 0.08], 16, 0.11, -0.5).tufts([-0.08, -0.05, 0.77], [0.1, 0.1, 0.07], 14, 0.11, -0.5).data;
+  return { bower, web, murk, elder: elder.data, willow: willow.data, mallorn, snag: snag.data, fern };
 }

@@ -134,7 +134,7 @@ void main() {
   float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
   // No tree stands quite straight; the old ones lean.
   int of_ = int(vPart.y);
-  p.xy += (vec2(fract(aI.x * 7.31), fract(aI.y * 9.17)) - 0.5) * q.z * (of_ < 7 || of_ == 26 || of_ == 27 || of_ == 29 || of_ == 33 ? 0.17 : of_ == 28 || of_ == 30 ? 0.42 : 0.0);
+  if (aJ.w == 0.0) p.xy += (vec2(fract(aI.x * 7.31), fract(aI.y * 9.17)) - 0.5) * q.z * (of_ < 7 || of_ == 26 || of_ == 27 || of_ == 29 || of_ == 33 ? 0.17 : of_ == 28 || of_ == 30 ? 0.42 : 0.0);
   p.xy += sway * 0.05 * vec2(sin(uHow.z * 1.7 + aI.x * 1.3 + aI.y * 0.7), sin(uHow.z * 1.3 + aI.y * 1.1));
   if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
 `}
@@ -237,7 +237,16 @@ void main() {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
     a *= 0.72 + 0.6 * vSeed.x;
     a = mix(a, a * vec3(1.45, 1.05, 0.7), smoothstep(0.7, 1.0, vSeed.y) * (tone == 26 ? 0.25 : tone == 29 ? 0.0 : 1.0));
-    a *= (vLeaf.z > 0.5 ? mix(0.42, 1.42, leaf) : mix(1.0, 0.55 + 0.9 * g2.b, near * 0.8)) * (0.75 + 0.5 * g.b);
+    float tuft = leaf;
+    if (vLeaf.z < 0.5) {
+      // A crown without its tufts: the same leaves lie on it, light where they stand out and dark between.
+      vec3 w = abs(n);
+      vec2 u = w.z > 0.5 ? vP.xy : w.x > w.y ? vP.yz : vP.xz;
+      vec4 l = texture(uStuff, vec3(u * 2.6 + vSeed.yz * 3.0, 10.0));
+      tuft = mix(0.58, smoothstep(0.08, 0.72, l.b), near);
+      n = normalize(n + (w.z > 0.5 ? vec3(l.rg - 0.5, 0.0) : w.x > w.y ? vec3(0.0, l.rg - 0.5) : vec3(l.r - 0.5, 0.0, l.g - 0.5)) * 1.4 * near);
+    }
+    a *= mix(0.42, 1.42, tuft) * (0.75 + 0.5 * g.b);
     // (The heart of a crown, behind its tufts, is dark.)
     if (vLeaf.z < 0.5 && uPx > 34.0) a *= 0.42;
     n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
@@ -395,7 +404,7 @@ type How = 'tree' | 'afloat' | 'door' | 'crag' | 'span';
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
   murk: ['tree', STEPS.tree], elder: ['tree', STEPS.tree], willow: ['tree', STEPS.tree], mallorn: ['tree', STEPS.tree], snag: ['tree', STEPS.tree],
-  log: ['tree', STEPS.log], fern: ['tree', STEPS.fern], web: ['tree', STEPS.web],
+  log: ['tree', STEPS.log], fern: ['tree', STEPS.fern], web: ['tree', STEPS.web], bower: ['tree', STEPS.web],
   boat: ['afloat', STEPS.small], ferry: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
   bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
@@ -595,7 +604,7 @@ class Land implements Style {
       gl.polygonOffset(2, 4);
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
-        if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web') continue;
+        if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }

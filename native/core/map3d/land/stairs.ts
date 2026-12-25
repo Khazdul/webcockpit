@@ -184,7 +184,7 @@ export type Under = (w: Way) => number;
 /** What a tree's leaves are like, by its land: 0 green, 1 golden, 2 dark. */
 function leaf(o: World, r: number): number {
   const { woods } = landOf(o.atlas, r);
-  return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' ? 2 : 0;
+  return woods === 'golden' ? 1 : woods === 'dark' || woods === 'old' || woods === 'ancient' ? 2 : 0;
 }
 
 function fair(o: World, r: number): boolean {

@@ -68,8 +68,9 @@ export class Tree {
     }
   }
   /** Tufts over a ball: `n` of them, so large. */
-  tufts(c: V, r: V, n: number, size: number, from = -0.55): this {
+  tufts(c: V, r: V, many: number, size: number, from = -0.55): this {
     const { next } = this;
+    const n = Math.round(many * 0.7);
     for (let i = 0; i < n; i++) {
       const z = from + (1 - from) * ((i + 0.5) / n);
       const t = i * 2.39996 + next() * 0.5;
@@ -79,7 +80,7 @@ export class Tree {
       const p: V = [c[0] + b[0] * r[0] * k, c[1] + b[1] * r[1] * k, c[2] + b[2] * r[2] * k];
       // (It lies half up, whichever side it is on: a crown is seen from above.)
       const face = unit([b[0] + (next() - 0.5) * 0.9, b[1] + (next() - 0.5) * 0.9, b[2] * 0.8 + 0.45 + (next() - 0.5) * 0.5]);
-      const s = size * (0.78 + 0.5 * next());
+      const s = size * (0.92 + 0.56 * next());
       this.card(p, face, unit([b[0], b[1], b[2] + 0.18]), s, s, CARD);
     }
     return this;

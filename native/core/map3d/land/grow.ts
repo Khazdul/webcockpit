@@ -26,10 +26,10 @@ export const TONE = {
   murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower'] as const;
 export type Kind = (typeof KINDS)[number];
 /** Those of woods.ts. */
-export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern' | 'web';
+export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern' | 'web' | 'bower';
 export const TREES = ['oak', 'pine', 'birch', 'gnarl', 'murk', 'elder', 'willow', 'mallorn', 'snag'] as const satisfies readonly Kind[];
 type Corner = 0 | 1 | 2 | 3;
 const [WOOD, GIANT, THICKET, GLADE] = [0, 1, 2, 3] as const;
@@ -162,6 +162,13 @@ export class Grown {
     }
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.wood = yield* woods(this.o);
+    // The leaves of the trees one climbs (stairs.ts has the trees).
+    for (const w of stairsOf(this.o).all) {
+      if (w.what !== 'tree' || this.o.map.z[w.room] !== 0 || this.o.inside[w.room] !== OUTSIDE || this.bridges.has(w.room)) continue;
+      const wood = LANDS[this.o.atlas.land[w.room]!]!.woods;
+      const tone = wood === 'golden' ? TONE.gold : wood === 'dark' ? TONE.murk : wood === 'old' ? TONE.old : wood === 'ancient' ? TONE.lichen : TONE.oak;
+      this.add('bower', this.o.map.x[w.room]! + w.x, this.o.map.y[w.room]! + w.y, 0, w.size, w.size, w.size, tone + 0.55, 1);
+    }
     while (!this.step(1)) yield;
   }
 
