@@ -82,6 +82,8 @@ function summer(dir) {
 }
 
 async function picture(name, scene) {
+  // (Somebody measures: a script that starts the app waits for them, so no clock runs before that. No such mark on other systems.)
+  if (o.via && fs.existsSync('/tmp/webcockpit-lab-measuring')) await new Promise((ok) => spawn(path.join(root, 'tools/measure.sh'), ['wait']).on('exit', ok).on('error', ok));
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-'));
   const [dir, shot, steps, log] = ['app', 'p.ppm', 'steps', 'log'].map((f) => path.join(t, f));
   fs.mkdirSync(dir);
