@@ -23,6 +23,8 @@ export const UNIFORMS = {
   uFlash: 'vec3',
   /** How far the game's text reaches, 64 heights from the top to the bottom (reach.ts; `text()` reads it). */
   'uReach[0]': 'vec4[16]',
+  /** How much of the sky is kept from behind the lines: 1 in a very wide window, where it begins right beside them. */
+  uClear: 'float',
   /** How dark a darkness spell has it, 0 to 1. */
   uDark: 'float',
 } as const;
@@ -50,10 +52,12 @@ float band(float x) {
   return u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
 }
 // How much a place belongs to the game's text: 1 behind it, 0 well to the right of the lines that are there now.
+// (Slowly at both its ends, so that a long line's edge is no wedge in a clear sky; the same in reach.ts, k().)
+float edge(float x) { float u = sat((x - 14.0) / (306.0 + 494.0 * uClear)); return u * u * u * (u * (u * 6.0 - 15.0) + 10.0); }
 float text(vec2 p) {
   float y = clamp(p.y / uSize.y * 64.0 - 0.5, 0.0, 63.0); int i = int(y), j = min(i + 1, 63);
   float r = mix(uReach[i >> 2][i & 3], uReach[j >> 2][j & 3], fract(y));
-  return r <= 0.0 ? 0.0 : 1.0 - smoothstep(r + 14.0, r + 210.0, p.x);
+  return r <= 0.0 ? 0.0 : 1.0 - edge(p.x - r);
 }
 // uNoise tiles at 1: r value noise in 5 octaves, g the same elsewhere, b in ridges, a cells (1 in their middle).
 vec4 noise(vec2 p) { return textureLod(uNoise, p, 0.0); }

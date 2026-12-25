@@ -8,7 +8,6 @@ import { Bits } from '../bits';
 import { Program, Quads, full } from '../gl';
 import { type Ledge, ledges } from '../ledges';
 import { type SkyState, mix3, times } from '../state';
-import { bandK } from '../../../../src/weather/worker/band';
 import { sst } from '../../../../src/weather/worker/env';
 
 /** A depth's: how far apart (px), how far a drop is from the next above it, its length, speed (px/s), half its width, strength. */
@@ -117,7 +116,7 @@ export class Rain implements Pass {
       const e = this.edges.find((q) => (at -= q.x1 - q.x0) < 0);
       if (!e) continue;
       const x = e.x1 + at;
-      if (bandK(x, s.geom.W) < 0.02) continue;
+      if (s.bandK(x) < 0.02) continue;
       // The crown: low and wide, gone at once; and what springs out of it.
       this.bits.add({ x, y: e.y - 0.6, r: 0.7, vx: 14, long: 0.28, life: 0.11, a: 0.75, weight: 0 });
       const n = s.random() < 0.35 ? 3 : s.random() < 0.6 ? 2 : 1;
@@ -147,7 +146,7 @@ export class Rain implements Pass {
       this.spray.use(d, { uCol: s.air, uK: haze });
       this.along.draw();
     }
-    this.bits.draw(d, mix3(s.air, [1, 1, 1], 0.25 * s.day), 0.6, (x) => bandK(x, s.geom.W));
+    this.bits.draw(d, mix3(s.air, [1, 1, 1], 0.25 * s.day), 0.6, s.bandK);
     return true;
   }
 }

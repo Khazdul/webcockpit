@@ -179,19 +179,19 @@ void main() {
   float full_ = 0.22 + 0.78 * uMoon.w;
   float halo = 0.34 * exp(-max(r - 1.0, 0.0) * 1.7) + 0.13 * exp(-max(r - 1.0, 0.0) * 0.42) + 0.035 * exp(-max(r - 1.0, 0.0) * 0.12);
   float ring = 0.012 * exp(-pow((r - 6.2) / 0.55, 2.0));
-  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x * mix(1.0, 0.45, uShow.w) * uShow.z * uShow.z;
+  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x * mix(1.0, 0.45, uShow.w) * mix(0.35, 1.0, uShow.z);
   float a = luma(rgb) * 0.5;
   float cover = sat((1.0 - r) * uMoon.z * uScale + 0.5);
   if (cover > 0.0) {
     vec2 f = texture(uDisc, (p + 1.04) / 2.08).rg / 0.8;
     vec3 day_ = vec3(0.98, 0.965, 0.92) * f.r;
     // What the sun lights hides the sky; the dark side is the sky with its light in the air and a little of the earth's.
-    // Behind the text all of it is dimmer, and keeps its face; behind clouds that cover all there is only a paler place.
-    float there = cover * uShow.x * (1.0 - uShow.w), lit = sat(f.r * 1.6);
-    vec3 disc = max(pow(day_, vec3(mix(2.4, 1.0, uShow.z))) * uShow.z, vec3(0.034, 0.042, 0.060) * f.g * f.g * (1.3 - uMoon.w) * uShow.z);
+    // Near the text it thins out into the sky (uShow.z), behind clouds that cover all too: its glow is what is left.
+    float there = cover * uShow.x * (1.0 - uShow.w) * uShow.z, lit = sat(f.r * 1.6);
+    vec3 disc = max(day_, vec3(0.034, 0.042, 0.060) * f.g * f.g * (1.3 - uMoon.w));
     float pale = f.r * cover * uShow.y * uShow.z;
     // (The glow is the air's before it: less there than about it, so that the dark side is seen, faintly.)
-    rgb *= 1.0 - 0.45 * cover * (1.0 - lit);
+    rgb *= 1.0 - 0.45 * there * (1.0 - lit);
     rgb = rgb * (1.0 - lit * there) + disc * there + vec3(0.92, 0.95, 1.0) * pale;
     a = a * (1.0 - lit * there) + lit * there + pale;
   }
@@ -234,8 +234,6 @@ const bandsAt = (B: Bands, p: number): Rgb[] => {
 };
 /** The horizon a sun comes up from and goes down behind, a share of the height (beams.ts SUN_TURN_HORIZON). */
 const HORIZON = 0.65;
-/** How light the moon's disc is behind the text: so that what the text can bear (engine.ts `calm`) leaves it its face. */
-const BEHIND = 0.26;
 /** How far down the sky reaches, by night and by day. */
 const DOWN = [0.52, 0.8] as const;
 
@@ -342,7 +340,7 @@ export class Heaven implements Pass {
         d.into(to);
       }
       d.blend('over');
-      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, lerp(1, BEHIND, s.reach.k(m.x - m.r * 0.6, m.y)), m.veil] }, [this.face.of.tex]);
+      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, 1 - sst(0.6, 0.98, s.reach.k(m.x - m.r * 0.7, m.y)), m.veil] }, [this.face.of.tex]);
       const r = m.r * 26;
       full(d.to, [m.x - r, m.y - r, 2 * r, 2 * r]);
     }

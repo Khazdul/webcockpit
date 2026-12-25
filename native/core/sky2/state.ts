@@ -7,7 +7,7 @@
 import { Director, eventState } from '../../../src/weather/director';
 import type { Categories, Geometry, PaneGeom, WeatherEvent, WeatherState } from '../../../src/weather/protocol';
 import { TURN_S, type TurnKind, glimpseBlocked, turnDusk, turnGlint, turnGlow, turnIntensity, turnOn, turnPalette, turnProgress, turnRays, turnStars } from '../../../src/weather/sunturn';
-import { bandEnd, setLeftBand } from '../../../src/weather/worker/band';
+import { LEFT_DARK, bandEnd, bandK, setLeftBand } from '../../../src/weather/worker/band';
 import { sunPoint, sunPsi } from '../../../src/weather/worker/beams';
 import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
@@ -340,7 +340,7 @@ export class SkyState {
     moonAt(moonPath(W, H, moon.r), moon.u, this.two);
     [moon.x, moon.y] = [this.two[0]!, this.two[1]!];
     const pal = this.turn ? 1 - 0.7 * this.turn.palette : 1;
-    const k = this.out * this.moonIn * moonBandK(moon.x, W) * pal * (1 - 0.7 * this.spell);
+    const k = this.out * this.moonIn * moonBandK(moon.x, this.band > 0 ? this.band / LEFT_DARK : W) * pal * (1 - 0.7 * this.spell);
     moon.veil = sst(0.4, 0.8, this.grey);
     moon.day = k * this.day * 0.3 * (1 - moon.veil);
     moon.show = k * clamp(this.moonlit + this.dark * 0.65, 0, 1);
@@ -402,8 +402,17 @@ export class SkyState {
 
   /** Where the dark band on the left ends (0: none). */
   get band(): number {
-    return bandEnd(this.geom.W);
+    const { W, out, cell } = this.geom;
+    // (By the window, as the web has it, but in a very wide one by the lines of 80 that it is there for: no empty dark field beside them.)
+    return Math.min(bandEnd(W), (out.x + 82 * cell.w) * 1.75);
   }
+  /** How much the sky must keep from behind the lines, 0 to 1: in a very wide window, where the band no longer does it. */
+  get clear(): number {
+    const W = bandEnd(this.geom.W);
+    return W > 0 ? sst(0, 0.12, 1 - this.band / W) : 0;
+  }
+  /** How much shows at x: the band's own curve (glsl.ts `band`). */
+  readonly bandK = (x: number): number => bandK(x, this.band / LEFT_DARK);
   /** Everything that a sky which stands still is drawn from, as one number: the same again needs no new picture. */
   still(): number {
     const v = [this.out, this.roof, this.day, this.moonlit, this.cover, this.grey, this.mix.fog, this.mix.rain, this.mix.snow, this.mix.down, this.moon.show, this.moon.day, this.spell, this.lift, ...PLACES.map((p) => this.place[p]), ...TRAITS.map((t) => this.look[t])];
