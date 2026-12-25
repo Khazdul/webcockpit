@@ -34,7 +34,7 @@ import { Has } from './dusk/ground';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
-import { DEEP, nearTrees, onHeart } from './dusk/trees';
+import { bodyOf, DEEP, nearTrees, onHeart } from './dusk/trees';
 import { GLINT_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 import { fair } from './weather/glsl';
 
@@ -492,6 +492,9 @@ class Things {
   private readonly meshes: Trio<Mesh>;
   /** Quite near: a tree with its leaves (dusk/trees.ts). */
   private readonly fine: Mesh;
+  /** Its corners, and those before its leaves (0: it has them all or none). */
+  private readonly corners: number;
+  private readonly body: number;
   constructor(readonly how: How, readonly steps: Steps, gl: GL, of: Trio<Float32Array>, data: Float32Array, readonly start: Int32Array, fine?: Float32Array) {
     const made = new Map<Float32Array, Mesh>();
     const mesh = (d: Float32Array): Mesh => {
@@ -507,6 +510,12 @@ class Things {
     };
     this.meshes = [mesh(of[0]), mesh(of[1]), mesh(of[2])];
     this.fine = fine ? mesh(fine) : this.meshes[0];
+    [this.corners, this.body] = [this.fine.count, fine ? bodyOf(fine) : 0];
+  }
+  /** So large a share of its leaves is drawn: what is not seen yet is not paid for. */
+  grow(share: number): this {
+    if (this.body) this.fine.count = this.body + 6 * Math.ceil(((this.corners - this.body) / 6) * Math.min(1, Math.max(0, share)));
+    return this;
   }
   readonly draw = (rank: Rank, first: number, n: number): void => this.meshes[rank].draw(first, n);
   readonly leafy = (rank: Rank, first: number, n: number): void => (rank === FULL ? this.fine : this.meshes[rank]).draw(first, n);
@@ -773,7 +782,7 @@ class Land implements Style {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
-        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.grow(leaves).leafy);
       }
       this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
@@ -786,7 +795,7 @@ class Land implements Style {
       const again = leafy && t.how === 'tree';
       this.backs(!again && !OPEN.has(kind));
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
-      view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);
+      view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.grow(leaves).leafy : t.draw);
       if (again) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     }
     this.backs(false);

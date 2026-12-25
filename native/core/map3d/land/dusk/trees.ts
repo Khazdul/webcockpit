@@ -121,17 +121,36 @@ export class Tree {
 
 /** So far inside the plain crown its heart is, when it has all its leaves (the crown's own size). */
 export const DEEP = 0.12;
-/** The leafy tree with the plain one's crown for a heart, `DEEP` inside where it was: grown out again (uFull) it is the plain tree, so that none jumps where leaves begin. */
+/**
+ * The leafy tree with the plain one's crown for a heart, `DEEP` inside where it was: grown out again (uFull) it is the plain tree, so that
+ * none jumps where leaves begin. Stem and heart come first, then the cards of its leaves in no order (`bodyOf`): any share of them is spread over it all.
+ */
 export function onHeart(leafy: Float32Array, plain: Float32Array, needles = false): Float32Array {
-  const out: number[] = [];
-  for (let i = 0; i < leafy.length; i += 7) if (leafy[i + 6] !== P.LEAF) out.push(...leafy.subarray(i, i + 7));
-  if (out.length === leafy.length && !needles) return leafy; // (What is bare, or leaves only.)
-  const own = out.length;
+  const [body, cards]: [number[], Float32Array[]] = [[], []];
+  let hearted = needles;
+  for (let i = 0; i < leafy.length; ) {
+    const card = leafy[i + 6]! >= CARD;
+    const end = i + (card ? 42 : 7);
+    if (card) cards.push(leafy.subarray(i, end));
+    else if (leafy[i + 6] !== P.LEAF) body.push(...leafy.subarray(i, end));
+    else hearted = true;
+    i = end;
+  }
+  if (!hearted) return leafy; // (What is bare, or leaves only.)
   for (let i = 0; i < plain.length; i += 7) if (plain[i + 6] === P.LEAF) {
     const [x, y, z, a, b, c, part] = plain.subarray(i, i + 7) as unknown as [number, number, number, number, number, number, number];
-    out.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
+    body.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
   }
-  return out.length > own ? new Float32Array(out) : leafy;
+  const next = rand(cards.length + 1);
+  for (const [, card] of cards.map((c) => [next(), c] as const).sort((a, b) => a[0] - b[0])) body.push(...card);
+  return new Float32Array(body);
+}
+/** How many corners come before its first card of leaves; 0: it is not of stem and heart first. */
+export function bodyOf(d: Float32Array): number {
+  let n = 0;
+  while (n * 7 < d.length && d[n * 7 + 6]! < CARD) n++;
+  for (let i = n; i * 7 < d.length; i++) if (d[i * 7 + 6]! < CARD) return 0;
+  return n;
 }
 
 export interface Near { oak: Float32Array; pine: Float32Array; birch: Float32Array; gnarl: Float32Array; bush: Float32Array }
