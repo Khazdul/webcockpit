@@ -69,3 +69,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 04:43 Third review of the Landscape, the first five: flaps in the grey land by water (land), names from afar (search), green knolls and clefts' ends (art-b), snow on steep roofs (art-a). Handed out.
 - 04:48 Flaps by the water gone (2f93f2b7: 1160 cuts to 0). The moon's comb on the rivers: sky.
 - 04:57 Code review: three ways a word reaches the wrong place (worst: with the map in its own window, a command typed in the main one goes to the search). All to the search track, before all else. Damaged cache file: place. Knolls and clefts mended (1bdb514a).
+- 04:57 The sky behind the text reviewed: never hard to read; the moon (flat near text, dark in clouds), two lightnings, sunrise out of step with the map, a wedge by long lines, a jump every two hours. All to the sky track; two small matters of taste I decided (the moon keeps its face, dimmer; the hours follow the map's light).
