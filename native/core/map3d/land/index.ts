@@ -850,7 +850,7 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    const lay = this.sun.begin(dark, light.dir, Math.max(...light.sun) < 0.01, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}|${this.fine ? Math.round(16 * Math.min(1.1, Math.max(0, leaves))) : 0}`, this.up, f.moving, f.time, px, f.still);
+    const lay = this.sun.begin(dark, light.dir, Math.max(...light.sun) < 0.01, open, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${light.cave.toFixed(1)}|${light.fog?.turn}|${this.fine ? Math.round(16 * Math.min(1.1, Math.max(0, leaves))) : 0}`, this.up, f.moving, f.time, px, f.still);
     if (lay.length) {
       const all = blocks.within(this.sun.box, cam.scale * this.level.far);
       // (A shadow shows no more than a plain shape's.)
@@ -863,11 +863,11 @@ class Land implements Style {
         for (const [kind, t] of this.made) {
           if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web' || kind === 'bower') continue;
           // (They stand still, however their trees sway.)
-          this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+          this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), sheet.open).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
           this.backs(!OPEN.has(kind));
           // (The finest crowns throw the shadow of their leaves.)
           if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, SHADED).loose) {
-            const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), true).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
+            const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), sheet.open).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
             stand(this.dark.stand);
             all.each(t.start, t.steps, share, t.solid);
             this.backs(false);
@@ -878,8 +878,8 @@ class Land implements Style {
           all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, this.fine && t.how === 'tree' ? FULL : PLAIN);
         }
         this.backs(false);
-        this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', sheet.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
-        this.dusk.sight.set(setFog(this.stairs.dark.use(), light.fog), true).mat4('uView', sheet.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        this.dusk.shadows({ ...what, seen: all }, sheet.open, (p) => setFog(p, light.fog).mat4('uView', sheet.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
+        this.dusk.sight.set(setFog(this.stairs.dark.use(), light.fog), sheet.open).mat4('uView', sheet.matrix).set('uOpen', sheet.open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.stairs.draw(all, PLAIN);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -950,6 +950,7 @@ class Land implements Style {
       this.drawGround(ground, sheetOf, of);
     }
     const grassy = !!this.grass?.draw(o, cam, (p) => this.dusk.dress(common(p), light).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow));
+    this.dusk.leaving(what, deep, (p) => common(p).tex('uPaint', 4, b.paint));
 
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)

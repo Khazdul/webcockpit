@@ -299,8 +299,8 @@ export class Dusk {
       go(t);
     }
   }
-  shadows(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()), true).set('uCasts', 1).set('uAloft', 1, 0);
+  shadows(v: View, open: number, set: (p: Program) => Program): void {
+    const p = this.sight.set(set(this.dark.use()), open).set('uCasts', 1).set('uAloft', 1, 0);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
@@ -322,6 +322,25 @@ export class Dusk {
   draw(v: View, common: (p: Program) => Program): void {
     const p = this.sight.set(this.dress(common(this.prog), v.light)).set('uAloft', 1, 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
+  }
+  /** After the rest: what is in a house that one goes into or has left, and over it its outside and what stood before it, as they stood; each all as one. */
+  leaving(v: View, set: (p: Program) => Program, common: (p: Program) => Program): void {
+    if (!this.sight.fades) return;
+    const { gl } = this;
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    for (const which of [2, 1]) {
+      const each = (p: Program): void => this.each(p.int('uWhole', which), v, (t) => void (/^(in|on|rock):/.test(t.key) === (which === 2) && v.seen.each(t.start, t.steps, 1, t.draw)));
+      gl.colorMask(false, false, false, false);
+      each(this.sight.set(set(this.dark.use())).set('uCasts', 0).set('uAloft', 1, 0));
+      gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.EQUAL);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      each(this.sight.set(this.dress(common(this.prog), v.light)).set('uAloft', 1, 0));
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LEQUAL);
+    }
   }
   /** What stands over the land on a layer (aloft.ts), `much` of it there: it grows out of the ground. */
   aloft(v: View, set: (p: Program) => Program, common: (p: Program) => Program, layer: number, much: number): void {

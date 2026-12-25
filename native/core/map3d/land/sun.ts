@@ -5,6 +5,7 @@
 // The dots lie fast on the land, however the view goes. Nothing sways here: crowns do, their shadows do not.
 
 import { type GL, type Program } from '../gl';
+import { FADES } from './dusk/sight';
 
 /** Seconds a sheet is kept while the view moves, though it no longer holds all of it. */
 const KEEP = 0.15;
@@ -83,6 +84,8 @@ class Sheet {
   /** The land stood up so many times when it was drawn. */
   up = 1;
   drawn = false;
+  /** The house that is open in it (-1: none). */
+  open = -1;
   constructor(private readonly gl: GL, readonly dots: number) {
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -153,14 +156,21 @@ export class Steps {
   private size = LEAST;
   private last = 0;
   private fresh = true;
+  /** It goes over for another reason than the sun, and soon: a roof is gone. */
+  hurries = false;
   /** `a`, `b`: whence the light came in either sheet; true: the second is the first now, and the second is to be of `dir`. `px`: dots of the picture to a room. */
   step(a: V3, b: V3, dir: V3, now: number, px: number, still: boolean): 'keep' | 'on' | 'anew' {
     const dt = Math.min(0.5, Math.max(0, now - this.last));
     this.last = now;
     if (this.fresh || still) {
-      this.fresh = false;
+      this.fresh = this.hurries = false;
       this.gone = 1;
       return angle(b, dir) > 1e-7 ? 'anew' : 'keep';
+    }
+    if (this.hurries) {
+      this.gone = Math.min(1, this.gone + dt / FADES);
+      this.hurries = this.gone < 1;
+      return 'keep';
     }
     // (Nothing goes back, and what is an hour away not in a leap.)
     const to = angle(a, b) > FAR * this.size || angle(b, dir) > FAR * this.size ? 1 : Math.min(1, angle(b, dir) / this.size);
@@ -169,6 +179,11 @@ export class Steps {
     this.gone = 0;
     this.size = Math.min(MOST, Math.max(LEAST, STEP / (3 * px)));
     return 'on';
+  }
+  /** The second sheet is of another land now; `back`: of the one before, and the two have changed places. */
+  hurry(back: boolean): void {
+    this.gone = back ? 1 - this.gone : 0;
+    this.hurries = true;
   }
   /** The next light is another one: nothing lies between. */
   anew(): void {
@@ -192,18 +207,25 @@ export class Sun {
 
   /**
    * The shadow is to cover `b`, of a land that stands up `up` times; which sheets are to be drawn anew, each after its `lay`.
-   * `dark`: there is no light to throw a shadow just now. `moving`: then one is kept a while that is only a little wrong, and a new
+   * `open`: the house whose roof throws none; its shadow fades as it does. `dark`: there is no light to throw a shadow just now. `moving`: then one is kept a while that is only a little wrong, and a new
    * one is for a larger part. `px`: dots of the picture to a room.
    */
-  begin(b: Box, light: V3, dark: boolean, key: string, up: number, moving: boolean, now: number, px: number, still: boolean): Sheet[] {
+  begin(b: Box, light: V3, dark: boolean, open: number, key: string, up: number, moving: boolean, now: number, px: number, still: boolean): Sheet[] {
     if (dark) return this.steps.anew(), [];
     const dir = shadowSun(light);
     const [one, two] = this.sheets;
     const go = this.steps.step(one.dir, two.dir, dir, now, px, still);
     if (go === 'on') this.sheets = [two, one];
-    if (go !== 'keep') {
-      this.sheets[1].dir = [...dir];
-      this.sheets[1].drawn = false;
+    if (go !== 'keep') Object.assign(this.sheets[1], { dir: [...dir], drawn: false });
+    const [from, to] = this.sheets;
+    if (go === 'anew' || still) {
+      if (to.open !== open) Object.assign(to, { open, drawn: false });
+    } else if (to.open !== open) {
+      const back = this.steps.hurries && from.open === open;
+      // (It goes from the one that is seen most.)
+      if (back || (go === 'keep' && this.steps.gone >= 0.5)) this.sheets = [to, from];
+      this.steps.hurry(back);
+      if (!back) Object.assign(this.sheets[1], { dir: [...dir], open, drawn: false });
     }
     const o = this.has;
     const late = moving && o && now - o.at < KEEP;
@@ -221,7 +243,7 @@ export class Sun {
       for (const s of this.sheets) s.drawn = false;
     }
     // (One that is not seen just now waits.)
-    const anew = this.sheets.filter((s, i) => !s.drawn && (i ? this.steps.gone > 0 || go === 'on' : this.steps.gone < 1));
+    const anew = this.sheets.filter((s, i) => !s.drawn && (i ? this.steps.gone > 0 || go === 'on' || this.steps.hurries : this.steps.gone < 1));
     this.laid += anew.length;
     return anew;
   }

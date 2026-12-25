@@ -1,8 +1,9 @@
 // The house one is in, open from above, and what stands between it and the
-// eye. Its roof sinks as one steps in and rises as one leaves. Other houses
+// eye. Its outside stands still and fades, all as one, over the rooms that are
+// there from the first picture; and comes back so as one leaves. Other houses
 // before it give way, cut low along the line of sight, so that its rooms are
-// seen from every side: how low is told by where the eye is, so that the roofs
-// sink and rise with it as one turns or slants, and none comes or goes at once.
+// seen from every side: how low is told by where the eye is. What is cut off them
+// fades with the roof; as one turns or slants it sinks and rises with the eye.
 import type { GL } from '../../gl';
 import { type Program, texture } from '../../gl';
 import type { Grown } from '../grow';
@@ -10,6 +11,8 @@ import type { World } from '../../world';
 
 /** How long a house takes to open or to close (s). */
 const EASE = 0.35;
+/** And until its outside is gone (s). Trees before it and the rock of a cave take the longer time. */
+export const FADES = 0.18;
 /** How far behind a point it looks for the open house (rooms), in how many steps: a roof's top at the lowest slant hides no more. */
 export const REACH = 2.1;
 const STEPS = 16;
@@ -50,37 +53,54 @@ uniform vec3 uFrom; // the eye
 uniform float uAlone; // a house of one room
 ${DUG_GLSL}
 vec2 openAt(vec2 q) { return textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw, 0.0).rg; }
-/** (A house is there until it is all open, and what is in it from when it begins to.) */
-bool shown(float group) { return group > 0.5 ? openOf(group) < 1.0 : group > -0.5 || openOf(group) > 0.0; }
+uniform vec2 uGone; // how much of either house's outside is gone: it stands still and fades, over what is in it
+uniform highp int uWhole; // what fades is asked for, as it stood (Dusk.leaving): 1: outsides, 2: what is within; 0: the rest
+float goneOf(float group) {
+  group = abs(group);
+  return group < 0.5 ? 0.0 : abs(group - uWhich.x) < 0.5 ? uGone.x : abs(group - uWhich.y) < 0.5 ? uGone.y : 0.0;
+}
+/** How much is seen of what is in a house: it is all there soon, under the outside that still fades. (It may reach further than that did.) */
+float withinOf(float group) { return smoothstep(0.0, 0.4, goneOf(group)); }
+/** (What fades is no longer with the rest.) */
+bool shown(float group) { return group > 0.5 ? goneOf(group) <= 0.0 : group > -0.5 || withinOf(group) >= 1.0; }
 /** (What was highest is still highest: an eave's dark underside must not come up through the tiles.) */
 float cut(float z, float high) { return z > high ? high + 0.03 * (z - high) : z; }
 /** How high the line of sight goes over a point "far" from an eye that is "over" the ground, to the ground "s" behind it. (A little flatter than it is, or the cut would be seen from its edge.) */
 float lineAt(float s, float over, float far) { return 0.78 * s * over / max(far + s, 0.1); }
+/** How much is seen of what "stand" was asked of last, as it is when no house is open. */
+float whole = 1.0;
 float stand(vec3 p, float foot, float group, vec2 mid) {
+  whole = 1.0;
   if (group < 0.5 || uOpenBox.z <= 0.0) return p.z;
-  float own = openOf(group);
-  if (own > 0.0) return cut(p.z, foot + mix(2.2, -0.06, own));
+  float own = goneOf(group);
+  if (own > 0.0) { whole = 1.0 - own; return cut(p.z, foot - 0.06); }
   // (A tall narrow house of one room is cut in one plane, told from its middle and as wide as it is.)
   vec2 at = uAlone > 0.5 ? mid : p.xy;
   vec2 way = at - uFrom.xy;
   float far = max(length(way), 1e-3);
   way /= far;
-  vec2 across = vec2(-way.y, way.x) * 0.3;
+  vec2 across = vec2(-way.y, way.x);
   vec2 to = at + way * ${REACH.toFixed(2)};
-  if (any(greaterThan(uOpenBox.xy, max(at, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, to)))) return p.z;
+  if (any(greaterThan(uOpenBox.xy - 1.0, max(at, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw + 1.0, min(at, to)))) return p.z;
   float over = max(uFrom.z - foot - 0.3, 0.0);
+  vec2 there = step(vec2(1e-4), uGone), before = vec2(0.0);
   float high = 9.0, along = dot(p.xy - at, way);
   for (int i = 0; i < ${STEPS}; i++) {
     float s = float(i) * ${(REACH / (STEPS - 1)).toFixed(4)};
     vec2 q = at + way * s;
     vec2 seen = openAt(q);
-    if (uAlone > 0.5) seen = max(seen, max(openAt(q + across), openAt(q - across)));
-    vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), seen);
+    if (uAlone > 0.5) seen = max(seen, max(openAt(q + across * 0.3), openAt(q - across * 0.3)));
+    vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), seen) * there;
+    // (All of a room of it by the same: is it before that house?)
+    if (uWhole == 1) { vec2 m = mid + way * (s - 0.7); before = max(before, max(openAt(m), max(openAt(m + across * 0.7), openAt(m - across * 0.7)))); }
     if (in_.x + in_.y <= 0.0) continue;
-    vec2 more = (1.0 - in_) * 1.3 + (1.0 - uShare) * 2.0 + step(in_, vec2(0.0)) * 9.0;
+    vec2 more = (1.0 - in_) * 1.3 + step(in_, vec2(0.0)) * 9.0;
     high = min(high, groundOf(q).r + ${STAYS} + lineAt(s - along, over, far) + min(more.x, more.y));
   }
-  return cut(p.z, max(high, foot + min(p.z - foot, 0.06)));
+  float low = cut(p.z, max(high, foot + min(p.z - foot, 0.06)));
+  if (uWhole == 1) { vec2 k = 1.0 - uGone * step(0.1, before); whole = k.x * k.y; }
+  else if (low < p.z) whole = (1.0 - uGone.x) * (1.0 - uGone.y);
+  return low;
 }
 /** A tree "tall" rooms high at "at", before the open house or the character's own room: how much of it is left, all of it smaller. */
 float bowed(vec2 at, float foot, float tall, vec2 you) {
@@ -120,25 +140,27 @@ export function openCells(o: World, grown: Grown, groups: readonly [number, numb
   return { x: x0 - 1, y: y0 - 1, w, h, data };
 }
 
-/** Which house is open and which was, and how far (0..1). */
+/** Which house is open and which was, and how far (0..1): `share` of what moves, `gone` of what fades. */
 export class Opening {
-  now = { id: -1, share: 0 };
-  was = { id: -1, share: 0 };
+  now = { id: -1, share: 0, gone: 0 };
+  was = { id: -1, share: 0, gone: 0 };
   /** true: other houses than before. */
   turn(open: number): boolean {
     if (open === this.now.id) return false;
     const { now, was } = this;
-    const back = was.id === open ? was.share : 0;
+    // (Only two are known: a third one waits until the first has its roof again.)
+    if (now.id > 0 && was.id > 0 && was.id !== open && was.gone > 0) return false;
+    const back = was.id === open ? was : { share: 0, gone: 0 };
     // (Out of doors for a moment only: the one that was still closes.)
-    this.was = now.id > 0 ? now : was.id === open ? { id: -1, share: 0 } : was;
-    this.now = { id: open, share: open > 0 ? back : 0 };
+    this.was = now.id > 0 ? now : was.id === open ? { id: -1, share: 0, gone: 0 } : was;
+    this.now = open > 0 ? { id: open, share: back.share, gone: back.gone } : { id: open, share: 0, gone: 0 };
     return true;
   }
   /** true: it is still on its way. */
   step(dt: number): boolean {
     const { now, was } = this;
-    if (now.id > 0) now.share = Math.min(1, now.share + dt / EASE);
-    was.share = Math.max(0, was.share - dt / EASE);
+    if (now.id > 0) [now.share, now.gone] = [Math.min(1, now.share + dt / EASE), Math.min(1, now.gone + dt / FADES)];
+    [was.share, was.gone] = [Math.max(0, was.share - dt / EASE), Math.max(0, was.gone - dt / FADES)];
     if (was.share === 0) was.id = -1;
     return (now.id > 0 && now.share < 1) || was.id > 0;
   }
@@ -186,17 +208,26 @@ export class Sight {
   }
   /** All open: nothing of it is seen any more. */
   gone(group: number): boolean {
-    return group === this.opening.now.id && this.opening.now.share >= 1;
+    return group === this.opening.now.id && this.opening.now.gone >= 1;
   }
-  /** For a program with SIGHT_GLSL; `whole`: nothing gives way, and what one is in is open (the shadows). */
   /** A house is open, or was a moment ago. */
   get any(): boolean {
     return this.tex !== null;
   }
-  set(p: Program, whole = false): Program {
+  /** The outside of a house comes or goes: `Dusk.leaving` has something to draw. */
+  get fades(): boolean {
     const { now, was } = this.opening;
-    p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye).set('uLost', this.lost ? 1 : 0);
-    p.set('uWhich', now.id, whole ? -1 : was.id).set('uShare', whole ? 1 : soft(now.share), whole ? 0 : soft(was.share));
+    return this.tex !== null && ((now.id > 0 && now.gone < 1) || (was.id > 0 && was.gone > 0));
+  }
+  /** For a program with SIGHT_GLSL; `within`: nothing gives way, and that house alone is open (the shadows). */
+  set(p: Program, within?: number): Program {
+    const { now, was } = this.opening;
+    const still = within !== undefined;
+    p.set('uOpenBox', ...(still || !this.tex ? ([0, 0, 0, 0] as const) : this.box)).set('uFrom', ...this.eye).set('uLost', this.lost ? 1 : 0).int('uWhole', 0);
+    // (The rock of a cave sinks: what is in it is there as long as that does.)
+    const gone = (h: { id: number; share: number; gone: number }): number => (h.id > this.houses ? h.share : h.gone);
+    if (still) p.set('uWhich', within, -1).set('uShare', 1, 0).set('uGone', 1, 0);
+    else p.set('uWhich', now.id, was.id).set('uShare', soft(now.share), soft(was.share)).set('uGone', gone(now), gone(was));
     return p.tex('uOpenAt', 14, this.tex);
   }
   private wipe(): void {

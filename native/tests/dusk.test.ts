@@ -130,6 +130,21 @@ describe('the near view, the film at dusk', () => {
     for (let i = 0; i < 20; i++) o.step(0.05);
     expect(o.step(0.05)).toBe(false);
   });
+  it('takes a roof away in a glance, and lets nobody run it out of its way', () => {
+    const o = new Opening();
+    o.turn(7);
+    let s = 0;
+    for (; o.now.gone < 1; s += 1 / 60) o.step(1 / 60);
+    expect(s).toBeGreaterThan(0.14);
+    expect(s).toBeLessThan(0.21);
+    // Straight from house to house: the third waits until the first is closed, so that no roof comes at once.
+    o.turn(8);
+    o.step(0.05);
+    expect(o.was.gone).toBeGreaterThan(0);
+    expect(o.turn(9)).toBe(false);
+    for (let i = 0; i < 20 && !o.turn(9); i++) o.step(1 / 60);
+    expect([o.now.id, o.was.id]).toEqual([9, 8]);
+  });
   it('has a piece of roof for every way a room can go on', () => {
     for (let k = 1; k < 16; k++) expect(pieceFor([0, 1, 2, 3].map((d) => (k >> d & 1) === 1))).not.toBeNull();
     expect(pieceFor([true, false, false, false])).toEqual({ piece: 'end', turn: 0 });

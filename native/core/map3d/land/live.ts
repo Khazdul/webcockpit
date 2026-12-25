@@ -126,7 +126,7 @@ void main() {
   vec3 p = vec3(aI.xy, foot + aI.z);
   // A house that gives way before the open one, or opens, takes its smoke and its lamp with it.
   float there = 1.0;
-  if (aI.w > ${HOUSE}.0 - 0.5) { p.z = stand(p, foot, floor((aI.w + 0.5) / ${HOUSE}.0), aI.xy); there = smoothstep(0.45, 0.95, (p.z - foot) / aI.z); }
+  if (aI.w > ${HOUSE}.0 - 0.5) { p.z = stand(p, foot, floor((aI.w + 0.5) / ${HOUSE}.0), aI.xy); there = max(whole, smoothstep(0.45, 0.95, (p.z - foot) / aI.z)); if (whole > 0.0) p.z = foot + aI.z; }
   float size = 0.0;
   bool glint = false;
   vInk = vec4(0.0);
@@ -411,9 +411,9 @@ void main() {
   }
   float c = cos(turned), s = sin(turned);
   vAt = uWhat == ${Thing.BIRD} ? aAt.xy : aAt.xz;
-  // (With a house that sinks they sink, and grow small.)
+  // (With a house that is cut low they sink, and grow small.)
   float foot = aJ.z < 0.5 ? groundOf(aI.xy).r : 0.0, there = 1.0;
-  if (aJ.z < -0.5) there = clamp((stand(vec3(aI.xy, foot + aI.z), foot, -aJ.z, aI.xy) - foot) / aI.z, 0.0, 1.0);
+  if (aJ.z < -0.5) there = clamp((stand(vec3(aI.xy, foot + aI.z), foot, -aJ.z, aI.xy) - foot) / aI.z, 0.0, 1.0), there = max(there, whole);
   vec3 p = aI.xyz * vec3(1.0, 1.0, there) + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z) * aJ.x * smoothstep(0.12, 0.9, there);
   p.z += foot;
   vP = p;

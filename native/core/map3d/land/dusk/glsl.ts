@@ -133,6 +133,7 @@ flat out vec4 vBase; // colour, moss
 flat out ivec3 vWhat; // stuff, layer, indoors
 flat out vec3 vSeed;
 flat out float vOwn; // a house's outside: how far it is open
+flat out float vWhole; // how much of it is seen (Dusk.leaving)
 invariant gl_Position;
 ${ROCK_GLSL}
 const vec3 WALLS[${SKINS.length}] = vec3[${SKINS.length}](${SKINS.map((s) => v3(s.wall)).join(', ')});
@@ -196,13 +197,15 @@ void main() {
   vAo = vec4(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a, aM.x - float(k));
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
-  p.z = stand(p, foot, aJ.z, aI.xy);
+  float low = stand(p, foot, aJ.z, aI.xy);
+  vWhole = uWhole == 2 ? withinOf(aJ.z) : whole;
+  if (uWhole != 1) p.z = low;
   if (uAloft.x < 1.0) { vec2 mid = floor(aI.xy) + 0.5; p = mix(vec3(mid, groundOf(mid).r), p, uAloft.x); } // (it grows out of the middle of its room)
   gl_Position = uView * vec4(p, 1.0);
   if (uAloft.y > 0.5) gl_Position.z = gl_Position.w * 0.99999;
-  // (A house that is open is not drawn, and only then what is in it.)
+  // (A house that is open is not drawn, and only then what is in it; one that comes or goes is drawn by itself, after the rest.)
   // (Nor does falling water throw a shadow: light goes through it.)
-  if (!shown(aJ.z) || up <= 0.0 || (uCasts > 0.5 && k == ${M.FALL})) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if ((uWhole > 0 ? (uWhole == 1 ? aJ.z < 0.5 : aJ.z > -0.5) || vWhole <= 0.0 || vWhole >= 1.0 : !shown(aJ.z)) || up <= 0.0 || (uCasts > 0.5 && k == ${M.FALL})) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
@@ -227,6 +230,8 @@ flat in vec4 vBase;
 flat in ivec3 vWhat;
 flat in vec3 vSeed;
 flat in float vOwn;
+flat in float vWhole;
+uniform highp int uWhole;
 out vec4 o;
 void main() {
   int k = vWhat.x;
@@ -366,8 +371,7 @@ void main() {
       col = mix(col, ((uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 + lantern(vP, n) * 0.35 + WARM * up * 0.6) * (0.50 + 0.95 * s), max(white * 0.88, 0.46 * smoothstep(0.12, 0.30, down)));
       col += flashed(vec3(0.16, 0.19, 0.24), wn, vP);
     }
-    // (The house that opens or closes is not dim like the rest: its roof takes on the light within as it sinks, or it is a dark lid over it.)
-    if (vOwn > 0.0) col = mix(col, vec3(0.40, 0.21, 0.085) * (0.75 + 0.5 * m.b) * (1.0 - 0.3 * uLamp), 0.65 * smoothstep(0.0, 0.7, vOwn));
+    // (The house that opens or closes is not dim like the rest, or its roof would be a dark lid over it.)
     if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : max(uOutside, min(1.0, vOwn * 4.0)));
     o.rgb = col;
   }
@@ -378,7 +382,7 @@ void main() {
   gone = max(gone, unseen(vP.xy));
   vec3 c = misty(aired(inValley(o.rgb, vP), vP), vP, 0.0);
   if (gone > 0.0) c = mix(c, behind(vP, 0.95 * uLift), gone);
-  o = vec4(veiled(film(c)), 1.0);
+  o = vec4(veiled(film(c)), uWhole > 0 ? vWhole : 1.0);
 }`;
 
 /** A halo round every lit window and lamp, and the light in the air before it. */
@@ -406,8 +410,8 @@ void main() {
   float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
   p.z += foot;
   float z = stand(p, foot, aJ.z, aI.xy);
-  low -= smoothstep(0.02, 0.12, p.z - z);
-  p.z = z;
+  low -= (1.0 - whole) * smoothstep(0.02, 0.12, p.z - z);
+  if (whole <= 0.0) p.z = z;
   vec3 d = normalize(uEyeAt - p);
   // (Seen from behind there is none.)
   float facing = smoothstep(-0.05, 0.35, dot(normalize(vec3(out_, 0.25)), d));
@@ -418,7 +422,7 @@ void main() {
   vP = p;
   vS = vec2(aJ.w, low * facing * min(1.0, aS * 9.0));
   gl_Position = uView * vec4(p, 1.0);
-  if (vS.y <= 0.0 || !shown(aJ.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (vS.y <= 0.0 || (aJ.z < 0.0 && !shown(aJ.z))) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const GLOW_FS = (glsl: { LIGHT: string }): string => /* glsl */ `#version 300 es
 precision highp float;

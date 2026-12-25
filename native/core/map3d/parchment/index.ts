@@ -164,8 +164,8 @@ class Parchment implements Style {
   private readonly doorPart: Mesh;
   private doors = 0;
   private readonly door: Program;
-  /** The room one is in, since when, and the one before with what the seal left there. */
-  private step = { x: 1e9, y: 0, wx: 0, wy: 0, wax: 0, age: 9 };
+  /** The room one is in, since when. */
+  private step = { x: 1e9, y: 0, age: 9 };
   /** How far the land without rooms is only sketched (Frame.grey). */
   private grey = 1;
   private readonly page: Mesh;
@@ -216,7 +216,7 @@ uniform sampler2D uActs;
 uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
 uniform float uDpr, uLines, uMid, uAlpha;   // -, the grid, CSS px a room in the middle of the picture (roads are one kind in all of it), how much of it is seen
-uniform vec3 uStep, uWas;                   // the room just entered and how wet its ink is; the one before, and how much wax is left there
+uniform vec3 uStep;                         // the room just entered and how wet its ink is
 ${PAPER_GLSL}
 ${UNSEEN_GLSL}
 ${HERE_GLSL}
@@ -545,11 +545,6 @@ void main() {
     }
   }
   ink = max(ink, wall);
-  // Where one stood last the seal has left a little of its wax.
-  if (uWas.z > 0.0) {
-    float r = length(p - uWas.xy - 0.5);
-    red = max(red, uWas.z * near * LINE(r - 0.33 - 0.03 * n2.r, 0.022 + 0.03 * n3.g) * smoothstep(0.42, 0.62, n3.a + 0.35 * n3.r));
-  }
   float wetInk = uStep.z > 0.0 && c == uStep.xy ? uStep.z * near * max(ink, red) : 0.0;
 
   // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
@@ -1112,7 +1107,7 @@ void main() {
     const step = this.step;
     if (f.you) {
       const [x, y] = [Math.floor(f.you[0]), Math.floor(f.you[1])];
-      if (x !== step.x || y !== step.y) this.step = step.x < 1e8 ? { x, y, wx: step.x, wy: step.y, wax: light.live > 0 ? 0.42 : 0, age: 0 } : { ...step, x, y };
+      if (x !== step.x || y !== step.y) this.step = { x, y, age: step.x < 1e8 ? 0 : step.age };
       else step.age += f.dt;
     }
     const wetness = f.still || light.live === 0 ? 0 : Math.max(0, 1 - this.step.age / DRIES);
@@ -1128,7 +1123,7 @@ void main() {
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
     const sheet = this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at));
-    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uActs', 5, floor.acts).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
+    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uActs', 5, floor.acts).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
     ground(before ?? floor, 1);
     sheet.draw();
     gl.enable(gl.BLEND);
