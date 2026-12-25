@@ -42,6 +42,6 @@ export const LEVEL: Readonly<Record<LevelName, Readonly<Level>>> = {
   low: { fps: 30, dots: 1.6e6, over: 1, coarse: 0.5, samples: 4, sheet: 1536, trees: 768, treesEvery: 2, taps: 4, far: 0.75, leafy: 100, leaves: 125, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   medium: { fps: 30, dots: 3e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1024, treesEvery: 2, taps: 4, far: 1, leafy: 80, leaves: 102, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   high: { fps: 30, dots: 4.4e6, over: 1, coarse: 0.5, samples: 4, sheet: 2048, trees: 1536, treesEvery: 1, taps: 4, far: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  max: { fps: 60, dots: 8.3e6, over: 1, coarse: 0.7, samples: 4, sheet: 4096, trees: 3072, treesEvery: 1, taps: 9, far: 1.5, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 110, grassy: 56, falling: 1 },
-  extreme: { fps: 1000, dots: 34e6, over: 1.5, coarse: 1, samples: 8, sheet: 8192, trees: 6144, treesEvery: 1, taps: 16, far: 2.5, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 420, grassy: 30, falling: 3 },
+  max: { fps: 60, dots: 8.3e6, over: 1, coarse: 0.7, samples: 4, sheet: 4096, trees: 3072, treesEvery: 1, taps: 9, far: 1.5, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
+  extreme: { fps: 1000, dots: 34e6, over: 1.5, coarse: 1, samples: 8, sheet: 8192, trees: 6144, treesEvery: 1, taps: 16, far: 2.5, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
 };

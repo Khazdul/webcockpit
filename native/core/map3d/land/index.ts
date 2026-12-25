@@ -24,6 +24,7 @@ import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { BEAT, CLOUD_GLSL, Life } from './live';
 import { GUST_GLSL, SWAY_GLSL, Wind } from './wind';
+import { Grass } from './grass';
 import { LEAVES_OF, type LeafOf, SPRAY, sprayOf } from './sprays';
 import { LEVEL, LEVEL_NAMES, type Level } from '../levels';
 import { Blocks, FULL, PATCH, PLAIN, STEPS, type Rank, type Steps, type Trio, joined, shareAt, turnedOut } from './rank';
@@ -638,6 +639,7 @@ class Land implements Style {
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
   private readonly stairs: StairThings;
   private readonly connections: Connections;
+  private readonly grass: Grass | null = null;
   private readonly layer: OtherLayer;
   private readonly mist: Program;
   private readonly plane: Mesh;
@@ -685,6 +687,7 @@ class Land implements Style {
     });
     this.stairs = new StairThings(gl, STANDS);
     this.connections = new Connections(gl);
+    if (this.level.grass) this.grass = new Grass(gl, GUST_GLSL + GRID + GREY_AT + STANDS.fs.replace(VEIL_GLSL, '').replace(ENDED, '').replace('uniform vec4 uGrid;', '').replace('uniform float uLift;', '') + GREY_GLSL, STANDS.fs + GREY_GLSL, this.level.grass, this.level.grassy, this.level.falling);
     this.layer = new OtherLayer(gl, GRID, `${LIGHT_GLSL}${TILED}`);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
@@ -922,6 +925,7 @@ class Land implements Style {
       setGrid(this.dusk.sight.set(this.dusk.dress(common(ground), light)), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
       this.drawGround(ground, sheetOf, of);
     }
+    this.grass?.draw(o, cam, (p) => this.dusk.dress(common(p), light).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow));
 
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)
@@ -1015,6 +1019,7 @@ class Land implements Style {
     this.sun.dispose();
     this.stairs.dispose();
     this.connections.dispose();
+    this.grass?.dispose();
     this.layer.dispose();
     this.life.dispose();
     this.dusk.dispose();

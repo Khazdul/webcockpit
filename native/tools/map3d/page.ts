@@ -218,7 +218,7 @@ let tick = 0;
 /** The computer is on its battery (`battery` in a shot: calmer at rest). */
 let battery = false;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, mains: () => !battery, turned: () => {}, now: () => tick || performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, mains: () => !battery, turned: () => {}, now: () => tick || performance.now(), failed: (w) => (errors.push(w), console.warn(`failed: ${w}`)),
   assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
