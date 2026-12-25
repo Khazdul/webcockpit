@@ -45,6 +45,8 @@ interface Host {
   skyBegin(w: number, h: number, frontW: number, frontH: number): [number, number];
   /** The computer is on mains, or has no battery. */
   onMains(): boolean;
+  /** The map's thread only: its last picture has been on the screen (false: its pane or the window is not seen). */
+  mapShown(): boolean;
   /** How far the game's text reaches on each row, logical px: y, x, y, x …; null: as when it was last asked. */
   textReach(): number[] | null;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */

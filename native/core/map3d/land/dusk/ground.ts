@@ -3,6 +3,7 @@
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
 import { DUSK_GLSL } from './glsl';
+import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { STUFF } from './matter';
 
@@ -26,6 +27,7 @@ ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${glsl.LINES}
+${GUST_GLSL}
 ${GREY_AT}
 ${GREY_GLSL}
 ${RIM_GLSL}
@@ -122,8 +124,10 @@ void main() {
       float in_ = smoothstep(0.0, 0.25, abs(green - 0.5)) * (1.0 - pave) * detail;
       vec3 b = green > 0.5 ? a * mix(vec3(0.42, 0.48, 0.42), vec3(1.36, 1.33, 1.20), m.b) * (0.88 + 0.24 * m.a) : a * (0.62 + 0.72 * m.b) * mix(1.0, 1.10, step(0.94, m.a));
       if (green > 0.5) {
+        // A gust goes over the grass, which shows its paler side.
+        b *= 1.0 + 0.085 * gust(vP.xy) * (0.6 + 0.8 * m.b) * smoothstep(60.0, 100.0, uPx);
         // Tussocks, and small flowers here and there among them.
-        if (uPx > 110.0) b *= 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b;
+        if (uPx > 90.0) b *= mix(1.0, 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b, smoothstep(90.0, 190.0, uPx));
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
         float dot_ = step(1.0 - 0.10 * texelFetch(uFlow, ci, 0).a, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
