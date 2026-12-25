@@ -704,12 +704,12 @@ export class Placing {
         this.add(`yard:${elf ? 'lampElf' : folk === FOLK.DWARF ? 'lampHewn' : 'lamp'}`, lx, ly, p[2] + Math.PI * 1.25, 1, 1, skin, 0, 1);
         this.spot(lx - q[0] * 0.07, ly - q[1] * 0.07, 0, elf ? 0.85 : 0.75, elf ? 0.85 : 0.75, SPOT.GLOW, 0.72, 1);
       } else if (v < 0.62) {
-        const what: readonly Yard[] = folk === FOLK.HOBBIT ? ['flowers', 'bench', 'flowers', 'logs'] : folk === FOLK.ELF ? ['flowers', 'flowers', 'bench', 'statue'] : folk === FOLK.DWARF ? ['crates', 'statue', 'crates'] : folk === FOLK.ORC ? ['logs', 'crates'] : folk === FOLK.RUIN ? ['crates'] : ['crates', 'cart', 'logs', 'crates', 'bench', 'flowers', 'stall'];
+        const what: readonly Yard[] = folk === FOLK.HOBBIT ? ['flowers', 'bench', 'flowers', 'logs'] : folk === FOLK.ELF ? ['flowers', 'flowers', 'bench', 'statue'] : folk === FOLK.DWARF ? ['crates', 'statue', 'crates'] : folk === FOLK.ORC ? ['logs', 'crates'] : folk === FOLK.RUIN ? ['crates'] : ['crates', 'cart', 'washing', 'crates', 'bench', 'flowers', 'stall', 'washing', 'logs'];
         set(what[Math.floor(chance(x, y, 151) * what.length)]!, corner(3), 0.13);
       }
     } else if (nearHouse && v < 0.42) {
       const farm = /\b(farm|barn|field|mill|yard)\b/i.test(name);
-      const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench'];
+      const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench', 'washing'];
       set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
     } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
     else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12 && !tilled(lay)) set('bales', any(6), 0.14);
@@ -759,11 +759,12 @@ export class Placing {
     const high = heightAt(o, x, y);
     if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
     const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
-    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
-    // (Which end is its left one hangs on which way it looks.)
+    // (Which end is its left one hangs on which way it looks. The seed says where along the river a piece lies, so that its threads fit the next one's.)
     const right = Math.cos(turn) + Math.sin(turn) > 0;
-    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
-    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
+    const put = (key: Key, i: number): void => { const [px, py] = at(i); this.add(key, px, py, turn, 1, 1, 13, 0, (right ? 1 : -1) * (f.way < 2 ? px : py), high, 0); };
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) put('span:sill', i);
+    put(right ? 'span:sillRight' : 'span:sillLeft', f.wide[1] + 0.5);
+    put(right ? 'span:sillLeft' : 'span:sillRight', -f.wide[0] - 0.5);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {
