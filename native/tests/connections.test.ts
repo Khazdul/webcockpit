@@ -85,11 +85,11 @@ describe('which are shown', () => {
     n.step(o.map, at, 5, 1, true);
     expect(n.share(at, 5) + n.near.size + n.own.size).toBe(0);
   });
-  it('each kind of map has its own, the Flat one and the board as before', () => {
-    expect(LAB.map.connections).toEqual({ flat: 'all', board: 'all', parchment: 'near', land: 'near' });
+  it('each kind of map has its own, the Flat one as before', () => {
+    expect(LAB.map.connections).toEqual({ flat: 'all', board: 'near', parchment: 'near', land: 'near' });
     const s = new LabStore(null, () => {});
     s.update({ map: { connections: { land: 'all' } } });
-    expect(s.get().map.connections).toEqual({ flat: 'all', board: 'all', parchment: 'near', land: 'all' });
+    expect(s.get().map.connections).toEqual({ flat: 'all', board: 'near', parchment: 'near', land: 'all' });
   });
 });
 

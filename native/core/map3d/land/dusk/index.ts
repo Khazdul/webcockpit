@@ -11,6 +11,7 @@ import { type Grown, KINDS } from '../grow';
 import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
+import { spanModel } from './bridges';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch, valley, tip } from './halls';
@@ -28,7 +29,9 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^yard:stepping$|^(in|on):(floor|wallIn|wallGap|rug|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+/** It has a height of its own (things in glsl.ts). */
+const SPANS = /^span:/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
 const HOUSE: Steps = { plain: 36, far: 12.5, none: 0 };
 /** (What is round keeps its beds and its hoops longer.) */
@@ -67,6 +70,7 @@ export function shapeOf(key: Key): Shape {
       const [a, b, c] = ([0, 1, 2] as const).map((d) => holeModel((more ?? name) as Hole, d)) as [Model, Model, Model];
       return { shapes: trio(a, b, c), steps: name === 'garden' ? GARDEN : what === 'hole' ? HOLE : STEPS.inside };
     }
+    if (what === 'span') return { shapes: trio(spanModel(name!, 0), spanModel(name!, 1), spanModel(name!, 2)), steps: HOUSE };
     if (name === 'shell') {
       const [, shell, part] = /^(.*)(Floor|Wall|Gap)$/.exec(more!)!;
       return { shapes: trio(shellModel(shell as Shell, part as ShellPart)), steps: STEPS.inside };
@@ -205,8 +209,8 @@ export class Dusk {
     for (const t of this.made) {
       if (v.css < t.steps.none) continue;
       if (this.sight.seen < 0 && t.key.startsWith('in:')) continue;
-      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
-      if (how !== was) p.set('uDrape', how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', how >> 2), (was = how);
+      const how = SPANS.test(t.key) ? 8 : (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0) + (t.key.startsWith('home:') ? 4 : 0);
+      if (how !== was) p.set('uDrape', how & 8 ? 2 : how & 1).set('uIndoors', (how >> 1) & 1).set('uAlone', (how >> 2) & 1), (was = how);
       go(t);
     }
   }

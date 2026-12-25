@@ -256,6 +256,11 @@ export class Fog {
       lift: this.lift * this.lift * (3 - 2 * this.lift),
     });
   }
+  /** How clear it is on the flat map, as `draw` left it; null: there is no fog. */
+  get clear(): Pick<FogNow, 'turn' | 'at'> | null {
+    const { field: f, lift } = this;
+    return f && { turn: this.turn, at: (x, y) => Math.max(lift, f.at(x, y)) };
+  }
   /** For a look in 3D; null: there is none. */
   frame(gl: GL, view: View): FogNow | null {
     if (!this.begin(gl, view)) return null;

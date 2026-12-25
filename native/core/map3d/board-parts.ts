@@ -12,11 +12,12 @@
 // shows is asked of the flat map's own `visitRoom`, so that the two tell the
 // same. Pure; numbers for instanced meshes, in chunks for what is in sight.
 
-import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, INFOMARK_SCALE, INFOMARK_TYPE, type MapData, OPPOSITE } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, INFOMARK_SCALE, INFOMARK_TYPE, type MapData, OPPOSITE, RIDABLE } from '../../../src/map/model';
 import { infomarkColor } from '../../../src/map/render/infomarks';
 import { NAMED_COLORS, NC, WATER } from '../../../src/map/render/palette';
 import { CATEGORIES, type Category, visitRoom } from '../../../src/map/render/rooms';
 import { L128 } from '../../../src/map/render/textures';
+import { type Flag, FLAGS, badgesOf } from './badges';
 import { Floats } from './gl';
 import { type World, OUTSIDE, SIDE, T, isWet, roomOn } from './world';
 
@@ -27,17 +28,22 @@ const SUNK = 0.05;
 export const WALL = 0.19;
 const BORDER = 0.065;
 const DOOR = 0.19;
+/** How high a pit's floor lies, and how much higher a storey is than what it stands on. */
+const PIT = 0.03;
+const STOREY = 0.3;
 /** What a beam is made of. */
 export const MADE = { WALL: 0, BORDER: 1, DOOR: 2, HIDDEN: 3, POST: 4 } as const;
 
 /** The parts and how many numbers one of each has. */
 export const PARTS = {
-  /** x, y, top, inside | over N S E W (how much higher what stands there is; -1: open to the room beside) | tile, trail, tint, terrain */
+  /** x, y, top, inside (+ 2 x the sides N S E W, as bits, with no room beyond) | over N S E W (how much higher what stands there is; -1: open to the room beside) | tile, trail, tint + 4 x FLOOR + 16 x the sides with doors (N S E W, as bits), terrain */
   piece: 12,
-  /** x, y, side, made of | from, to, thickness, alone | foot, top, inside, seed */
+  /** x, y, side, made of | from, to, thickness, alone | foot, top, inside (+ 2: no room beyond), seed */
   beam: 12,
-  /** x, y, height, inside | tile, r, g, b */
+  /** x, y, height, inside | tile, r, g, b (what flows; the rooms' signs are inlays) */
   sign: 8,
+  /** x, y, height, inside | kind (FLAGS; -1: no riding), how far from its middle (as the eye sees it), its half size | that middle | which of the room's it is */
+  inlay: 11,
   /** x, y, height, inside | side, rungs, r, g | b (a row of beads or rungs along a side) */
   bead: 9,
   /** x, y, height, inside | climb, r, g, b (a shaft down) */
@@ -67,12 +73,17 @@ export function topsOf(o: World): Float32Array {
   for (let r = 0; r < map.roomCount; r++) low[o.island[r]!] = Math.min(low[o.island[r]!]!, rise(r));
   for (let r = 0; r < map.roomCount; r++) {
     const t = map.terrain[r]!;
-    if (map.z[r] !== 0) {
-      out[r] = isWet(t) && t !== T.UNDERWATER ? SUNK : THICK;
-      continue;
-    }
+    if (map.z[r] !== 0) continue;
     const land = 0.15 * (rise(r) - low[o.island[r]!]!);
     out[r] = isWet(t) && t !== T.UNDERWATER ? SUNK + land * 0.8 : THICK + land + (t === T.MOUNTAINS ? 0.09 : t === T.HILLS ? 0.04 : t === T.FOREST ? 0.015 : 0);
+  }
+  // The other layers lie in the same board: a pit where it is below the land, a block that stands up where it is above.
+  for (let r = 0; r < map.roomCount; r++) {
+    const z = map.z[r]!;
+    if (z === 0) continue;
+    const under = roomOn(o, map.x[r]!, map.y[r]!, 0);
+    const wet = isWet(map.terrain[r]!) && map.terrain[r] !== T.UNDERWATER;
+    out[r] = z < 0 ? (wet ? PIT * 0.4 : PIT) : (under < 0 ? THICK : out[under]!) + STOREY * z;
   }
   return out;
 }
@@ -80,6 +91,17 @@ export function topsOf(o: World): Float32Array {
 const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
 const roofed = (o: World, r: number): boolean => o.inside[r] !== OUTSIDE || o.map.terrain[r] === T.CITY;
+
+/** What is said by a room's floor itself: warm light at night where there is an inn or a shop, and where one dies. */
+export const FLOOR = { PLAIN: 0, WARM: 1, DEATH: 2 } as const;
+const WARM: readonly Flag[] = ['rent', 'shop', 'weapon_shop', 'armour_shop', 'food_shop', 'pet_shop'];
+export function floorOf(map: MapData, r: number): number {
+  const has = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).map((k) => FLAGS[k]!);
+  return has.includes('deathtrap') ? FLOOR.DEATH : has.some((f) => WARM.includes(f)) ? FLOOR.WARM : FLOOR.PLAIN;
+}
+
+/** Where in the room its signs lie, and how large they are: by what goes up and down there. */
+export const signAt = (up: boolean, down: boolean): [number, number, number] => (up && down ? [0.27, 0.71, 0.46] : up ? [0.38, 0.36, 0.62] : down ? [0.61, 0.62, 0.62] : [0.5, 0.52, 0.88]);
 
 /** A level's parts; gives way (yields) every so many rooms. */
 export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<void, Level> {
@@ -113,10 +135,14 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       visitRoom(map, r, list);
 
       const over = [0, 0, 0, 0];
+      let alone4 = 0;
+      let doors = 0;
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]! & 7;
         const q = roomOn(o, x + DX[d]!, y + DY[d]!, z);
+        if (q < 0) alone4 |= 1 << d;
         const back = q < 0 ? SIDE.OPEN : o.side[q * 4 + (d ^ 1)]! & 7;
+        if (s === SIDE.DOOR || (q >= 0 && back === SIDE.DOOR)) doors |= 1 << d;
         const shut = (k: number): boolean => k === SIDE.WALL || k === SIDE.DOOR || k === SIDE.HIDDEN;
         const high = q < 0 ? top : Math.max(top, tops[q]!);
         const tall = roofed(o, r) || (q >= 0 && roofed(o, q)) || s === SIDE.DOOR || s === SIDE.HIDDEN || (q >= 0 && back !== SIDE.WALL && shut(back));
@@ -124,7 +150,7 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
         if (shut(s)) {
           over[d] = up - top;
           const alone = q >= 0 && shut(back) ? 0 : 1;
-          const beam = (made: number, from: number, to: number, thick: number, z1: number): void => f.beam.push(x, y, d, made, from, to, thick, alone, top, z1, cover, (r * 7 + d) % 97);
+          const beam = (made: number, from: number, to: number, thick: number, z1: number): void => f.beam.push(x, y, d, made, from, to, thick, alone, top, z1, cover + (q < 0 ? 2 : 0), (r * 7 + d) % 97);
           const what = tall ? MADE.WALL : MADE.BORDER;
           if (s === SIDE.WALL) beam(what, 0, 1, tall ? 0.062 : 0.045, up);
           else {
@@ -148,13 +174,21 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       each('terrain', (tex) => (tile = tex));
       each('trails', (tex) => (trail = tex));
       const tint = list.tintDark.length ? 1 : list.tintNoSundeath.length ? 2 : 0;
-      f.piece.push(x, y, top, cover, over[0]!, over[1]!, over[2]!, over[3]!, tile, trail, tint, map.terrain[r]!);
+      f.piece.push(x, y, top, cover + 2 * alone4, over[0]!, over[1]!, over[2]!, over[3]!, tile, trail, tint + 4 * floorOf(map, r) + 16 * doors, map.terrain[r]!);
 
       const lie = top + 0.004;
+      // A sign keeps inside its room, clear of the walls, and out of the way of stairs (up in the north-east) and shafts (down in the south-west).
+      const ways = [false, false];
+      each('upDown', (tex) => (ways[tex === L128.exitUp || tex === L128.exitClimbUp ? 0 : 1] = true));
+      const at = signAt(ways[0]!, ways[1]!);
       for (const c of ['streamIns', 'streamOuts'] as const) each(c, (tex) => f.sign.push(x, y, lie, cover, tex, WATER[0], WATER[1], WATER[2]));
-      // The commonest of all goes under the rest.
-      each('overlays', (tex) => tex === L128.noRide && f.sign.push(x, y, lie, cover, tex, 1, 1, 1));
-      each('overlays', (tex) => tex !== L128.noRide && f.sign.push(x, y, lie, cover, tex, 1, 1, 1));
+      if (map.ridable[r] === RIDABLE.NOT_RIDABLE) f.inlay.push(x, y, lie, cover, -1, 0, 0, 0.08, 0.83, 0.2, 0);
+      const kinds = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).slice(0, 3);
+      const half = kinds.length === 1 ? Math.min(0.24, at[2] * 0.4) : Math.min(kinds.length === 2 ? 0.215 : 0.19, at[2] * 0.3);
+      kinds.forEach((kind, k) => {
+        const [u, v] = kinds.length === 1 ? [0, 0] : kinds.length === 2 ? [(k - 0.5) * 2.1, 0] : [[-1.05, 0.9], [1.05, 0.9], [0, -0.92]][k]!;
+        f.inlay.push(x, y, lie + 0.001, cover, kind, u! * half, v! * half, half, at[0], at[1], k);
+      });
       each('dotted', (dir, color) => {
         const c = NAMED_COLORS[color]!;
         f.bead.push(x, y, lie + 0.002, cover, dir, color === NC.WALL_CLIMB ? 1 : 0, c[0], c[1], c[2]);
@@ -259,17 +293,18 @@ export function linesOf(map: MapData, z: number, height: (x: number, y: number) 
   return { cords: cords.data.slice(), ends: ends.data.slice(), rooms: new Int32Array(0), endOf: new Int32Array(0) };
 }
 
-/** The table's knowledge of what stands on it, a cell each: height of the piece (0..1 of 2 rooms), whether there is one, whether it is roofed. */
+/** The table's knowledge of what stands on it, a cell each: height of the piece (0..1 of 2 rooms), whether there is one, whether it is of the layer one is on (over or under the land). */
 export function cellsOf(o: World, z: number, tops: Float32Array): Uint8Array {
   const out = new Uint8Array(o.w * o.h * 4);
-  for (let r = 0; r < o.map.roomCount; r++) {
-    if (o.map.z[r] !== z) continue;
+  // (The land first, and in it the layer one is on.)
+  for (const layer of z === 0 ? [0] : [0, z]) for (let r = 0; r < o.map.roomCount; r++) {
+    if (o.map.z[r] !== layer) continue;
     const c = ((o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0) * 4;
     let walls = 0;
     for (let d = 0; d < 4; d++) if ([SIDE.WALL, SIDE.DOOR, SIDE.HIDDEN].includes((o.side[r * 4 + d]! & 7) as 0)) walls |= 1 << d;
     out[c] = Math.round((tops[r]! + (roofed(o, r) ? WALL * 0.8 : BORDER * 0.5)) * 127);
     out[c + 1] = 255;
-    out[c + 2] = o.inside[r] !== OUTSIDE ? 255 : 0;
+    out[c + 2] = layer !== 0 ? 255 : 0;
     out[c + 3] = walls * 16;
   }
   return out;

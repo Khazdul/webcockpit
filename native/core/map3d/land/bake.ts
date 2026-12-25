@@ -8,6 +8,7 @@ import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
 import { cornerTexture, gridOf } from '../style';
+import { edges } from './grey';
 import { type Slow, until } from '../slow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
@@ -276,6 +277,8 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
   const sides = new Uint8Array(n * 4);
   const far = new Uint8Array(n);
   const flow = new Float32Array(n * 2);
+  const corners = edges(o, sides, (r) => grown.bridges.has(r) || grown.ferries.has(r));
+  yield;
   const natural = (c: number): number => LAND_CLASS[o.kind[c]!] ?? -1;
   for (let c = 0; c < n; c++) {
     if (c % 2048 === 0) yield;
@@ -297,19 +300,20 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       g = count.indexOf(Math.max(...count));
       if (r >= 0 && inRock(o.inside[r]!) && !o.earth[r]) g = count[4]! + count[3]! > count[0]! ? 4 : g;
     }
-    // (The river goes on under a bridge and a ferry.)
-    const over = grown.bridges.has(r) || grown.ferries.has(r);
+    // (The river goes on under a bridge, a pier and a ferry.)
+    const over = grown.over(r);
     cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
     // (A hobbit's hole made as a house is one.)
     const hole = r >= 0 && grown.hole(r);
     cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
-    cells[c * 4 + 3] = hole ? 1 : r < 0 || over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
+    // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
-    const dry = keptDry(o, r, (q) => grown.bridges.has(q) || grown.ferries.has(q));
+    const dry = keptDry(o, r, grown.over);
     for (let d = 0; d < 4; d++) {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;

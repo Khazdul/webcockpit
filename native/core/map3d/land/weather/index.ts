@@ -95,6 +95,10 @@ export class LandWeather {
   lay(p: Program): Program {
     return p.set('uVeilAt', ...(this.laid?.at ?? ([0, 0] as const))).tex('uVeil', UNIT + 1, this.laid?.tex ?? null);
   }
+  /** How much snow lies, 0..1. */
+  get lying(): number {
+    return this.now.lying;
+  }
   /** What WEATHER_GLSL wants, for a program of the land's. */
   dress(p: Program): Program {
     const l = this.light!;

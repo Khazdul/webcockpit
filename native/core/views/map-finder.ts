@@ -9,6 +9,7 @@ import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
 import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../map-find';
 import type { About, FromGuide, ToGuide } from '../map-guide';
+import { lab } from '../lab-now';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
@@ -496,6 +497,15 @@ export class MapFinder {
       case 'centre':
         if (!rest) return env.say({ t: 'home' });
         return this.look(args);
+      // (Only so: `#map grey` alone looks for the Grey Havens.)
+      case 'grid':
+      case 'grey': {
+        const on = /^(on|off)$/i.exec(rest)?.[1]?.toLowerCase();
+        if (!on) return this.look(args);
+        const grid = word.toLowerCase() === 'grid';
+        lab.update({ map: { [grid ? 'grid' : 'grey']: on === 'on' } });
+        return env.sys(grid ? `The room grid is ${on}.` : `Land without rooms is ${on === 'on' ? 'greyed out' : 'not greyed out'}.`);
+      }
       case 'note':
         return this.ask('here', (a) => {
           if (!a) return env.sys('The map does not know where you are.');

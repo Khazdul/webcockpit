@@ -144,6 +144,8 @@ interface Shot {
   bare?: boolean;
   /** The room grid; as in the app, on when nothing is said. */
   grid?: boolean;
+  /** Land without rooms greyed; as in the app, on when nothing is said. */
+  grey?: boolean;
   /** Connections; as in the app when nothing is said. */
   ties?: 'off' | 'near' | 'all';
   /** How much the grid's lines stand out from the ground (`contrast` below). */
@@ -296,6 +298,7 @@ Object.assign(window, {
     r.second = o.second ?? 7;
     r.setSky({ ...NOON, ...o.sky });
     r.setGrid(o.grid ?? true);
+    r.setGrey(o.grey ?? true);
     r.point(-1);
     r.setTies(o.ties ? { flat: o.ties, board: o.ties, parchment: o.ties, land: o.ties } : LAB.map.connections);
     r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);

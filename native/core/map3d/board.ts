@@ -12,9 +12,12 @@
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import { type Cords, type Level, type PartName, CORD, END, PARTS, WALL, buildLevel, cellsOf, cordsOf, linesOf, topsOf } from './board-parts';
 import { boardPrograms, clothProgram } from './board-shaders';
+import { BoardWeather } from './board-weather';
 import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf } from './style';
+import { MATTERS } from './badges';
+import { LOOKS, sheetOf } from './symbols';
 import { type World, roomOn } from './world';
 
 /** EXT_texture_filter_anisotropic, which both the browser and the app have. */
@@ -45,13 +48,15 @@ export function boardLight(l: Readonly<Light>): Light {
   // Never straight from behind the eye, nor along the rows: walls each way need their shadows.
   const dir: [number, number, number] = [(d[0] / flat) * Math.cos(el), Math.max(-0.55, d[1] / flat) * Math.cos(el), Math.sin(el)];
   const n = Math.hypot(...dir);
+  // Fog and rain scatter the day's light: it comes from all sides, and day is told from night in any weather.
+  const pale = Math.max(0.3 * l.foggy, 0.15 * Math.min(1, l.wet / 0.7)) * (1 - l.night);
   const least = (a: Rgb, b: Rgb): [number, number, number] => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
   const times = (a: Rgb, k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
   return {
     ...l,
     dir: [dir[0] / n, dir[1] / n, dir[2] / n],
     sun: least(times(l.sun, 0.8), [0.42, 0.52, 0.72]),
-    sky: least(times(l.sky, 0.8), [0.24, 0.28, 0.38]),
+    sky: least(times(l.sky, 0.8), [0.24, 0.28, 0.38]).map((v) => v + pale) as [number, number, number],
     ground: least(l.ground, [0.14, 0.14, 0.16]),
     outside: Math.max(l.outside, 0.42),
   };
@@ -116,7 +121,21 @@ function boxes(list: readonly (readonly number[])[]): Float32Array {
 }
 
 const QUAD = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
-const CORD_STEPS = 14;
+const CORD_STEPS = 18;
+/** Where along a cord its pieces meet: closer at its ends, where it bends. */
+const bend = (t: number): number => t - (0.75 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
+
+/** The inlays with what each kind looks like. */
+function painted(data: Float32Array): Float32Array {
+  const n = data.length / PARTS.inlay;
+  const out = new Float32Array(n * (PARTS.inlay + 11));
+  for (let i = 0; i < n; i++) {
+    const one = data.subarray(i * PARTS.inlay, (i + 1) * PARTS.inlay);
+    out.set(one, i * (PARTS.inlay + 11));
+    out.set(one[4]! < 0 ? [-1, -1] : LOOKS[one[4]!]!, i * (PARTS.inlay + 11) + PARTS.inlay);
+  }
+  return out;
+}
 
 interface Stock {
   level: Level;
@@ -135,6 +154,7 @@ class Board implements Style {
   private readonly footMesh: Mesh;
   private cloth: WebGLTexture | null = null;
   private weaving: Generator<void, void> | null = null;
+  private readonly weather = new BoardWeather();
   private world: World | null = null;
   private tops: Float32Array = new Float32Array(0);
   private building: Generator<void, Level> | null = null;
@@ -145,8 +165,10 @@ class Board implements Style {
   private cords: { z: number; all: Cords } | null = null;
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
-  /** The tiles have the rooms' signs on them. */
-  readonly look = { signs: true, stairs: true };
+  /** The rooms' signs are let into the pieces; its stairs and shafts are too small to be made out from afar. */
+  readonly look = { signs: true, stairs: 34, plane: true };
+  private sheet: WebGLTexture | null = null;
+  private gone = false;
   top = 1.2;
 
   constructor(h: StyleHost) {
@@ -154,7 +176,7 @@ class Board implements Style {
     this.tiles = h.tiles;
     this.ghosts = new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4]]);
     const strip: number[] = [];
-    for (let i = 0; i < CORD_STEPS; i++) for (const [a, s] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) strip.push((i + a!) / CORD_STEPS, s!);
+    for (let i = 0; i < CORD_STEPS; i++) for (const [a, s] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) strip.push(bend((i + a!) / CORD_STEPS), s!);
     this.cordMesh = new Mesh(gl, [[0, 2]], new Float32Array(strip), null, [[1, 4], [2, 4], [3, 4], [4, 4]]);
     // A pin's head (a low dome) and an arrow's, both with their directions; `aAt.w` says which.
     const end: number[] = [];
@@ -187,17 +209,24 @@ class Board implements Style {
     }
     this.footMesh = new Mesh(gl, [[0, 3], [1, 3]], new Float32Array(foot), null, [[2, 4], [3, 4]]);
     this.progs = boardPrograms(gl);
+    void sheetOf(gl, () => this.gone).then((t) => {
+      this.sheet = t;
+      if (t) h.changed();
+    });
   }
 
   // ------------------------------------------------------------ the heights
 
   readonly height = (x: number, y: number): number => {
-    const r = this.world ? roomOn(this.world, x, y, this.layer) : -1;
+    const o = this.world;
+    if (!o) return 0;
+    let r = roomOn(o, x, y, this.layer);
+    if (r < 0 && this.layer !== 0) r = roomOn(o, x, y, 0);
     return r < 0 ? 0 : this.tops[r]!;
   };
   readonly heightOf = (room: number, x: number, y: number): number => {
     const z = this.world?.map.z[room] ?? this.layer;
-    return z === this.layer ? this.height(x, y) : z < this.layer ? 0.02 : (z - this.layer) * 0.9;
+    return z === this.layer || z === undefined ? this.height(x, y) : this.layer === 0 && z > 0 ? z * 0.9 : this.tops[room]!;
   };
 
   // ---------------------------------------------------------------- the table
@@ -310,6 +339,7 @@ class Board implements Style {
     this.layer = f.layer;
     const px = cam.scale * cam.dpr * (f.w / Math.max(1, cam.w * cam.dpr));
     const light = boardLight(f.light);
+    this.weather.step(f.light, f.dt, f.still);
     const tiles = this.tiles();
     if (tiles && this.crisp !== tiles.a128) {
       // Seen from aside the tiles need finer mipmaps along the way than across; on the flat map it changes nothing.
@@ -324,10 +354,16 @@ class Board implements Style {
       this.cells = { z: f.layer, tex: texture(gl, { w: o.w, h: o.h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: cellsOf(o, f.layer, this.tops), filter: gl.NEAREST }) };
     }
     this.tie(f.layer);
-    const use = (name: string, here = 1, seen = 1): Program => {
+    // A wall right before the eye leaves a tenth of a room of the floor behind it hidden, no more.
+    const back = [cam.eye.x - cam.x, cam.eye.y - cam.y] as const;
+    const flat = Math.hypot(...back) || 1;
+    const sink = [back[0] / flat, back[1] / flat, Math.min(1, Math.max(0.3, (0.1 * Math.tan(cam.pitch)) / WALL))] as const;
+    const use = (name: string, seen = 1): Program => {
       const p = this.progs.get(name)!.use().mat4('uView', cam.matrix);
+      p.set('uSink', ...sink).set('uGrid', ...gridOf(o)).tex('uCells', 2, this.cells!.tex).set('uUnder', seen < 1 ? 1 : 0);
       setLight(p, light, cam.eye, f.you, cam.distance);
-      p.set('uHere', here, seen, px, tiles ? 1 : 0).set('uBevel', look.bevel).set('uShine', look.shine).set('uCore', ...srgb(look.core)).set('uEdge', ...srgb(look.edge));
+      this.weather.set(p, px / cam.dpr);
+      p.set('uHere', 1, seen, px, tiles ? 1 : 0).set('uBevel', look.bevel).set('uShine', look.shine).set('uCore', ...srgb(look.core)).set('uEdge', ...srgb(look.edge));
       if (tiles) {
         p.tex('uTiles', 0, tiles.a128, gl.TEXTURE_2D_ARRAY).tex('uTrails', 1, tiles.a64, gl.TEXTURE_2D_ARRAY);
         p.set('uTintDark', ...lin3(tiles.dark)).set('uTintSun', ...lin3(tiles.noSundeath));
@@ -337,28 +373,29 @@ class Board implements Style {
     const b = cam.bounds();
     const inView = (x0: number, y0: number, x1: number, y1: number): boolean => x0 < b.maxX && x1 > b.minX && y0 < b.maxY && y1 > b.minY;
 
-    // The pieces of this layer first (they hide most of the table), then those below, flat on it.
-    for (const s of [...this.stock.values()].sort((p, q) => q.level.z - p.level.z)) {
-      const { level } = s;
-      if (level.z > f.layer) continue;
-      const own = level.z === f.layer;
-      use('piece', own ? 1 : 0, own ? 1 : 0).set('uLay', 0.028 / (f.layer - level.z || 1));
+    // The layer one is on, and round it the land: dimmed, open where that layer's rooms are.
+    const shown: [Stock, number][] = [];
+    for (const z of f.layer === 0 ? [0] : [f.layer, 0]) {
+      const s = this.stock.get(z);
+      if (s) shown.push([s, z === f.layer ? 1 : f.layer < 0 ? 0.12 : 0.34]);
+    }
+    for (const [s, seen] of shown) {
+      use('piece', seen);
       this.part(s, 'piece', inView, px <= 46);
-      if (!own) continue;
       if (px > 5) {
-        const p = use('beam');
+        const p = use('beam', seen);
         for (const k of ['wall', 'border', 'door', 'hidden', 'post'] as const) p.set(`u${k[0]!.toUpperCase()}${k.slice(1)}`, ...srgb(look[k]));
         this.part(s, 'beam', inView);
-        use('stair').set('uHatch', 0);
+        use('stair', seen).set('uHatch', 0);
         this.part(s, 'stair', inView);
-        use('stair').set('uHatch', 1).set('uDoor', ...srgb(look.door));
+        use('stair', seen).set('uHatch', 1).set('uDoor', ...srgb(look.door));
         this.part(s, 'hatch', inView);
       }
     }
     const mid = o.map.bounds;
-    use('table').set('uBox', b.minX - 2, b.minY - 2, b.maxX + 2, b.maxY + 2).set('uTableZ', 0).set('uGrid', ...gridOf(o))
+    use('table').set('uBox', b.minX - 2, b.minY - 2, b.maxX + 2, b.maxY + 2).set('uTableZ', 0)
       .set('uEdgeBox', (mid.minX + mid.maxX + 1) / 2, (mid.minY + mid.maxY + 1) / 2, (mid.maxX - mid.minX + 1) / 2 + 9, (mid.maxY - mid.minY + 1) / 2 + 9)
-      .set('uInlay', ...srgb(look.inlay)).tex('uCells', 2, this.cells!.tex).tex('uCloth', 3, this.cloth);
+      .set('uInlay', ...srgb(look.inlay)).tex('uCloth', 3, this.cloth);
     this.tableMesh.draw();
 
     f.cloth();
@@ -366,15 +403,18 @@ class Board implements Style {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    const here = this.stock.get(f.layer);
-    if (here && px > 5) {
-      use('shaft');
+    for (const [here, seen] of px > 5 ? shown : []) {
+      use('shaft', seen);
       this.part(here, 'shaft', inView);
       if (tiles) {
-        use('sign').set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uAsIs', tiles.streamsAsIs ? 1 : 0);
+        use('sign', seen).set('uAsIs', tiles.streamsAsIs ? 1 : 0);
         this.part(here, 'sign', inView);
       }
-      use('bead');
+      if (this.sheet) {
+        use('inlay', seen).set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uWide', px / cam.dpr, MATTERS).tex('uSheet', 3, this.sheet);
+        this.part(here, 'inlay', inView);
+      }
+      use('bead', seen);
       this.part(here, 'bead', inView);
     }
     gl.depthMask(true);
@@ -385,9 +425,11 @@ class Board implements Style {
     gl.enable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (px / cam.dpr > 6.6) this.strings(f, use, inView);
-    // The layers above, as glass.
-    for (const { level } of this.stock.values()) {
+    // (From afar they go slowly: a maze is a crust of them.)
+    const fade = Math.min(1, Math.max(0, (px / cam.dpr - 7) / 7));
+    if (fade > 0) this.strings(f, use, inView, fade);
+    // The layers above the land, as glass.
+    for (const { level } of f.layer === 0 ? this.stock.values() : []) {
       if (level.z <= f.layer) continue;
       gl.depthMask(false);
       use('ghost').set('uLift', (level.z - f.layer) * 0.9);
@@ -398,7 +440,7 @@ class Board implements Style {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    return Infinity;
+    return this.weather.wait(px / cam.dpr);
   }
 
   /** A foot under every character, in their colour. */
@@ -415,7 +457,7 @@ class Board implements Style {
   }
 
   /** Cords to rooms further away, their shadows and their ends. */
-  private strings(f: Frame, use: (name: string, here?: number, seen?: number) => Program, inView: (x0: number, y0: number, x1: number, y1: number) => boolean): void {
+  private strings(f: Frame, use: (name: string) => Program, inView: (x0: number, y0: number, x1: number, y1: number) => boolean, fade: number): void {
     const { gl } = this;
     const { cords, ends, rooms, endOf } = this.cords!.all;
     const { ties } = f;
@@ -450,12 +492,12 @@ class Board implements Style {
     this.cordMesh.give(c);
     gl.depthMask(false);
     for (const shade of [1, 0]) {
-      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(MADE_OF.cord)).set('uShade', shade);
+      const p = use('cord').set('uPx', f.w / 2, f.h / 2).set('uCord', ...srgb(MADE_OF.cord)).set('uShade', shade).set('uFade', fade);
       p.set('uSunDir_', ...boardLight(f.light).dir);
       this.cordMesh.draw();
     }
     gl.depthMask(true);
-    use('end').set('uCord', ...srgb(MADE_OF.cord));
+    use('end').set('uCord', ...srgb(MADE_OF.cord)).set('uFade', fade);
     this.endMesh.give(e).draw();
   }
 
@@ -466,6 +508,7 @@ class Board implements Style {
       case 'piece': return pieceMesh(gl, 4);
       case 'coarse': return pieceMesh(gl, 1);
       case 'beam': return beamMesh(gl);
+      case 'inlay': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4], [3, 3], [4, 2], [5, 3], [6, 3], [7, 3]]);
       case 'sign': case 'shaft': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4]]);
       case 'bead': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4], [3, 1]]);
       case 'stair': return box([0, 1, 2, 3].map((i) => [0, i * 0.25, 0, 1, 1, (i + 1) * 0.25]));
@@ -477,7 +520,7 @@ class Board implements Style {
     const { data, starts } = level.parts[name];
     if (!data.length) return;
     const shape = coarse ? 'coarse' : name;
-    const m = (meshes[shape] ??= this.shape(shape).give(data));
+    const m = (meshes[shape] ??= this.shape(shape).give(name === 'inlay' ? painted(data) : data));
     let first = 0;
     let n = 0;
     level.chunks.forEach(({ box }, i) => {
@@ -493,6 +536,8 @@ class Board implements Style {
   }
 
   dispose(): void {
+    this.gone = true;
+    if (this.sheet) this.gl.deleteTexture(this.sheet);
     this.drop();
     this.weaving?.return();
     for (const p of this.progs.values()) p.dispose();
