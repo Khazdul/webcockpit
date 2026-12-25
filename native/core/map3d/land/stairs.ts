@@ -8,6 +8,7 @@
 
 import { folkOf, landOf } from '../atlas';
 import { type GL, Floats, Mesh, Program } from '../gl';
+import { groundless } from './rift';
 import { HALF, MADE, type Stair, type Way, stairsOf } from '../stairs';
 import { BUILDING, type World, inRock } from '../world';
 import { CHUNK } from './grow';
@@ -200,7 +201,8 @@ export function stairLists(o: World, under: Under, skip: (w: Way) => boolean, ho
   const chunks = cols * Math.ceil(o.h / CHUNK);
   const lists = new Map<Stair, Map<number, Floats>>();
   for (const w of stairsOf(o).all) {
-    if (!w.what || o.map.z[w.room] !== 0 || skip(w)) continue;
+    // (Nor where there is no ground to stand on.)
+    if (!w.what || o.map.z[w.room] !== 0 || skip(w) || groundless(o, w.room)) continue;
     const [x, y] = [o.map.x[w.room]!, o.map.y[w.room]!];
     const c = Math.floor((y - o.y0) / CHUNK) * cols + Math.floor((x - o.x0) / CHUNK);
     let of = lists.get(w.what);

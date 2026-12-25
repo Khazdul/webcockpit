@@ -111,6 +111,8 @@ pub enum CoreEvent {
     Restart,
     /// The start page, or the game, is painted with all the app has read.
     Ready,
+    /// The answer to `UiEvent::Settle`.
+    Settled,
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
     /// Something for the desktop to tell the player (core/notices.ts): a new one with the same key takes the place of the last. `unread`: things they have not seen.
@@ -140,6 +142,8 @@ pub enum UiEvent {
     Submit { text: String, secret: bool },
     /// A bound key.
     Key(String),
+    /// Answered with `CoreEvent::Settled` when all before it is done and told.
+    Settle,
     /// The window's size in cells, the input line's row among them;
     /// a cell's width and height in pixels, and the screen's scale; `px`: what the cells have in pixels, `whole`: the window.
     Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], whole: [f32; 2], full: bool },

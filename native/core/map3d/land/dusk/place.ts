@@ -4,6 +4,7 @@
 //
 // The rule of the map comes first: a room's middle and its ways out are free.
 
+import { terrainOf } from '../../world';
 import { gapes, perils } from '../peril';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
@@ -115,6 +116,8 @@ export interface Placed {
   /** For live.ts, seven a mill: x, y of its middle, its axle's height over the ground, turned, the sails' length, seed (below 0: they stand still), group. */
   mills: number[];
 }
+
+const PEASANTS: ReadonlySet<string> = new Set(['hut', 'cottage', 'thatched', 'ruin']);
 
 export class Placing {
   readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats(), mills: [] };
@@ -228,6 +231,17 @@ export class Placing {
     this.furnish(r, folk, free, 'rock', YARDS[folk]!, -this.grown.cave[r]! - 1, Math.floor(chance(x, y, 21) * 250) / 255, { pillars: pillarsOf(this.o, r, 0).length > 0, wild: rough && !keptUp(mobs), plain: use === 'plain', deeps, look: lookOf(this.o, r), shine, taken });
   }
 
+  /** A house at an open yard (../../open.ts), with the yard and what else stands round it. */
+  private kin(r: number): number[] {
+    const { o } = this;
+    const yard = (q: number): boolean => o.inside[q] === OUTSIDE && o.map.terrain[q] === T.INDOORS && !this.grown.gone(q);
+    const all = [r];
+    for (const q of all) for (let d = 0; d < 4; d++) {
+      const to = this.beside(q, d);
+      if (to >= 0 && !all.includes(to) && this.side(q, d) !== SIDE.WALL && (yard(to) || (yard(q) && this.grown.home(to)))) all.push(to);
+    }
+    return all;
+  }
   private house(g: number, l: readonly number[]): void {
     const { o } = this;
     const id = g + 1;
@@ -241,7 +255,10 @@ export class Placing {
       for (const r of l) votes[folkAt(o, r)]!++;
       folk = votes.indexOf(Math.max(...votes));
     }
-    const names = l.map((r) => map.names[r]!);
+    const kin = l.length === 1 && !hole && PEASANTS.has(homeOf(map.names[l[0]!]!, folk, v)) ? this.kin(l[0]!) : l;
+    const names = kin.map((r) => map.names[r]!);
+    // (What is left of halls round an open yard is a hall, and no hut.)
+    const hall = kin.length > 1 ? ({ hewn: 'dwarven', tiled: 'gabled', leafed: 'elven', boards: 'hovel' } as Partial<Record<string, Home>>)[roofOf(names, folk) ?? ''] : undefined;
     const inn = names.some((s) => /\b(inn|tavern|pony|pub)\b/i.test(s));
     let roofed = true;
     let skin = 0;
@@ -253,7 +270,7 @@ export class Placing {
     if (l.length === 1) {
       const r = l[0]!;
       const [x, y] = [map.x[r]!, map.y[r]!];
-      const home = hole ? 'smial' : homeOf(names[0]!, folk, v);
+      const home = hole ? 'smial' : (hall ?? homeOf(map.names[l[0]!]!, folk, v));
       dug = home === 'smial' || home === 'burrowed';
       shell = SHELLS.find((q) => q === home) ?? null;
       const own = TILED[landOf(o.atlas, r).roof];
@@ -528,7 +545,7 @@ export class Placing {
   private walks(r: number, court: boolean): void {
     const { o } = this;
     const [x, y] = [o.map.x[r]! + 0.5, o.map.y[r]! + 0.5];
-    const laid = (q: number): boolean => q >= 0 && o.inside[q] === OUTSIDE && o.map.terrain[q] === T.CITY;
+    const laid = (q: number): boolean => q >= 0 && o.inside[q] === OUTSIDE && terrainOf(o, q) === T.CITY;
     const to = [0, 1, 2, 3].map((d) => this.beside(r, d));
     if (court) {
       for (const [d, e] of [[0, 2], [1, 2]] as const) if (laid(to[d]!) && laid(to[e]!) && laid(this.beside(to[d]!, e))) this.spot(x + 0.5, y + (d ? -0.5 : 0.5), 0, 0.3, 0.3, SPOT.PAVED, 1, 1);
@@ -565,9 +582,10 @@ export class Placing {
     const { o, grown } = this;
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
-    const t = map.terrain[r]!;
+    const t = terrainOf(o, r);
     if (grown.plunges.has(r) || grown.ship.get(r) === 'deck') return;
-    if (grown.over(r)) return this.spans(r);
+    if (grown.over(r) || grown.bridges.has(r)) return this.spans(r);
+    if (grown.gone(r)) return;
     if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);
     const name = map.names[r]!;
@@ -584,7 +602,7 @@ export class Placing {
       const [mx, my, turn] = [x + 0.5 + DX[d]! * 0.5, y + 0.5 + DY[d]! * 0.5, d < 2 ? 0 : Math.PI / 2];
       const both = to >= 0 && o.inside[to] === OUTSIDE;
       if (both && (d === 1 || d === 3)) continue;
-      if (grown.over(to)) continue;
+      if (grown.over(to) || grown.gone(to)) continue;
       if (s === SIDE.DOOR || s === SIDE.HIDDEN) {
         const mine = (o.side[r * 4 + d]! & 7) === s;
         const secret = s === SIDE.HIDDEN || (mine ? this.hidden(r, d) : to >= 0 && this.hidden(to, d ^ 1));

@@ -45,6 +45,9 @@ export const STEPS = {
 
 export const rankAt = (s: Steps, px: number): Rank | null => (px < s.none ? null : px < s.far ? FAR : px < s.plain ? PLAIN : FULL);
 
+/** So much of all that is drawn from afar of what grows and lies about, `px` device px a room: fewer trees, and larger. */
+export const shareAt = (px: number): number => (px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20));
+
 /** What is drawn: instances `first`.. of the shape of a rank. */
 export type Draw = (rank: Rank, first: number, n: number) => void;
 
@@ -78,8 +81,27 @@ export class Seen {
   }
 }
 
+/** The ground is drawn in smaller pieces, so many rooms wide: only those in the picture, and the plain ones by themselves. A block has a whole number of them each way. */
+export const PATCH = 4;
 /** What stands on a block may be so much higher than its ground, rooms. */
 const TALL = 1.6;
+
+/** Out of the picture: all corners of a box are beyond the same side of it. */
+function gone(m: ArrayLike<number>, x: number, y: number, side: number, lo: number, hi: number): boolean {
+  let [l, r, d, u, behind] = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 8; i++) {
+    const [p, q, z] = [x + (i & 1) * side, y + ((i >> 1) & 1) * side, i > 3 ? hi : lo];
+    const w = m[3]! * p + m[7]! * q + m[11]! * z + m[15]!;
+    const a = m[0]! * p + m[4]! * q + m[8]! * z + m[12]!;
+    const b = m[1]! * p + m[5]! * q + m[9]! * z + m[13]!;
+    if (a < -w) l++;
+    if (a > w) r++;
+    if (b < -w) d++;
+    if (b > w) u++;
+    if (w <= 0) behind++;
+  }
+  return l === 8 || r === 8 || d === 8 || u === 8 || behind === 8;
+}
 
 export class Blocks {
   /** Lowest and highest ground of each block. */
@@ -119,6 +141,18 @@ export class Blocks {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push(y * cols + x);
     return new Seen(out, out.map(() => px));
   }
+  /** The patches of these blocks (numbered as blocks are, over the whole map); with an eye only those in its picture. */
+  patches(blocks: readonly number[], cam: Camera | null): number[] {
+    const { o, cols } = this;
+    const n = CHUNK / PATCH;
+    const out: number[] = [];
+    for (const c of blocks) {
+      const [x, y] = [(c % cols) * n, Math.floor(c / cols) * n];
+      const [lo, hi] = cam ? [this.low[c]! * cam.lift - 0.5, this.high[c]! * cam.lift + TALL] : [0, 0];
+      for (let j = y; j < y + n; j++) for (let i = x; i < x + n; i++) if (!cam || !gone(cam.matrix, o.x0 + i * PATCH, o.y0 + j * PATCH, PATCH, lo, hi)) out.push(j * cols * n + i);
+    }
+    return out;
+  }
   /** Those in the picture. */
   seen(cam: Camera): Seen {
     const { o, cols } = this;
@@ -128,20 +162,7 @@ export class Blocks {
     for (const c of this.within(cam.bounds(), 0).blocks) {
       const [x, y] = [o.x0 + (c % cols) * CHUNK, o.y0 + Math.floor(c / cols) * CHUNK];
       const [lo, hi] = [this.low[c]! * cam.lift - 0.5, this.high[c]! * cam.lift + TALL];
-      // Out of the picture when all its corners are beyond the same side of it.
-      let [l, r, d, u, behind] = [0, 0, 0, 0, 0];
-      for (let i = 0; i < 8; i++) {
-        const [p, q, z] = [x + (i & 1) * CHUNK, y + ((i >> 1) & 1) * CHUNK, i > 3 ? hi : lo];
-        const w = m[3]! * p + m[7]! * q + m[11]! * z + m[15]!;
-        const a = m[0]! * p + m[4]! * q + m[8]! * z + m[12]!;
-        const b = m[1]! * p + m[5]! * q + m[9]! * z + m[13]!;
-        if (a < -w) l++;
-        if (a > w) r++;
-        if (b < -w) d++;
-        if (b > w) u++;
-        if (w <= 0) behind++;
-      }
-      if (l === 8 || r === 8 || d === 8 || u === 8 || behind === 8) continue;
+      if (gone(m, x, y, CHUNK, lo, hi)) continue;
       const [p, q, z] = [x + CHUNK / 2, y + CHUNK / 2, (lo + hi) / 2];
       const w = m[3]! * p + m[7]! * q + m[11]! * z + m[15]!;
       blocks.push(c);
@@ -149,6 +170,27 @@ export class Blocks {
     }
     return new Seen(blocks, px);
   }
+}
+
+const turned = new WeakMap<Float32Array, Float32Array>();
+/**
+ * Every triangle goes round against the clock as one looks at the side its normals point out of, so that its back need not be drawn
+ * (CULL_FACE): of what is closed half are backs. `each` numbers a corner: its place, its normal, and what more there is.
+ */
+export function turnedOut(d: Float32Array, each: number): Float32Array {
+  let out = turned.get(d);
+  if (out) return out;
+  out = d.slice();
+  for (let i = 0; i < d.length; i += each * 3) {
+    const at = (k: number, j: number): number => d[i + k * each + j]!;
+    const [ux, uy, uz, vx, vy, vz] = [at(1, 0) - at(0, 0), at(1, 1) - at(0, 1), at(1, 2) - at(0, 2), at(2, 0) - at(0, 0), at(2, 1) - at(0, 1), at(2, 2) - at(0, 2)];
+    const n = (j: number): number => at(0, 3 + j) + at(1, 3 + j) + at(2, 3 + j);
+    if ((uy * vz - uz * vy) * n(0) + (uz * vx - ux * vz) * n(1) + (ux * vy - uy * vx) * n(2) >= 0) continue;
+    out.set(d.subarray(i + each * 2, i + each * 3), i + each);
+    out.set(d.subarray(i + each, i + each * 2), i + each * 2);
+  }
+  turned.set(d, out);
+  return out;
 }
 
 /** Corners that are the same are one, `each` numbers a corner: the card then works each out once. */

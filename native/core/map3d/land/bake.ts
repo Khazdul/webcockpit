@@ -4,6 +4,7 @@
 // roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
 // text's own picture never waits long for the card.
 
+import { RIFT_BIT, markRifts } from './rift';
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
@@ -12,10 +13,12 @@ import { edges } from './grey';
 import { soilOf } from './soil';
 import { type Slow, part, until } from '../slow';
 import { flowOf } from './flow';
-import { type Grown, chance } from './grow';
+import { CHUNK, type Grown, chance } from './grow';
+import { Has } from './dusk/ground';
 import { hallCell } from './hall';
 import { lookOf, shineOf } from './rock';
 import { perils, stirring } from './peril';
+import { PATCH } from './rank';
 import { KEEP_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
@@ -112,7 +115,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 47;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);
@@ -288,8 +291,25 @@ void main() {
 export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
 /** Those that are in the rock. */
 export const ROCKS = [3, 5] as const;
+/** By patch what it has (`Has`); rock is what one goes into, or a chasm (marked round about itself, rift.ts). A shore is not the room's square (`landAt`): some of the water may be in the room beside. */
+export function wildPatches(w: number, h: number, of: (cell: number) => Has): Uint8Array {
+  const [cols, rows] = [w, h].map((n) => Math.ceil(n / CHUNK) * (CHUNK / PATCH)) as [number, number];
+  // (Past the map's end the ground is as its last room.)
+  const wild = Uint8Array.from({ length: cols * rows }, (_, i) => (((i % cols) + 1) * PATCH > w || (Math.floor(i / cols) + 1) * PATCH > h ? Has.ALL : Has.NOTHING));
+  for (let c = 0; c < w * h; c++) {
+    const has = of(c);
+    if (!has) continue;
+    const [x, y, r] = [c % w, Math.floor(c / w), has === Has.WATER ? 1 : 0];
+    for (const v of [Math.max(0, y - r), Math.min(h - 1, y + r)]) for (const u of [Math.max(0, x - r), Math.min(w - 1, x + r)]) {
+      const p = Math.floor(v / PATCH) * cols + Math.floor(u / PATCH);
+      wild[p] = Math.max(wild[p]!, has);
+    }
+  }
+  return wild;
+}
+
 /** What of each cell the shaders look up, as numbers. */
-export interface Cells { cells: Uint8Array; sides: Uint8Array; wide: Uint8Array; flow: Uint8Array; soil: Uint8Array[]; waters: Uint8Array }
+export interface Cells { cells: Uint8Array; sides: Uint8Array; wide: Uint8Array; flow: Uint8Array; soil: Uint8Array[]; waters: Uint8Array; wild: Uint8Array }
 export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
   const n = o.w * o.h;
   const { map } = o;
@@ -347,6 +367,7 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
     }
   }
+  markRifts(o, sides);
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);
@@ -358,16 +379,18 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
     wide[c * 2] = far[c]!;
     wide[c * 2 + 1] = deep[c]!;
   }
-  return { cells, sides, wide, flow: fl, soil: sheets, waters };
+  yield;
+  const wild = wildPatches(o.w, o.h, (c) => ((ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) || sides[c * 4]! & RIFT_BIT ? Has.ALL : isWet(cells[c * 4]!) ? Has.WATER : Has.NOTHING));
+  return { cells, sides, wide, flow: fl, soil: sheets, waters, wild };
 }
-function* cellTextures(gl: GL, o: World, of: Cells): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
+function* cellTextures(gl: GL, o: World, of: Cells): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array; wild: Uint8Array }> {
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   const four = { ...size, inner: gl.RGBA8, format: gl.RGBA };
   const one = { cells: texture(gl, { ...four, data: of.cells, filter: gl.NEAREST }), sides: texture(gl, { ...four, data: of.sides, filter: gl.NEAREST }) };
   yield;
   const soil = of.soil.map((data) => texture(gl, { ...four, data }));
   yield;
-  return { ...one, soil, waters: of.waters, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: of.wide }), flow: texture(gl, { ...four, data: of.flow }) };
+  return { ...one, soil, waters: of.waters, wild: of.wild, far: texture(gl, { ...size, inner: gl.RG8, format: gl.RG, data: of.wide }), flow: texture(gl, { ...four, data: of.flow }) };
 }
 
 /** What paints the ground: its heights, then its colours. */
@@ -381,6 +404,8 @@ export class Baked {
   flow!: WebGLTexture;
   /** By cell: 1: water that runs, 2: that stands. */
   waters!: Uint8Array;
+  /** By patch (rank.ts): what it has (`Has`). */
+  wild!: Uint8Array;
   /** What the ground is like (soil.ts): only while it is painted. */
   private soil: WebGLTexture[] = [];
   ground!: WebGLTexture;

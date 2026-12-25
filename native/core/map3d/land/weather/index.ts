@@ -101,6 +101,10 @@ export class LandWeather {
   lay(p: Program): Program {
     return p.set('uVeilAt', ...(this.laid?.at ?? ([0, 0] as const))).tex('uVeil', UNIT + 1, this.laid?.tex ?? null);
   }
+  /** Nothing of WEATHER_GLSL is to be seen on dry land. */
+  get none(): boolean {
+    return this.now.wet * this.light!.outside < 0.004 && this.now.lying < 0.004 && this.flash[3] < 0.003 && this.mist.thick < 0.005;
+  }
   /** How much snow lies, 0..1. */
   get lying(): number {
     return this.now.lying;

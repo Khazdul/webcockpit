@@ -82,6 +82,8 @@ pub fn parse(text: &str) -> Vec<Step> {
                 out.extend((0..2 * half).map(|i| Step::Wheel(if i < half { 3.0 } else { -3.0 })));
                 out.push(Step::Pace(0));
             }
+            // All that follows in one breath, the core still busy with the first (`off`: a step at a time again).
+            "burst" => out.push(Step::Pace(if rest == "off" { 0 } else { 100 })),
             "to" => out.push(Step::To(rest.into())),
             "wait" => out.push(Step::Wait(n[0] as u64)),
             "keys" => out.push(Step::Keys(rest == "on")),

@@ -76,6 +76,24 @@ export function next(o: World, r: number, d: number): number {
 }
 const wetRoom = (o: World, r: number): boolean => r >= 0 && isWet(o.map.terrain[r]!) && o.inside[r] !== CAVE;
 
+const CLEFT = /\b(chasm|ravine|gorge|canyon|fissure|gully|crevice|abyss|gulch)\b/i;
+/**
+ * A bridge over a cleft in the dry land, by its own words: which way it goes; `natural`: the rock itself is the bridge.
+ * (One up in the trees has no cleft under it.)
+ */
+export function cleftAt(o: World, r: number): { north: boolean; natural: boolean } | null {
+  const { map } = o;
+  if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE || isWet(map.terrain[r]!)) return null;
+  const name = map.names[r]!;
+  const natural = /\bnatural bridge\b/i.test(name);
+  if (!natural && !/drawbridge$/i.test(name) && (!BRIDGE.test(name) || NOT.test(name))) return null;
+  if (!CLEFT.test(map.descs[r]!) && !CLEFT.test(name)) return null;
+  if ([0, 1, 2, 3].some((d) => wetRoom(o, next(o, r, d)))) return null;
+  const goes = (d: number): number => ((o.side[r * 4 + d]! & 7) === SIDE.WALL ? 0 : next(o, r, d) < 0 ? 1 : 2);
+  const [y, x] = [goes(0) + goes(1), goes(2) + goes(3)];
+  return x === y ? null : { north: y > x, natural };
+}
+
 /**
  * Is that room a bridge: a way from land to land with water beside. `joins`: it lies between two that are, so that water on
  * one side is enough when nothing leads out on the other.
@@ -85,6 +103,8 @@ export function bridgeAt(o: World, r: number, joins = false): Bridge | null {
   if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE) return null;
   const name = map.names[r]!;
   const named = BRIDGE.test(name) && !NOT.test(name);
+  const cleft = cleftAt(o, r);
+  if (cleft) return cleft.natural ? null : { north: cleft.north, style: styleOf(name, map.descs[r]!.replace(/\s+/g, ' '), folkAt(o, r), WOOD.test(name)), part: 'alone', worn: /ruin|crumbl|decay/i.test(name), ...line(o, r, cleft.north, SPAN, SPAN) };
   if (!named && (map.terrain[r] !== T.ROAD || /\bford\b/i.test(name))) return null;
   const land = (d: number): boolean => {
     const to = next(o, r, d);

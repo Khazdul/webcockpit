@@ -209,7 +209,7 @@ void main() {
     c += a * vec3(2.1, 1.02, 0.36) * min(warm, 1.2) * dusk;
   }
   c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel * smoothstep(20.0, 48.0, uHere.z)); // (under half a dot wide it would flicker)
-  if (uSky.x > 0.01 && n.z > 0.9 && !water) c = wetted(c, vP, out_ * mix(0.12, 0.08 + 0.36 * pool(vP.xy), plain()), shade);
+  if (uSky.x > 0.01 && n.z > 0.9 && !water && out_ > 0.0) c = wetted(c, vP, out_ * mix(0.12, 0.08 + 0.36 * pool(vP.xy), plain()), shade);
   if (water && n.z > 0.9) {
     // Water: a little of the sky in it.
     vec2 w = vP.xy * 5.0;

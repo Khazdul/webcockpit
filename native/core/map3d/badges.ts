@@ -442,3 +442,21 @@ function ribbon(pts: readonly P[], w: number): P[] {
   });
   return [...side(1), ...side(-1).reverse()];
 }
+
+const css = (c: Rgb): string => `rgb(${c.map((x) => Math.round(255 * Math.sqrt(Math.min(1, x)))).join()})`;
+const flat = (c: Rgb): string => `rgb(${c.map((x) => Math.round(255 * x)).join()})`;
+/** The same sign as SVG in a square of 100: for the lists beside the map. */
+export function badgeSvg(flag: Flag): string {
+  const b = BADGES[flag];
+  const [disc, paint, accent] = [css(discOf(b)), flat(paintOf(b)), flat(b.accent ?? discOf(b))];
+  // (On the disc the shape has two thirds of its width; up is up.)
+  const at = ([x, y]: P): string => `${(50 + (x - 0.5) * 66).toFixed(1)} ${(50 - (y - 0.5) * 66).toFixed(1)}`;
+  const area = (pts: readonly P[], c: string): string => `<path d="M${pts.map(at).join('L')}z" fill="${c}"/>`;
+  const stroke = (pts: readonly P[], w: number, c: string, cap: string): string => `<path d="M${pts.map(at).join('L')}" fill="none" stroke="${c}" stroke-width="${(w * 66).toFixed(1)}" stroke-linecap="${cap}" stroke-linejoin="round"/>`;
+  let out = `<circle cx="50" cy="50" r="47" fill="${disc}" stroke="${flat(CREAM)}" stroke-width="5"/>`;
+  SHAPES[b.shape]({
+    form: (p) => void (out += area(p, paint)), soft: (p) => void (out += area(soft(p), paint)), mark: (p) => void (out += area(p, accent)), cut: (p) => void (out += area(p, disc)),
+    line: (p, w) => void (out += stroke(p, w, paint, 'round')), groove: (p, w) => void (out += stroke(p, w, disc, 'butt')),
+  });
+  return out;
+}

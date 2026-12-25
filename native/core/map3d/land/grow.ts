@@ -5,6 +5,8 @@
 // The rule of the map comes first: a room's middle and its ways out stay
 // open, and what hides nothing stands at its corners and closed sides.
 
+import { RIFT, rifts } from './rift';
+import { heightAt, terrainOf } from '../world';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../src/map/model';
 import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
@@ -230,7 +232,11 @@ export class Grown {
     return this.o.earth[r] === MOUND && !this.ferries.has(r);
   }
   /** What the river goes on under: a bridge, a ferry, a pier. */
-  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r) || this.ship.has(r);
+  readonly over = (r: number): boolean => (this.bridges.has(r) && !this.gone(r)) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r) || this.ship.has(r);
+  /** No ground there, or a cleft (rift.ts): nothing grows. */
+  gone(r: number): boolean {
+    return r >= 0 && rifts(this.o)[r]! > 0;
+  }
   /** A house, or such a hole. */
   home(r: number): boolean {
     return !this.ferries.has(r) && !this.plunges.has(r) && !this.ship.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
@@ -263,6 +269,7 @@ export class Grown {
     const [x, y] = [o.x0 + i, o.y0 + j];
     if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
+    if (this.gone(r)) return this.brink(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
@@ -271,6 +278,25 @@ export class Grown {
     if (r >= 0) this.fences(r, x, y);
   }
 
+  /** Boulders along the edge of a drop, where it goes on as land: larger and more of them on the side that is higher. */
+  private brink(r: number, x: number, y: number): void {
+    const { o } = this;
+    if (rifts(o)[r] !== RIFT.DROP) return;
+    const mid = heightAt(o, x + 0.5, y + 0.5);
+    for (let d = 0; d < 4; d++) {
+      const to = beside(o, r, d);
+      if (this.gone(to) || (to >= 0 && (o.side[r * 4 + d]! & 7) === SIDE.OPEN && terrainOf(o, to) === T.ROAD)) continue;
+      const up = Math.max(0, Math.min(1, (heightAt(o, x + 0.5 + DX[d]! * 0.6, y + 0.5 + DY[d]! * 0.6) - mid) * 3));
+      const n = 2 + Math.round(3 * up + 1.4 * chance(x, y, 300 + d));
+      for (let k = 0; k < n; k++) {
+        const v = chance(x, y, 310 + d * 8 + k);
+        const along = (k + 0.2 + 0.6 * chance(x, y, 350 + d * 8 + k)) / n - 0.5;
+        const out = 0.52 + 0.1 * chance(x, y, 390 + d * 8 + k) - 0.16 * Math.max(0, Math.abs(along) - 0.25);
+        const s = (0.06 + 0.12 * v * v) * (1 + 0.9 * up);
+        this.add('rock', x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along), v * 6.28, s * 1.25, s, s * (1 + 0.8 * up), TONE.rock + v * 0.99);
+      }
+    }
+  }
   /** A boat at the shore, or two. */
   private afloat(r: number, x: number, y: number): void {
     const d = boatAt(this.o, r);
@@ -537,10 +563,10 @@ export class Grown {
       const to = beside(o, r, d);
       const s = o.side[r * 4 + d]!;
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
-      if (this.over(r) || this.over(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
+      if (this.over(r) || this.over(to) || this.gone(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
       if ((s & 7) === SIDE.DOOR || (s & 7) === SIDE.HIDDEN || (to >= 0 && ((back & 7) === SIDE.DOOR || (back & 7) === SIDE.HIDDEN))) continue;
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
-      const [a, b] = [o.map.terrain[r]!, o.map.terrain[to]!];
+      const [a, b] = [terrainOf(o, r), terrainOf(o, to)];
       if (isWet(a) || isWet(b)) {
         // Stones in the stream.
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'rock', 0.07 + 0.05 * chance(x, y, k + d * 9), TONE.rock);

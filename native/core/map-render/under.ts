@@ -57,7 +57,7 @@ export class Under {
   private grid: Grid | null = null;
   private floor = NaN;
 
-  /** Another place (settled: core/place-settle.ts). `lamp`: one burns. */
+  /** Another place, at once (core/weather.ts `under`). `lamp`: one burns. */
   set(kind: PlaceKind, lamp: number, now: number): void {
     const cave = kind === 'cave' ? 1 : 0;
     const how = cave || kind === 'building' ? 1 : 0;
@@ -80,7 +80,7 @@ export class Under {
     this.last = now;
     const { to } = this;
     const step = (v: number, t: number, s: number): number => (v < t ? Math.min(t, v + dt / s) : Math.max(t, v - dt / s));
-    [this.how, this.cave, this.lamp] = [step(this.how, to.how, to.how ? 2.4 : 1.4), step(this.cave, to.cave, 1.2), step(this.lamp, to.lamp, 0.8)];
+    [this.how, this.cave, this.lamp] = [step(this.how, to.how, 0.3), step(this.cave, to.cave, 0.3), step(this.lamp, to.lamp, 0.3)];
     if (this.how <= 0) return false;
     this.make(gl);
     const { p, vao, tex } = this.made!;

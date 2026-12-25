@@ -2,17 +2,25 @@
 // light, earth with stones in it, the shade round what stands on it and the
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
+import { RIFT_GLSL } from '../rift';
 import { ROCKS } from '../bake';
 import { DUSK_GLSL } from './glsl';
 import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { PERIL_GLSL, PERIL } from '../peril';
+import { fair } from '../weather/glsl';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
-export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
+/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; anything. */
+export const enum Has { NOTHING, WATER, ALL }
+/**
+ * A program a kind of patch (`has`; all but ALL: in fair weather only). With nothing to go into and no water it is small enough for the
+ * card to work out sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
+ */
+export const groundFs = (glsl: Glsl, far = false, has = Has.ALL): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -26,10 +34,11 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
-${glsl.WEATHER}
+${has < Has.ALL ? fair(glsl.WEATHER) : glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
+${far ? '' : RIFT_GLSL}
 ${glsl.LINES}
 ${DUG_AT_GLSL}
 ${GUST_GLSL}
@@ -63,6 +72,8 @@ bool flagged(vec2 uv) {
   return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
 }
 
+const bool WILD = ${has === Has.ALL}; // rock, chasms
+const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
@@ -76,18 +87,17 @@ void main() {
   vec4 t = texture(uTouch, uv);
   float lamps = lamplight(t, uv);
   // How far the rock is open here: only one's own cave is.
-  float dug = k.b == 3 || k.b == 5 ? dugAt(uGrid.xy + vec2(ci)) : uCave;
+  float dug = WILD && (k.b == 3 || k.b == 5) ? dugAt(uGrid.xy + vec2(ci)) : uCave;
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
-  bool earth = k.b == 5;
-  if (k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
+  if (WILD && k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
-  if (k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
+  if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
-  float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
+  float water = WATER ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
@@ -169,7 +179,7 @@ void main() {
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
-  if (k.b == 3 && dug < 0.99) {
+  if (WILD && k.b == 3 && dug < 0.99) {
     // Seen from under the sky: low rock, a dark mouth in each room.
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = 0.22 * odd.x * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
@@ -189,13 +199,14 @@ void main() {
       hole = max(hole, 0.99 * smoothstep(0.36, 0.18, r));
     }
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
-    // Of the land's own colour; where that is green a little moss has crept over it.
+    // Of the land's own rock (rock.ts); where that is green a little moss has crept over it.
     vec3 round_ = textureLod(uPaint, uv, 4.0).rgb;
     float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
     vec3 land = round_ * round_;
     float verdant = smoothstep(0.0, 0.22, (land.g - max(land.r, land.b)) / (land.g + 1e-3));
-    r = r * 0.66 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
+    vec3 stone_ = ROCK[min(k.g >> 3, ROCK.length() - 1)];
+    r = r * 0.66 * mix(vec3(1.0), stone_ / dot(stone_, vec3(0.3, 0.59, 0.11)), 0.7) * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.2);
     r *= 0.72 + 0.56 * smoothstep(0.30, 0.70, d3.b * 0.5 + d2.a * 0.5); // (its lumps and cracks)
     r = mix(r, turf, 0.42 * verdant * smoothstep(0.50, 0.66, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
     vec4 crag = mix(d3, d2, 0.4);
@@ -206,7 +217,7 @@ void main() {
     low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(1.22, 1.02, 0.76), 0.9 * uNow.x);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
-  if (k.b == 3) {
+  if (WILD && k.b == 3) {
     // In the rock: no sun comes; a cold gleam from above, and the light of what burns or glows there (rock.ts, live.ts).
     vec2 f = fract(at) - 0.5;
     int look = min(k.g >> 3, ROCK.length() - 1);
@@ -250,7 +261,10 @@ void main() {
     float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
     if (is == ${PERIL.LAVA}) l += vec3(3.6, 0.88, 0.14) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
-    col = mix(low, a * (l + glow + lantern(vP, n)), dug);
+    // (A torch adds little where one's own lantern shines: no floor is burnt out.)
+    vec3 mine = lantern(vP, n);
+    if (k.a < 64) glow /= 1.0 + 0.7 * mine.r;
+    col = mix(low, a * (l + glow) + byLantern(a) * mine, dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
@@ -303,7 +317,15 @@ void main() {
       col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
-    // The light of the windows on the street.
+${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
+    if (WILD && riftNear(ci) && water < 0.5) {
+      float g_ = rift(at, 0.0);
+      if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
+      vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.9 * smoothstep(0.20, 0.42, g_ + (d3.a - 0.5) * 0.24));
+      if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), vP), smoothstep(0.49, 0.53, g_));
+    }
+`}    // The light of the windows on the street.
     if (lamps > 0.0) col += (a + 0.015) * WARM * (lamps * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
     // Wet earth along the water.
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;
