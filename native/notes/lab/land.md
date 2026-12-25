@@ -110,3 +110,16 @@ start, half a second to come and go. To see it: Bree by day and at night, the wo
 Not tried: on battery, on a real screen with the owner's own hand, the map in a window of its own.
 
 Next: smoke and birds on the parchment, drawn.
+
+## Each land its own ground (list, 1)
+
+`land/soil.ts`: the atlas's `ground` and `rock` of a land, four sheets of a cell each, blurred over some three rooms, read
+only while the ground is painted (`dusk/paint.ts`): a frame costs nothing for it. Flowers go by the land too (`uFlow`'s alpha).
+- Grey means "no rooms here" since the greyed land, so no land may be grey: Dol Guldur is brown and violet with sick yellow
+  grass, Isengard warm gravel with worn green, bare rock has lichen and rust in it.
+- Roads: on pale ground paler still with a dark verge, on sand and snow trodden dark.
+- `node native/tools/map3d/lands.mjs <folder>` measures both over all lands, day, night and fog (CIE Lab, 2 is just seen), and
+  ends with 1 under the floors in it, which were set just under what there was when the look was right. Least by day: from the grey 14.0
+  (the rock at Moria; Dol Guldur 17.0, was 12.0; Mirkwood 16.5, was 10.7), of a road 17.7 (Moria). It does not see lands with fewer than
+  three open rooms, nor woods, which their trees tell.
+- Pictures: land/57 (eight lands), land/58 (all, before and after).

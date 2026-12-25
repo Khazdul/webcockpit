@@ -8,7 +8,10 @@ import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
 import { assetResolver } from '../../../src/map/assets';
 import { overlayFor } from '../../../src/map/tilesets';
-import { NOON } from '../../core/map3d/light';
+import { NOON, lightOf } from '../../core/map3d/light';
+import { LANDS } from '../../core/map3d/atlas-lands';
+import { setGrey } from '../../core/map3d/land/grey';
+import { OUTSIDE, worldOf } from '../../core/map3d/world';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
@@ -38,7 +41,7 @@ const drawing: Drawing = (svg, w, h) => {
     const a = (n: string) => t.getAttribute(n) ?? '';
     pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
     pad.letterSpacing = `${a('letter-spacing') || 0}px`;
-    pad.textAlign = 'center';
+    pad.textAlign = a('text-anchor') === 'start' ? 'left' : 'center';
     pad.lineJoin = 'round';
     if (a('fill') === 'none') {
       pad.strokeStyle = a('stroke');
@@ -279,7 +282,77 @@ function contrast(view: Parameters<StyledRenderer['render']>[0]): Record<string,
   return Object.fromEntries(Object.entries(by).filter(([, e]) => e.d.length > 30).map(([k, { d, l }]) => [k, `${mid(d, 0.5)} (${mid(d, 0.1)} to ${mid(d, 0.9)}) on ${mid(l, 0.5)}, ${d.length}`]));
 }
 
+type Rgb = [number, number, number];
+/** CIE Lab of a colour of the screen, 0..255. */
+function lab(c: Rgb): Rgb {
+  const [r8, g8, b8] = c.map((v) => (v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as Rgb;
+  const f = (v: number): number => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  const [x, y, z] = [f((0.4124 * r8 + 0.3576 * g8 + 0.1805 * b8) / 0.9505), f(0.2126 * r8 + 0.7152 * g8 + 0.0722 * b8), f((0.0193 * r8 + 0.1192 * g8 + 0.9505 * b8) / 1.089)];
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const between = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const middle = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1]!;
+const middles = (v: Rgb[]): Rgb => [0, 1, 2].map((k) => middle(v.map((c) => c[k]!))) as Rgb;
+
 Object.assign(window, {
+  /**
+   * Land by land, where most of its open rooms lie together, and then most of its road (tools/map3d/lands.mjs): how far in colour its
+   * ground is from its own greyed self, and the road from the ground beside it (CIE Lab; 2 is just seen).
+   */
+  lands(sky: Partial<typeof NOON>): { land: string; rooms: number; grey: number; light: number; roads: number; road: number }[] {
+    const o = worldOf(map);
+    const { land } = o.atlas;
+    const now = { ...NOON, ...sky };
+    const u: Record<string, number[]> = {};
+    setGrey({ set(name: string, ...v: number[]) { return (u[name] = v), this; } } as unknown as Parameters<typeof setGrey>[0], 1, lightOf(now), 0);
+    const [tint, by] = [u.uGreyTint!, u.uGreyGround!];
+    const dulled = (c: Rgb): Rgb => {
+      const l = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+      return c.map((v, k) => v + (255 * tint[k]! * (by[0]! + l * (by[1]! + l * by[2]!)) - v) * 0.93) as Rgb;
+    };
+    Object.assign((r as unknown as { on: { overlay: Record<string, unknown> } }).on.overlay, { ground: () => {}, top: () => false });
+    r.setSky(now);
+    r.setScene(EMPTY_SCENE);
+    r.setGrid(false);
+    const b = new Uint8Array(canvas.width * canvas.height * 4);
+    const dot = (x: number, y: number): Rgb | null => {
+      const p = r.cam.project(x, y, r.cam.lift * r.cam.ground(x, y));
+      if (!p) return null;
+      const [px, py] = [Math.round((p.x / r.cam.w) * canvas.width), Math.round((1 - p.y / r.cam.h) * canvas.height)];
+      if (px < 9 || py < 9 || px > canvas.width - 9 || py > canvas.height - 9) return null;
+      const sum: Rgb = [0, 0, 0];
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = 0; k < 3; k++) sum[k]! += b[((py + j) * canvas.width + px + i) * 4 + k]! / 9;
+      return sum;
+    };
+    /** The rooms of `all` that lie about where most of them are, drawn. */
+    const seen = (all: number[]): number[] => {
+      let [best, at] = [0, all[0]!];
+      const near = (q: number) => (i: number) => Math.abs(map.x[i]! - map.x[q]!) <= 6 && Math.abs(map.y[i]! - map.y[q]!) <= 4;
+      for (const q of all) { const n = all.filter(near(q)).length; if (n > best) [best, at] = [n, q]; }
+      const view = { x: map.x[at]! + 0.5, y: map.y[at]! + 0.5, zoom: 64 / pxPerRoom(1, 0), layer: 0 };
+      for (let i = 0; i < 3 || !r.settled; i++) r.render(view);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      return all.filter(near(at));
+    };
+    const out = LANDS.map(({ id }, l) => {
+      const mine = [...o.room].filter((q) => q >= 0 && land[q] === l && o.atlas.blend[q]! < 0.3 && o.inside[q] === OUTSIDE);
+      const open = mine.filter((q) => [3, 5, 6, 12].includes(map.terrain[q]!)); // (In a wood the trees tell it.)
+      const roads = mine.filter((q) => map.terrain[q] === 11);
+      const colours: Rgb[] = [];
+      for (const q of open.length > 2 ? seen(open) : []) for (const [i, j] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]] as const) { const c = dot(map.x[q]! + i, map.y[q]! + j); if (c) colours.push(c); }
+      const told: number[] = [];
+      for (const q of roads.length > 2 ? seen(roads) : []) {
+        const [x, y] = [map.x[q]!, map.y[q]!];
+        const road = [dot(x + 0.5, y + 0.5), dot(x + 0.47, y + 0.53), dot(x + 0.53, y + 0.47)].filter((c) => c !== null);
+        const by = [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].map(([i, j]) => dot(x + i!, y + j!)).filter((c) => c !== null);
+        if (road.length === 3 && by.length === 4) told.push(between(lab(middles(road)), lab(middles(by))));
+      }
+      const own = colours.length ? middles(colours) : null;
+      return { land: id, rooms: colours.length >> 2, grey: own ? between(lab(own), lab(dulled(own))) : NaN, light: own ? lab(own)[0] : NaN, roads: told.length, road: told.length ? middle(told) : NaN };
+    });
+    r.setGrid(true);
+    return out;
+  },
   gpu: () => {
     const e = gl.getExtension('WEBGL_debug_renderer_info');
     return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?';

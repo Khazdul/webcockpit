@@ -151,7 +151,7 @@ export const FURNISH: Readonly<Record<Use, readonly (readonly [Inner, 'w' | 'c' 
 /** What a people has in its place; null: nothing. */
 const OTHERS: Partial<Record<number, Partial<Record<Inner, Inner | null>>>> = {
   [FOLK.ELF]: { barrels: 'plant', hay: 'plant', sacks: 'plant', antlers: 'herbs', brazier: 'lantern', chest: 'lantern', pillar: 'pillar' },
-  [FOLK.DWARF]: { round: 'slab', plant: 'brazier', chair: 'slab', bow: 'arms' },
+  [FOLK.DWARF]: { round: 'slab', plant: 'brazier', chair: 'slab', bow: 'arms', chest: 'hoard' },
   [FOLK.NORTH]: { hearth: 'longfire', rug: 'hide', plant: 'barrels' },
   [FOLK.ORC]: { hearth: 'spit', books: 'chains', rug: 'hide', chair: 'bones', counter: 'barrels', bed: 'pallet', plant: 'bones', chest: 'bones', dresser: null, altar: 'cauldron', banner: 'bones', desk: 'maps', loaves: 'spit', kegs: 'spit', letters: null, round: 'bones', cages: 'chains', antlers: 'bones' },
   [FOLK.RUIN]: { rug: null, books: null, chair: null, hearth: null, dresser: null, loaves: null, desk: null, banner: null, lantern: null, cages: null, bolts: null, letters: null, herbs: null, orrery: null, cauldron: null, basin: null, brazier: null, longfire: null, hide: null, maps: null, dummy: null, hoard: 'chest', armour: null, kegs: 'barrels', forge: null },
@@ -160,7 +160,7 @@ const OTHERS: Partial<Record<number, Partial<Record<Inner, Inner | null>>>> = {
 export function instead(what: Inner, folk: number, had: ReadonlySet<Inner> = new Set()): Inner | null {
   const it = OTHERS[folk]?.[what];
   const now = it === undefined ? what : it;
-  // (What one people has for several things it has once.)
-  if (now && it !== undefined && had.has(now) && now !== what) return folk === FOLK.ELF ? 'plant' : folk === FOLK.RUIN || folk === FOLK.ORC ? null : what;
+  // (What one people has for several things it has once; but each Orc has something to lie on.)
+  if (now && now !== 'pallet' && it !== undefined && had.has(now) && now !== what) return folk === FOLK.ELF ? 'plant' : folk === FOLK.RUIN || folk === FOLK.ORC ? null : what;
   return now;
 }

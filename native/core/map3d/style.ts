@@ -33,7 +33,7 @@ export interface Frame {
   h: number;
   /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
   grid: boolean;
-  /** Land without rooms is greyed, with a rim round the rooms (land/grey.ts). */
+  /** Land without rooms is greyed, with a rim round the rooms (land/grey.ts); on the parchment it is only sketched. */
   grey: boolean;
   /** Which connections to other rooms than those beside are drawn, and how much of each. */
   ties: TiesNow;
@@ -58,14 +58,20 @@ export interface Frame {
 /** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
 export interface Look {
   hands?: Partial<Record<HandName, Hand>>;
-  /** Where the ground is dark, and the letters for there. */
-  dark?: (x: number, y: number) => boolean;
+  /** Where the ground is dark, and the letters for there. A name goes from (x - dx, y - dy) to (x + dx, y + dy), rooms; `was`: it has the light letters. */
+  dark?: (x: number, y: number, dx: number, dy: number, floor: number, was: boolean) => boolean;
   pale?: Partial<Record<HandName, Hand>>;
+  /** What it is drawn on ends there (x0, y0, x1, y1): the great names move in rather than hang over its edge. */
+  within?: () => readonly [number, number, number, number] | null;
   /** What the hour's light makes of names, the way and the ring (they are multiplied by it); asked for in every frame. */
   tone?: () => readonly [number, number, number];
+  /** How much firmer the dark round the names is, for land that is white (0: as it is). */
+  firm?: () => number;
   /** The way: a dotted line of this colour; the ring one stands in. */
   path?: readonly [number, number, number];
   ring?: readonly [number, number, number];
+  /** The map's layers are washes of ink on it, not light. */
+  paper?: boolean;
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */

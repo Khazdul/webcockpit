@@ -7,7 +7,7 @@ import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
 import type { Slow } from '../../slow';
 import type { World } from '../../world';
-import { type Grown, KINDS } from '../grow';
+import { type Grown, KINDS, TREES } from '../grow';
 import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
@@ -197,7 +197,7 @@ export class Dusk {
   }
   /** What `grown` made of a kind, for the shade under it. */
   *shades(kind: (typeof KINDS)[number], data: Float32Array): Slow {
-    if (this.placing && ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock'].includes(kind)) yield* this.placing.shades(kind, data);
+    if (this.placing && (TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
   }
   *finish(o: World): Slow {
     yield* this.touch.make(o, this.placing!.out.spots.data);
