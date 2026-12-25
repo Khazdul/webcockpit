@@ -6,7 +6,8 @@ import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
 import { Camera } from '../core/map3d/camera';
 import { CHUNK, Grown, KINDS, TREES } from '../core/map3d/land/grow';
 import { woodShapes } from '../core/map3d/land/woods';
-import { Blocks, FAR, FULL, PLAIN, STEPS, Seen, joined, rankAt } from '../core/map3d/land/rank';
+import { Blocks, FAR, FULL, PLAIN, STEPS, Seen, joined, rankAt, shareAt } from '../core/map3d/land/rank';
+import { wildPatches } from '../core/map3d/land/bake';
 import { shapes } from '../core/map3d/land/shapes';
 import { stairLists, stairShapes } from '../core/map3d/land/stairs';
 import { whole } from '../core/map3d/slow';
@@ -76,13 +77,23 @@ describe('what a thing is drawn with', () => {
     const step = { ...Object.fromEntries(TREES.map((k) => [k, 'tree'])), web: 'web', bower: 'web', log: 'log', fern: 'fern', bush: 'small', rock: 'small', boat: 'small', ferry: 'small', door: 'small' } as Record<string, keyof typeof STEPS>;
     const [ways, way] = [stairLists(o, () => 0, () => false), stairShapes()];
     const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
-      const seen = blocks.seen(look(n));
+      const cam = look(n);
+      const seen = blocks.seen(cam);
       let t = 0;
-      KINDS.forEach((k, i) => seen.each(start[i]!, STEPS[step[k] ?? 'wall'], 1, (rank, _, m) => (t += (m * of[k][rank].length) / 21)));
+      KINDS.forEach((k, i) => seen.each(start[i]!, STEPS[step[k] ?? 'wall'], k in step && !/^(boat|ferry|door)$/.test(k) ? shareAt(cam.scale * cam.dpr) : 1, (rank, _, m) => (t += (m * of[k][rank].length) / 21)));
       for (const [k, l] of ways) seen.each(l.start, STEPS.inside, 1, (rank, _, m) => (t += (m * way[k][rank].length) / 21));
       return Math.round(t / 1000);
     });
 
     expect(Math.max(...most), most.join(' ')).toBeLessThan(1000);
+  });
+  it('knows which patches of the ground have no water and no rock', () => {
+    const is = (c: number): 'wet' | 'rock' | null => (c === 5 ? 'wet' : c === 20 * 40 + 13 ? 'rock' : null);
+    const wild = wildPatches(40, 30, is);
+    // (Twelve patches to a row: a block has a whole number of them. What is past the map's end is as its edge.)
+    expect(wild.length).toBe(12 * 8);
+    expect([0, 1, 2, 9, 10, 5 * 12 + 3, 5 * 12 + 2, 7 * 12].map((p) => wild[p])).toEqual([0, 1, 0, 0, 1, 1, 0, 1]);
+    // (A shore reaches into the room beside.)
+    expect(wildPatches(40, 30, (c) => (c === 4 ? 'wet' : null))[0]).toBe(1);
   });
 });
