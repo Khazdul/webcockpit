@@ -16,8 +16,9 @@ import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '..
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
+import { crossingsOf } from './crossing';
 import { SheetWeather, WEATHER_GLSL } from './weather';
-import { CELL, COLS, DRAWN, ROWS, WAYS_AT, draw as drawAll } from './pen';
+import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
 
 /** How much of the land's heights the sheet has, and how high its folds go (rooms). */
 const TASTE = { relief: 0.13, fold: 3.2 };
@@ -44,7 +45,7 @@ const PALE: Partial<Record<HandName, Hand>> = {
   land: pale('land', '#ecd3a2'), town: pale('town', '#f0a27a'), river: pale('river', '#a9cbd8'), note: pale('note', '#e6cc9c'),
   mob: pale('mob', '#f2936f'), door: pale('door', '#dcb67c'), hidden: pale('hidden', '#ff9468'),
 };
-const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], seal: true, signs: true, stairs: true };
+const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], paper: true, seal: true, signs: true, stairs: true };
 
 /** The sheet: its form and its paper, the same in all that lies or stands on it. */
 const SHEET_GLSL = /* glsl */ `
@@ -290,13 +291,13 @@ void main() {
 
   if (room) {
     uint sides = t.g, way = t.b & 15u;
-    uint inside = (t.r >> 5) & 3u;
+    uint inside = (t.r >> 5) & 3u, over = (t.a >> 4) & 7u;
     float thick = max(inside == 0u ? 0.022 : 0.034, u * (inside == 0u ? 0.55 : 0.8)) * press;
     vec4 d = vec4(1.0 - f.y, f.y, 1.0 - f.x, f.x); // N S E W
     for (int i = 0; i < 4; i++) {
       uint s = (sides >> (uint(i) * 2u)) & 3u;
       float a = (i < 2 ? f.x : f.y) - 0.5, e = d[i];
-      if (e > 0.2) continue;
+      if (e > 0.2 || (over > 0u && s == 1u)) continue;
       if (s == 1u) wall = max(wall, LINE(e, thick) * mix(inside == 0u ? 0.42 : 0.7, 1.0, near) * mid);
       else if (s == 2u) {
         wall = max(wall, LINE(e, thick) * step(0.2, abs(a)) * mid);
@@ -319,8 +320,8 @@ void main() {
       if ((way & 4u) != 0u) r = min(r, seg(m, vec2(0.6, 0.0)));
       if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
       if (way == 0u) r = length(m);
-      float two = smoothstep(11.0, 17.0, scale);
-      red = max(red, (1.0 - two) * smoothstep(2.8, 3.8, scale) * LINE(r, max(0.06, u * 0.75)));
+      float two = smoothstep(11.0, 17.0, scale) * float(over == 0u);
+      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(2.8, 3.8, scale) * LINE(r, max(0.06, u * 0.75)));
       // (A lighter and broken line, or the sides would be walls.)
       ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
       sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
@@ -359,6 +360,7 @@ void main() {
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
   float dry = smoothstep(0.02, 0.3, fld.b);
   vec2 two = scale > 60.0 && fld.r > 0.02 ? fine(p + hand * 1.6, q) : vec2(fld.r, texture(uField, (q - uGrid.xy) / uGrid.zw).r);
+  vec3 land = sheet * (1.0 + 0.05 * near);
   float wet = mix(two.x, two.y - 0.17, 0.72 * dry), gw = max(1e-5, length(vec2(dFdx(wet), dFdy(wet))) / uDpr);
   if (wet > 0.04) {
     float sd = (wet - 0.3) / gw, sd2 = (wet - 0.52) / gw;
@@ -370,6 +372,34 @@ void main() {
     float wy = q.y * 4.0 + 0.32 * sin(q.x * 7.0) + n2.r;
     float wave = LINE((fract(wy) - 0.5) / 4.0, max(0.01, u * 0.4)) * step(0.62, texture(uNoise, vec2(q.x * 0.05, floor(wy) * 0.137)).r + 0.12) * smoothstep(0.42, 0.55, wet) * near * 0.6;
     ink = max(ink * (1.0 - 0.7 * in1), max(shore, max(inner, wave)));
+  }
+  if (room && t.a > 15u && !below) {
+    // What crosses the water: along x, across y.
+    uint over = (t.a >> 4) & 7u;
+    vec2 m = (t.a & 128u) != 0u ? f.yx - 0.5 : f - 0.5;
+    float there = smoothstep(9.0, 14.0, scale), e = 9.0, more = 0.0;
+    if (over < 3u) {
+      // A bridge, wider at its ends; planks across, or a double edge of stone.
+      e = abs(m.y) - 0.17 - 0.9 * m.x * m.x * m.x * m.x;
+      float s = m.x * (over == 1u ? 11.0 : 5.0) + 0.12 * n3.r;
+      more = over == 1u ? 0.6 * LINE((fract(s) - 0.5) / 11.0, max(0.006, u * 0.35)) : max(0.75 * LINE(e + 0.055, max(0.008, u * 0.4)), 0.4 * LINE((fract(s + step(0.0, m.y) * 0.5) - 0.5) / 5.0, max(0.006, u * 0.35)));
+      // Its shadow on the water.
+      sheet *= 1.0 - 0.3 * there * smoothstep(0.1, 0.0, e) * step(0.0, e) * step(m.y, 0.0);
+    } else if (over == 3u) {
+      // A ford: stones to step on, in two rows.
+      float s = m.x * 5.0 + 0.5 * step(0.0, m.y), k = floor(s);
+      vec2 at = fract(vec2(k * 0.618, k * 0.377 + step(0.0, m.y) * 0.43)) - 0.5;
+      e = length(vec2((fract(s) - 0.5 - at.x * 0.3) / 5.0, (abs(m.y) - 0.085 - at.y * 0.05) * 1.25)) - 0.052 - 0.02 * at.y;
+    } else {
+      // The ferry: a flat boat on its rope.
+      vec2 b = abs(m) - vec2(0.27 - 1.4 * m.y * m.y, 0.17);
+      e = max(b.x, b.y);
+      more = 0.55 * LINE((fract(m.x * 9.0) - 0.5) / 9.0, max(0.006, u * 0.35));
+      ink = max(ink, there * step(0.0, e) * 0.7 * LINE(m.y, max(0.008, u * 0.4)));
+    }
+    float on = there * (1.0 - smoothstep(-aa, aa, e));
+    sheet = mix(sheet, uSky.y > 0.0 ? mix(land, vec3(0.8, 0.79, 0.76), 0.6 * uSky.y) : land, on);
+    ink = max(ink * (1.0 - on), there * max(more * on, LINE(e, max(over == 1u ? 0.013 : 0.02, u * 0.6)) * press));
   }
   ink = max(ink, wall);
 
@@ -427,12 +457,13 @@ uniform mat4 uView;
 uniform vec4 uRight, uUp;                   // the picture's directions; how far it has risen
 uniform vec4 uClock;                        // since it was unrolled, size of what is seen (rooms), x, y of its middle
 uniform float uDim;                         // how light the sheet is
+uniform float uGrey;                        // land that is no room is only sketched
 uniform float uMuch;                        // one scale's drawings dry as the next one's are drawn
 ${SHEET_GLSL}
 ${UNSEEN_GLSL}
 ${HERE_GLSL}
 out vec4 vUv;
-out vec2 vInk;                              // how strong the ink, how light it is there
+out vec3 vInk;                              // how strong the ink, how light it is there, no room is there
 out vec3 vP;
 void main() {
   // Each rises a little after the one before.
@@ -440,11 +471,12 @@ void main() {
   float up = clamp(uUp.w * 1.35 - 0.35 * late, 0.0, 1.0) * clamp(uClock.x * 2.2 - distance(aMark.xy, uClock.zw) / uClock.y * 1.4 - late * 0.3, 0.0, 1.0);
   // (Half known, or far from any room, it is paler; the body stays whole, or what is behind would shine through.)
   float known = drawn(aMark.xy, late);
-  vInk = vec2(aMore.y * known, mix(uDim, 1.0, here(floor(aMark.xy))));
+  float beyond = step(1.5, abs(aMore.x)) * uGrey;
+  vInk = vec3(aMore.y * known * (1.0 - 0.3 * beyond), mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
   up = up * (2.0 - up);
   float size = aMark.z;
   vec2 cellAt = vec2(mod(aMark.w, ${COLS}.0), floor(aMark.w / ${COLS}.0));
-  vec2 uv = vec2(aCorner.x * aMore.x * 0.5 + 0.5, 1.0 - aCorner.y);
+  vec2 uv = vec2(aCorner.x * sign(aMore.x) * 0.5 + 0.5, 1.0 - aCorner.y);
   vUv = vec4((cellAt + mix(vec2(0.012), vec2(0.988), uv)) / vec2(${COLS}.0, ${ROWS}.0), aCorner.y, uMuch * smoothstep(0.0, 0.25, up) * smoothstep(0.0, 0.3, known));
   vec3 base = vec3(aMark.xy, sheetAt(aMark.xy));
 `;
@@ -457,7 +489,7 @@ uniform sampler2D uAtlas;
 uniform float uDpr;
 ${PAPER_GLSL}
 in vec4 vUv;
-in vec2 vInk;
+in vec3 vInk;
 in vec3 vP;
 out vec4 o;
 void main() {
@@ -482,7 +514,7 @@ void main() {
   }
   float haze = veil(gl_FragCoord.xy);
   k = veiled(k, haze);
-  k = mix(k, black(vec3(0.13, 0.075, 0.05)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
+  k = mix(k, black(mix(vec3(0.13, 0.075, 0.05), vec3(0.36, 0.23, 0.14), vInk.z)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
   k *= vInk.y;
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   k = warm(k, veiled(lamp(gl_FragCoord.xy), haze));
@@ -498,7 +530,7 @@ void main() {
 precision highp float;
 uniform sampler2D uAtlas;
 in vec4 vUv;
-in vec2 vInk;
+in vec3 vInk;
 in vec3 vP;
 out vec4 o;
 void main() {
@@ -553,7 +585,7 @@ void main() {
   float from = mix(aSign.w, min(aSign.w, 20.0), over);
   float seen = smoothstep(from * 0.94, from * 1.04, scale) * drawn(aSign.xy, 0.5);
   // (The ways up and down are smaller: they stand in most rooms of a tower, and say one thing.)
-  float px = (aSign.z >= ${WAYS_AT}.0 ? clamp(scale * 0.31, 11.0, 34.0) : clamp(scale * 0.4, 17.0, 38.0)) * (1.0 + 0.18 * over);
+  float px = (aSign.z >= ${WAYS_AT}.0 ? clamp(scale * 0.31, 11.0, 34.0) : aSign.z == ${SIGN_AT.claws}.0 ? clamp(scale * 0.36, 11.0, 38.0) : clamp(scale * 0.4, 17.0, 38.0)) * (1.0 + 0.18 * over);
   vUv = vec3((vec2(mod(aSign.z, ${COLS}.0), floor(aSign.z / ${COLS}.0)) + mix(vec2(0.012), vec2(0.988), vec2(aCorner.x * 0.5 + 0.5, 1.0 - aCorner.y))) / vec2(${COLS}.0, ${ROWS}.0), seen);
   vMore = aMore;
   vLit = mix(uDim, 1.0, max(aMore.y, here(floor(aSign.xy))));
@@ -690,11 +722,13 @@ void main() {
     }
     this.corner = cornerTexture(gl, o);
     yield;
-    for (const z of [...o.map.layers.keys()].sort((p, q) => Math.abs(p) - Math.abs(q))) yield* this.floor(o, z);
-    if (!this.floors.has(0)) yield* this.floor(o, 0);
+    const over = yield* crossingsOf(o);
+    yield;
+    for (const z of [...o.map.layers.keys()].sort((p, q) => Math.abs(p) - Math.abs(q))) yield* this.floor(o, z, over);
+    if (!this.floors.has(0)) yield* this.floor(o, 0, over);
     this.connections.make(o);
     yield;
-    this.marks = yield* strew(o, this.floors.get(0)!.rock);
+    this.marks = yield* strew(o, this.floors.get(0)!.rock, over);
     this.spots = yield* empties(o, 22);
     yield;
     yield;
@@ -707,7 +741,7 @@ void main() {
     }
   }
   /** A floor's plan, its inks and its signs. */
-  private *floor(o: World, z: number): Generator<void> {
+  private *floor(o: World, z: number, over: ReadonlyMap<number, number>): Generator<void> {
     const { gl } = this;
     const { map } = o;
     const size = o.w * o.h;
@@ -727,9 +761,12 @@ void main() {
       const k = r < 0 ? o.kind[c]! : map.terrain[r]!;
       const thin = Math.max(0, 1 - o.dist[c]! / 11);
       cells[c * 4] = k;
-      field[c * 4] = r >= 0 && isWet(k) ? 255 : 0;
+      const cross = z === 0 && r >= 0 ? (over.get(r) ?? 0) : 0;
+      // (The river goes on under what crosses it.)
+      const wet = r >= 0 && (cross > 0 || isWet(k));
+      field[c * 4] = wet ? 255 : 0;
       field[c * 4 + 1] = rock[c] ? 255 : 0;
-      field[c * 4 + 2] = r >= 0 && !isWet(k) ? 255 : 0;
+      field[c * 4 + 2] = r >= 0 && !wet ? 255 : 0;
       wash[c * 4] = k === T.FOREST ? 255 * thin : 0;
       wash[c * 4 + 1] = k === T.MOUNTAINS ? 255 * thin : k === T.HILLS ? 120 * thin : 0;
       wash[c * 4 + 3] = 255 * thin;
@@ -759,10 +796,10 @@ void main() {
         const over = way ? ((way & 5) << 1) | ((way & 10) >> 1) : 0;
         way |= over & on || (on & -on);
       }
-      cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | ((o.earth[r] ? BUILDING : o.inside[r]!) << 5);
+      cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (cross ? 0 : (o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
       cells[c * 4 + 2] = way;
-      cells[c * 4 + 3] = open;
+      cells[c * 4 + 3] = open | (cross << 4);
     };
     yield* parts(size, plan, 2048);
     yield;
@@ -854,7 +891,7 @@ void main() {
       const up = [0, 1, 2].map((i) => cam.up[i]! * lean + (i === 2 ? 1 - lean : 0));
       const l = Math.hypot(...up);
       const span = Math.max(cam.w, cam.h) / s / 2;
-      const on = (p: Program, much: number): Program => common(p).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
+      const on = (p: Program, much: number): Program => common(p).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uGrey', (f.grey ?? true) ? Math.min(1, Math.max(0, (s - 7) / 7)) : 0).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
       const [now, old] = this.quads as [typeof this.quads[0], typeof this.quads[0]];
       this.gather(now, this.level, f, b);
       // (The old ones last until the new ones stand.)

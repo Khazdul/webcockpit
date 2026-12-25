@@ -33,6 +33,8 @@ export interface Frame {
   h: number;
   /** Lines between the rooms are wanted (land/grid.ts); for a ground that has none of its own. */
   grid: boolean;
+  /** Land without rooms is drawn paler than what one can go to. */
+  grey?: boolean;
   /** Which connections to other rooms than those beside are drawn, and how much of each. */
   ties: TiesNow;
   /** The view is on its way: what is dear and hardly seen then may wait until it rests. */
@@ -66,6 +68,8 @@ export interface Look {
   /** The way: a dotted line of this colour; the ring one stands in. */
   path?: readonly [number, number, number];
   ring?: readonly [number, number, number];
+  /** The map's layers are washes of ink on it, not light. */
+  paper?: boolean;
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */

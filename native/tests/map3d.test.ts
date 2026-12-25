@@ -13,7 +13,8 @@ import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/la
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { AWAY, Dusk, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
 import { DRAWN, SIGN_AT, WAYS_AT } from '../core/map3d/parchment/pen';
-import { kindsOf } from '../core/map3d/parchment/signs';
+import { SIGN, kindsOf, signsOf } from '../core/map3d/parchment/signs';
+import { OVER, crossingsOf } from '../core/map3d/parchment/crossing';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -278,6 +279,22 @@ describe('the parchment', () => {
     for (let r = 0; r < map.roomCount; r++) for (const k of kindsOf(map, r)) shown.add(k);
     expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).filter((k) => SIGN_AT[k as keyof typeof SIGN_AT] < WAYS_AT).sort());
     for (let r = 0; r < map.roomCount; r++) if (map.loadFlags[r]! & (1 << 24)) expect(kindsOf(map, r)[0]).toBe('skull');
+  });
+  it('lets the river run on under what crosses it', () => {
+    const over = run(crossingsOf(o));
+    const is = (n: string): number => over.get(map.names.findIndex((x, r) => x === n && map.z[r] === 0)) ?? 0;
+    expect(is('Brandywine Bridge')).toBe(OVER.stone);
+    expect(is('Bridge across Stockbrook')).toBe(OVER.stone | OVER.north);
+    expect(is('Bucklebury Ferry') & 7).toBe(OVER.ferry);
+    expect(is('Budge Ford') & 7).toBe(OVER.ford);
+    for (const r of over.keys()) expect(map.z[r]).toBe(0);
+  });
+  it('tells of danger once for rooms close to each other from afar, and in each when near', () => {
+    const all = run(signsOf(o, 0, run(rockOf(o))));
+    let [near, far] = [0, 0];
+    for (let k = 0; k < all.length; k += SIGN) if (all[k + 2] === SIGN_AT.claws) all[k + 3]! > 30 ? near++ : far++;
+    expect(far).toBeGreaterThan(50);
+    expect(near).toBeGreaterThan(far);
   });
   it('knows the rock of every floor', () => {
     for (const z of map.layers.keys()) {
