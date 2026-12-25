@@ -295,7 +295,9 @@ vec3 grown_(bool rocky, vec3 g, inout vec3 n) {
   if (rocky) {
     // Bare rock at its sides, a little of the ground's own colour in it; on top what lies on the ground: earth, or snow.
     float grey = dot(soil, vec3(0.3, 0.59, 0.11));
-    vec3 rock = of(${STUFF.PLASTER}, mix(vec3(0.150, 0.144, 0.136), vec3(0.235, 0.215, 0.185), g.x) * mix(vec3(1.0), soil / max(grey, 1e-3), 0.45), vP, n);
+    vec3 cut = tiled(vec2(vP.x + vP.y, vP.z * 2.0) * 1.9 + vHow.y).rgb;
+    n = normalize(n + (cut - 0.5) * vec3(1.5, 1.5, 0.7));
+    vec3 rock = (0.55 + 0.9 * cut.b) * of(${STUFF.PLASTER}, mix(vec3(0.150, 0.144, 0.136), vec3(0.235, 0.215, 0.185), g.x) * mix(vec3(1.0), soil / max(grey, 1e-3), 0.45), vP, n);
     return mix(rock, soil * (0.8 + 0.4 * g.x), smoothstep(0.45, 0.8, up + (g.z - 0.5) * 0.3));
   }
   // (As the ground itself is told apart: ground.ts.)
