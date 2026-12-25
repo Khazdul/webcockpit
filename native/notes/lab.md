@@ -160,3 +160,6 @@ Land that is no room, decided: D1+6, greyer than the first sketch, with a rim ro
 **The owner's answers, 2026-12-25 in the morning:** the grey from afar: B, half as grey when zoomed out, near as before. Moria's First Hall and
 Durin's Way: paved halls, by name. Water at the Grey Havens and Tharbad where the map has none: yes, looks only. Parchment's caves at middle
 distance: black, as now.
+
+**The battery, the owner's word, 2026-12-25:** the living sky never stands still by itself, on the battery either. Who wants to save turns the
+weather off. What saves without being seen is welcome.
