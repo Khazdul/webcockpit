@@ -39,6 +39,9 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
 
 **Cost** (Iris Xe, on mains, other builds running): 700 x 500 at two dots a px about 4 ms a frame (`look.mjs`); 1700 x 1100 dots 4 to 8 ms in the first round.
 Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).
+The weather's cost (2026-12-25, look.mjs at 3456 x 2160, 44 px a room, the camera moving): dry 9.5 to 9.8 ms a picture, rain 11.8, snow and fog as dry; at rest only rain
+asks for pictures, 8 a second.
+
 Getting ready is cut into some thousands of steps, taken for 3 ms at a time. The least of eight runs for each, on a loaded machine: under 5 ms, but for two
 that come once a start: the noise's picture (4.5 to 5.5 ms) and the sheet's title (5 to 7 ms). The longest stop seen in those runs was 8 to 16 ms, with the load in it.
 **The shared `worldOf` (`world.ts`) is still one step of about 150 ms**, for every style, when one is chosen

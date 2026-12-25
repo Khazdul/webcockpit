@@ -45,6 +45,8 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
   Bree at 60 px a room 8.5 / 7.6, at 30 11.1 / 10.1, at 6.8 12.0 / 10.2; Moria 8.2 / 7.4; Old Forest 9.3 / 10.3; below ground, where the land is drawn too, 8.8 / 6.2.
   The slowest of a hundred is 16.7 at most. At rest it asks for no pictures in dry weather.
 - `pool` and `drift` (board-weather.ts) are four noises a dot: never reckon them where the weather does not ask for them; it cost 2 ms on a dry day.
+- The weather (2026-12-25, look.mjs at 3456 x 2160, 44 px a room, the camera moving, two rounds): dry 9.6 to 10.3 ms a picture, rain 14.2, snow 11.5,
+  fog 12.5; at rest only rain asks for pictures, 13 a second. Pools and rings are worked out only where they are, which did not show in the rain's time while moving.
 - Getting ready: 0.2 to 1.0 s by the machine's load, mostly 5 ms at a time; the flat map shows meanwhile. The table's shader is compiled in one step that
   cannot be split: 90 to 170 ms in the browser. In the app the longest hold of the map's thread in the first five seconds was 125 ms, whatever caused it.
 
