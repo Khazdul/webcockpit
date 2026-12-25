@@ -5,10 +5,10 @@ import { readMm2 } from '../../src/map/mm2';
 import { DIR_COUNT, EXIT_FLAG } from '../../src/map/model';
 import { SEEN, markSeen } from '../core/map3d/stair-signs';
 import { DOWNS, type Stairs, UPS, onStairs, stairsOf } from '../core/map3d/stairs';
-import { stairLists, stairShapes, rocky } from '../core/map3d/land/stairs';
+import { dryBy, stairLists, stairShapes, rocky } from '../core/map3d/land/stairs';
 import { signsOf } from '../core/map3d/parchment/signs';
 import { WAYS_AT } from '../core/map3d/parchment/pen';
-import { OUTSIDE, type World, inRock, worldOf } from '../core/map3d/world';
+import { OUTSIDE, type World, inRock, isWet, worldOf } from '../core/map3d/world';
 
 let o: World;
 let s: Stairs;
@@ -60,10 +60,25 @@ describe('the ways up and down', () => {
   it('are of rock in the mountains only, and still say whether they go down', () => {
     const ups = s.all.filter((w) => w.what && o.map.z[w.room] === 0 && !groundless(o, w.room));
     let [rock, down] = [0, 0];
-    for (const { data } of stairLists(o, () => 0, () => false).values()) for (let i = 7; i < data.length; i += 8) (rock += data[i]! >> 1), (down += data[i]! & 1);
+    for (const { data } of stairLists(o, () => 0, () => false).values()) for (let i = 7; i < data.length; i += 8) (rock += data[i]! >> 1 & 1), (down += data[i]! & 1);
     expect(rock).toBe(ups.filter((w) => rocky(o, w.room)).length);
     expect(rock).toBeGreaterThan(200);
     expect(down).toBe(ups.filter((w) => !w.up).length);
+  });
+  it('in the water take their colour from dry ground, or from none', () => {
+    const wet = s.all.filter((w) => w.what && o.map.z[w.room] === 0 && isWet(o.map.terrain[w.room]!) && !inRock(o.inside[w.room]!));
+    expect(wet.length).toBeGreaterThan(20);
+    let some = 0;
+    for (const w of wet) {
+      const by = dryBy(o, w.room) - 1;
+      const [x, y] = [o.map.x[w.room]! - o.x0, o.map.y[w.room]! - o.y0];
+      if (by >= 0) some++, expect(isWet(o.kind[(y + Math.floor(by / 7) - 3) * o.w + x + (by % 7) - 3]!)).toBe(false);
+      else for (const [i, j] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+        const c = (y + j) * o.w + x + i;
+        expect(isWet(o.kind[c]!) || o.room[c]! >= 0, o.map.names[w.room]).toBe(true);
+      }
+    }
+    expect(some).toBeGreaterThan(wet.length / 2);
   });
   it('have a mark until the stairs themselves are seen, and always where they are covered', () => {
     expect([10, 40, SEEN, 200].map((px) => markSeen(px, false))).toEqual([0, 1, 1, 0]);
