@@ -3,7 +3,7 @@
 // where their places are. Those that matter less give way to those that
 // matter more, and come and go softly.
 
-import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE, type MapData } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';
@@ -183,10 +183,19 @@ const REALMS: readonly (readonly [string, RegExp])[] = [
   ['Lothlórien', /L[oó]rien|[Mm]allorn/], ['Fangorn', /Fangorn/], ['Mirkwood', /Mirkwood/], ['Dol Guldur', /Dol Guldur/], ['Anduin', /Anduin/],
 ];
 
-/** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function* namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y) => heightAt(o, x, y)): Slow<Name[]> {
-  const { map } = o;
-  const out: Name[] = [];
+/** The name of a whole land: where its middle is on the map. */
+export interface LandName {
+  x: number;
+  y: number;
+  text: string;
+  hand: 'land' | 'realm';
+  from: number;
+  to: number;
+  rank: number;
+}
+/** The names of whole lands, from the rooms' areas, and the great ones, where the rooms that speak of them lie. `hollow`: a room in the rock. */
+export function* landNames(map: MapData, hollow: (room: number) => boolean): Slow<LandName[]> {
+  const out: LandName[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 4096 === 0) yield;
@@ -198,23 +207,32 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     s.y += map.y[r]!;
     areas.set(a, s);
   }
-  const place = (x: number, y: number, floor = 0): { x: number; y: number; z: number; floor: number } => ({ x, y, z: height(x, y, floor), floor });
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
-    out.push({ ...place(s.x / s.n + 0.5, s.y / s.n + 0.5), text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
+    out.push({ x: s.x / s.n + 0.5, y: s.y / s.n + 0.5, text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
   }
-  // The great names, where the rooms that speak of them lie, for the whole land in one view.
+  // The great names, for the whole land in one view.
   for (const [text, of] of REALMS) {
     const at: number[] = [];
     for (let r = 0; r < map.roomCount; r++) {
       if (r % 4096 === 0) yield;
-      if (map.z[r] === 0 && !inRock(o.inside[r]!) && of.test(map.names[r]!)) at.push(r);
+      if (map.z[r] === 0 && !hollow(r) && of.test(map.names[r]!)) at.push(r);
     }
     if (at.length < 4) continue;
     const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
-    const mark = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
-    out.push({ ...mark, z: mark.z + 1.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
+    out.push({ x: mid(map.x) + 0.5, y: mid(map.y) + 0.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
   }
+  return out;
+}
+
+/** Names of whole lands, and of places, rivers and notes, from the map's own marks. */
+export function* namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y) => heightAt(o, x, y)): Slow<Name[]> {
+  const { map } = o;
+  const place = (x: number, y: number, floor = 0): { x: number; y: number; z: number; floor: number } => ({ x, y, z: height(x, y, floor), floor });
+  const out: Name[] = (yield* landNames(map, (r) => inRock(o.inside[r]!))).map((n) => {
+    const at = place(n.x, n.y);
+    return { ...n, ...at, z: at.z + (n.hand === 'realm' ? 1.5 : 0) };
+  });
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
     if (im.type[i] !== INFOMARK_TYPE.TEXT) continue;
