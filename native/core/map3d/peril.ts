@@ -25,7 +25,8 @@ export function perilOf(map: MapData, r: number): number {
 }
 /** What a bridge in the rock goes over, by its words, or -1. */
 export function spanOver(map: MapData, r: number): number {
+  if (!SPANS.test(map.names[r]!)) return -1;
   const desc = words(map, r);
-  if (!SPANS.test(map.names[r]!) || !GAPES.test(desc)) return -1;
+  if (!GAPES.test(desc)) return -1;
   return FIRE.test(desc) ? PERIL.LAVA : PERIL.DEPTH;
 }

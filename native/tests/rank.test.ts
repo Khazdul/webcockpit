@@ -7,6 +7,7 @@ import { Camera } from '../core/map3d/camera';
 import { CHUNK, Grown, KINDS, TREES } from '../core/map3d/land/grow';
 import { woodShapes } from '../core/map3d/land/woods';
 import { Blocks, FAR, FULL, PLAIN, STEPS, Seen, joined, rankAt, shareAt } from '../core/map3d/land/rank';
+import { Has } from '../core/map3d/land/dusk/ground';
 import { wildPatches } from '../core/map3d/land/bake';
 import { shapes } from '../core/map3d/land/shapes';
 import { stairLists, stairShapes } from '../core/map3d/land/stairs';
@@ -88,12 +89,12 @@ describe('what a thing is drawn with', () => {
     expect(Math.max(...most), most.join(' ')).toBeLessThan(1000);
   });
   it('knows which patches of the ground have no water and no rock', () => {
-    const is = (c: number): 'wet' | 'rock' | null => (c === 5 ? 'wet' : c === 20 * 40 + 13 ? 'rock' : null);
+    const is = (c: number): Has => (c === 5 ? Has.WATER : c === 20 * 40 + 13 ? Has.ALL : Has.NOTHING);
     const wild = wildPatches(40, 30, is);
     // (Twelve patches to a row: a block has a whole number of them. What is past the map's end is as its edge.)
     expect(wild.length).toBe(12 * 8);
-    expect([0, 1, 2, 9, 10, 5 * 12 + 3, 5 * 12 + 2, 7 * 12].map((p) => wild[p])).toEqual([0, 1, 0, 0, 1, 1, 0, 1]);
+    expect([0, 1, 2, 9, 10, 5 * 12 + 3, 5 * 12 + 2, 7 * 12].map((p) => wild[p])).toEqual([Has.NOTHING, Has.WATER, Has.NOTHING, Has.NOTHING, Has.ALL, Has.ALL, Has.NOTHING, Has.ALL]);
     // (A shore reaches into the room beside.)
-    expect(wildPatches(40, 30, (c) => (c === 4 ? 'wet' : null))[0]).toBe(1);
+    expect(wildPatches(40, 30, (c) => (c === 4 ? Has.WATER : Has.NOTHING))[0]).toBe(Has.WATER);
   });
 });

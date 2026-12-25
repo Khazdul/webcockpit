@@ -29,11 +29,13 @@ import { OtherLayer } from './layer';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { Dusk, FINE_SHADE, type View } from './dusk';
+import { Has } from './dusk/ground';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUG_GLSL, SIGHT_GLSL } from './dusk/sight';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
 import { GLINT_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
+import { fair } from './weather/glsl';
 
 const TILED = /* glsl */ `
 uniform sampler2D uNoise; // slopes of a noise (rg), the noise, another
@@ -169,6 +171,16 @@ void main() {
   vP = p;
   gl_Position = up <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uView * vec4(p, 1.0);
 }`;
+
+/**
+ * What stands, as it mostly is: in fair weather, no house open, no tree with its leaves yet. The same picture from smaller programs:
+ * what is asked of each corner and each dot otherwise is a number here.
+ */
+const quiet = (glsl: string): string => fair(glsl)
+  .replace('uniform vec4 uOpenBox;', 'const vec4 uOpenBox = vec4(0.0);')
+  .replace(/^uniform float (uFull|uTufts|uDark);/gm, 'const float $1 = 0.0;')
+  .replace(/^out vec3 vLeaf;/m, 'vec3 vLeaf;').replace(/^in vec3 vLeaf;/m, 'const vec3 vLeaf = vec3(0.0);')
+  .replace(/float card = [^;]*;/, 'const float card = 0.0; float on = 0.0;');
 
 /** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
 const CUT = /* glsl */ `
@@ -508,6 +520,8 @@ class Land implements Style {
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
   private readonly leaves: Program;
+  /** `quiet`: built when the map is there, not before it. */
+  private calm: Program | null = null;
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
   readonly holes = true;
   readonly tilt = 44;
@@ -721,9 +735,11 @@ class Land implements Style {
       this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
     }
+    const calm = !leafy && this.weather.none && !this.dusk.sight.any ? (this.calm ??= new Program(gl, 'things, quiet', quiet(thingVs('stand', false)), quiet(THING_FS.replace(CUT, '')))) : null;
+    const things = { ...this.things, stand: leafy ? this.leaves : calm?.done ? calm : this.things.stand };
     for (const [kind, t] of this.made) {
       if (this.away(kind, light.cave)) continue;
-      this.dusk.sight.set(this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
+      this.dusk.sight.set(this.dusk.dress(common(pick(things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
       const again = leafy && t.how === 'tree';
       this.backs(!again && !OPEN.has(kind));
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
@@ -738,9 +754,16 @@ class Land implements Style {
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const patches = blocks.patches(seen, cam);
-    const dry = this.weather.none ? this.dusk.dry(px <= 40) : null;
-    for (const [ground, of] of [[dry, dry ? patches.filter((c) => !b.wild[c]) : []], [px > 40 ? this.dusk.ground : this.dusk.plain, dry ? patches.filter((c) => b.wild[c]) : patches]] as const) {
-      if (!ground || !of.length) continue;
+    const full = px > 40 ? this.dusk.ground : this.dusk.plain;
+    const own = [Has.NOTHING, Has.WATER].map((has) => (this.weather.none ? this.dusk.some(has as Has.NOTHING, px <= 40) : null));
+    const by = new Map<Program, number[]>();
+    for (const c of patches) {
+      const p = own[b.wild[c]!] ?? full;
+      const of = by.get(p);
+      if (of) of.push(c);
+      else by.set(p, [c]);
+    }
+    for (const [ground, of] of by) {
       setGrid(this.dusk.sight.set(this.dusk.dress(common(ground), light)), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
       this.drawGround(ground, sheetOf, of);
     }
@@ -826,7 +849,7 @@ class Land implements Style {
   dispose(): void {
     this.clear();
     this.plane.dispose();
-    for (const p of [...this.painters, this.mist, this.first, this.leaves, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    for (const p of [...this.painters, this.mist, this.first, this.leaves, ...(this.calm ? [this.calm] : []), ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.stairs.dispose();

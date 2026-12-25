@@ -4,7 +4,7 @@
 // roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
 // text's own picture never waits long for the card.
 
-import { markRifts } from './rift';
+import { RIFT_BIT, markRifts } from './rift';
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
@@ -14,6 +14,7 @@ import { soilOf } from './soil';
 import { type Slow, until } from '../slow';
 import { flowOf } from './flow';
 import { CHUNK, type Grown, chance } from './grow';
+import { Has } from './dusk/ground';
 import { hallCell } from './hall';
 import { lookOf, shineOf } from './rock';
 import { perils, stirring } from './peril';
@@ -290,16 +291,19 @@ void main() {
 export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
 /** Those that are in the rock. */
 export const ROCKS = [3, 5] as const;
-/** By patch: 1 where there is water or rock to go into. (A shore is not the room's square, `landAt`: some of the water may be in the room beside.) */
-export function wildPatches(w: number, h: number, of: (cell: number) => 'rock' | 'wet' | null): Uint8Array {
+/** By patch what it has (`Has`); rock is what one goes into, or a chasm (marked round about itself, rift.ts). A shore is not the room's square (`landAt`): some of the water may be in the room beside. */
+export function wildPatches(w: number, h: number, of: (cell: number) => Has): Uint8Array {
   const [cols, rows] = [w, h].map((n) => Math.ceil(n / CHUNK) * (CHUNK / PATCH)) as [number, number];
   // (Past the map's end the ground is as its last room.)
-  const wild = Uint8Array.from({ length: cols * rows }, (_, i) => (((i % cols) + 1) * PATCH > w || (Math.floor(i / cols) + 1) * PATCH > h ? 1 : 0));
+  const wild = Uint8Array.from({ length: cols * rows }, (_, i) => (((i % cols) + 1) * PATCH > w || (Math.floor(i / cols) + 1) * PATCH > h ? Has.ALL : Has.NOTHING));
   for (let c = 0; c < w * h; c++) {
-    const is = of(c);
-    if (!is) continue;
-    const [x, y, r] = [c % w, Math.floor(c / w), is === 'wet' ? 1 : 0];
-    for (const v of [Math.max(0, y - r), Math.min(h - 1, y + r)]) for (const u of [Math.max(0, x - r), Math.min(w - 1, x + r)]) wild[Math.floor(v / PATCH) * cols + Math.floor(u / PATCH)] = 1;
+    const has = of(c);
+    if (!has) continue;
+    const [x, y, r] = [c % w, Math.floor(c / w), has === Has.WATER ? 1 : 0];
+    for (const v of [Math.max(0, y - r), Math.min(h - 1, y + r)]) for (const u of [Math.max(0, x - r), Math.min(w - 1, x + r)]) {
+      const p = Math.floor(v / PATCH) * cols + Math.floor(u / PATCH);
+      wild[p] = Math.max(wild[p]!, has);
+    }
   }
   return wild;
 }
@@ -368,7 +372,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
   const waters = Uint8Array.from(o.kind, (k, c) => (o.room[c]! >= 0 && stirring(perils(o)[o.room[c]!]!) ? 2 : !isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
   for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
-  const wild = wildPatches(o.w, o.h, (c) => ((ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) ? 'rock' : isWet(cells[c * 4]!) ? 'wet' : null));
+  const wild = wildPatches(o.w, o.h, (c) => ((ROCKS as readonly number[]).includes(cells[c * 4 + 2]!) || sides[c * 4]! & RIFT_BIT ? Has.ALL : isWet(cells[c * 4]!) ? Has.WATER : Has.NOTHING));
   yield;
   const one = { cells: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: cells, filter: gl.NEAREST }), sides: texture(gl, { ...size, inner: gl.RGBA8, format: gl.RGBA, data: sides, filter: gl.NEAREST }) };
   yield;
@@ -388,7 +392,7 @@ export class Baked {
   flow!: WebGLTexture;
   /** By cell: 1: water that runs, 2: that stands. */
   waters!: Uint8Array;
-  /** By patch (rank.ts): 1: there is water or rock to go into (dusk/ground.ts `easy`). */
+  /** By patch (rank.ts): what it has (`Has`). */
   wild!: Uint8Array;
   /** What the ground is like (soil.ts): only while it is painted. */
   private soil: WebGLTexture[] = [];
