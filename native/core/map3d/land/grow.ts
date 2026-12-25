@@ -23,13 +23,13 @@ export const CHUNK = 16;
 export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
-  murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33,
+  murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web'] as const;
 export type Kind = (typeof KINDS)[number];
 /** Those of woods.ts. */
-export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern';
+export type Wood = 'murk' | 'elder' | 'willow' | 'mallorn' | 'snag' | 'log' | 'fern' | 'web';
 export const TREES = ['oak', 'pine', 'birch', 'gnarl', 'murk', 'elder', 'willow', 'mallorn', 'snag'] as const satisfies readonly Kind[];
 type Corner = 0 | 1 | 2 | 3;
 const [WOOD, GIANT, THICKET, GLADE] = [0, 1, 2, 3] as const;
@@ -242,7 +242,7 @@ export class Grown {
     const w = wood.of[b] ?? 0;
     const p = chance(ix, iy, k + 50);
     // Light and dark by the place, so that they lie in drifts over the wood, and by the tree.
-    const v = Math.min(0.99, Math.max(0, 0.5 * chance(ix, iy, k + 90) + 0.5 * drift(x * 0.31, y * 0.31, 5)));
+    const v = Math.min(0.99, Math.max(woods === 'golden' ? 0.25 : 0, 0.5 * chance(ix, iy, k + 90) + 0.5 * drift(x * 0.31, y * 0.31, 5)));
     const turn = p * 40;
     // Needles take over as the land rises.
     const high = o.corner[(iy - o.y0) * (o.w + 1) + ix - o.x0]! > 1.7 + p * 1.2;
@@ -255,7 +255,7 @@ export class Grown {
     if (grove) return p < 0.55 ? put('birch', TONE.birch, 1, 1.15) : put('oak', p > 0.91 ? TONE.gold : TONE.beech, 1, 1.15);
     if (woods === 'dark') {
       if (p < (high ? 0.3 : 0.14)) return put('snag', TONE.dead, great ? 0.8 : 1.05, great ? 0.9 : 1.2);
-      return high && p < 0.8 ? put('pine', TONE.spruce, 0.92, 1.35) : put('murk', TONE.murk, 1.2, 1.4);
+      return high && p < 0.8 ? put('pine', TONE.spruce, 0.92, 1.35) : put('murk', TONE.murk, 1.36, 1.4);
     }
     if (woods === 'ancient') return p < 0.05 ? put('snag', TONE.lichen, 1.1, 1.1) : much > 0.7 ? put('elder', TONE.lichen, 1.12, 1.12) : put('oak', TONE.lichen);
     if (woods === 'old') {
@@ -265,7 +265,7 @@ export class Grown {
     }
     const needle = (): void => put('pine', p < 0.6 ? TONE.pine : TONE.spruce, 0.92, 1.3);
     if (high || w === 1) return needle();
-    if (w === 2) return p < 0.75 ? put('birch', TONE.birch, 1, 1.15) : put('oak', TONE.birch, 1, 1.15);
+    if (w === 2) return p < 0.75 ? put('birch', TONE.birch, 1, 1.15) : put('oak', TONE.beech, 1, 1.15);
     if (woods === 'needles' && p < 0.7) return needle();
     if (woods === 'birch' && p < 0.7) return put('birch', TONE.birch, 1, 1.15);
     if (woods === 'beech' && p < 0.7) return put('oak', TONE.beech, 0.92, 1.35);
@@ -320,7 +320,7 @@ export class Grown {
     let trees = 0;
     let bushes = 0;
     let rocks = 0;
-    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 7 : 9, 1];
+    if (t === T.FOREST) [trees, bushes] = [r < 0 ? 9 : 12, 1];
     else if (t === T.BRUSH) [trees, bushes] = [chance(x, y, 1) < 0.2 ? 1 : 0, 5];
     else if (t === T.HILLS) [trees, bushes, rocks] = [chance(x, y, 1) < 0.22 ? 1 : 0, chance(x, y, 2) < 0.5 ? 1 : 0, chance(x, y, 3) < 0.4 ? 1 : 0];
     else if (t === T.MOUNTAINS) [trees, rocks] = [chance(x, y, 1) < 0.3 ? 1 : 0, 1 + Math.floor(chance(x, y, 3) * 2)];
@@ -364,6 +364,15 @@ export class Grown {
     const { o } = this;
     if (forest) {
       const { woods } = LANDS[o.atlas.land[o.atlas.near[c]!]!]!;
+      if (woods === 'dark' && r >= 0 && (/web/i.test(o.map.names[r]!) || /\b(cob)?webs?\b/i.test(o.map.descs[r]!))) {
+        for (let k = 0; k < 4; k++) {
+          const [a, b] = [k & 1, k >> 1];
+          const v = chance(x, y, k + 760);
+          if (v < 0.3 || onStairs(stairsOf(o), r, a, b, 0.12)) continue;
+          const s = 0.33 + 0.16 * v;
+          this.add('web', x + a + (0.5 - a) * 0.16, y + b + (0.5 - b) * 0.16, v * 60, s, s, s * 1.15, TONE.web + v * 0.99);
+        }
+      }
       const most = woods === 'dark' ? 1 : woods === 'needles' ? 2 : 3;
       for (let k = 0; k < most; k++) {
         const p = this.spot(r, x, y, k + 700, 0.02);
@@ -519,9 +528,10 @@ export class Grown {
       const l = lists?.get(c);
       if (!l) continue;
       if ((some += l.n / EACH) > 1500) (some = 0), yield;
-      // Shuffled, the same way each time: the first of a chunk are spread over it; the giants before the others.
+      // Shuffled, the same way each time: the first of a chunk are spread over it; the giants first, the young trees last.
       const m = l.n / EACH;
-      const low = (i: number): number => (tree && l.data[i * EACH + 3]! > 0.62 ? 0 : 1);
+      const size = (i: number): number => l.data[i * EACH + 3]!;
+      const low = (i: number): number => (!tree || size(i) > 0.62 ? 0 : size(i) > 0.33 ? 1 : 2);
       const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => low(a) - low(b) || mix32(a * 2654435 + 7) - mix32(b * 2654435 + 7));
       order.forEach((from, i) => data.set(l.data.subarray(from * EACH, (from + 1) * EACH), (start[c]! + i) * EACH));
     }

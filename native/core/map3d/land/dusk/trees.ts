@@ -10,6 +10,7 @@ import { rand } from './kit';
 type V = readonly [number, number, number];
 export const CARD = 100;
 export const NEEDLE = 400;
+const WEB = 700;
 const unit = (p: V): V => {
   const l = Math.hypot(...p) || 1;
   return [p[0] / l, p[1] / l, p[2] / l];
@@ -81,6 +82,11 @@ export class Tree {
       const s = size * (0.78 + 0.5 * next());
       this.card(p, face, unit([b[0], b[1], b[2] + 0.18]), s, s, CARD);
     }
+    return this;
+  }
+  /** A spider's web, that looks this way. */
+  web(c: V, face: V, wide: number): this {
+    this.card(c, unit(face), [0, 0, 1], wide, wide, WEB);
     return this;
   }
   /** Boughs of needles in a ring, that hang a little. */

@@ -113,7 +113,7 @@ void main() {
   vec3 m = aN / max(vec3(aI.w, aJ.xy), vec3(1e-3));
   vN = normalize(vec3(c * m.x - s * m.y, s * m.x + c * m.y, m.z));
   vHigh = aAt.z;
-  float card = step(99.0, aPart) + step(399.0, aPart), on = aPart - (card > 1.5 ? 400.0 : 100.0);
+  float card = step(99.0, aPart) + step(399.0, aPart) + step(699.0, aPart), on = aPart - (card > 2.5 ? 700.0 : card > 1.5 ? 400.0 : 100.0);
   vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
   vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
   vSeed = vec4(fract(aJ.z), fract(aI.xy * 7.31), 0.0);
@@ -144,7 +144,14 @@ void main() {
 
 /** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
 const CUT = /* glsl */ `
-  if (vLeaf.z > 1.5) {
+  if (vLeaf.z > 2.5) {
+    // A web: spokes that are not quite even, threads that sag between them, torn here and there.
+    vec2 q = vLeaf.xy * 2.0 - 1.0;
+    float r = length(q), t = atan(q.y, q.x) * 2.2282 + 0.35 * sin(atan(q.y, q.x) * 3.0 + vSeed.x * 6.0), s = abs(fract(t) - 0.5) * 2.0;
+    float ring = r * (1.0 + 0.16 * (1.0 - s * s)) * 7.0, w = 0.030;
+    float torn = step(0.93, fract(sin(floor(t) * 12.9 + floor(ring) * 78.2 + vSeed.x * 9.0) * 437.5));
+    if (r > 0.97 || ((1.0 - s) * r * 0.45 > w && (abs(fract(ring) - 0.5) * 0.286 > w || ring > 6.0 || torn > 0.5))) discard;
+  } else if (vLeaf.z > 1.5) {
     // Needles: twigs out to both sides, shorter towards the end.
     float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
     float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
@@ -204,20 +211,20 @@ flat in vec2 vPart;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 out vec4 o;
-const vec3 TONE[34] = vec3[34](
+const vec3 TONE[35] = vec3[35](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
   vec3(0.360, 0.300, 0.215), vec3(0.180, 0.118, 0.070), vec3(0.215, 0.200, 0.180), vec3(0.175, 0.165, 0.148), vec3(0.195, 0.185, 0.190), vec3(0.210, 0.180, 0.150),
   vec3(0.190, 0.105, 0.048), vec3(0.120, 0.070, 0.150), vec3(0.5),
   vec3(0.300, 0.290, 0.275), vec3(0.360, 0.345, 0.320), vec3(0.330, 0.225, 0.130),
   vec3(0.072, 0.102, 0.034), vec3(0.330, 0.185, 0.030), vec3(0.045, 0.120, 0.150),
-  vec3(0.019, 0.031, 0.026), vec3(0.074, 0.086, 0.048), vec3(0.078, 0.082, 0.026), vec3(0.018, 0.052, 0.024), vec3(0.150, 0.142, 0.130), vec3(0.085, 0.066, 0.045),
-  vec3(0.070, 0.112, 0.026), vec3(0.112, 0.128, 0.052));
+  vec3(0.031, 0.050, 0.039), vec3(0.074, 0.086, 0.048), vec3(0.070, 0.082, 0.027), vec3(0.018, 0.052, 0.024), vec3(0.150, 0.142, 0.130), vec3(0.085, 0.066, 0.045),
+  vec3(0.070, 0.112, 0.026), vec3(0.080, 0.112, 0.044), vec3(0.125, 0.132, 0.136));
 ${ENDED}
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
   vec3 n = normalize(vN);
-  vec3 t = TONE[min(tone, 33)];
+  vec3 t = TONE[min(tone, 34)];
   float near = smoothstep(14.0, 50.0, uPx);
   float leaf = 1.0;
   ${CUT}
@@ -240,8 +247,8 @@ void main() {
     a = tone == 4 ? vec3(0.42, 0.4, 0.36) * (0.5 + 0.8 * step(0.45, g2.b)) : tone == 6 ? vec3(0.30, 0.275, 0.23) * (0.7 + 0.5 * g2.b) : tone == 1 ? vec3(0.155, 0.145, 0.125) : tone == 26 ? vec3(0.052, 0.046, 0.041)
       : tone >= 30 ? t * (0.55 + 0.9 * g2.b) : vec3(0.1, 0.07, 0.045);
     // Moss, on what lies and on the old ones' feet.
-    float moss = tone == 31 ? smoothstep(0.1, 0.6, n.z + g.b - 0.4) : tone == 27 || tone == 28 ? 0.85 * smoothstep(0.62, 0.30, vHigh + g2.b * 0.3) : 0.0;
-    a = mix(a, vec3(0.055, 0.085, 0.022) * (0.6 + 0.8 * g2.b), moss);
+    float moss = tone == 31 ? 0.75 * smoothstep(0.35, 0.75, n.z * 0.6 + g2.b * 0.7 - 0.2) : tone == 27 || tone == 28 ? 0.8 * smoothstep(0.62, 0.36, g2.b + vHigh * 0.7) : 0.0;
+    a = mix(a, vec3(0.040, 0.058, 0.018) * (0.5 + 0.9 * g.b), moss);
   }
   else if (part == 2) {
     if (tone >= 14 && tone <= 16 || tone == 9) {
@@ -388,7 +395,7 @@ type How = 'tree' | 'afloat' | 'door' | 'crag' | 'span';
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
   murk: ['tree', STEPS.tree], elder: ['tree', STEPS.tree], willow: ['tree', STEPS.tree], mallorn: ['tree', STEPS.tree], snag: ['tree', STEPS.tree],
-  log: ['tree', STEPS.log], fern: ['tree', STEPS.fern],
+  log: ['tree', STEPS.log], fern: ['tree', STEPS.fern], web: ['tree', STEPS.web],
   boat: ['afloat', STEPS.small], ferry: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
   bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
@@ -588,7 +595,7 @@ class Land implements Style {
       gl.polygonOffset(2, 4);
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
-        if (this.away(kind, light.cave) || kind === 'fern') continue;
+        if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web') continue;
         setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }

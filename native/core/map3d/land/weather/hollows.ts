@@ -4,7 +4,7 @@
 
 import { type GL, texture } from '../../gl';
 import type { Slow } from '../../slow';
-import { type World, isWet } from '../../world';
+import { T, type World, isWet } from '../../world';
 
 /** Blurs `a` (w x h) with a box of 2 r + 1 cells, along one way, into `out`. */
 function box(a: Float32Array, out: Float32Array, n: number, lines: number, step: number, line: number, r: number): void {
@@ -32,6 +32,7 @@ export function* hollows(o: Pick<World, 'w' | 'h' | 'corner' | 'kind'>): Slow<Fl
   const { w, h, corner } = o;
   const high = new Float32Array(w * h);
   const river = new Float32Array(w * h);
+  const wood = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
     if (y % 64 === 0) yield;
     for (let x = 0; x < w; x++) {
@@ -39,11 +40,14 @@ export function* hollows(o: Pick<World, 'w' | 'h' | 'corner' | 'kind'>): Slow<Fl
       // (Mountains beside a valley do not fill it to the brim.)
       high[y * w + x] = Math.min(2.4, (corner[c]! + corner[c + 1]! + corner[c + w + 1]! + corner[c + w + 2]!) / 4);
       river[y * w + x] = isWet(o.kind[y * w + x]!) ? 1 : 0;
+      wood[y * w + x] = o.kind[y * w + x] === T.FOREST ? 1 : 0;
     }
   }
   const mean = yield* soft(high, w, h, 5);
   const near = yield* soft(river, w, h, 2);
-  for (let i = 0; i < mean.length; i++) mean[i]! += 0.42 * Math.min(1, near[i]! * 1.8);
+  // (It stays longest among trees.)
+  const among = yield* soft(wood, w, h, 1);
+  for (let i = 0; i < mean.length; i++) mean[i]! += Math.max(0.42 * Math.min(1, near[i]! * 1.8), 0.24 * among[i]!);
   return mean;
 }
 export const hollowTexture = (gl: GL, o: Pick<World, 'w' | 'h'>, data: Float32Array): WebGLTexture => texture(gl, { w: o.w, h: o.h, inner: gl.R16F, format: gl.RED, type: gl.FLOAT, data });
