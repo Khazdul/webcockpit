@@ -185,3 +185,27 @@ A line in the search field that begins with `#` is a command: Enter shuts the se
 - **The map's light** goes by the room at once (0.3 s); the sky behind the text keeps its calm (`weather.ts` `under`, `place-settle.ts`).
 - One word, one answer: `inn` has the inns first, then the rest, typed in the field or after `#map`.
 - Hits of one name say how many steps. The quick choices have the Landscape's signs (`badges.ts` `badgeSvg`).
+
+## The keys, and two windows (25 December)
+
+- What may open the search or a menu is known before it is sent: any `#` line, `mapsearch`, and the player's own aliases and macros that say one of them (`core/openers.ts`, told with the macros).
+  Not held: an alias whose name is a pattern. `#map` is no command inside an alias.
+- `#map note` waits for its card, 1.5 s at most.
+- **When no answer comes in time** (1.5 s for the map, 2.5 s for a core that hangs) the search or the card goes, a line says so, and what was typed since stands in the input line, not sent: lines parted by `;`,
+  a macro's key left out (`keep_unsent`, `giveUp`). A late answer does nothing. In checks `slow ms` makes the map late and `until words` waits for a text (`play.rs`).
+  Pastes stand in the row too.
+- **A field belongs to its window** (`change_win`): when another window gets the keys the field is left, and has them again with its window. Ctrl+F in the client still types in the map's own window, until the next change.
+  `tools/keys-kept.sh` (played) and `platforms/linux/tools/own-windows.sh` (real focus) try it.
+- The fog's file is written without waiting for the disk (`replace_soon`).
+
+## Names from afar (25 December)
+
+- `core/map3d/place-names.ts` tells a town from a spot from a note by how the rooms' own texts use the words (capitals or not) and by what stands about the mark: houses and streets within 6 rooms.
+  No list of names. Notes ("to ...", what stands in brackets, abbreviations) are small and seen near only.
+- The same name within 40 rooms stands once: where most houses are. The other is a note, seen when the first is not in the picture.
+- A name is whole or not there. It moves in from the pane's edge by 56 px at most.
+- Names keep off the signs, also Board's inlaid ones. A town whose middle is full has its name at its edge, six rooms off at most.
+- The Flat map keeps its old rule for the marks (`src/map-render/names.ts`).
+- A note or a person's name never leaves the square it is written in (`inCell`): the first place there that no sign has is its own from then on, and where it has no room it is not shown. Short ones begin at 28 px a room.
+- Door names come all at once from 40 px a room, great names and towns too at their zoom; the others where the picture is near enough. A land's greater name ends exactly where the lesser begins, also on Flat.
+- A person's or a mark's tag with no free place waits: it covers no sign.

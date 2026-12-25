@@ -133,6 +133,8 @@ export class StyledRenderer implements Renderer {
   private stale = true;
   /** When the land wants to be drawn again, and what it was drawn with. */
   private landAt = -Infinity;
+  /** When the light was last taken on with the land (LightNow.creep). */
+  private crept = -Infinity;
   private drawnWith = '';
 
   constructor(host: StyledHost) {
@@ -295,6 +297,9 @@ export class StyledRenderer implements Renderer {
   setSky(s: Readonly<SkyNow>): void {
     this.sky = s;
     this.light.set(this.rock ? { ...s, place: 'cave' } : s);
+    // (The sun creeps on with the land's own pictures, and has one a second when there are none: see `frame`.)
+    this.crept = this.h.now();
+    this.landAt = Math.min(this.landAt, this.crept + this.light.idle);
     if (this.on) this.h.onChange();
   }
   /** The character has come under a roof, or out from under it (settled). */
@@ -539,7 +544,7 @@ export class StyledRenderer implements Renderer {
     light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
     light.now.fog = fog;
-    if (light.now.live > 0.99 && !this.mains(now)) light.now.live = 0.6;
+    light.calm(!this.mains(now));
     const stage = this.stage!;
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
@@ -565,6 +570,8 @@ export class StyledRenderer implements Renderer {
     };
     let air = Infinity;
     if (!airOnly) {
+      light.creep(this.still ? 9 : (now - this.crept) / 1000);
+      this.crept = now;
       stage.begin(sw, sh, pw, ph);
       gl.disable(gl.BLEND);
       gl.enable(gl.DEPTH_TEST);
@@ -572,7 +579,7 @@ export class StyledRenderer implements Renderer {
       gl.depthFunc(gl.LEQUAL);
       gl.clearColor(...mistShown(light.now), 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      this.landAt = now + style.draw(frame);
+      this.landAt = now + Math.min(style.draw(frame), light.idle * (light.now.live > 0.9 ? 1 : 2));
       const keep = rests && !!style.airy;
       if (style.airy && !keep) air = style.air!(frame, null);
       stage.end(w, h, keep);

@@ -22,6 +22,7 @@ import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { OVER, crossingsOf } from './crossing';
 import { isFlet } from '../land/dusk/folk';
+import { ACT, actOf, trailsOf } from './ways';
 import { MARK as GULF, PERIL, perils } from '../land/peril';
 import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
@@ -116,6 +117,8 @@ const TURN = 0.3;
 interface Floor {
   room: Int32Array;
   cells: WebGLTexture;
+  /** Of each cell, what its four exits do (ways.ts ACT). */
+  acts: WebGLTexture;
   field: WebGLTexture;
   wash: WebGLTexture;
   rock: Uint8Array;
@@ -209,6 +212,7 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform highp sampler2D uCells;
+uniform sampler2D uActs;
 uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
 uniform float uDpr, uLines, uMid, uAlpha;   // -, the grid, CSS px a room in the middle of the picture (roads are one kind in all of it), how much of it is seen
@@ -263,7 +267,6 @@ float caveKnown(vec2 p, float n) {
   }
   return smoothstep(0.2, 0.7, all / max(sum, 0.55) + (n - 0.5) * 0.5);
 }
-float seg(vec2 p, vec2 a) { return length(p - a * clamp(dot(p, a) / dot(a, a), 0.0, 1.0)); }
 
 void main() {
   vec2 p = vP.xy;
@@ -353,27 +356,49 @@ void main() {
     }
     // Houses are filled with fine strokes, streets are left open.
     if (inside == 1u) ink = max(ink, 0.42 * mid * press * LINE(fract((q.x + q.y) * 6.0 + n3.r * 0.35) / 6.0 - 0.08, max(0.008, u * 0.4)));
-    // Roads: two lines near, one from afar.
-    if (kind == ${T.ROAD}u) {
+    // Roads: two lines near, one from afar. Trails, by the exits alone: one broken line that bends; streets: light, with stones across.
+    bool great = kind == ${T.ROAD}u, town = kind == ${T.CITY}u;
+    if (great || way != 0u) {
       vec2 m = f - 0.5;
-      float r = 9.0;
-      if ((way & 1u) != 0u) r = min(r, seg(m, vec2(0.0, 0.6)));
-      if ((way & 2u) != 0u) r = min(r, seg(m, vec2(0.0, -0.6)));
-      if ((way & 4u) != 0u) r = min(r, seg(m, vec2(0.6, 0.0)));
-      if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
-      if (way == 0u) r = length(m);
-      // (Where it goes on into a room that is no road it runs out, and is not cut at the edge.)
-      float out1 = 1.0;
-      for (int i = 0; i < 4; i++) {
-        if ((way >> uint(i) & 1u) == 0u) continue;
-        uint k1 = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0))).r;
-        if ((k1 & 128u) == 0u || (k1 & 15u) != ${T.ROAD}u) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+      float r = 9.0, along = 0.0; // how far from the middle of the way, and from the side it goes to
+      uint ns = way & 3u, ew = way >> 2;
+      if (!great && (ns == 1u || ns == 2u) && (ew == 1u || ew == 2u)) {
+        vec2 k = abs(m - vec2(ew == 1u ? 0.5 : -0.5, ns == 1u ? 0.5 : -0.5));
+        float turn = atan(k.y, k.x);
+        r = abs(length(k) - 0.5);
+        along = 0.5 * min(turn, 1.5708 - turn);
+      } else {
+        for (int i = 0; i < 4; i++) {
+          if ((way >> uint(i) & 1u) == 0u) continue;
+          vec2 to = i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0);
+          float t = dot(m, to), e = length(m - to * clamp(t, 0.0, 0.6));
+          if (e < r) r = e, along = 0.5 - clamp(t, 0.0, 0.5);
+        }
+        if (way == 0u) r = length(m);
       }
-      float two = smoothstep(13.0, 14.0, uMid) * float(over == 0u);
-      red = max(red, (1.0 - smoothstep(13.0, 14.0, uMid)) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
-      // (A lighter and broken line, or the sides would be walls.)
-      ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * out1 * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
-      sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * out1 * (1.0 - smoothstep(0.13, 0.18, r)));
+      // (Where the next room has none it runs out, and is not cut at the edge.)
+      float out1 = 1.0;
+      if (r < 0.24) for (int i = 0; i < 4; i++) {
+        if ((way >> uint(i) & 1u) == 0u || d[i] > 0.4) continue;
+        uvec4 b = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0)));
+        uint k1 = b.r & 15u;
+        bool on = (b.r & 128u) != 0u && (k1 == ${T.ROAD}u || ((b.b >> uint(i ^ 1) & 1u) != 0u && (!great || k1 == ${T.CITY}u || b.a > 15u)));
+        if (!on) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+      }
+      float close = smoothstep(13.0, 14.0, uMid), two = close * float(over == 0u);
+      if (great) {
+        red = max(red, (1.0 - close) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
+        // (A lighter and broken line, or the sides would be walls.)
+        ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * out1 * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
+        sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * out1 * (1.0 - smoothstep(0.13, 0.18, r)));
+      } else {
+        // (From afar the lesser goes first.)
+        red = max(red, (1.0 - close) * (town ? 0.5 * smoothstep(7.0, 9.0, uMid) : 0.95 * smoothstep(3.6, 5.2, uMid)) * out1 * LINE(r, max(0.045, u * 0.6)));
+        float dash = mix(smoothstep(0.14, 0.24, abs(fract(along * 2.0) - 0.5)), smoothstep(0.14, 0.22, abs(fract(along * 4.0) - 0.5)), smoothstep(24.0, 30.0, uMid));
+        if (town) ink = max(ink, two * near * out1 * 0.4 * LINE((fract(along * 8.0) - 0.5) / 8.0, max(0.007, u * 0.35)) * (1.0 - smoothstep(0.09, 0.13, r + 0.05 * n3.g)));
+        else ink = max(ink, two * out1 * 0.85 * dash * LINE(r, max(0.022, u * 0.85)));
+        sheet *= mix(vec3(1.0), town ? vec3(1.13, 1.1, 1.03) : vec3(1.12, 1.09, 1.0), two * out1 * (1.0 - (town ? smoothstep(0.13, 0.17, r) : smoothstep(0.06, 0.14, r))));
+      }
     }
     sheet *= 1.0 + 0.045 * near;
   } else if (near > 0.0) {
@@ -491,6 +516,33 @@ void main() {
     sheet = mix(sheet, uSky.y > 0.0 ? mix(land, vec3(0.8, 0.79, 0.76), 0.6 * uSky.y) : land, on);
     if (is > 0u) dark = mix(dark, vec3(0.27, 0.205, 0.15), on), glow *= 1.0 - on;
     ink = max(ink * (1.0 - on), there * max(more * on, LINE(e, max(over == 1u ? 0.013 : 0.02, u * 0.6)) * press));
+  }
+  // What an exit does, in the room it leads out of: rungs to climb, a brink with strokes down, thorns that hurt, rings
+  // for what is not to be trusted. And an arrow the way the river takes one.
+  if (room && !below && scale > 15.0) {
+    uvec4 act = uvec4(texelFetch(uActs, ivec2(c - uGrid.xy), 0) * 255.0 + 0.5);
+    if (act != uvec4(0u)) {
+      float there = smoothstep(15.0, 23.0, scale);
+      vec4 d = vec4(1.0 - f.y, f.y, 1.0 - f.x, f.x);
+      for (int i = 0; i < 4; i++) {
+        uint is1 = act[i] & 7u;
+        float a = (i < 2 ? f.x : f.y) - 0.5, e = d[i];
+        if (is1 > 0u && e < 0.24 && abs(a) < 0.36) {
+          float w = max(0.014, u * 0.5), k = a * 10.0, b = (fract(k) - 0.5) / 10.0, on = step(abs(a), 0.3), n = floor(k);
+          if (is1 == ${ACT.CLIMB}u) ink = max(ink, there * 0.66 * on * LINE(b, w * 0.8) * step(0.05, e) * step(e, 0.17));
+          else if (is1 == ${ACT.FALL}u) red = max(red, there * max(LINE(e - 0.055, w) * on, on * LINE(b, w * 0.8) * step(0.055, e) * step(e, mod(n, 2.0) == 0.0 ? 0.2 : 0.13)));
+          else if (is1 == ${ACT.HARM}u) red = max(red, there * on * step(0.045, e) * (1.0 - smoothstep(-aa, aa, abs((fract(a * 5.0) - 0.5) / 5.0) - 0.07 * (1.0 - (e - 0.045) / 0.15))) * step(e, 0.2));
+          else ink = max(ink, there * on * 0.8 * LINE(length(vec2((fract(a * 7.0 + 0.5) - 0.5) / 7.0, e - 0.1)) - 0.036, w * 0.7));
+        }
+        if ((act[i] & ${ACT.CURRENT}u) != 0u && abs(a) < 0.17) {
+          float to = 0.5 - e; // from the middle of the room to that side
+          float line = LINE(a + 0.012 * sin(to * 14.0), max(0.02, u * 0.7)) * step(-0.12, to) * step(to, 0.4);
+          float head = LINE(abs(a) - 0.7 * (0.43 - to), max(0.02, u * 0.7)) * step(0.23, to) * step(to, 0.45);
+          // (The strokes on the water give way to it.)
+          ink = max(ink * (1.0 - 0.8 * there * step(-0.15, to) * (1.0 - smoothstep(0.1, 0.17, abs(a)))), there * max(line, head));
+        }
+      }
+    }
   }
   ink = max(ink, wall);
   // Where one stood last the seal has left a little of its wax.
@@ -928,10 +980,16 @@ void main() {
     yield;
     const field = new Uint8Array(size * 4);
     yield;
+    const acts = new Uint8Array(size * 4);
+    yield;
     const wash = new Uint8Array(size * 4);
     yield;
     const falls = perils(o);
     yield;
+    const trails = trailsOf(o);
+    yield;
+    /** Other ground (a bridge, a gate) with the same road on two of its sides. */
+    const joins = (r: number): boolean => [0, 1, 2, 3].filter((d) => trails[r]! >> d & 1 && o.side[r * 4 + d]! & NEXT && map.terrain[map.outTo[map.outStart[r * DIR_COUNT + d]!]!] === T.ROAD).length > 1;
     const plan = (c: number): void => {
       let r = room[c]!;
       const k = r < 0 ? o.kind[c]! : map.terrain[r]!;
@@ -958,11 +1016,12 @@ void main() {
         if (n) field[c * 4 + 1] = Math.min(255, 110 + n * 40);
         // From another floor the ground below is seen faintly.
         if (z === 0 || n || (r = o.room[c]!) < 0) return;
-      } else wash[c * 4 + 2] = k === T.ROAD && o.inside[r] === 0 ? 255 : 0;
+      } else wash[c * 4 + 2] = o.inside[r] === 0 && (k === T.ROAD || (trails[r]! && joins(r))) ? 255 : 0;
       let [sides, way, open] = [0, 0, 0];
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]!;
         const what = s & 7;
+        acts[c * 4 + d] = actOf(o, r, d);
         sides |= (what === SIDE.WALL ? 1 : what === SIDE.DOOR ? 2 : what === SIDE.HIDDEN ? 3 : 0) << (d * 2);
         if (what !== SIDE.WALL && s & NEXT) {
           open |= 1 << d;
@@ -976,6 +1035,7 @@ void main() {
         const over = way ? ((way & 5) << 1) | ((way & 10) >> 1) : 0;
         way |= over & on || (on & -on);
       }
+      if (k !== T.ROAD) way = trails[r]!;
       cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (cross ? 0 : (o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
       cells[c * 4 + 2] = way | ((gulf && deep === PERIL.DEPTH ? IS.drop : gulf && deep === PERIL.LAVA ? IS.lava : isFlet(map, o, r) ? IS.flet : 0) << 4);
@@ -990,7 +1050,9 @@ void main() {
     yield;
     const b = put(field, gl.LINEAR);
     yield;
-    this.floors.set(z, { cells: a, field: b, wash: put(wash, gl.LINEAR), room, rock, signs });
+    const e = put(acts, gl.NEAREST);
+    yield;
+    this.floors.set(z, { cells: a, acts: e, field: b, wash: put(wash, gl.LINEAR), room, rock, signs });
     yield;
   }
   // --------------------------------------------------------------------- the frame
@@ -1066,7 +1128,7 @@ void main() {
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
     const sheet = this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at));
-    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
+    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uActs', 5, floor.acts).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
     ground(before ?? floor, 1);
     sheet.draw();
     gl.enable(gl.BLEND);
@@ -1200,8 +1262,11 @@ void main() {
       const [i, j] = [Math.floor(x), Math.floor(y)];
       if ((i === mx && j === my) || (fog && fog.at(i, j) < 0.5)) continue;
       const [u, v] = [x - i - 0.5, y - j - 0.5];
-      const p = cam.project(i + 0.5 + u * ux - v * uy, j + 0.5 + u * uy + v * ux, 0.1);
-      if (p && p.x > 0 && p.y > 0 && p.x < cam.w && p.y < cam.h) yield [p.x, p.y, signPx(all[k + 2]!, cam.scaleAt(p.d)) * 0.4];
+      const [px, py] = [i + 0.5 + u * ux - v * uy, j + 0.5 + u * uy + v * ux];
+      const p = cam.project(px, py, this.height(px, py) + 0.03);
+      // (All of a skull and a little round it: one dies there.)
+      const skull = all[k + 2] === SIGN_AT.skull;
+      if (p && p.x > -20 && p.y > -20 && p.x < cam.w + 20 && p.y < cam.h + 20) yield [p.x, p.y, signPx(all[k + 2]!, cam.scaleAt(p.d)) * (skull ? 0.5 : 0.4) + (skull ? 3 : 0)];
     }
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {

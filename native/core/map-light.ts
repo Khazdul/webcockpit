@@ -109,10 +109,10 @@ export class MapLight {
     if (now.weather !== null || !BLIND.has(vitalsState((k) => this.h.game.char.vitals.get(k)).position)) this.seen = { weather: now.weather, fog: now.fog };
     const s = { ...now, ...this.seen, strikes: this.strikes, ...this.held };
     const w = this.sent;
-    // The sun creeps: a step of it is seen first after half a minute or so.
+    // (Small steps: the map takes them as it draws its land, light.ts `creep`.)
     const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && s.strikes === w.strikes && Math.abs((s.late ?? 0) - (w.late ?? 0)) < 0.04 && (s.sun < 0) === (w.sun < 0)
-      && Math.abs(s.sun - w.sun) < 0.02 && Math.abs(s.day - w.day) < 0.08 && (s.day === 1) === (w.day === 1) && (s.day === 0) === (w.day === 0)
-      && Math.abs(s.moon - w.moon) < 0.05 && Math.abs(s.moonU - w.moonU) < 0.04;
+      && Math.abs(s.sun - w.sun) < 0.004 && Math.abs(s.day - w.day) < 0.04 && (s.day === 1) === (w.day === 1) && (s.day === 0) === (w.day === 0)
+      && Math.abs(s.moon - w.moon) < 0.05 && Math.abs(s.moonU - w.moonU) < 0.006;
     if (same) return;
     this.sent = s;
     this.h.send(s);

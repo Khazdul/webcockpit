@@ -2,10 +2,11 @@
 // shops, what is dangerous, water, herbs, keys … One a room from some way off,
 // more when nearer. Our own drawings, not the tileset's pictures. Pure.
 
-import { LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
+import { DIR_COUNT, LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
 import { type Stair, stairsOf } from '../stairs';
 import { type World, inRock } from '../world';
 import { SIGN_AT, type SignName } from './pen';
+import { DIRE } from './ways';
 
 /** Numbers a sign: x, y, drawing, from how many CSS px a room, its colour (TONE), 1 on cave ink. */
 export const SIGN = 6;
@@ -103,7 +104,7 @@ export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<v
       });
       for (const down of [0, 1] as const) {
         const w = ways.at(r, down);
-        if (w) out.push([KINDS.length, [map.x[r]! + (down ? 0.21 : 0.79), map.y[r]! + 0.57, SIGN_AT[w.what ? WAYS[w.what] : down ? 'shaft' : 'ladder'], WAYS_FROM, w.hidden ? TONE.hidden : TONE.ink, dark]]);
+        if (w) out.push([KINDS.length, [map.x[r]! + (down ? 0.21 : 0.79), map.y[r]! + 0.57, SIGN_AT[w.what ? WAYS[w.what] : down ? 'shaft' : 'ladder'], WAYS_FROM, w.hidden ? TONE.hidden : map.exitFlags[r * DIR_COUNT + (down ? 5 : 4)]! & DIRE ? TONE.red : TONE.ink, dark]]);
       }
     }
     if (r % 4000 === 3999) yield;

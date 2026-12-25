@@ -10,6 +10,7 @@ import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from '../../../src
 import type { Scene } from '../../../src/map/scene';
 import { ringRgb } from '../../../src/looks/ring';
 import { vitalTone } from '../../../src/gmcp/vital-tone';
+import { FLAGS, badgesOf } from './badges';
 import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
@@ -20,13 +21,25 @@ import type { Look, Style } from './style';
 import { StairSigns } from './stair-signs';
 import { type SignsMore, Symbols } from './symbols';
 import { type World, SIDE, heightAt, roomOn } from './world';
-import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
+import { DIR_COUNT, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
 const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
 /** The room a token is made for (CSS px) where a room is so large. */
 export const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
+const DEADLY: Rgb = [1, 0.2, 0.14];
+const FALLS: Rgb = [1, 0.56, 0.1];
+const DEATH = FLAGS.indexOf('deathtrap');
+/** What the map says of a way out: it leads to a death trap (badges.ts, as the skull does), or it falls. `hides`: nothing is told of that room. */
+export function warningOf(map: MapData, room: number, d: number, hides?: (room: number) => boolean): 'death' | 'fall' | null {
+  const k = room * DIR_COUNT + d;
+  for (let i = map.outStart[k]!; i < map.outStart[k + 1]!; i++) {
+    const to = map.outTo[i]!;
+    if (!hides?.(to) && badgesOf(map.mobFlags[to]!, map.loadFlags[to]!).includes(DEATH)) return 'death';
+  }
+  return map.exitFlags[k]! & EXIT_FLAG.FALL ? 'fall' : null;
+}
 /** How much of the land's names and signs is seen from under it or over it. */
 const QUIET = 0.45;
 /** The way over the picture to what lies so far from its middle (unit; down is +y). */
@@ -267,6 +280,14 @@ void main() {
   } else if (vForm.x < 2.5) { // a dot with a dark rim
     float d = length(vP) - r * 0.6, a = cover(d) * vColor.a, rim = cover(d - 1.5) * 0.7 * vColor.a;
     k = vec4(vColor.rgb * a, a) + vec4(vec3(0.03) * rim, rim) * (1.0 - a);
+  } else if (vForm.x > 4.5) { // an arrow with a bar before it, or cut in two
+    float d = tri(p, vec2(r * 0.42, 0.0), vec2(-r * 0.62, r * 0.6), vec2(-r * 0.62, -r * 0.6));
+    if (vForm.x < 5.5) {
+      vec2 q = abs(p - vec2(r * 0.64, 0.0)) - vec2(r * 0.13, r * 0.72);
+      d = min(d, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+    } else d = max(tri(p, vec2(r * 0.8, 0.0), vec2(-r * 0.6, r * 0.66), vec2(-r * 0.6, -r * 0.66)), r * 0.13 - abs(p.x + r * 0.08));
+    float rim = cover(d - 1.6) * 0.8, a = cover(d) * vColor.a;
+    k = vec4(vColor.rgb * a, a) + vec4(vec3(0.03), 1.0) * rim * (1.0 - a);
   } else if (vForm.x > 3.5) { // a seal of wax, pressed by hand
     float a = atan(vP.y, vP.x), l = length(vP);
     float d = l - r * (0.845 + 0.035 * sin(a * 3.0 + 1.0) + 0.03 * sin(a * 5.0 + 2.4) + 0.014 * sin(a * 11.0)), in1 = cover(d);
@@ -309,6 +330,7 @@ void main() {
     this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
     this.symbols.shown = !look.signs;
+    this.symbols.ownFrom = look.own ?? null;
     this.stairs.shown = look.stairs !== true;
     this.stairs.until = typeof look.stairs === 'number' ? look.stairs : 0;
     this.covers = style.covers ?? (() => true);
@@ -451,22 +473,29 @@ void main() {
   /**
    * The ways out of the room one stands in, as arrows round the token, where
    * nothing hides them: gold, a door brown, a hidden one violet; up and down
-   * blue, between them, on the side where the stairs are (stairs.ts).
+   * blue, between them, on the side where the stairs are (stairs.ts). One
+   * that leads to a death trap is red with a bar before it, one that falls
+   * orange and cut in two: told by their form too.
    */
-  private ways(cam: Camera, room: number, x: number, y: number, r: number, a: number): void {
+  private ways(cam: Camera, room: number, x: number, y: number, r: number, a: number, hides?: (room: number) => boolean): void {
     const o = this.world!;
+    const put = (d: number, u: number, v: number, half: number, c: Rgb, turn: number): void => {
+      const w = warningOf(o.map, room, d, hides);
+      const [size, form, k] = w === 'death' ? [half + 4, 5, DEADLY] as const : w === 'fall' ? [half + 1.5, 6, FALLS] as const : [half, 1, c] as const;
+      this.signV.push(x + u, y + v, size, form, ...k, a, turn, 1);
+    };
     for (let d = 0; d < 4; d++) {
       const k = o.side[room * 4 + d]! & 7;
       if (k === SIDE.WALL) continue;
       const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][d] as [number, number];
       const [u, v] = toward(cam, dx, dy);
       const c: Rgb = k === SIDE.DOOR ? [0.96, 0.5, 0.18] : k === SIDE.HIDDEN ? [0.82, 0.45, 1] : [1, 0.86, 0.5];
-      this.signV.push(x + u * r, y + v * r, 9, 1, ...c, a, Math.atan2(-v, u), 1);
+      put(d, u * r, v * r, 9, c, Math.atan2(-v, u));
     }
     for (const d of [4, 5]) {
       if (!(o.map.exitFlags[room * DIR_COUNT + d]! & EXIT_FLAG.EXIT)) continue;
       const [u, v] = toward(cam, d === 4 ? 1 : -1, 1);
-      this.signV.push(x + u * r * 1.06, y + v * r * 1.06, 7.5, 1, 0.55, 0.82, 1, a, d === 4 ? Math.PI / 2 : -Math.PI / 2, 1);
+      put(d, u * r * 1.06, v * r * 1.06, 7.5, [0.55, 0.82, 1], d === 4 ? Math.PI / 2 : -Math.PI / 2);
     }
   }
   private square(r: number, c: Rgb, a: number, lift: number): void {
@@ -485,7 +514,7 @@ void main() {
   }
 
   /** In front of all: tokens, names, arrows to what is outside, the compass. The map's own picture is bound. True: something moves. */
-  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number } | null = null): boolean {
+  top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number; hides?(room: number): boolean } | null = null): boolean {
     const o = this.world;
     const { gl } = this;
     const c = this.counts;
@@ -548,7 +577,7 @@ void main() {
         const at = [toward(cam, -1, -1), toward(cam, 1, -1)] as const;
         own = { room: scene.room, at: (k, size) => [x + at[k % 2]![0] * (from + size * 0.6 + (k > 1 ? size * 2 : 0)), y + at[k % 2]![1] * (from + size * 0.6 + (k > 1 ? size * 2 : 0))] };
       }
-      if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
+      if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45, fog?.hides && ((r) => fog.hides!(r)));
       if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       const over = Math.min(4, q.names.length) * 6.5;
       taken.push({ x: p.x, y: p.y - lift - over, r: Math.max(s * 0.5, q.you ? s * 0.36 + 22 : 0) + over });
@@ -596,6 +625,7 @@ void main() {
       this.signV.push(cam.w / 2 + u * f, cam.h / 2 + v * f, 13, 1, ...rgb(a.color), a.a, Math.atan2(-v, u), 1);
     }
     const box = compassBox(cam.w, cam.h);
+    if (cam.turned) busy.round(box.x, box.y, box.r + 3);
 
     const draw = (v: Float32Array): void => {
       if (!v.length) return;

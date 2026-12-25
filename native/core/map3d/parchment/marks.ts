@@ -4,6 +4,7 @@
 
 import { next } from '../land/crossing';
 import { isFlet } from '../land/dusk/folk';
+import { offTrail, trailsOf } from './ways';
 import { CAVE, NEXT, SIDE, T, type World, inRock, isWet } from '../world';
 import { landAt } from '../atlas';
 import { stairsOf } from '../stairs';
@@ -133,9 +134,17 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
     const r = o.room[c]!;
     if (r < 0) return false;
     const t = o.kind[c]!;
-    return o.inside[r] !== 0 || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
+    return o.inside[r] !== 0 || (level === 1 && trails[r]! > 0) || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
   };
   const ways = stairsOf(o);
+  const trails = trailsOf(o);
+  yield;
+  /** What stands at a place of a room, so large, hides its trail, or that of the room behind it. */
+  const hides = (room: number, x: number, y: number, u: number, v: number, size: number): boolean => {
+    const back = trails[o.room[(y + 1 - o.y0) * o.w + x - o.x0] ?? -1] ?? 0;
+    for (const up of [0, 0.3, 0.6, 0.85]) if (offTrail(trails[room]!, u, v + up * size) < 0.05 + (up ? 0.3 * size : 0.04) || (back && offTrail(back, u, v + up * size - 1) < 0.05 + 0.26 * size)) return true;
+    return false;
+  };
   /** A room with so much to say has no space for a house beside its signs. */
   const full = (r: number): boolean => kindsOf(o.map, r).length + (ways.at(r, 0) || ways.at(r, 1) ? 2 : 0) > 1;
   /** The share of firs hereabouts: a wood is of one kind for some way. */
@@ -228,6 +237,8 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         const half = size * 0.34;
         if (side(2) || !beside(2)) u = Math.min(u, 1 - half);
         if (side(3) || !beside(3)) u = Math.max(u, half);
+        // (By a trail it stands aside, or is a small one.)
+        if (hides(room, x, y, u, v, size) && ((size = Math.min(size, 0.36)), hides(room, x, y, u, v, size))) continue;
         put(x + u, y + v, size, treeOf(o, (y - o.y0) * o.w + x - o.x0, what, r(), r()), 1);
       }
     };
@@ -251,6 +262,7 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         let u = a;
         if (side(2) || !beside(2)) u = Math.min(u, 1 - half);
         if (side(3) || !beside(3)) u = Math.max(u, half);
+        if (hides(room, x, y, u, v, size) && ((size = Math.min(size, 0.4)), hides(room, x, y, u, v, size))) continue;
         put(x + u, y + v, size, peak ? 'peak' : hillOf(o, c0(x, y), r()), 1);
       }
     };

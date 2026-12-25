@@ -64,3 +64,6 @@ white land (`Look.firm`); no pale clouds over a dark land; birds' shadows are sm
 **One sky.** Lightning after a told flash follows from the clock (`core/lightning.ts`): the maps and the sky behind the text each work out the same
 flashes on their own thread, near ones for half a minute, weak ones for 75 s. Heavy rain alone has none. Dawn is whole when the day begins
 (`map-light.ts`), as in the sky.
+Measured 2026-12-25, before and after the glitter: a drawn picture at 3456 x 2160, lake under a full moon 13.8 and 13.7 to 13.8 ms, the ford at dusk 14.4
+and 14.4. The sky behind the text (sky-sheet.mjs, scale 2, two rounds): clear 5.1, 3.3 and 3.5, 2.3 ms; heavy rain 3.4, 3.7 and 3.1, 2.5; full moon
+4.0, 2.3 and 4.0, 3.3 (too uneven to tell).

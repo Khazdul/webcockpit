@@ -11,7 +11,7 @@ import type { Slow } from './slow';
 import { type World } from './world';
 
 /** A room this wide (CSS px) begins to show them. */
-const FROM = 24;
+export const FROM = 24;
 const FULL = 28;
 const MOST = 3;
 /** Below this only the first of a room is shown, and only of those that matter (badges.ts); all from here, or under the mouse. */
@@ -145,10 +145,14 @@ void main() {
 
   /** Not where a look has its own (style.ts `Look.signs`). */
   shown = true;
+  /** Then those of the player's own room may be drawn alone, from this sheet. */
+  ownFrom: (() => WebGLTexture | null) | null = null;
 
   draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null = null, more: SignsMore = {}): void {
     this.there.length = 0;
-    if (!this.shown || !this.tex || cam.scale < FROM) return;
+    const tex = this.shown ? this.tex : (this.ownFrom?.() ?? null);
+    const own = more.own?.room;
+    if (!tex || cam.scale < FROM || (!this.shown && own === undefined)) return;
     const { map } = o;
     const { rooms, v } = this;
     const b = cam.bounds();
@@ -158,13 +162,14 @@ void main() {
     const [dx, dy] = [Math.sin(cam.yaw) * 0.33, -Math.cos(cam.yaw) * 0.33];
     for (let i = 0; i < rooms.length; i += 4) {
       const r = rooms[i]!;
+      if (!this.shown && r !== own) continue;
       const much = map.z[r] === layer ? 1 : map.z[r] === 0 ? more.quiet ?? 0 : 0;
       if (much <= 0) continue;
       const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
       if (x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
       const p = cam.project(x + dx, y + dy, height(r, x + dx, y + dy));
       if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
-      const all = cam.scale >= ALL || r === this.hover;
+      const all = cam.scale >= ALL || r === this.hover || !this.shown;
       if (!all && rooms[i + 1]! > MATTERS) continue;
       if (fog && fog.at(x, y) <= 0.55) continue; // (Not told, as the names.)
       const s = all && cam.scale >= ALL ? Math.min(17, cam.scaleAt(p.d) * 0.17) : Math.min(14, Math.max(9, cam.scaleAt(p.d) * 0.25));
@@ -181,7 +186,7 @@ void main() {
     if (!v.n) return;
     const { gl } = this;
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w, cam.h).set('uDim', 1 - 0.1 * this.night).tex('uTex', 0, this.tex);
+    this.prog.use().set('uSize', cam.w, cam.h).set('uDim', 1 - 0.1 * this.night).tex('uTex', 0, tex);
     this.mesh.give(v.data).draw();
   }
   /** One room's (`kinds`: `badgesOf`), side by side about a place in a picture of w x h (CSS px): the flat map's, by the token that hides them. */

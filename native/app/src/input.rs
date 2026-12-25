@@ -86,6 +86,17 @@ impl Input {
         let bare = self.caret == 0 || self.text[self.caret - 1].is_whitespace();
         self.insert(&if bare { s.to_owned() } else { format!(" {s}") });
     }
+    /// Lines typed for something that never came: the next piece, `;` between two lines. Never in a password.
+    pub fn put_unsent(&mut self, s: &str, new_line: bool) {
+        if self.masked {
+            return;
+        }
+        self.insert("");
+        if new_line && self.caret > 0 {
+            self.insert(";");
+        }
+        self.insert(s);
+    }
     pub fn backspace(&mut self, word: bool) {
         self.own();
         if !self.cut() && self.caret > 0 {
@@ -291,6 +302,17 @@ mod tests {
         let was = i.text();
         i.put_word("warg");
         assert_eq!(i.text(), was);
+    }
+
+    #[test]
+    fn lines_that_were_not_sent_stand_side_by_side() {
+        let mut i = Input::default();
+        i.insert("#map inn");
+        i.submit();
+        i.put_unsent("a", true);
+        i.put_unsent("b", false);
+        i.put_unsent("c", true);
+        assert_eq!(i.text(), "ab;c");
     }
 
     #[test]

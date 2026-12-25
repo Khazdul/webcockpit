@@ -5,6 +5,7 @@
 //   goto <text>      the first room of that name (goto #<index>: that room; goto terrain cavern [n])
 //   walk <moves>     several, one each PACE ms (default 250): walk 20 wanders so far, walk nnee goes so
 //   sky <w> <f>      Char.Vitals weather (' ~ " * or -) and fog (- = or .): `sky "`, `sky * =`, `sky none` (indoors)
+//   time [hour[:minute]]  the date and the hour, from which the client knows its clock; at the start it is `HOUR` (default 11:48; `none`: no date is told) of the 12th of Wedmath, when it is day from 5 to 22. An hour is a minute.
 //   sun <what>       Event.Sun rise|light|set|dark;  moon rise|set;  darkness start|grow|shrink|end
 //   vitals <json>    Char.Vitals as given;  gmcp <Package> <json>: anything;  say <text>: a line of text
 //   known            Room.Known as mume.org/help/gmcp_room.known has it: the list when the client asks, `known <n>` adds rooms it sees
@@ -26,6 +27,8 @@ const { readMm2 } = createRequire(import.meta.url)(`${t}/mm2.cjs`);
 rmSync(t, { recursive: true });
 const map = await readMm2(new Uint8Array(readFileSync(path.join(root, 'public/map/arda.mm2'))));
 const TERRAIN = ['undefined', 'indoors', 'city', 'field', 'forest', 'hills', 'mountains', 'shallow', 'water', 'rapids', 'underwater', 'road', 'brush', 'tunnel', 'cavern'];
+const DAYS = ['Sterday', 'Sunday', 'Monday', 'Trewsday', 'Hevensday', 'Mersday', 'Highday'];
+const hourOf = (x: string): number => ((h, m = 0) => h + m / 60)(...(x.split(':').map(Number) as [number, number?]));
 const DIRS = 'nsewud';
 const NAMES = ['north', 'south', 'east', 'west', 'up', 'down'];
 const [port = 4713, secs = 0] = process.argv.slice(2).map(Number);
@@ -79,6 +82,13 @@ net.createServer((s) => {
     room(NAMES[d]);
     return true;
   };
+  /** The game's clock: an hour of it is a minute. The date is told at the start, so that the sun goes on. */
+  let zero = Date.now() - hourOf(process.env.HOUR === 'none' ? '0' : process.env.HOUR ?? '11:48') * 60_000;
+  const time = (): void => {
+    const minutes = Math.floor((Date.now() - zero) / 1000), day = 12 + Math.floor(minutes / 1440), h = Math.floor(minutes / 60) % 24;
+    const twelve = `${h % 12 || 12}`, half = h < 12 ? 'am' : 'pm';
+    say(`${twelve} ${half} on ${DAYS[(day - 1) % 7]}, the ${day}th of Wedmath, year 2973 of the Third Age.\r\nThe current time is ${twelve}:${String(minutes % 60).padStart(2, '0')}${half}.`);
+  };
   const world = (): void => {
     gmcp('Char.Name', { name, fullname: 'A Mock' });
     gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
@@ -98,7 +108,8 @@ net.createServer((s) => {
       s.write(Buffer.from([255, 252, 1]));
       s.write('\r\nReconnecting.\r\n');
       world();
-      return room();
+      room();
+      return process.env.HOUR === 'none' ? undefined : time();
     }
     const [word = '', ...more] = l.trim().split(/\s+/);
     const rest = l.trim().slice(word.length).trim();
@@ -135,6 +146,9 @@ net.createServer((s) => {
       case 'sky':
         gmcp('Char.Vitals', { weather: more[0] === 'none' ? null : more[0] === '-' || more[0] === 'clear' || !more[0] ? ' ' : more[0], fog: more[1] === '-' || more[1] === '=' ? more[1] : null });
         return say('The sky changes.');
+      case 'time':
+        if (rest) zero = Date.now() - hourOf(rest) * 60_000;
+        return time();
       case 'sun':
         return gmcp('Event.Sun', { what: more[0] }), say('The sun does so.');
       case 'moon':

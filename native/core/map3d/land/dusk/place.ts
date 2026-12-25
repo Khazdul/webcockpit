@@ -5,6 +5,7 @@
 // The rule of the map comes first: a room's middle and its ways out are free.
 
 import { terrainOf } from '../../world';
+import { aloftAt, besideAt, footAt, golden, waysAt } from './aloft';
 import { gapes, perils } from '../peril';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
@@ -198,6 +199,7 @@ export class Placing {
       else if (grown.cave[r]! >= 0) this.rock(r);
     }
     this.plots();
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r]! > 0) this.aloft(r);
     yield;
     for (const f of grown.falls) this.fall(f);
     yield;
@@ -594,6 +596,34 @@ export class Placing {
       const open = d >= 0 && this.side(r, d) !== SIDE.WALL;
       put(open ? 'talanEdge' : 'talanRail', x + c * (TALAN - 0.012), y + s * (TALAN - 0.012), a - Math.PI / 2);
       if (open) put('gangway', x + c * (TALAN + 0.06), y + s * (TALAN + 0.06), a - Math.PI / 2);
+    }
+  }
+  /** Over the land, where one stands up in a tree. */
+  private aloft(r: number): void {
+    const { o } = this;
+    const { map } = o;
+    const what = aloftAt(o, r);
+    if (!what) return;
+    const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
+    const foot = footAt(o, r, what);
+    const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+    const skin = YARDS[golden(o, r) || what === 'swan' ? FOLK.ELF : FOLK.HOBBIT]!;
+    const put = (piece: string, px: number, py: number, turn: number): void => this.add(`up${map.z[r]!}:${piece}`, px, py, turn, 1, 1, skin, 0, seed, foot, 0);
+    const ways = waysAt(o, r);
+    if (what === 'swan') return put('swan', x, y, ways[0] || ways[1] ? Math.PI / 2 : 0);
+    put(what === 'flet' ? 'tree' : 'boughs', x, y, 0);
+    if (what !== 'flet') return;
+    put('talan', x, y, 0);
+    const beside = besideAt(o, r);
+    // (Some have none, says the map: their people have lived high up for long.)
+    const railed = !/\bno railings?\b/i.test(map.descs[r]!);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const d = i % 2 ? -1 : [2, 0, 3, 1][i / 2]!;
+      if (d >= 0 && ways[d]) put('talanEdge', x + c * (TALAN - 0.012), y + s * (TALAN - 0.012), a - Math.PI / 2);
+      else if (railed) put('talanRail', x + c * (TALAN - 0.012), y + s * (TALAN - 0.012), a - Math.PI / 2);
+      if (d >= 0 && beside[d]! >= 0) put('gangway', x + c * (TALAN + 0.06), y + s * (TALAN + 0.06), a - Math.PI / 2);
     }
   }
   private outside(r: number): void {

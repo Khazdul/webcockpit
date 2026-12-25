@@ -66,6 +66,8 @@ export interface Look {
   within?: () => readonly [number, number, number, number] | null;
   /** Signs of the style's own, as drawn last (x, y, half the size, CSS px): no name covers them. */
   signsAt?: (cam: Camera, fog: { at(x: number, y: number): number } | null) => Iterable<readonly [number, number, number]>;
+  /** With `signs`: those of the room one stands in, which the token would cover, stand round it all the same, from this sheet (symbols.ts `sheetOf`). */
+  own?: () => WebGLTexture | null;
   /** The great names are written smaller in a narrow pane, and slide in whole from its edge. */
   fit?: boolean;
   /** What the map's own names leave free (x0, y0, x1, y1 in rooms): a legend. */

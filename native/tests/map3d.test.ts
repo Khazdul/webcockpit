@@ -181,7 +181,8 @@ describe('the light', () => {
     l.set(NOON);
     expect(l.step(0.1)).toBe(true);
     expect(l.now.night).toBeGreaterThan(0.5);
-    for (let i = 0; i < 30; i++) l.step(0.1);
+    // (The moon goes out before the sun comes.)
+    for (let i = 0; i < 80; i++) l.step(0.1);
     expect(l.now.night).toBe(0);
     expect(l.step(0.1)).toBe(false);
   });
@@ -406,8 +407,9 @@ describe('the candle by the parchment', () => {
     // As map-light.ts says it: a little more of the night each time.
     for (let day = 0.92; day > -0.01; day -= 0.08) {
       l.set({ ...NOON, day: Math.max(0, day) });
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 340; i++) {
         l.step(1 / 60);
+        l.creep(1 / 60);
         const { much } = candleOf(l.now);
         expect(much - was).toBeLessThan(0.02);
         expect(much).toBeGreaterThanOrEqual(was - 1e-9);
