@@ -117,6 +117,21 @@ const crown = (r: number, z0: number, z1: number, part: number): Float32Array =>
   }
   return s.data;
 };
+/** And of a tree with leaves: round, as it was a moment nearer (a tent there made firs of a whole wood in one step of the zoom). */
+const ball = (r: number, z0: number, z1: number): Float32Array => {
+  const s = new Shape();
+  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 1.5 + f) * r * h, Math.sin(i * Math.PI / 1.5 + f) * r * h, 0];
+  const low = (i: number): V => { const p = ring(i, 0.6, 1.1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
+  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 3, 0.75); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
+  const out = (p: V, up: number): V => norm([p[0], p[1], up * r]);
+  for (let i = 0; i < 3; i++) {
+    const [a, b, c, d] = [low(i), low(i + 1), high(i), high(i + 1)];
+    s.tri(a, b, c, out(a, 0.15), out(b, 0.15), out(c, 0.9), P.LEAF).tri(b, d, c, out(b, 0.15), out(d, 0.9), out(c, 0.9), P.LEAF);
+  }
+  const top = [0, 1, 2].map(high) as [V, V, V];
+  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF);
+  return s.data;
+};
 /** A wall along x: its two sides and its top, in `n` pieces that follow the ground. */
 const bar = (n: number, half: number, z0: number, z1: number, part: number): Float32Array => {
   const s = new Shape();
@@ -210,7 +225,7 @@ export function shapes(): Shapes {
   const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
   return {
     boat: trio(boat.data),
-    oak: trio(oak, oak2, crown(0.44, 0.24, 0.98, P.LEAF)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, crown(0.26, 0.2, 1.02, P.LEAF)), gnarl: trio(gnarl, gnarl2, crown(0.52, 0.32, 0.94, P.LEAF)),
+    oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
     door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),

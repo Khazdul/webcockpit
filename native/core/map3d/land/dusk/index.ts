@@ -42,6 +42,9 @@ const WALL: Steps = { plain: 36, far: 14, none: 0 };
 const PART: Steps = { plain: 12.5, far: 12.5, none: 12.5 };
 const SMALL: Steps = { plain: 26, far: 13, none: 13 };
 
+/** From so many CSS px a room shadows have all that the houses have (part of what a kept shadow goes by: ../index.ts). */
+export const FINE_SHADE = 40;
+
 interface Thing {
   key: Key;
   draw: Draw;
@@ -214,7 +217,7 @@ export class Dusk {
   shadows(v: View, set: (p: Program) => Program): void {
     const p = this.sight.set(set(this.dark.use()), true);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
+      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */

@@ -203,6 +203,8 @@ pub struct Gfx {
     pub awaited: Vec<crate::scene::Awaited>,
     /// The map as it is now.
     pub map: Option<Picture>,
+    /// It has been drawn since this was last taken.
+    pub map_drawn: bool,
     /// The weather, and its size on the screen.
     layers: (Layers, f32, f32),
     /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
@@ -245,7 +247,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, awaited: vec![], map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, awaited: vec![], map: None, map_drawn: false, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -359,6 +361,7 @@ impl Gfx {
     /// the middle is where the middle is now, and the pane is filled.
     pub fn picture(&mut self, x: f32, y: f32) {
         if let Some(m) = self.map {
+            self.map_drawn = true;
             let (w, h) = (m.w as f32, m.h as f32);
             let [bw, bh] = self.clip.map_or([w, h], |c| [c[2] - x, c[3] - y]);
             let shift = |b: f32, m: f32| if (b - m).abs() > OTHER_SIZE { ((b - m) / 2.0).round() } else { 0.0 };
