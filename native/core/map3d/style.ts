@@ -59,6 +59,8 @@ export interface Look {
   /** Where the ground is dark, and the letters for there. A name goes from (x - dx, y - dy) to (x + dx, y + dy), rooms; `was`: it has the light letters. */
   dark?: (x: number, y: number, dx: number, dy: number, floor: number, was: boolean) => boolean;
   pale?: Partial<Record<HandName, Hand>>;
+  /** What it is drawn on ends there (x0, y0, x1, y1): the great names move in rather than hang over its edge. */
+  within?: () => readonly [number, number, number, number] | null;
   /** What the hour's light makes of names, the way and the ring (they are multiplied by it); asked for in every frame. */
   tone?: () => readonly [number, number, number];
   /** The way: a dotted line of this colour; the ring one stands in. */

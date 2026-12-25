@@ -104,7 +104,7 @@ interface Floor {
 }
 
 class Parchment implements Style {
-  readonly look: Look = { ...LOOK, dark: (...at) => this.darkAt(...at), tone: () => this.tone };
+  readonly look: Look = { ...LOOK, dark: (...at) => this.darkAt(...at), within: () => { const o = this.world; return o ? [o.x0 + 20, o.y0 + 20, o.x0 + o.w - 20, o.y0 + o.h - 20] : null; }, tone: () => this.tone };
   /** The way and the ring in ink that is as much darker than the sheet as by day (on cave ink they are the light ones, and stay). */
   private inks(cave: number): void {
     const by = (c: readonly number[]): [number, number, number] => [0, 1, 2].map((i) => c[i]! * (1 + (0.72 * this.tone[i]! - 1) * (this.tone[0] < 1 ? 1 - cave : 0))) as [number, number, number];
