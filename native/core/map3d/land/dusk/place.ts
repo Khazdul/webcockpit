@@ -573,8 +573,8 @@ export class Placing {
       lit.add(c);
       // (On the side of the way, at the crown's rim.)
       const turn = Math.atan2(iy + 0.5 - y, ix + 0.5 - x);
-      const [lx, ly] = [x + Math.cos(turn) * 0.15, y + Math.sin(turn) * 0.15];
-      this.add('yard:lantern', x, y, turn, 1, 1, 6, 0, 1);
+      const [lx, ly] = [x + Math.cos(turn) * 0.19, y + Math.sin(turn) * 0.19];
+      this.add('yard:lantern', lx, ly, turn + Math.PI / 2, 1, 1, 6, 0, 1);
       this.spot(lx, ly, 0, 0.6, 0.6, SPOT.GLOW, 0.5, 1);
     }
   }
