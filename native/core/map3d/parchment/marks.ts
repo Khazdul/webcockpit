@@ -125,6 +125,7 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
     const t = o.kind[c]!;
     return o.inside[r] !== 0 || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
   };
+  const wetAt = (c: number): boolean => c >= 0 && o.room[c]! >= 0 && isWet(o.kind[c]!);
   for (const [level, list] of [FAR, MID, NEAR].entries()) {
     const tilesW = Math.ceil(o.w / TILE);
     const tilesH = Math.ceil(o.h / TILE);
@@ -162,6 +163,8 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
               const e = kindAt(x + u, y + v);
               if (e >= 0 && (shut(e, level) || (level === 2 && o.room[e]! >= 0))) free = false;
             }
+            // (Nor with its foot in the water: the wash goes a little past its rooms.)
+            for (const [u, v] of [[-1, -0.35], [0, -0.45], [1, -0.35], [-1, 0.25], [1, 0.25]] as const) if (free && level > 0 && wetAt(kindAt(x + u * (size * 0.36 + 0.35), y + v))) free = false;
             if (free) {
               // (Firs where it is high, broad trees below.)
               const kind = s.draw.length > 1 ? s.draw[what < 0.25 + 0.2 * o.corner[c]! ? 1 : 0]! : s.draw[0]!;

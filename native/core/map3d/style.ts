@@ -56,8 +56,8 @@ export interface Frame {
 /** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
 export interface Look {
   hands?: Partial<Record<HandName, Hand>>;
-  /** Where the ground is dark, and the letters for there. */
-  dark?: (x: number, y: number) => boolean;
+  /** Where the ground is dark, and the letters for there. A name goes from (x - dx, y - dy) to (x + dx, y + dy), rooms; `was`: it has the light letters. */
+  dark?: (x: number, y: number, dx: number, dy: number, floor: number, was: boolean) => boolean;
   pale?: Partial<Record<HandName, Hand>>;
   /** What the hour's light makes of names, the way and the ring (they are multiplied by it); asked for in every frame. */
   tone?: () => readonly [number, number, number];

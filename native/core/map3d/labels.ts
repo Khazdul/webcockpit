@@ -257,7 +257,7 @@ export class Labels {
   private readonly tagVerts = new Floats();
   private names: Name[] = [];
   /** Those that are seen: how much, which of `places`, and how far that is from its own (CSS px, on its way there). */
-  private seen = new Map<Name, { a: number; k: number; dx: number; dy: number }>();
+  private seen = new Map<Name, { a: number; k: number; dx: number; dy: number; pale: boolean }>();
   /** Where the frame's own were put last. */
   private stood = new Map<string, number>();
   private hands: Record<HandName, Hand> = HANDS;
@@ -351,12 +351,18 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
       let [k, dx, dy, tx, ty] = [had?.k ?? 0, had?.dx ?? 0, had?.dy ?? 0, 0, 0];
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
+      let pale = had?.pale ?? false;
       // (A name in the fog is not told.)
       const much = n.floor === layer ? 1 : n.floor === 0 ? quiet : 0;
       if (much > 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
-          w = write(n.text, n.hand, this.dark?.(n.x, n.y));
+          const half = (n.text.length * this.hands[n.hand].size * 0.28) / cam.scaleAt(p.d);
+          const was = had?.pale ?? false;
+          pale = this.dark?.(n.x, n.y, cam.right[0]! * half, cam.right[1]! * half, n.floor, was) ?? false;
+          w = write(n.text, n.hand, pale);
+          // (The other letters are not written yet: those there are, meanwhile.)
+          if (!w && had && was !== pale) w = write(n.text, n.hand, (pale = was));
           if (w) {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
@@ -383,7 +389,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
         const go = Math.hypot(tx - dx, ty - dy) < 0.4 ? 1 : 1 - Math.exp(-dt * 11);
         [dx, dy] = [dx + (tx - dx) * go, dy + (ty - dy) * go];
         if (go < 1) on = true;
-        this.seen.set(n, { a, k, dx, dy });
+        this.seen.set(n, { a, k, dx, dy, pale });
         put(w, p.x + dx, p.y + dy, a * hush);
       }
     }
