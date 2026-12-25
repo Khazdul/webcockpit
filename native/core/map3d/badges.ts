@@ -249,15 +249,19 @@ const SHAPES: Record<Shape, (b: Brush) => void> = {
     b.line([[0.64, 0.09], [0.82, 0.09]], 0.11);
     for (const [x, y] of [[0.17, 0.42], [0.27, 0.72], [0.73, 0.72], [0.83, 0.42]] as const) b.cut(round(x, y, 0.045));
   },
+  // From the side, on its way to the left: unlike wheels and a shaft, or it is a face.
   wagon: (b) => {
-    b.soft([[0.1, 0.44], [0.06, 0.74], [0.24, 0.88], [0.5, 0.92], [0.76, 0.88], [0.94, 0.74], [0.9, 0.44]]);
-    b.groove([[0.36, 0.48], [0.34, 0.95]], 0.045);
-    b.groove([[0.64, 0.48], [0.66, 0.95]], 0.045);
-    b.form([[0.1, 0.4], [0.14, 0.26], [0.86, 0.26], [0.9, 0.4]]);
-    for (const x of [0.27, 0.73]) {
-      b.cut(round(x, 0.2, 0.2));
-      b.form(round(x, 0.2, 0.155));
-      b.cut(round(x, 0.2, 0.065));
+    b.form([[0.3, 0.52], [0.2, 0.92], [0.34, 0.86], [0.6, 0.84], [0.84, 0.88], [1.0, 0.94], [0.95, 0.52]]);
+    b.groove([[0.51, 0.52], [0.47, 0.96]], 0.04);
+    b.groove([[0.74, 0.52], [0.76, 0.96]], 0.04);
+    b.form([[0.26, 0.47], [0.29, 0.33], [0.94, 0.33], [0.98, 0.47]]);
+    b.line([[0.3, 0.38], [0.02, 0.26]], 0.07);
+    for (const [x, r] of [[0.38, 0.13], [0.76, 0.19]] as const) {
+      const y = r + 0.02;
+      b.cut(round(x, y, r + 0.05));
+      b.form(round(x, y, r));
+      b.cut(round(x, y, r - 0.065));
+      for (const t of [0, PI / 3, (2 * PI) / 3]) b.line([[x - Math.cos(t) * r * 0.8, y - Math.sin(t) * r * 0.8], [x + Math.cos(t) * r * 0.8, y + Math.sin(t) * r * 0.8]], 0.035);
     }
   },
   anchor: (b) => {
