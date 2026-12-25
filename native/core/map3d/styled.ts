@@ -335,10 +335,14 @@ export class StyledRenderer implements Renderer {
     // (With everyone where they stood in it: one who is followed is not gone from it before it goes.)
     const { scene, was } = this;
     const then = was.room !== null && scene.room !== null;
-    if (then) this.show(was);
+    if (then) {
+      this.show(was);
+      this.kept = { led: this.wasLed };
+    }
     if (this.on) this.draw(view);
     else this.renderFlat(view);
     if (then) this.show(scene);
+    this.kept = null;
     const seen = this.fadeSeen();
     if (seen > 0) this.fade?.draw(seen);
     (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h);
@@ -496,6 +500,13 @@ export class StyledRenderer implements Renderer {
   }
   /** The scene of the last picture. */
   private was: Scene = EMPTY_SCENE;
+  private wasLed: number | null = null;
+  /** Set while the picture that fades is drawn: whom the view followed in it. */
+  private kept: { led: number | null } | null = null;
+  /** The room of the one whom the view follows. */
+  private get led(): number | null {
+    return this.kept ? this.kept.led : (this.h.led?.() ?? null);
+  }
   private show(scene: Scene): void {
     this.scene = scene;
     if (!this.on) this.flat.setScene(scene);
@@ -544,7 +555,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setTies(this.ties, view.layer);
     this.flat.still = this.still;
     this.flat.over = this.over;
-    this.flat.led = this.h.led?.() ?? null;
+    this.flat.led = this.led;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -616,6 +627,7 @@ export class StyledRenderer implements Renderer {
       if (this.on) this.draw(view);
       else this.renderFlat(view);
       this.was = this.scene;
+      this.wasLed = this.led;
       if (this.stands !== null) {
         const now = this.h.now();
         if (this.allThere || now - this.stands > HOLD_MS) this.stands = null;
@@ -679,7 +691,7 @@ export class StyledRenderer implements Renderer {
     on = overlay.walk(this.scene, go, cam.lift, still) || on;
     on = this.tie(this.on!.name, dt) || on;
     // (The light is that of the place one looks at.)
-    const led = this.h.led?.() ?? null;
+    const led = this.led;
     const at = led ?? this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);
     const open = this.asked[0] === world && this.asked[1] === at ? this.open : at !== null && underSky(world, at);
