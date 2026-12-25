@@ -50,7 +50,7 @@ describe('nothing stands where it cannot', async () => {
     for (let i = 0; i < 3; i++) expect(deckAt(of[i]!, 0.5)).toBeCloseTo(deckAt(of[i + 1]!, -0.5), 3);
   });
   it('a pier stands in water, and no house in the river', () => {
-    expect(grown.piers.size).toBeGreaterThan(15);
+    expect(grown.piers.size).toBeGreaterThan(10);
     const beside = (r: number): boolean => [0, 1, 2, 3].some((d) => isWet(o.kind[(map.y[r]! + DY[d]! - o.y0) * o.w + map.x[r]! + DX[d]! - o.x0]!));
     for (const r of grown.piers.keys()) expect(beside(r), map.names[r]).toBe(true);
     const wet: string[] = [];

@@ -66,7 +66,7 @@ describe('the ground', () => {
     const found = new Set<number>();
     for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) found.add(o.kind[c]!);
     expect(found.size).toBeGreaterThan(0);
-    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS, T.SHALLOW, T.WATER] as number[]).includes(k))).toEqual([]);
+    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
   });
 });
 

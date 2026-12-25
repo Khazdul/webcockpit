@@ -267,9 +267,9 @@ void main() {
       float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5);
       float r = length(fract(u) - 0.5 - 0.22 * (vec2(h, fract(h * 17.0)) - 0.5));
       float px = fwidth(u.x) + fwidth(u.y);
-      float head = mix(smoothstep(0.42, 0.42 - 0.16 - min(px, 0.3), r) * step(0.22, h), 0.40, smoothstep(0.5, 1.4, px));
-      float c = fract(sin(dot(floor(vP.xy * 11.0), vec2(39.35, 11.13))) * 917.3);
-      vec3 petal = c < 0.3 ? vec3(0.42, 0.13, 0.12) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.40, 0.28, 0.42) : vec3(0.52, 0.49, 0.42);
+      float head = mix(smoothstep(0.54, 0.38 - min(px, 0.3), r) * step(0.12, h), 0.55, smoothstep(0.5, 1.4, px));
+      float c = fract(sin(dot(floor(vP.xy * 23.0), vec2(39.35, 11.13))) * 917.3);
+      vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
       a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
     }
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.34 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
