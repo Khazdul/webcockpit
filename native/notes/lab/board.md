@@ -41,7 +41,10 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 **Cost** (Iris Xe, on mains)
 - In the app (`--trace`, the pane some 1000 x 840 dots, two layers lit, the wheel turning): 62 turns of the map's thread a second, median 6.5 ms, nine of ten
   under 14, the longest 21. Nothing moves: the map is gone from the trace.
-- In `look.mjs` at 1700 x 1100 dots with the camera moving, medians: 7.3 ms in Bree with layers, way and pins, 7.5 with fog, 3.7 in Moria, 7.0 far out.
+- In `look.mjs` at 1716 x 1056 with the camera moving, dry, by turns with the board before the signs, the other layers and the weather (ca068d9a), medians in ms, now / before:
+  Bree at 60 px a room 8.5 / 7.6, at 30 11.1 / 10.1, at 6.8 12.0 / 10.2; Moria 8.2 / 7.4; Old Forest 9.3 / 10.3; below ground, where the land is drawn too, 8.8 / 6.2.
+  The slowest of a hundred is 16.7 at most. At rest it asks for no pictures in dry weather.
+- `pool` and `drift` (board-weather.ts) are four noises a dot: never reckon them where the weather does not ask for them; it cost 2 ms on a dry day.
 - Getting ready: 0.2 to 1.0 s by the machine's load, mostly 5 ms at a time; the flat map shows meanwhile. The table's shader is compiled in one step that
   cannot be split: 90 to 170 ms in the browser. In the app the longest hold of the map's thread in the first five seconds was 125 ms, whatever caused it.
 

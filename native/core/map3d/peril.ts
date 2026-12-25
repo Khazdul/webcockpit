@@ -14,7 +14,7 @@ const SPANS = /\bbridge\b|\bplatform (over|above)\b/i;
 const GAPES = /\b(chasm|abyss|bottomless|large and deep pit)\b/i;
 
 /** (The map breaks its lines anywhere.) */
-const words = (map: MapData, r: number): string => (map.descs[r] ?? '').replace(/\s+/g, ' ');
+export const words = (map: MapData, r: number): string => (map.descs[r] ?? '').replace(/\s+/g, ' ');
 /** What a room is, wherever it lies: a PERIL, or -1. (A pool of lava one can wade out of is one too.) */
 export function perilOf(map: MapData, r: number): number {
   const name = map.names[r]!;

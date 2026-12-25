@@ -4,6 +4,7 @@
 // roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
 // text's own picture never waits long for the card.
 
+import { markRifts } from './rift';
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
@@ -14,6 +15,7 @@ import { type Slow, until } from '../slow';
 import { flowOf } from './flow';
 import { CHUNK, type Grown, chance } from './grow';
 import { hallCell } from './hall';
+import { lookOf, shineOf } from './rock';
 import { perils, stirring } from './peril';
 import { PATCH } from './rank';
 import { KEEP_GLSL, keptDry } from './shore';
@@ -82,7 +84,7 @@ Land landAt(vec2 p) {
     float s = w * w * w;
     if (k.r == 2) l.w[5] += s;
     else if (k.b == 2) l.w[5] += s * 0.4;
-    else l.w[k.g] += s;
+    else l.w[k.g & 7] += s;
   }
   float sum = 0.0;
   for (int k = 0; k < 6; k++) sum += l.w[k];
@@ -112,7 +114,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 47;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);
@@ -335,13 +337,13 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     // (The river goes on under a bridge, a pier and a ferry.)
     const over = grown.over(r);
     cells[c * 4] = over ? T.WATER : t;
-    cells[c * 4 + 1] = g;
+    cells[c * 4 + 1] = r >= 0 && !over && inRock(o.inside[r]!) ? g | (lookOf(o, r) << 3) : g; // in the rock: which (rock.ts)
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
     // (A hobbit's hole made as a house is one.)
     const hole = r >= 0 && grown.hole(r);
     cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : coverOf(o, r);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
-    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : o.inside[r] === CAVE ? shineOf(o, r) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
     if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
@@ -358,6 +360,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
     }
   }
+  markRifts(o, sides);
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);

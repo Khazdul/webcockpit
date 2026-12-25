@@ -2,6 +2,7 @@
 // light, earth with stones in it, the shade round what stands on it and the
 // light that falls out of the windows. (The rest is the land's own, index.ts.)
 
+import { RIFT_GLSL } from '../rift';
 import { ROCKS } from '../bake';
 import { DUSK_GLSL } from './glsl';
 import { DUG_AT_GLSL } from './sight';
@@ -37,6 +38,7 @@ ${easy ? fair(glsl.WEATHER) : glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
+${far ? '' : RIFT_GLSL}
 ${glsl.LINES}
 ${DUG_AT_GLSL}
 ${GUST_GLSL}
@@ -88,14 +90,11 @@ void main() {
   ivec4 own = k;
   vec2 dotIs = vec2(length(vec2(dFdx(vP.x), dFdy(vP.x))), length(vec2(dFdx(vP.y), dFdy(vP.y)))) + 1e-6;
   // Earth lies over it: the ground goes on, as anywhere under the sky; within it is a cave's floor.
-  bool earth = WILD && k.b == 5;
-  if (earth) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
+  if (WILD && k.b == 5) k = dug < 0.5 ? ivec4(0, 0, 1, 0) : ivec4(k.rg, 3, k.a);
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
   // (A lake that lies against a cave has its own shore there, not the room's square.)
   if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
-  // (No grass grows on a floor that has earth over it.)
-  if (earth && k.b == 3) a = mix(vec3(0.105, 0.092, 0.076), vec3(0.215, 0.192, 0.160), d1.b * 0.5 + d2.b * 0.5);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
   float water = WILD ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
   vec4 g = groundOf(vP.xy);
@@ -199,13 +198,14 @@ void main() {
       hole = max(hole, 0.99 * smoothstep(0.36, 0.18, r));
     }
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
-    // Of the land's own colour; where that is green a little moss has crept over it.
+    // Of the land's own rock (rock.ts); where that is green a little moss has crept over it.
     vec3 round_ = textureLod(uPaint, uv, 4.0).rgb;
     float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
     vec3 land = round_ * round_;
     float verdant = smoothstep(0.0, 0.22, (land.g - max(land.r, land.b)) / (land.g + 1e-3));
-    r = r * 0.66 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
+    vec3 stone_ = ROCK[min(k.g >> 3, ROCK.length() - 1)];
+    r = r * 0.66 * mix(vec3(1.0), stone_ / dot(stone_, vec3(0.3, 0.59, 0.11)), 0.7) * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.2);
     r *= 0.72 + 0.56 * smoothstep(0.30, 0.70, d3.b * 0.5 + d2.a * 0.5); // (its lumps and cracks)
     r = mix(r, turf, 0.42 * verdant * smoothstep(0.50, 0.66, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
     vec4 crag = mix(d3, d2, 0.4);
@@ -217,18 +217,32 @@ void main() {
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (WILD && k.b == 3) {
-    // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
+    // In the rock: no sun comes; a cold gleam from above, and the light of what burns or glows there (rock.ts, live.ts).
     vec2 f = fract(at) - 0.5;
-    float fire = fract(sin(dot(vec2(ci), vec2(12.9898, 78.233))) * 43758.5453);
-    float glow = step(0.72, fire) * pow(max(0.0, 1.0 - 1.75 * length(f)), 2.0);
+    int look = min(k.g >> 3, ROCK.length() - 1);
+    vec3 glow = vec3(0.0);
     n = normalize(n + vec3((d2.rg - 0.5) * 0.9 + (d3.rg - 0.5) * 0.7 * close, 0.0) * near);
     float rim = 1.0 - 0.5 * smoothstep(0.26, 0.5, max(abs(f.x), abs(f.y)));
     if (k.a >= 64) {
       // A hall: dressed stone, and light only under its torch.
       n = normalize(vec3(g.yz, 1.0));
       a = hewnFloor(at, fract(at), k.a, vec2(d2.b, d3.b), near, n);
+      // (Its stone is of the land it lies in.)
+      if ((k.a & 3) != 3) a *= mix(vec3(1.0), ROCK[look] / dot(ROCK[look], vec3(0.3, 0.59, 0.11)), 0.8);
       n = normalize(n);
-      glow = 0.0;
+      glow = hallGlow(fract(at), k.a, uNow.w);
+    } else if (dug > 0.01) {
+      a = caveFloor(look, at, d1, d2, d3, near, n);
+      n = normalize(n);
+      // What shines here, and beside where no wall is between.
+      glow = caveShine(k.a, f + 0.5, d2, d3, uNow.w);
+      ivec4 ways = ivec4(texelFetch(uSides, ci, 0) * 255.0 + 0.5) & 7;
+      for (int i = 0; i < 2; i++) {
+        ivec2 to = i == 0 ? ivec2(f.x > 0.0 ? 1 : -1, 0) : ivec2(0, f.y > 0.0 ? 1 : -1);
+        if ((i == 0 ? (f.x > 0.0 ? ways.b : ways.a) : f.y > 0.0 ? ways.r : ways.g) == 0) continue;
+        ivec4 by = ivec4(texelFetch(uCells, clamp(ci + to, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5);
+        if ((by.b == 3 || by.b == 5) && by.a < 32) glow += caveShine(by.a, f + 0.5 - vec2(to), d2, d3, uNow.w);
+      }
     }
     // A lake in the rock: black and still, with a shore of its own.
     float mere = 0.0;
@@ -246,7 +260,7 @@ void main() {
     float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
     if (is == ${PERIL.LAVA}) l += vec3(3.6, 0.88, 0.14) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
-    col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
+    col = mix(low, a * (l + glow) + byLantern(a) * lantern(vP, n), dug);
     if (mere > 0.45) {
       float t = uNow.w;
       vec3 wn = normalize(vec3((tiled(vP.xy * 0.9 + t * 0.013).rg - 0.5) * 0.30 + (tiled(vP.xy * 2.7 - t * 0.019).rg - 0.5) * 0.22, 1.0));
@@ -283,6 +297,9 @@ void main() {
     a *= mix(1.0, 0.6, pool);
     gloss *= 1.0 - uWeather.y;
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + lastLight(a, n, ao) + flashed(a, n, vP);
+    // Snow is white in the sun and blue in the shade: a third of the light's warmth is not in it.
+    float snowy = smoothstep(0.22, 0.42, a.b) * smoothstep(-0.10, 0.02, a.b - a.r);
+    if (snowy > 0.0) col = mix(col, dot(col, vec3(0.30, 0.59, 0.11)) * mix(vec3(0.84, 1.0, 1.25), vec3(0.86, 1.01, 1.42), sh), 0.85 * snowy);
     // Light that comes back from the sunny side over, on what is steep: a mountain's shade is no hole.
     col += a * uSunCol * vec3(0.105, 0.100, 0.095) * (smoothstep(0.35, 1.3, length(g.yz)) * (1.0 - sh) * smoothstep(0.1, 0.4, uSunDir.z) * (1.0 - uNow.x));
     if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
@@ -296,7 +313,14 @@ void main() {
       col += wetness * (skyIn(reflect(-v, sheen)) * f0 * 0.9 * ao + uSunCol * sh * (0.34 * pow(max(0.0, dot(sheen, normalize(uSunDir + v))), 26.0)));
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
-    // The light of the windows on the street.
+${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
+    if (riftNear(ci) && water < 0.5) {
+      float g_ = rift(at + (d2.rg - 0.5) * 0.24 + (d3.rg - 0.5) * 0.10, 0.0);
+      vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);
+      col = mix(col, lit(whitened(soaked(rock, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.7), n, vP, sh, ao) + lastLight(rock, n, ao), 0.85 * smoothstep(0.24, 0.44, g_ + (d3.a - 0.5) * 0.16));
+      if (g_ > 0.49) col = mix(col, riftSeen(at, -v.xy / max(v.z, 0.25), d2.rg, vP), smoothstep(0.49, 0.53, g_));
+    }
+`}    // The light of the windows on the street.
     if (lamps > 0.0) col += (a + 0.015) * WARM * (lamps * 2.1 * (0.6 + 0.4 * max(0.0, n.z)));
     // Wet earth along the water.
     col *= 1.0 - 0.42 * smoothstep(0.05, 0.40, c.a) * (1.0 - water) * near;

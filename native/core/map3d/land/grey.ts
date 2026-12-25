@@ -84,7 +84,7 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
     float d = length(v) - R;
     return corner && min(v.x, v.y) > 0.0 && d > 0.0 ? vec4(d, normalize(v), 1.0) : vec4(0.0);
   }
-  vec4 s = texelFetch(uSides, cell, 0) * 255.0;
+  vec4 s = vec4(ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5) & 15); // (over it: rift.ts)
   vec2 side = vec2(far.x ? s.z : s.w, far.y ? s.x : s.y);
   bvec2 is = greaterThan(side, vec2(0.5));
   if (is.x || is.y) {

@@ -8,6 +8,7 @@
 
 import { folkOf, landOf } from '../atlas';
 import { type GL, Floats, Mesh, Program } from '../gl';
+import { groundless } from './rift';
 import { HALF, MADE, type Stair, type Way, stairsOf } from '../stairs';
 import { BUILDING, type World, inRock } from '../world';
 import { CHUNK } from './grow';
@@ -200,7 +201,8 @@ export function stairLists(o: World, under: Under, skip: (w: Way) => boolean, ho
   const chunks = cols * Math.ceil(o.h / CHUNK);
   const lists = new Map<Stair, Map<number, Floats>>();
   for (const w of stairsOf(o).all) {
-    if (!w.what || o.map.z[w.room] !== 0 || skip(w)) continue;
+    // (Nor where there is no ground to stand on.)
+    if (!w.what || o.map.z[w.room] !== 0 || skip(w) || groundless(o, w.room)) continue;
     const [x, y] = [o.map.x[w.room]!, o.map.y[w.room]!];
     const c = Math.floor((y - o.y0) / CHUNK) * cols + Math.floor((x - o.x0) / CHUNK);
     let of = lists.get(w.what);
@@ -327,6 +329,7 @@ void main() {
   if (part == 0) a = made(m, vP, g, n);
   float ao = 1.0, glow = 0.0, deep = 0.0;
   if (part == ${Q.WOOD}) a = made(0, vP, g, n) * 0.85;
+  else if (part == ${Q.TURF} && vAt.z > 1.5) a = vec3(0.21, 0.195, 0.17) * (0.6 + 0.7 * g.x); // (no grass grows in the rock)
   else if (part == ${Q.TURF}) a = of(${STUFF.GRASS}, vec3(0.092, 0.125, 0.038), vP, n);
   else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
   else if (part == ${Q.LEAF}) {
