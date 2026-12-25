@@ -117,8 +117,8 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
 vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
   if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
   much *= uGrey;
-  // (Water keeps its colour by the rooms, and loses it by and by out from them.)
-  float off = smoothstep(1.2, 3.0, far);
+  // (Water keeps its colour by the rooms, and loses half of it by and by out from them: grey altogether it is a dark hole in the land.)
+  float off = 0.5 * smoothstep(1.4, 5.0, far);
   if (far > 1.6) return dulled(c, much * mix(1.0, off, water));
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
   if (e.x <= 0.0) return c;

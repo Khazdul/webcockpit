@@ -11,8 +11,12 @@ const wet = (t: number): boolean => t >= SHALLOW && t <= UNDERWATER;
 /** A place at the sea, by its name; and it says so. (No sea of grass.) */
 const COAST = /\b(quays?|piers?|jetty|docks?|harbou?r|lighthouse|gulf|bay|beach|shores?|wharf|ferry)\b/i;
 const SALT = /\b(gulf|ocean|bay of|waves|sea(?! of)|salty?)\b/i;
-/** The sea goes so far out from where one is; then nobody knows. */
-const FAR = 14;
+/** What is built out over the water. */
+const DECK = /\b(piers?|jetty|wharf|quays?)\b/i;
+/** The sea goes so far out from where one is; then nobody knows, and it is the grey land's. (Farther out it lay in dark patches between the land and the mist.) */
+const FAR = 4.6;
+/** How far a haven is looked for. */
+const REACH = 14;
 /** What is no haven, but land that one sees the water from, holds the sea so much farther off. */
 const LAND = 1.6;
 
@@ -49,7 +53,7 @@ export function* waters(map: MapData, room: Int32Array, kind: Uint8Array, outsid
   for (let r = 0; r < map.roomCount; r++) {
     if (!coast[r]) continue;
     const [i, j] = [map.x[r]! - x0, map.y[r]! - y0];
-    for (let v = Math.max(0, j - FAR); v <= Math.min(h - 1, j + FAR); v++) reach.fill(1, v * w + Math.max(0, i - FAR), v * w + Math.min(w, i + FAR + 1));
+    for (let v = Math.max(0, j - REACH); v <= Math.min(h - 1, j + REACH); v++) reach.fill(1, v * w + Math.max(0, i - REACH), v * w + Math.min(w, i + REACH + 1));
   }
   yield;
   const at: number[][] = [];
@@ -78,6 +82,29 @@ export function* waters(map: MapData, room: Int32Array, kind: Uint8Array, outsid
   yield;
   const edge: number[] = [];
   for (let c = 0; c < w * h; c++) if (sea[c] && room[c]! < 0 && near[c]! <= FAR) edge.push(c);
+  // (Its outer shore bends softly: what sticks out alone goes, what is cut in fills.)
+  for (let go = 0; go < 2; go++) {
+    const is = new Set(edge);
+    const round = (c: number): number => { let n = 0; for (const v of [-w, 0, w]) for (let i = -1; i < 2; i++) if ((v || i) && (is.has(c + v + i) || (room[c + v + i] ?? -1) >= 0)) n++; return n; };
+    const out = edge.filter((c) => near[c]! <= FAR - 1.5 || round(c) >= 4);
+    for (const c of edge) for (const s of step) { const q = c + s; if (inner(q) && room[q]! < 0 && sea[q] && !is.has(q) && round(q) >= 6) is.add(q), out.push(q); }
+    edge.splice(0, edge.length, ...out);
+  }
+  // A room of land is seen to be land: of what lies round it no more than five of eight are water, or its shore is worn off till it looks like water
+  // to swim in. What has most land about it goes first. (A pier stands on its poles, a quay on its stones.)
+  const drop = new Set<number>();
+  const poured = new Set(edge);
+  const eight = [w, -w, 1, -1, w + 1, w - 1, 1 - w, -1 - w];
+  const blue = (q: number): boolean => (poured.has(q) && !drop.has(q)) || wet(kind[q] ?? 0);
+  for (let r = 0; r < map.roomCount; r++) {
+    if (map.z[r] !== 0 || !outside(r) || wet(map.terrain[r]!) || DECK.test(map.names[r]!)) continue;
+    const c = (map.y[r]! - y0) * w + map.x[r]! - x0;
+    if (room[c] !== r) continue;
+    const by = eight.map((s) => c + s);
+    let n = by.filter(blue).length;
+    for (const q of by.filter((q) => poured.has(q) && !drop.has(q)).map((q) => [q, eight.filter((s) => !blue(q + s)).length] as const).sort((x, y) => y[1] - x[1])) if (n > 5) drop.add(q[0]), n--;
+  }
+  edge.splice(0, edge.length, ...edge.filter((c) => !drop.has(c)));
   // (No puddles: what is water has water beside it.)
   for (const c of edge) kind[c] = WATER;
   for (let go = 0; go < 2; go++) for (const c of edge) {
