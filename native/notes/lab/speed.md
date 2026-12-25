@@ -77,3 +77,27 @@ It was nearly all in the ground: by day a quarter of Bree's patches had the full
 chasms of the night in it. Shut rock has a program of its own now, the small ones are there in all weathers, and how grey a dot is is worked out before the light, not after.
 What is left is no one thing: in rain and snow taking out any of four (the gust, the soft sun, the grey, the wet's shine) gave the same 0.5, for the program lies at a limit
 of the compiler's. The houses' share is 0.4: there are more of them, with more on them.
+
+## Smooth, and five levels
+
+The owner, playing on mains: movement on the map is jerky, tree shadows step once a second. The causes, all of time and none of the card:
+the land had 10 pictures a second, smoke 15 and birds 30, each at moments of its own; the shadow sheet was made anew every other second, fitted
+anew, so that every edge jumped; and pictures began every 15 ms on a screen that shows one every 16.7.
+
+**The beat** (`core/map3d/beat.ts`). The window tells when the screen showed our last picture (`host.mapScreen`). The next begins so that it lies ready for the
+one that is meant, in the middle of the time there is. What moves by itself is drawn at every, every second or every third of the screen's
+pictures: from what a picture takes, against the share of the card's time that its level may have. Down after a quarter of a second, up only after ten seconds (after two and a half where it was under 30 a second).
+
+**One sheet of shadows, drawn with every picture.** It costs 0.4 to 1.4 ms of 2 to 18, so nothing is kept in layers. Its dots stay as large and at the
+same place of the land from one to the next: else the edges crawl.
+
+**Walking.** The glide of the view and of the token lasts nine tenths of the time between two rooms (at most 0.45 s), so that the pace is even. A
+single step is as quick as before; while one runs the view is up to a room behind.
+
+**The levels** are the table in `core/map3d/levels.ts` and nothing else; a look is made for one, and a change fades over from the old. Auto begins at High, goes down
+when whole pictures take over 29 ms for six seconds (two over 70), up to Max only on a card that is about three times as quick as the laptop's, never to Extreme. Gone
+down, it tries High once more after a quiet minute, for another program may have had the card; then no more. On battery Auto has at most 20 pictures a second; a level chosen by hand keeps its pace. A chosen level whose pictures take over
+55 ms is said to be too much, in the map, with one press to the next one down. Such pictures leave the card free a good part of the time, for the text.
+
+A trap: the app's WebGL knows only the constants written in `gl-shim.js`. A missing one is `undefined`, which GL takes for 0 and says nothing: the sheet had no size and the
+land lay in shadow at noon, in the app only. `tests/gl-shim.test.ts` looks for that now.

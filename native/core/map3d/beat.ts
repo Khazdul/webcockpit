@@ -6,6 +6,8 @@ const HAND_OVER = 4;
 /** The card's share must be this much under what a quicker pace may take before it is taken up, and for so long, ms. */
 const SURE = 0.82;
 const FOR = 10000;
+/** Back to 30 a second it goes sooner: what is slower than that is seen as jerks. */
+const BACK = 2500;
 /** And a slower one, ms: something else had the card for a moment. */
 const AGAIN = 250;
 /** Pictures that take longer than this, ms, leave the card free the rest of the time: the text and what is typed are drawn by it as well. */
@@ -75,7 +77,7 @@ export class Beat {
     else if (of(took / SURE) < this.every) {
       // (It stays quicker only if it surely can: a pace that comes and goes is what one sees.)
       if (this.low === Infinity) this.low = now;
-      if (now - this.low > FOR) [this.every, this.low] = [of(took / SURE), Infinity];
+      if (now - this.low > (this.every > thirty ? BACK : FOR)) [this.every, this.low] = [of(took / SURE), Infinity];
     } else this.low = Infinity;
     return this.every * screen;
   }
