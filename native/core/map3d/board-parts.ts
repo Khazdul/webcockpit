@@ -184,7 +184,7 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       for (const c of ['streamIns', 'streamOuts'] as const) each(c, (tex) => f.sign.push(x, y, lie, cover, tex, WATER[0], WATER[1], WATER[2]));
       if (map.ridable[r] === RIDABLE.NOT_RIDABLE) f.inlay.push(x, y, lie, cover, -1, 0, 0, 0.08, 0.83, 0.2, 0);
       const kinds = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).slice(0, 3);
-      const half = kinds.length === 1 ? Math.min(0.3, at[2] * 0.46) : Math.min(kinds.length === 2 ? 0.215 : 0.19, at[2] * 0.3);
+      const half = kinds.length === 1 ? Math.min(0.24, at[2] * 0.4) : Math.min(kinds.length === 2 ? 0.215 : 0.19, at[2] * 0.3);
       kinds.forEach((kind, k) => {
         const [u, v] = kinds.length === 1 ? [0, 0] : kinds.length === 2 ? [(k - 0.5) * 2.1, 0] : [[-1.05, 0.9], [1.05, 0.9], [0, -0.92]][k]!;
         f.inlay.push(x, y, lie + 0.001, cover, kind, u! * half, v! * half, half, at[0], at[1], k);
