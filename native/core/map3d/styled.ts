@@ -518,7 +518,7 @@ export class StyledRenderer implements Renderer {
       gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
-        if (!laid) drape?.draw(cam, view.layer, fog);
+        if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);
         laid = true;
       },
       ground: (others) => {
