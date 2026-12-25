@@ -70,14 +70,27 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 
 | | leaves come (px a room) | crowns | on the ground |
 |---|---|---|---|
-| Low | 88 to 110 | six in ten of the tufts, larger; three in four of the trees, larger | |
-| Medium | 78 to 98 | most of the tufts, a little larger | |
+| Low | 78 to 130 | six in ten of the tufts, larger; three in four of the trees, larger | |
+| Medium | 72 to 106 | most of the tufts, a little larger | |
 | High | 70 to 90 | tufts | |
 | Max | 44 to 68 | sprays of single leaves by kind of tree (`sprays.ts`), 3.4 times as many cards, twigs, bark in ridges, light through the leaves, the shadow of the leaves themselves | grass and flowers (`grass.ts`), a falling leaf a room |
 | Extreme | 22 to 80 | 9 times as many | three times the grass, from 30 px; three falling leaves |
 
-A spray is 256 x 256, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
+A spray is 192 x 192, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
 Grass keeps nothing for the map: one room's tufts are a mesh, each corner asks the ground's own pictures whether grass grows there (green, not paved, not wet, not on a stair), and is lit there, so that a dot of it costs next to nothing.
+
+Milliseconds a picture, 3456 x 2160, Iris Xe at 1400 MHz, on mains, alone, the wind on (25 December, 7b39b94a; Extreme from four pictures each, the others from about twenty):
+
+| | Mirkwood 30 px | 60 px | 100 px | Lorien 60 px | a meadow 110 px |
+|---|---|---|---|---|---|
+| Low | 10.4 | 8.2 | 7.8 | 9.1 | 7.8 |
+| Medium | 15.7 | 12.4 | 13.6 | 13.0 | 10.9 |
+| High | 18.9 | 14.6 | 17.0 | 15.8 | 13.4 |
+| Max | 25.8 | 50.2 | 40.4 | 42.9 | 27.2 |
+| Extreme | 142.5 | 154.2 | 126.6 | 137.5 | 65.3 |
+
+That only four in ten leaves throw a shadow made Max no cheaper (49.2 to 50.2 at 60 px, in runs of their own). Shapes and sprays take some 3 MB on Extreme by reckoning.
+Zooming (`steps.mjs`, Mirkwood and Lorien, 1 and 2 dots a px): no step on Low to Max. Extreme at 1 dot a px has small changes at 26 to 31 px in Mirkwood (under 1 of 255 in the mean); the cause is not found.
 
 ## How it keeps its price
 

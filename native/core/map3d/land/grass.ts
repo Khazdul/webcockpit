@@ -35,7 +35,7 @@ layout(location = 2) in vec3 aUp; // its way up and its way down: where, and how
 layout(location = 3) in vec3 aDown;
 uniform mat4 uView;
 uniform sampler2D uPaint, uCells, uFlow;
-uniform vec3 uGrass; // how many tufts there are now, 1 / over how many they come up, how much larger they are
+uniform vec4 uGrass; // how many tufts there are now, 1 / over how many they come up, how much larger they are, how far all of them are up
 ${stands}
 ${SWAY_GLSL}
 out vec3 vCol;
@@ -71,13 +71,13 @@ void main() {
     a = mix(vec3(0.24, 0.17, 0.03), vec3(0.12, 0.13, 0.03), h.z) * (0.8 + 0.5 * h.x);
     n = vec3(0.0, 0.0, 1.0);
   } else {
-    // Only where the ground is green, and not where one goes.
-    float green = smoothstep(-0.05, 0.06, (a.g - a.r) / (a.g + a.r + 1e-3)) * smoothstep(0.10, 0.02, touch.a) * smoothstep(0.20, 0.06, paint.a);
+    // Only where the ground is truly green (a road's grey edge, that the ground draws as sand, is not), and not where one goes.
+    float green = smoothstep(0.005, 0.06, (a.g - a.r) / (a.g + a.r + 1e-3)) * smoothstep(0.10, 0.02, touch.a) * smoothstep(0.20, 0.06, paint.a);
     // It stands in clumps, high in some places and short in others.
     float thick = smoothstep(0.30, 0.62, tiled(at * 0.55).b * 0.6 + tiled(at * 1.7).b * 0.4 + 0.16 * (h.y - 0.5));
     thick = 0.45 + 0.75 * thick;
     float come = clamp((uGrass.x - aAt.x) * uGrass.y, 0.0, 1.0);
-    float high = (0.040 + 0.055 * h.z * h.z) * thick * uGrass.z * green * come * (1.0 - 0.75 * uWeather.y) * (k.b == 1 ? 0.8 : 1.15) * (1.0 - gone);
+    float high = (0.040 + 0.055 * h.z * h.z) * thick * uGrass.z * green * come * uGrass.w * (1.0 - 0.75 * uWeather.y) * (k.b == 1 ? 0.8 : 1.15) * (1.0 - gone);
     if (high < 0.004) return;
     bool blooms = h.w < 0.10 * texelFetch(uFlow, ivec2(aRoom - uGrid.xy), 0).a;
     if (flower && !blooms) return;
@@ -153,7 +153,7 @@ export class Grass {
     const near = Math.min(1, cam.scale / 170);
     const n = this.most * near ** 1.3 * Math.min(1, (cam.scale - this.from) / (0.5 * this.from));
     this.mesh.count = 6 * this.falling + TUFT * Math.min(this.most, Math.ceil(n));
-    set(this.p).set('uGrass', n, 1 / Math.max(1, 0.3 * n), near ** -0.45);
+    set(this.p).set('uGrass', n, 1 / Math.max(1, 0.3 * n), near ** -0.45, Math.min(1, (cam.scale - this.from) / (0.35 * this.from)));
     this.mesh.give(new Float32Array(rooms)).draw();
     return true;
   }
