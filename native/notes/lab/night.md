@@ -32,3 +32,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
 - 01:35 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
+- 01:50 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.
