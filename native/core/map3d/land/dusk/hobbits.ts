@@ -136,10 +136,11 @@ function wall(gap: boolean, out: boolean, detail: Detail): Kit {
     sheet(k, n, [4, 2, 1][detail]!, M.PLANK, (s, t) => [mix(a, b, s), -Math.cos(t * Math.PI) * 0.042, HIGH - 0.01 + Math.sin(t * Math.PI) * 0.032]);
     if (gap && detail < 2) for (const x of [a, b]) if (Math.abs(x) < 0.3) k.quad([x, Math.sign(x) * -0.036, -0.2], [x, Math.sign(x) * 0.036, -0.2], [x, Math.sign(x) * 0.036, HIGH], [x, Math.sign(x) * -0.036, HIGH], M.PLANK);
     if (!out) continue;
-    // The hill it is dug into: turf up to the cut, a lip of earth at its edge.
+    // The hill it is dug into: turf up to the cut, a lip of earth at its edge. (To its own end and no further: at a corner that turns inwards the next room begins there.)
+    const [ta, tb] = [Math.max(a, -0.5), Math.min(b, 0.5)];
     const m = Math.max(1, Math.round((b - a) * [9, 4, 2][detail]!));
-    sheet(k, m, [5, 2, 1][detail]!, M.TURF, (s, t) => { const x = mix(b + (b > 0.5 ? 0.02 : 0), a - (a < -0.5 ? 0.02 : 0), s); return [x, mix(wide(x, gap), -0.005, t), bank(x, t, gap)]; });
-    if (detail < 2) sheet(k, m, 1, M.BARK, (s, t) => { const x = mix(a, b, s); return [x, -0.005 - 0.035 * (1 - t), mix(HIGH, bank(x, 1, gap), t)]; });
+    sheet(k, m, [5, 2, 1][detail]!, M.TURF, (s, t) => { const x = mix(tb, ta, s); return [x, mix(wide(x, gap), -0.005, t), bank(x, t, gap)]; });
+    if (detail < 2) sheet(k, m, 1, M.BARK, (s, t) => { const x = mix(Math.max(a, -0.53), Math.min(b, 0.53), s); return [x, -0.005 - 0.035 * (1 - t), mix(HIGH, bank(x, 1, gap), t)]; });
     if (!fine) continue;
     // Flowers in the grass, a few together.
     const r = rand(gap ? 11 : 5);

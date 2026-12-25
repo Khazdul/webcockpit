@@ -11,7 +11,7 @@ export const CORNER = 10;
 /** What a surface is of; its colour comes from the house's skin (glsl.ts). */
 export const M = {
   WALL: 0, ROOF: 1, BEAM: 2, STONE: 3, WINDOW: 4, DOOR: 5, TURF: 6, LEAF: 7, BARK: 8, PALE: 9, GOLD: 10, PLANK: 11,
-  CLOTH: 12, DARK: 13, EMBER: 14, FLOOR: 15, HAY: 16, IRON: 17, LAMP: 18, BLOOM: 19, WATER: 20, CUT: 21, ROUND: 22, PAGES: 23,
+  CLOTH: 12, DARK: 13, EMBER: 14, FLOOR: 15, HAY: 16, IRON: 17, LAMP: 18, BLOOM: 19, WATER: 20, CUT: 21, ROUND: 22, PAGES: 23, FLAME: 24,
 } as const;
 
 /** A window, a door ajar or a lamp: where, which way it looks, how large. */

@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
 import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
 import { farHome, farYard } from '../core/map3d/land/dusk/far';
-import { PIECES, hallPiece, pieceFor, porch, valley } from '../core/map3d/land/dusk/halls';
+import { PIECES, fill, hallPiece, pieceFor, porch, tip, valley } from '../core/map3d/land/dusk/halls';
 import { homeModel, shapesOf } from '../core/map3d/land/dusk/houses';
 import { HOLES, holeModel } from '../core/map3d/land/dusk/hobbits';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
 import { CORNER, M, type Model } from '../core/map3d/land/dusk/kit';
+import { SHELLS, shellModel } from '../core/map3d/land/dusk/shells';
+import { Opening, openCells } from '../core/map3d/land/dusk/sight';
 import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
@@ -84,6 +86,48 @@ describe('the near view, the film at dusk', () => {
       for (let i = 0; i < m.data.length; i += CORNER) expect(Math.abs(m.data[i + 1]!)).toBeLessThan(0.25);
     }
   });
+  it('gives a tent, a wagon, a floor in a tree, a mill and a hovel their own insides, with ways in that are free', () => {
+    for (const w of SHELLS) for (const p of ['Floor', 'Wall', 'Gap'] as const) {
+      const m = shellModel(w, p);
+      sound(m);
+      if (p === 'Gap') for (let i = 0; i < m.data.length; i += CORNER) expect(Math.abs(m.data[i]!) > 0.12 && m.data[i + 1]! > 0.25, w).toBe(true);
+    }
+  });
+  it('has no other stuff than its own in the middle of a roof', () => {
+    for (const r of ROOFS) {
+      sound(tip(r));
+      const m = fill(r);
+      sound(m);
+      for (let i = 0; i < m.data.length; i += CORNER) expect(m.data[i + 6]).toBe(M.ROOF);
+    }
+  });
+  it('gives every picture of its own a unit of its own', () => {
+    const dir = 'native/core/map3d/land/dusk/';
+    const units = new Map<string, string>();
+    for (const f of fs.readdirSync(dir)) for (const [, name, unit] of fs.readFileSync(dir + f, 'utf8').matchAll(/tex\('(\w+)', (\d+)/g)) expect(units.get(unit!) ?? name, unit).toBe(name), units.set(unit!, name!);
+    expect(units.size).toBeGreaterThan(3);
+  });
+  it('opens a house softly, and closes the one before it', () => {
+    const o = new Opening();
+    expect(o.turn(-1)).toBe(false);
+    expect(o.turn(7)).toBe(true);
+    expect(o.now.share).toBe(0);
+    expect(o.step(0.1)).toBe(true);
+    const half = o.now.share;
+    // Into the next one, and back again before it is closed: from where it was.
+    o.turn(9);
+    expect([o.now.share, o.was.id, o.was.share]).toEqual([0, 7, half]);
+    o.step(0.05);
+    const left = o.was.share;
+    o.turn(7);
+    expect([o.now.share, o.was.id]).toEqual([left, 9]);
+    for (let i = 0; i < 20; i++) o.step(0.05);
+    expect([o.now.share, o.was.id]).toEqual([1, -1]);
+    o.turn(-1);
+    expect([o.was.id, o.was.share]).toEqual([7, 1]);
+    for (let i = 0; i < 20; i++) o.step(0.05);
+    expect(o.step(0.05)).toBe(false);
+  });
   it('has a piece of roof for every way a room can go on', () => {
     for (let k = 1; k < 16; k++) expect(pieceFor([0, 1, 2, 3].map((d) => (k >> d & 1) === 1))).not.toBeNull();
     expect(pieceFor([true, false, false, false])).toEqual({ piece: 'end', turn: 0 });
@@ -139,9 +183,33 @@ describe('the near view, the film at dusk', () => {
       if (key === 'in:floor') floors.add(roomAt(x, y));
       if (/^(in|on):(table|round|bed|hearth|barrels|shelf|books|counter|hay|anvil|pillar|chair|chest|plant)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
     }
+    // What gives way is told from the open house's own rooms, and no others.
+    const inn = map.names.findIndex((n) => n === 'The Prancing Pony Lounge');
+    const cells = openCells(o, grown, [grown.group[inn]!, -1])!;
+    expect(cells.data.filter((v) => v).length).toBe([...grown.group].filter((g, r) => g === grown.group[inn] && map.z[r] === 0).length);
+    expect(cells.data[((map.y[inn]! - cells.y) * cells.w + map.x[inn]! - cells.x) * 2]).toBe(255);
     let holes = 0;
     for (let r = 0; r < map.roomCount; r++) if (o.earth[r] === MOUND && map.z[r] === 0) holes++, expect(over.has(r) && floors.has(r) && grown.small(r), map.names[r]).toBe(true);
     expect(holes).toBeGreaterThan(20);
+
+    // The hill's turf round an open hole ends at its walls: none of it in a room of that hole.
+    let turf = 0;
+    for (const [key, of] of placing.out.lists) if (/^(in|on):dug:/.test(key)) {
+      const m = shapeOf(key).shapes[0];
+      for (const list of of.values()) for (let i = 0; i < list.n; i += EACH) {
+        const [px, py, turn] = [list.data[i]!, list.data[i + 1]!, list.data[i + 2]!];
+        const group = Math.abs(list.data[i + 6]!) - 1;
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        for (let j = 0; j < m.data.length; j += CORNER) {
+          if (m.data[j + 6] !== M.TURF) continue;
+          const [x, y] = [px + c * m.data[j]! - s * m.data[j + 1]!, py + s * m.data[j]! + c * m.data[j + 1]!];
+          const [u, v] = [x - Math.floor(x), y - Math.floor(y)];
+          turf++;
+          if (Math.min(u, v, 1 - u, 1 - v) > 0.03 && grown.group[roomAt(x, y)] === group) throw new Error(`turf in a room: ${key} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+        }
+      }
+    }
+    expect(turf).toBeGreaterThan(1000);
 
     // As tests/rank.test.ts counts them, all that stands in a full screen, so many notches out from the Prancing Pony.
     const blocks = new Blocks(o);
