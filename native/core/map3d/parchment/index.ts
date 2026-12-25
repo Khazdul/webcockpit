@@ -22,6 +22,7 @@ import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { OVER, crossingsOf } from './crossing';
 import { isFlet } from '../land/dusk/folk';
+import { trailsOf } from './ways';
 import { MARK as GULF, PERIL, perils } from '../land/peril';
 import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
@@ -263,7 +264,6 @@ float caveKnown(vec2 p, float n) {
   }
   return smoothstep(0.2, 0.7, all / max(sum, 0.55) + (n - 0.5) * 0.5);
 }
-float seg(vec2 p, vec2 a) { return length(p - a * clamp(dot(p, a) / dot(a, a), 0.0, 1.0)); }
 
 void main() {
   vec2 p = vP.xy;
@@ -353,27 +353,49 @@ void main() {
     }
     // Houses are filled with fine strokes, streets are left open.
     if (inside == 1u) ink = max(ink, 0.42 * mid * press * LINE(fract((q.x + q.y) * 6.0 + n3.r * 0.35) / 6.0 - 0.08, max(0.008, u * 0.4)));
-    // Roads: two lines near, one from afar.
-    if (kind == ${T.ROAD}u) {
+    // Roads: two lines near, one from afar. Trails, by the exits alone: one broken line that bends; streets: light, with stones across.
+    bool great = kind == ${T.ROAD}u, town = kind == ${T.CITY}u;
+    if (great || way != 0u) {
       vec2 m = f - 0.5;
-      float r = 9.0;
-      if ((way & 1u) != 0u) r = min(r, seg(m, vec2(0.0, 0.6)));
-      if ((way & 2u) != 0u) r = min(r, seg(m, vec2(0.0, -0.6)));
-      if ((way & 4u) != 0u) r = min(r, seg(m, vec2(0.6, 0.0)));
-      if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
-      if (way == 0u) r = length(m);
-      // (Where it goes on into a room that is no road it runs out, and is not cut at the edge.)
-      float out1 = 1.0;
-      for (int i = 0; i < 4; i++) {
-        if ((way >> uint(i) & 1u) == 0u) continue;
-        uint k1 = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0))).r;
-        if ((k1 & 128u) == 0u || (k1 & 15u) != ${T.ROAD}u) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+      float r = 9.0, along = 0.0; // how far from the middle of the way, and from the side it goes to
+      uint ns = way & 3u, ew = way >> 2;
+      if (!great && (ns == 1u || ns == 2u) && (ew == 1u || ew == 2u)) {
+        vec2 k = abs(m - vec2(ew == 1u ? 0.5 : -0.5, ns == 1u ? 0.5 : -0.5));
+        float turn = atan(k.y, k.x);
+        r = abs(length(k) - 0.5);
+        along = 0.5 * min(turn, 1.5708 - turn);
+      } else {
+        for (int i = 0; i < 4; i++) {
+          if ((way >> uint(i) & 1u) == 0u) continue;
+          vec2 to = i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0);
+          float t = dot(m, to), e = length(m - to * clamp(t, 0.0, 0.6));
+          if (e < r) r = e, along = 0.5 - clamp(t, 0.0, 0.5);
+        }
+        if (way == 0u) r = length(m);
       }
-      float two = smoothstep(13.0, 14.0, uMid) * float(over == 0u);
-      red = max(red, (1.0 - smoothstep(13.0, 14.0, uMid)) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
-      // (A lighter and broken line, or the sides would be walls.)
-      ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * out1 * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
-      sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * out1 * (1.0 - smoothstep(0.13, 0.18, r)));
+      // (Where the next room has none it runs out, and is not cut at the edge.)
+      float out1 = 1.0;
+      if (r < 0.24) for (int i = 0; i < 4; i++) {
+        if ((way >> uint(i) & 1u) == 0u || d[i] > 0.4) continue;
+        uvec4 b = cell(c + (i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0)));
+        uint k1 = b.r & 15u;
+        bool on = (b.r & 128u) != 0u && (k1 == ${T.ROAD}u || ((b.b >> uint(i ^ 1) & 1u) != 0u && (!great || k1 == ${T.CITY}u || b.a > 15u)));
+        if (!on) out1 = min(out1, smoothstep(0.0, 0.34, d[i] + 0.12 * (n3.r - 0.5)));
+      }
+      float close = smoothstep(13.0, 14.0, uMid), two = close * float(over == 0u);
+      if (great) {
+        red = max(red, (1.0 - close) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
+        // (A lighter and broken line, or the sides would be walls.)
+        ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * out1 * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
+        sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * out1 * (1.0 - smoothstep(0.13, 0.18, r)));
+      } else {
+        // (From afar the lesser goes first.)
+        red = max(red, (1.0 - close) * (town ? 0.5 * smoothstep(7.0, 9.0, uMid) : 0.95 * smoothstep(3.6, 5.2, uMid)) * out1 * LINE(r, max(0.045, u * 0.6)));
+        float dash = mix(smoothstep(0.14, 0.24, abs(fract(along * 2.0) - 0.5)), smoothstep(0.14, 0.22, abs(fract(along * 4.0) - 0.5)), smoothstep(24.0, 30.0, uMid));
+        if (town) ink = max(ink, two * near * out1 * 0.4 * LINE((fract(along * 8.0) - 0.5) / 8.0, max(0.007, u * 0.35)) * (1.0 - smoothstep(0.09, 0.13, r + 0.05 * n3.g)));
+        else ink = max(ink, two * out1 * 0.85 * dash * LINE(r, max(0.022, u * 0.85)));
+        sheet *= mix(vec3(1.0), town ? vec3(1.13, 1.1, 1.03) : vec3(1.12, 1.09, 1.0), two * out1 * (1.0 - (town ? smoothstep(0.13, 0.17, r) : smoothstep(0.06, 0.14, r))));
+      }
     }
     sheet *= 1.0 + 0.045 * near;
   } else if (near > 0.0) {
@@ -932,6 +954,10 @@ void main() {
     yield;
     const falls = perils(o);
     yield;
+    const trails = trailsOf(o);
+    yield;
+    /** Other ground (a bridge, a gate) with the same road on two of its sides. */
+    const joins = (r: number): boolean => [0, 1, 2, 3].filter((d) => trails[r]! >> d & 1 && o.side[r * 4 + d]! & NEXT && map.terrain[map.outTo[map.outStart[r * DIR_COUNT + d]!]!] === T.ROAD).length > 1;
     const plan = (c: number): void => {
       let r = room[c]!;
       const k = r < 0 ? o.kind[c]! : map.terrain[r]!;
@@ -958,7 +984,7 @@ void main() {
         if (n) field[c * 4 + 1] = Math.min(255, 110 + n * 40);
         // From another floor the ground below is seen faintly.
         if (z === 0 || n || (r = o.room[c]!) < 0) return;
-      } else wash[c * 4 + 2] = k === T.ROAD && o.inside[r] === 0 ? 255 : 0;
+      } else wash[c * 4 + 2] = o.inside[r] === 0 && (k === T.ROAD || (trails[r]! && joins(r))) ? 255 : 0;
       let [sides, way, open] = [0, 0, 0];
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]!;
@@ -976,6 +1002,7 @@ void main() {
         const over = way ? ((way & 5) << 1) | ((way & 10) >> 1) : 0;
         way |= over & on || (on & -on);
       }
+      if (k !== T.ROAD) way = trails[r]!;
       cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (cross ? 0 : (o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
       cells[c * 4 + 2] = way | ((gulf && deep === PERIL.DEPTH ? IS.drop : gulf && deep === PERIL.LAVA ? IS.lava : isFlet(map, o, r) ? IS.flet : 0) << 4);

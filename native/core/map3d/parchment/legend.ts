@@ -16,7 +16,7 @@ const WORDS: readonly (readonly [SignName | Stroke, string, (keyof typeof TONE)?
   ['guild', 'Guild'], ['mage', 'Mages'], ['cleric', 'Clerics'], ['warrior', 'Warriors'], ['ranger', 'Rangers'], ['scout', 'Scouts'], ['bed', 'Inn'], ['purse', 'Shop'], ['sword', 'Weapons'], ['shield', 'Armour'],
   ['mug', 'Food for sale'], ['paw', 'Pet shop'], ['horseshoe', 'Mounts'], ['wheel', 'Coach'], ['boat', 'Boat or ferry'], ['letter', 'Mail'], ['key', 'Key'], ['chest', 'Treasure'], ['drop', 'Water'], ['herb', 'Herbs'],
   ['apple', 'Food'], ['helm', 'Gear'], ['rune', 'Words'], ['quest', 'Quest'], ['claws', 'Attacks on sight'], ['crown', 'Elite'], ['attention', 'Take care'], ['skull', 'Death trap'], ['wall', 'Wall'], ['door', 'Door'],
-  ['secret', 'Hidden door'], ['road', 'Road'], ['stair', 'Stairs up'], ['flight', 'Stairs down'], ['ladder', 'Up'], ['shaft', 'Down'], ['perch', 'Up a tree'], ['mouth', 'Into a cave'], ['stair', 'Hidden, up', 'hidden'], ['flight', 'Hidden, down', 'hidden'],
+  ['secret', 'Hidden door'], ['road', 'Road, trail'], ['stair', 'Stairs up'], ['flight', 'Stairs down'], ['ladder', 'Up'], ['shaft', 'Down'], ['perch', 'Up a tree'], ['mouth', 'Into a cave'], ['stair', 'Hidden, up', 'hidden'], ['flight', 'Hidden, down', 'hidden'],
 ];
 const LINES = 10;
 const left = (i: number): number => 62 + Math.floor(i / LINES) * COL;
@@ -33,7 +33,7 @@ export function legendSvg(): string {
     wall: (x, y) => box(x, y - 3, 44, 5),
     door: (x, y) => box(x, y - 3, 44, 5) + box(x + 9, y - 9, 26, 17, RED) + box(x + 13, y - 5, 18, 9, '#b0705a'),
     secret: (x, y) => [0, 12, 24, 36].map((k) => box(x + k, y - 3, 8, 6, RED)).join(''),
-    road: (x, y) => box(x, y - 7, 44, 15, '#dcb078') + box(x, y - 9, 44, 2.5) + box(x, y + 7, 44, 2.5),
+    road: (x, y) => box(x, y - 7, 22, 15, '#dcb078') + box(x, y - 9, 22, 2.5) + box(x, y + 7, 22, 2.5) + box(x + 26, y - 2, 7, 4) + box(x + 37, y - 2, 7, 4),
   };
   const rows = WORDS.map(([sign, w], i) => text(left(i) + 38, base(i), 28, 'Cormorant Garamond', w, 'start') + (sign in SIGN_AT ? '' : lines[sign as Stroke](left(i) - 19, base(i) - 9)));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${LEGEND.w}" height="${LEGEND.h}">${text(LEGEND.w / 2, 70, 38, 'Cinzel', 'What the signs say')}${rows.join('')}</svg>`;
