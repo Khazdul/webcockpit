@@ -26,6 +26,8 @@ function; watch that nothing costs the computer too much; keep only what truly n
 
 ## For the owner in the morning
 (filled in during the night)
+- Greyed land: D1+4, greyer and a little lowered, soft edge. Chosen by me; the sketches are land/41 to 51.
 
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
+- 01:35 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
