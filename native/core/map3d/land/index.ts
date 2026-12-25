@@ -22,7 +22,7 @@ import { type Shapes, shapes } from './shapes';
 import { nearWoods, woodShapes } from './woods';
 import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
-import { BEAT, CLOUD_GLSL, Life } from './live';
+import { CLOUD_GLSL, Life } from './live';
 import { GUST_GLSL, Wind } from './wind';
 import { Blocks, FULL, PATCH, PLAIN, STEPS, type Rank, type Steps, type Trio, joined, shareAt, turnedOut } from './rank';
 import { Connections } from '../connections';
@@ -778,7 +778,9 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time)) {
+    // (Trees sway, and their shadows with them.)
+    const sways = f.light.live > 0 && !f.still && cam.scale > 25 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.treesEvery === 0;
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, sways)) {
       const all = blocks.within(this.sun.box, cam.scale);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -869,7 +871,7 @@ class Land implements Style {
     // (Not where the land has stepped back: what one sees through it lies over that.)
     const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
     let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known, b.far, this.grey);
-    if (less < 1) lives = Math.min(lives, Math.max(66, this.life.draw(f, null)));
+    if (less < 1) lives = Math.min(lives, Math.max(f.beat, this.life.draw(f, null)));
 
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
@@ -889,11 +891,11 @@ class Land implements Style {
     f.ground();
     this.airy = this.weather.airy(f) || (less >= 1 && this.life.airy);
     this.within = less < 1;
-    const beat = f.light.live ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity;
-    // (What only stands needs fewer pictures than what runs.)
-    const water = px > 5 ? beat * (cam.scale > 30 ? 1 : 2) * WATERS[this.waterIn(box, seen)]! : Infinity;
+    const beat = f.light.live ? f.beat : Infinity;
+    // (From high up water runs slowly.)
+    const water = px > 5 && this.waterIn(box, seen) ? beat * (cam.scale > 13 ? 1 : 2) : Infinity;
     // (From further up nobody sees a crown move.)
-    const crowns = cam.scale > 40 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
+    const crowns = cam.scale > 25 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
     return this.layer.goes || giving || this.grey !== (f.grey ? 1 : 0) ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);
   }
 
@@ -933,6 +935,8 @@ class Land implements Style {
   }
 
   private readonly wind = new Wind();
+  /** Pictures of the land, for what is not made at each. */
+  private turn = 0;
   /** When the land was last drawn, s. */
   private drawn = 0;
   private clear(): void {
@@ -964,6 +968,4 @@ let made: Shapes | null = null;
 /** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
 const LEAFY = 70;
 const LEAVES = 90;
-/** In how many beats water wants its next picture: there is none, it runs, it only stands. */
-const WATERS = [Infinity, 1, 2.5] as const;
 export const land: MakeStyle = (h) => new Land(h);

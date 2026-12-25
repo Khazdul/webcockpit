@@ -1,0 +1,64 @@
+// When the map's next picture begins: in time with the screen, so that what moves goes as far from each picture to the next.
+// A clock of one's own (a picture each 15 or 100 ms) meets the screen's 16.7 unevenly: some pictures are seen twice, some never. Pure.
+
+/** From a finished picture until the window with it lies on the screen, ms: the window's own drawing, and what the compositor needs. */
+const HAND_OVER = 4;
+/** The card's share must be this much under what a quicker pace may take before it is taken up, and for so long, ms. */
+const SURE = 0.82;
+const FOR = 2500;
+
+export class Beat {
+  /** Ms between two pictures of the screen. */
+  screen = 1000 / 60;
+  /** What a picture has taken of late, ms, till the card was done with it. */
+  took = 6;
+  /** What moves by itself is drawn at every so many of the screen's pictures. */
+  every = 1;
+  private shown = 0;
+  private begun = -Infinity;
+  private low = Infinity;
+  private slow = 0;
+
+  /** The screen has shown one of ours at `at`; it has so many pictures a second (0: not known). */
+  screened(at: number, hz: number): void {
+    if (at > 0) this.shown = at;
+    if (hz > 20) this.screen = 1000 / hz;
+  }
+  began(now: number): void {
+    this.begun = now;
+  }
+  /** (A little longer one is believed at once, a single long one hardly: something else held it up.) */
+  ended(now: number): void {
+    const ms = now - this.begun;
+    this.slow = ms > this.took * 1.5 + 2 ? this.slow + 1 : 0;
+    this.took += (ms - this.took) * (this.slow === 1 ? 0.05 : ms > this.took ? 0.5 : 0.1);
+  }
+  /** When a picture that is asked for now may begin: so that it is ready just before one of the screen's, and never two for the same one. */
+  next(now: number): number {
+    const from = Math.max(now, this.begun + 0.6 * this.screen);
+    // (After a rest there is nothing to be in time with, and a hand waits.)
+    if (now - this.begun > 6 * this.screen || !this.shown) return Math.max(now, this.begun + this.screen);
+    const at = this.shown - this.took - HAND_OVER;
+    return at + Math.ceil((from - at) / this.screen - 1e-6) * this.screen;
+  }
+  /** When what moves by itself asks again: half a picture early, `next` does the rest. */
+  get due(): number {
+    return this.begun + (this.every - 0.5) * this.screen;
+  }
+  /** How often that is, from what a picture takes now: at most `fps`, with at most `share` of the card's time down to 30 a second, and never oftener than there is time for. */
+  settle(now: number, fps: number, share: number): number {
+    const { screen, took } = this;
+    const least = Math.max(1, Math.round(1000 / fps / screen));
+    const thirty = Math.max(least, Math.round(1000 / 30 / screen));
+    const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms + HAND_OVER) / screen));
+    const need = of(took);
+    if (need >= this.every || this.every < least) this.low = Infinity;
+    if (need > this.every || this.every < least) this.every = need;
+    else if (of(took / SURE) < this.every) {
+      // (It stays quicker only if it surely can: a pace that comes and goes is what one sees.)
+      if (this.low === Infinity) this.low = now;
+      if (now - this.low > FOR) [this.every, this.low] = [of(took / SURE), Infinity];
+    } else this.low = Infinity;
+    return this.every * screen;
+  }
+}

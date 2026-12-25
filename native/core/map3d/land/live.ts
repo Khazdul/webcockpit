@@ -35,10 +35,9 @@ const SMITHS = (1 << (MOB_FLAGS as readonly string[]).indexOf('weapon_shop')) | 
 /** Nothing lives where a room is smaller than this, CSS px. */
 const FROM = 13;
 /**
- * Ms between two pictures of a land at rest where something moves: smoke, mills, the clouds' shadows, water, all at the same one; twice
- * that on the battery. Every picture is of all the land, so this is what a map costs that is only looked at.
+ * How far a cloud's shadow goes from one picture to the next at least, in the screen's dots: its edges are soft, and less is not seen.
  */
-export const BEAT = 100;
+const STEP = 0.7;
 /** The clouds' shadows: bands of clouds this far apart and this wide, rooms, and how fast they go. */
 const BANK = { every: 96, wide: 0.42, speed: 0.75 } as const;
 /** Birds: a flock each so many seconds, and how fast it flies, rooms a second. */
@@ -582,9 +581,9 @@ export class Life {
     // The band about a whole number is over the picture when it reaches into it.
     const next = Math.ceil(lo - half);
     const cloud = [0.62 * Math.min(1, much), run % (BANK.every * 1000), ...WIND] as const;
-    // (They have soft edges and go slowly: a step of some 4 px is not seen, so from high up they need few pictures.)
-    const steps = 4000 / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale);
-    if (next - half <= hi) return { cloud, wait: Math.min(2.5 * BEAT, Math.max(BEAT, steps)) * (light.live > 0.9 ? 1 : 2) };
+    // (From high up they go so slowly that they need fewer pictures.)
+    const steps = (1000 * STEP) / (BANK.speed * (0.7 + 0.6 * light.wind) * f.cam.scale * f.cam.dpr);
+    if (next - half <= hi) return { cloud, wait: Math.max(f.beat, steps) };
     // (They come from the other side: `at` falls as time goes.)
     const until = ((lo - (next - 1 + half)) * BANK.every) / (BANK.speed * (0.7 + 0.6 * light.wind));
     return { cloud, wait: Math.max(200, until * 1000) };
@@ -697,10 +696,9 @@ export class Life {
     }
     gl.disable(gl.BLEND);
     // (What flies goes far between two pictures. Where only water drips nothing is asked for until the next drop, and then no more than a beat.)
-    const calm = light.live > 0.9 ? 1 : 2;
     const drips = dripsIn(now.drips, time % 3600);
     if (!now.asks) return flies || Infinity;
-    return Math.min(flies === 0 ? 33 * calm : flies, now.moves ? 66 * calm : Math.max(BEAT * calm, drips), now.dusty ? 2 * BEAT : Infinity);
+    return Math.min(flies === 0 ? f.beat : flies, now.moves || now.dusty ? f.beat : Math.max(f.beat, drips));
   }
 
   /** A bat or two through one's own cave, seldom: 0: it flies; else in how many ms it may come. */

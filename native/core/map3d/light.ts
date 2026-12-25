@@ -261,7 +261,7 @@ export class LightNow {
   }
   get idle(): number {
     if (this.spare <= 0) return Infinity;
-    return this.now.outside < 0.5 ? 5000 : Math.abs(this.now.night - this.to.night) > 0.004 ? 250 : 1000;
+    return this.now.outside < 0.5 ? 5000 : Math.abs(this.now.night - this.to.night) > 0.004 ? 100 : 200;
   }
   /** On for `dt` seconds; true: it is still changing. */
   step(dt: number): boolean {

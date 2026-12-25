@@ -48,6 +48,8 @@ interface Host {
   onMains(): boolean;
   /** The map's thread only: its last picture has been on the screen (false: its pane or the window is not seen). */
   mapShown(): boolean;
+  /** When that was (as `now`; 0: never), and how many pictures a second the screen has (0: not known). */
+  mapScreen(): [number, number];
   /** What the map has reckoned, from one start to the next (map3d/kept.ts): a copy, or undefined; to keep it. */
   kept(name: string): unknown;
   keep(name: string, v: unknown): void;

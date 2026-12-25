@@ -42,9 +42,7 @@ export type FromMap = WorkerToMain | { t: 'fell'; why: string } | FromGuide | Fr
 declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
 
-/** Least time between two pictures, ms. */
-const FRAME_MS = 15;
-let last = -FRAME_MS;
+let last = 0;
 
 const asked = new Map<number, (rows: [number, number][]) => void>();
 let seq = 0;
@@ -99,13 +97,15 @@ const core = new MapWorkerCore({
     guide.said(m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => (host.glPresent(), styled?.took(host.now() - last)) }) as unknown as OffscreenCanvas,
-  requestFrame: (cb) =>
-    void setTimeout(() => {
-      last = host.now();
+  requestFrame: (cb) => {
+    const now = host.now();
+    setTimeout(() => {
+      styled?.began((last = host.now()));
       const c = (core as unknown as { canvas: OffscreenCanvas | null }).canvas;
       if (c) mapGl.screen = host.glBegin(c.width, c.height);
       cb();
-    }, last + FRAME_MS - host.now()),
+    }, (styled?.next(now) ?? now) - now);
+  },
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
   inflate,
   now: () => host.now(),
@@ -119,6 +119,7 @@ const core = new MapWorkerCore({
       now: () => host.now(),
       mains: () => host.onMains(),
       shown: () => host.mapShown(),
+      screen: () => host.mapScreen(),
       failed: (why) => post({ t: 'fell', why }),
       shelf: () => {
         const map = core.tracker.mapHash.slice(0, 16);

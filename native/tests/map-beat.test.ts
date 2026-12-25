@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { Beat } from '../core/map3d/beat';
+
+/** Draws for `s` seconds on a screen of `hz`, each picture `ms` long; which of the screen's pictures ours came on. */
+function run(b: Beat, hz: number, ms: number, s: number, fps = 60, share = 0.4): number[] {
+  const T = 1000 / hz, on: number[] = [];
+  let now = 1000;
+  for (const end = now + s * 1000; now < end; ) {
+    b.began(now);
+    const ready = now + ms;
+    b.ended(ready);
+    // (The compositor takes what lies there 3 ms before.)
+    const n = Math.ceil((ready + 3) / T);
+    on.push(n);
+    b.screened(n * T, hz);
+    b.settle(now, fps, share);
+    // It asks when it is due and the last one has been seen; else at the next.
+    let at = b.next(Math.max(ready, b.due));
+    while (at < n * T) at = b.next(at + 0.5 * T);
+    now = at;
+  }
+  return on.slice(5);
+}
+const gaps = (on: number[]): number[] => [...new Set(on.slice(1).map((v, i) => v - on[i]!))];
+
+describe('the beat of the map', () => {
+  it('draws for every picture of the screen where the card has time, and evenly', () => expect(gaps(run(new Beat(), 60, 4, 10))).toEqual([1]));
+  it('draws for every other where it has not', () => {
+    for (const ms of [9, 14, 24]) expect(gaps(run(new Beat(), 60, ms, 10).slice(20))).toEqual([2]);
+  });
+  it('goes on evenly, only slower, on a card that cannot', () => {
+    expect(gaps(run(new Beat(), 60, 45, 10).slice(20))).toEqual([3]);
+    expect(gaps(run(new Beat(), 60, 220, 60).slice(20))).toEqual([14]);
+  });
+  it('follows a quicker screen', () => {
+    expect(gaps(run(new Beat(), 144, 1.5, 9, 1000, 1).slice(450))).toEqual([1]);
+    expect(gaps(run(new Beat(), 144, 5, 5, 60, 0.8).slice(20))).toEqual([2]);
+  });
+  it('is not quick and slow by turns when the time is near the limit', () => {
+    const b = new Beat();
+    let turns = 0, was = 0;
+    for (let i = 0, now = 0; i < 4000; i++, now += 33) {
+      b.began(now);
+      b.ended(now + 6.4 + 0.8 * Math.sin(i * 1.7));
+      b.settle(now, 60, 0.4);
+      if (b.every !== was) turns++, (was = b.every);
+    }
+    expect(turns).toBeLessThan(3);
+  });
+  it('lets a hand begin at once after a rest', () => {
+    const b = new Beat();
+    b.screened(500, 60);
+    b.began(400);
+    expect(b.next(5000)).toBe(5000);
+  });
+});

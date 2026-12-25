@@ -15,6 +15,7 @@ import type { Fog, FogNow } from '../fog/fog';
 import { LAB, type MapStyle } from '../lab';
 import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
+import { Beat } from './beat';
 import { Camera } from './camera';
 import { Drape } from './drape';
 import { MOUND } from './earth';
@@ -50,6 +51,8 @@ export interface StyledHost {
   mains?(): boolean;
   /** The last picture has been on the screen: false while nobody sees the map, and then nothing is drawn for what only moves by itself. */
   shown?(): boolean;
+  /** When that was (as `now`; 0: not yet), and how many pictures a second the screen has (0: not known). */
+  screen?(): readonly [number, number];
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
@@ -82,8 +85,8 @@ export interface Part { name: string; work: number; at: number }
 const FADE_MS = 320;
 /** So often a map that nobody sees asks whether somebody does, ms. */
 const UNSEEN = 250;
-/** But first so often: a large picture takes the card longer than the wait for the next, and is on the screen a moment after it was due. */
-const SOON = { ms: 12, tries: 16 } as const;
+/** But so many of the screen's pictures first, at each: a large one may be on the screen a moment after it was due. */
+const TRIES = 12;
 
 export class StyledRenderer implements Renderer {
   private readonly flat: OverMap;
@@ -121,8 +124,18 @@ export class StyledRenderer implements Renderer {
   private touch(): void {
     this.hand = this.h.now();
   }
+  /** When a picture that is asked for now may begin; that it does; and that the card is done with it. */
+  readonly beat = new Beat();
+  next(now: number): number {
+    if (this.h.screen) this.beat.screened(...this.h.screen());
+    return this.beat.next(now);
+  }
+  began(now: number): void {
+    this.beat.began(now);
+  }
   /** The picture that was drawn last took so long, till the card was done with it, ms. */
   took(ms: number): void {
+    this.beat.ended(this.h.now());
     if (this.on && this.moving) this.pace.took(ms);
   }
   /** For checks: there at once, without gliding; and a clock that stands. */
@@ -519,12 +532,14 @@ export class StyledRenderer implements Renderer {
   }
   /** What moves by itself wants its next picture: only if the last one was seen. */
   private readonly again = (): void => {
-    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, this.waited++ < SOON.tries ? SOON.ms : UNSEEN);
+    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, this.waited++ < TRIES ? this.beat.screen : UNSEEN);
     else this.ask();
   };
   /** How many times it has looked, since the last picture, whether that is on the screen. */
   private waited = 0;
   private onMains = true;
+  /** On the battery, and nobody has said how fine it is to be. */
+  private saves = false;
   private mainsAt = -Infinity;
   private draw(view: View): void {
     const { gl } = this.h;
@@ -557,20 +572,23 @@ export class StyledRenderer implements Renderer {
     light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
     light.now.fog = fog;
-    light.calm(!this.mains(now));
+    this.saves = !this.mains(now);
+    light.calm(this.saves);
     const stage = this.stage!;
+    const level = LEVEL[LEVEL_NAMES[this.fine]!];
+    const beat = this.beat.settle(now, level.fps * (this.saves ? 0.5 : 1), level.share);
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
     // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)
     const rests = !on && !moving && drawnWith === this.drawnWith;
-    const airOnly = stage.kept && rests && !this.stale && now < this.landAt - 3 && this.fading === -Infinity;
+    const airOnly = stage.kept && rests && !this.stale && now < this.landAt - 0.5 * this.beat.screen && this.fading === -Infinity;
     this.stale = false;
     this.drawnWith = drawnWith;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.fine, level: LEVEL[LEVEL_NAMES[this.fine]!], w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.fine, level, beat, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);
@@ -593,7 +611,8 @@ export class StyledRenderer implements Renderer {
       gl.clearColor(...mistShown(light.now), 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.landAt = now + Math.min(style.draw(frame), light.idle * (light.now.live > 0.9 ? 1 : 2));
-      const keep = rests && !!style.airy;
+      // (Land that is drawn again at the next picture is not kept for it.)
+      const keep = rests && !!style.airy && this.landAt - now > 1.5 * beat;
       if (style.airy && !keep) air = style.air!(frame, null);
       stage.end(w, h, keep);
     } else stage.again(w, h);
@@ -608,7 +627,7 @@ export class StyledRenderer implements Renderer {
       // (When the hand has rested a moment: the picture with all its dots.)
       const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
       this.waited = 0;
-      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, wait);
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, now + wait - 0.5 * this.beat.screen - this.h.now());
     }
   }
 

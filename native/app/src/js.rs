@@ -32,6 +32,9 @@ thread_local!(static SPEED: std::cell::Cell<f64> = const { std::cell::Cell::new(
 pub fn set_speed(n: f64) {
     SPEED.set(n);
 }
+pub fn speed_now() -> f64 {
+    SPEED.get()
+}
 /// `ms` of the thread's JavaScript as time to wait.
 pub fn real(ms: f64) -> std::time::Duration {
     std::time::Duration::from_secs_f64(ms / 1000.0 / SPEED.get())

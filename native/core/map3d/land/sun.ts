@@ -7,6 +7,8 @@ import { type GL } from '../gl';
 const SIZE = 2048;
 /** Seconds a shadow is kept while the view moves. */
 const KEEP = 0.15;
+/** The sun has turned a twentieth of a degree (1 - its cosine): the end of a long shadow has gone a fifth of a dot. */
+const TURNED = 3.8e-7;
 
 export const SHADOW_GLSL = /* glsl */ `
 uniform highp sampler2DShadow uShadow;
@@ -66,16 +68,23 @@ export class Sun {
   /**
    * The shadow is to cover `b`, of a land that stands up `up` times; true: it must be drawn anew, and is bound for it.
    * `moving`: then one is kept a while that is only a little wrong, or a little coarse, and a new one is for a larger part.
+   * `sways`: something in it moves by itself.
    */
-  begin(b: Box, dir: readonly [number, number, number], top: number, key: string, up: number, moving: boolean, now: number): boolean {
+  begin(b: Box, dir: readonly [number, number, number], top: number, key: string, up: number, moving: boolean, now: number, sways: boolean): boolean {
     const o = this.has;
-    const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || (moving && now - o.at < KEEP));
+    const late = moving && o && now - o.at < KEEP;
+    const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || late);
     // (Nor is one kept that was made for so much more of the land that its dots are too large here.)
-    const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY), fine = o && (o.wide <= wide * (moving ? 2 : 1.6) || (moving && now - o.at < KEEP));
-    if (o && same && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY && dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]! > (moving ? 0.99995 : 0.99998)) return false; // (Half a degree; a third at rest, where the sun creeps: nobody sees a shadow step.)
-    const grow = (moving ? 0.3 : 0.16) * wide;
-    const box = (this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow });
-    this.has = { ...box, dir: [...dir], key, up, at: now, wide: wide + 2 * grow };
+    const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY), fine = o && (o.wide <= wide * (moving ? 2 : 1.6) || late);
+    const holds = o && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY;
+    if (o && holds && same && !(sways && !late) && 1 - (dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]!) < (late ? 5e-5 : TURNED)) return false;
+    if (!holds) {
+      const grow = (moving ? 0.3 : 0.16) * wide;
+      this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow };
+      this.size = [0, 0];
+    }
+    const { box } = this;
+    this.has = { ...box, dir: [...dir], key, up, at: now, wide: box.maxX - box.minX > box.maxY - box.minY ? box.maxX - box.minX : box.maxY - box.minY };
     // The picture seen along the light: `u` across, `v` up.
     const l = Math.hypot(dir[0], dir[1]) || 1;
     const u = [-dir[1] / l, dir[0] / l, 0];
@@ -86,20 +95,31 @@ export class Sun {
       for (let i = 0; i < 3; i++) [lim[i * 2], lim[i * 2 + 1]] = [Math.min(lim[i * 2]!, p[i]!), Math.max(lim[i * 2 + 1]!, p[i]!)];
     }
     const m = this.matrix;
+    const middle = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
     [u, v, dir.map((d) => -d)].forEach((a, i) => {
-      const [lo, hi] = [lim[i * 2]!, lim[i * 2 + 1]!];
+      let [lo, hi] = [lim[i * 2]!, lim[i * 2 + 1]!];
+      if (i < 2) {
+        // As large dots as last time and one of their corners at the same place of the land: fitted anew each time, the edges of all shadows would crawl.
+        const need = (hi - lo) * (1 + 4 / SIZE), has = this.size[i]!;
+        if (need > has || need < has * 0.8) this.size[i] = need * 1.04;
+        const dot = this.size[i]! / SIZE, at = middle[0]! * a[0]! + middle[1]! * a[1]!;
+        const mid = at + Math.round(((lo + hi) / 2 - at) / dot) * dot;
+        [lo, hi] = [mid - this.size[i]! / 2, mid + this.size[i]! / 2];
+      }
       for (let k = 0; k < 3; k++) m[k * 4 + i] = (2 * a[k]!) / (hi - lo);
       m[12 + i] = -(hi + lo) / (hi - lo);
       m[i * 4 + 3] = 0;
     });
     m[15] = 1;
-    this.dot = Math.max(lim[1]! - lim[0]!, lim[3]! - lim[2]!) / SIZE;
+    this.dot = Math.max(...this.size) / SIZE;
     const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, SIZE, SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     return true;
   }
+  /** The sheet's width and height in rooms; 0: to be fitted. */
+  private size: [number, number] = [0, 0];
   dispose(): void {
     this.gl.deleteTexture(this.tex);
     this.gl.deleteFramebuffer(this.fbo);
