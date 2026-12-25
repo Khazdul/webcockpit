@@ -91,7 +91,6 @@ export class StyledRenderer implements Renderer {
   private scene: Scene = EMPTY_SCENE;
   private src: TokenImageSource | null = null;
   private last = -Infinity;
-  private assets: AssetResolver;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
@@ -129,7 +128,6 @@ export class StyledRenderer implements Renderer {
   constructor(host: StyledHost) {
     const h = (this.h = { ...host, onChange: () => ((this.stale = true), host.onChange()) });
     this.ask = host.onChange;
-    this.assets = h.assets;
     this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
     const { fog } = h;
     // (The way, the pins and the room pointed at are seen through the fog.)
@@ -192,7 +190,7 @@ export class StyledRenderer implements Renderer {
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
     free.push(() => overlay.dispose());
     overlay.setTokenSource(this.src);
-    const symbols = overlay.symbols.load(this.assets).catch(() => {});
+    const symbols = (style.look?.signs ? Promise.resolve() : overlay.symbols.load());
     let loaded = false;
     void symbols.then(() => (loaded = true));
     yield;
@@ -299,10 +297,13 @@ export class StyledRenderer implements Renderer {
       };
       under(-1);
       const { on } = this;
+      const sign = on?.overlay.symbols.at(x, y) ?? null;
+      this.sign = sign?.says ?? null;
       const up = v.layer * (on?.step ?? 0);
       const p = this.cam.groundAt(x, y, up);
       if (!p || on?.world.map !== map) return null;
-      const room = roomOn(on.world, p.x, p.y, v.layer);
+      // (A sign stands before its room's edge: it is that room's all the same.)
+      const room = sign?.room ?? roomOn(on.world, p.x, p.y, v.layer);
       under(room);
       const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
       if (rect && room !== this.over) {
@@ -312,6 +313,8 @@ export class StyledRenderer implements Renderer {
       return rect && { room, rect };
     },
   };
+  /** What the sign says that the last `roomAt` was on; null: it was on none. */
+  sign: string | null = null;
   /** For what shows a room beside something (../map-guide.ts): none on the flat map. */
   get lens(): Lens | null {
     return this.on ? this.slantedLens : null;
@@ -394,9 +397,7 @@ export class StyledRenderer implements Renderer {
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
-    this.assets = assets;
     this.stale = true;
-    void this.on?.overlay.symbols.load(assets);
     if (this.work) this.begin();
   }
   setBackground(color: RGBA): void {
@@ -526,6 +527,7 @@ export class StyledRenderer implements Renderer {
     if (stage.kept) air = style.air!({ ...frame, w, h }, stage.depthKept);
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
+    overlay.symbols.night = light.now.night;
     const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();

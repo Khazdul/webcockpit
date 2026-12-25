@@ -15,8 +15,11 @@ const MARGIN = 4;
 type Line = readonly [string, string, string?];
 const OWN: Line[] = [];
 
+/** `sign`: what the sign says that the mouse is on (map3d/badges.ts). */
+export type Hovered = RoomHoverInfo & { sign?: string };
+
 /** `x`, `y`: the pointer; `v`: the window. Logical px. */
-export function roomBox(info: RoomHoverInfo, s: Readonly<Settings>, x: number, y: number, v: { w: number; h: number; dpr: number }, mine?: Pick<OwnNote, 'text'>, more = false): Svg {
+export function roomBox(info: Hovered, s: Readonly<Settings>, x: number, y: number, v: { w: number; h: number; dpr: number }, mine?: Pick<OwnNote, 'text'>, more = false): Svg {
   const k = SIZE[s.mapper.hoverSize];
   const cell = webCell(s, v.dpr);
   const line = cell.h * k;
@@ -29,13 +32,16 @@ export function roomBox(info: RoomHoverInfo, s: Readonly<Settings>, x: number, y
     'wc-map-hover-contents': [ui.body!, { italic: true }],
     'wc-map-hover-exits': [ui.item!, {}],
     'wc-map-hover-note': [ui.hint!, { italic: true }],
+    sign: [ui.hint!, { bold: true }],
     own: [ui.item!, { italic: true }],
     more: [mix(ui.body!, lineHighlight(s.appearance.bg), 0.45), {}],
   };
   const most = Math.min((info.desc !== undefined ? 56 : 36) * ch, v.w - 2 * MARGIN) - 2 * ch;
   const own: typeof OWN = mine?.text ? [[mine.text, 'own', 'My note: ']] : [];
   const hint: Line[] = more ? [['Right-click for the way and notes', 'more']] : [];
-  const rows = [...(hoverLines(info) as readonly Line[]), ...own, ...hint].flatMap(([text, cls, label = '']) => {
+  const [name, ...rest] = hoverLines(info) as readonly Line[];
+  const sign: Line[] = info.sign ? [[info.sign, 'sign']] : [];
+  const rows = [name!, ...sign, ...rest, ...own, ...hint].flatMap(([text, cls, label = '']) => {
     const [color, more] = looks[cls]!;
     const f = { ...plain, ...more };
     // (Two spaces before a line of a longer note are kept.)
