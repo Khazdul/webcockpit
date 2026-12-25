@@ -177,6 +177,16 @@ void main() {
     this.prog.use().set('uSize', cam.w, cam.h).set('uDim', 1 - 0.1 * this.night).tex('uTex', 0, this.tex);
     this.mesh.give(v.data).draw();
   }
+  /** One room's (`kinds`: `badgesOf`), side by side about a place in a picture of w x h (CSS px): the flat map's, by the token that hides them. */
+  row(w: number, h: number, x: number, y: number, s: number, kinds: readonly number[]): void {
+    if (!this.tex || !kinds.length) return;
+    const { gl, v } = this;
+    v.clear();
+    kinds.forEach((kind, k) => v.push(x + (k - (kinds.length - 1) / 2) * s * 1.9, y, s, 1, ...LOOKS[kind]!));
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSize', w, h).set('uDim', 1).tex('uTex', 0, this.tex);
+    this.mesh.give(v.data).draw();
+  }
   /** The sign at a point of the picture (CSS px): its room and what it says. */
   at(x: number, y: number): { room: number; says: string } | null {
     const t = this.there;

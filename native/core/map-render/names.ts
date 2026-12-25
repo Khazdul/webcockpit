@@ -59,7 +59,13 @@ export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
       rank: town ? 10 : name === 'river' ? 100 : text.length > 24 ? 700 : name === 'mob' ? 400 : 500,
     });
   }
-  for (const text of doors) out.push({ text, kind: 'door', from: DOORS_FROM, to: 1e9, rank: 450 });
+  for (const at of doors) {
+    // At its door, over the edge between the rooms, and not over what stands in the room it leads from.
+    const [i, j] = [at.x - Math.floor(at.x), at.y - Math.floor(at.y)];
+    const is = (y: number): boolean => Math.abs(i - 0.6) < 0.01 && Math.abs(j - y) < 0.01;
+    const text = is(0.55) ? { ...at, x: at.x + 0.4, y: at.y + 0.13 } : is(0.7) ? { ...at, x: at.x - 0.6, y: at.y - 0.02 } : is(0.35) ? { ...at, x: at.x - 0.1, y: at.y - 0.2 } : at;
+    out.push({ text, kind: 'door', from: DOORS_FROM, to: 1e9, rank: 450 });
+  }
   return out.sort((a, b) => a.rank - b.rank);
 }
 

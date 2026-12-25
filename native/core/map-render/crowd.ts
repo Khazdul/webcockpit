@@ -2,8 +2,9 @@
 // Forest, the mazes) they are thin and faint, so that the rooms are seen under
 // them; everywhere else they are as MMapper has them. Pure.
 
-import { DIR_COUNT, type MapData } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, type MapData } from '../../../src/map/model';
 import type { ConnectionShare } from '../../../src/map/render/connections';
+import { VIOLET } from './marks';
 
 /** Rooms of line in a room's square (as an average of those around) that are nothing out of the common: nine rooms of ten have less. */
 const COMMON = 0.45;
@@ -53,7 +54,24 @@ export function calm(much: number): { alpha: number; middle: number; wide: numbe
   return { alpha: Math.max(0.24, 1 / (1 + 0.7 * over)), middle: 0, wide: Math.max(0.5, 1 / (1 + 0.35 * over)) };
 }
 
-export function calmly(map: MapData): ConnectionShare {
-  const much = crowds(map);
-  return (a, b) => calm(Math.max(much[a]!, much[b]!));
+const SECRET = { color: [...VIOLET, 1] as const };
+/** Whether a hidden door lies on the way between two rooms, from either side. */
+export function secrets(map: MapData): (a: number, b: number) => boolean {
+  const pairs = new Set<number>();
+  for (const slot of map.doorFlags.keys()) {
+    if (!(map.doorFlags[slot]! & DOOR_FLAG.HIDDEN)) continue;
+    const r = Math.floor(slot / DIR_COUNT);
+    for (let k = map.outStart[slot]!; k < map.outStart[slot + 1]!; k++) pairs.add(Math.min(r, map.outTo[k]!) * map.roomCount + Math.max(r, map.outTo[k]!));
+  }
+  return (a, b) => pairs.has(Math.min(a, b) * map.roomCount + Math.max(a, b));
+}
+/** How each connection looks: calm in a crowd, and violet where the way is hidden. `much`: how much more of one is drawn just now, over what lies there already. */
+export function dressed(map: MapData): { all: ConnectionShare; of(much: ConnectionShare): ConnectionShare } {
+  const crowd = crowds(map);
+  const secret = secrets(map);
+  const dress = <T extends object>(a: number, b: number, how: T): T => (secret(a, b) ? { ...how, ...SECRET } : how);
+  return {
+    all: (a, b) => dress(a, b, calm(Math.max(crowd[a]!, crowd[b]!))),
+    of: (much) => (a, b) => dress(a, b, much(a, b)),
+  };
 }

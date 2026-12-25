@@ -378,6 +378,7 @@ export class StyledRenderer implements Renderer {
     this.last = now;
     this.flat.setTies(this.ties, view.layer);
     this.flat.still = this.still;
+    this.flat.over = this.over;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {

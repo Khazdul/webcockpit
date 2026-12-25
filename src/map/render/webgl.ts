@@ -567,6 +567,8 @@ export class WebGLMapRenderer implements Renderer {
     texts: false,
     /** How much is seen of the layers over the one in view: their rooms, and their lines. */
     above: 1,
+    /** The arrow to one who is outside the picture keeps so far out of its corners, where buttons lie, CSS px. */
+    corner: 0,
   };
   /** How much of each connection is drawn; null: all of it. */
   protected shareOf(_map: MapData): ConnectionShare | null {
@@ -625,6 +627,7 @@ export class WebGLMapRenderer implements Renderer {
       if (l.z === cur && l.rooms) this.fade();
       if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
+        if (l.z === cur) for (const m of [this.everyConnection ? l.conn : null, this.someConnections]) if (m) this.underLines(gl, view, kx, ky, m, ink > 0);
         if (l.conn && this.everyConnection) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, l.z > cur ? 0.1 * this.ways.above : 0.1), l.z === cur ? ink : 0);
         if (l.z === cur && this.someConnections) this.drawColor(this.someConnections, WHITE, ink);
         if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh && !this.ways.texts) this.drawFont(l.doorNameMesh, this.fontTex, false);
@@ -670,6 +673,8 @@ export class WebGLMapRenderer implements Renderer {
   protected overGround(_gl: GL, _view: View, _kx: number, _ky: number): boolean {
     return false;
   }
+  /** Under the lines of the layer in view (coloured triangles, as geometry.ts has them); `dark`: they are drawn dark. */
+  protected underLines(_gl: GL, _view: View, _kx: number, _ky: number, _lines: { vao: WebGLVertexArrayObject; count: number }, _dark: boolean): void {}
   /** Over every layer's rooms, under the infomarks, the player and the group. */
   protected overLayers(_gl: GL, _view: View, _kx: number, _ky: number): void {}
 
@@ -839,7 +844,7 @@ export class WebGLMapRenderer implements Renderer {
     }
     if (!this.sceneMeshes || !this.sceneCurrent(view, cssW, cssH)) {
       if (!this.sceneMeshes) this.sceneCurrent(view, cssW, cssH);
-      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics });
+      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner });
       const old = this.sceneMeshes;
       const dyn = this.gl.DYNAMIC_DRAW;
       this.sceneMeshes = {
