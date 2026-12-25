@@ -9,7 +9,7 @@ export const FLAME = [0.97, 0.87, 0.7] as const;
 export const AWAY = [0.9, 0.79, 0.63] as const;
 /** How much the flame moves: so much of its light, and how often it is drawn when all else is still, ms (on the battery half as often, and calmer). */
 const FLICKER = 0.022;
-const EVERY = 250;
+const EVERY = 66;
 
 export interface Candle {
   /** 0 the lantern of the day .. 1 a candle alone. */

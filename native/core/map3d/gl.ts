@@ -234,7 +234,7 @@ export function texture(gl: GL, o: { w: number; h: number; inner: number; format
   return t;
 }
 
-/** What is drawn in: colour and depth, four samples a dot; then put on the map's own picture. */
+/** What is drawn in: colour and depth, some samples a dot; then put on the map's own picture. */
 export class Stage {
   private fbo: WebGLFramebuffer | null = null;
   private color: WebGLRenderbuffer | null = null;
@@ -246,13 +246,16 @@ export class Stage {
   h = 0;
   /** So much of it is drawn in (from the lower left corner). */
   private part = [0, 0] as [number, number];
-  constructor(private readonly gl: GL, private readonly samples = 4) {}
+  /** For its edges. */
+  samples = 4;
+  private had = 0;
+  constructor(private readonly gl: GL) {}
   /** `pw`, `ph`: only so much of it, without making it anew. */
   begin(w: number, h: number, pw = w, ph = h): void {
     const { gl } = this;
-    if (!this.fbo || w !== this.w || h !== this.h) {
+    if (!this.fbo || w !== this.w || h !== this.h || this.had !== this.samples) {
       this.free();
-      [this.w, this.h] = [w, h];
+      [this.w, this.h, this.had] = [w, h, this.samples];
       this.fbo = gl.createFramebuffer()!;
       this.color = gl.createRenderbuffer()!;
       this.depth = gl.createRenderbuffer()!;

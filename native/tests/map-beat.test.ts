@@ -27,12 +27,12 @@ const gaps = (on: number[]): number[] => [...new Set(on.slice(1).map((v, i) => v
 describe('the beat of the map', () => {
   it('draws for every picture of the screen where the card has time, and evenly', () => expect(gaps(run(new Beat(), 60, 4, 10))).toEqual([1]));
   it('draws for every other where it has not', () => {
-    for (const ms of [9, 14, 24]) expect(gaps(run(new Beat(), 60, ms, 10).slice(20))).toEqual([2]);
+    for (const ms of [9, 14, 24]) expect(gaps(run(new Beat(), 60, ms, 14).slice(60))).toEqual([2]);
   });
   it('goes on evenly, only slower, on a card that cannot', () => {
-    expect(gaps(run(new Beat(), 60, 45, 10).slice(20))).toEqual([3]);
+    expect(gaps(run(new Beat(), 60, 45, 14).slice(60))).toEqual([3]);
     // (And leaves the card free a good part of the time.)
-    for (const g of gaps(run(new Beat(), 60, 220, 60).slice(20))) expect(Math.abs(g - 22)).toBeLessThan(2);
+    for (const g of gaps(run(new Beat(), 60, 220, 60).slice(20))) expect(Math.abs(g - 22.5)).toBeLessThan(2);
   });
   it('follows a quicker screen', () => {
     expect(gaps(run(new Beat(), 144, 1.5, 9, 1000, 1).slice(450))).toEqual([1]);
@@ -81,5 +81,5 @@ it('leaves a weak card time for the text', () => {
     b.began(t * 1000);
     b.ended(t * 1000 + 90);
   }
-  expect(b.settle(20000, 1000, 1)).toBeGreaterThan(145);
+  expect(b.settle(20000, 1000, 1)).toBeGreaterThan(130);
 });

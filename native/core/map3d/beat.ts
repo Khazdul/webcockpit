@@ -5,10 +5,12 @@
 const HAND_OVER = 4;
 /** The card's share must be this much under what a quicker pace may take before it is taken up, and for so long, ms. */
 const SURE = 0.82;
-const FOR = 2500;
+const FOR = 10000;
+/** And a slower one, ms: something else had the card for a moment. */
+const AGAIN = 250;
 /** Pictures that take longer than this, ms, leave the card free the rest of the time: the text and what is typed are drawn by it as well. */
 const LONG = 45;
-const REST = 0.6;
+const REST = 0.8;
 
 /** A timer is a little late, parts of the screen's picture: that is still the same beat. */
 const LATE = 0.12;
@@ -23,6 +25,7 @@ export class Beat {
   private shown = 0;
   private begun = -Infinity;
   private low = Infinity;
+  private high = Infinity;
   private slow = 0;
 
   /** The screen has shown one of ours at `at`; it has so many pictures a second (0: not known). */
@@ -61,10 +64,14 @@ export class Beat {
     const { screen, took } = this;
     const least = Math.max(1, Math.round(1000 / fps / screen));
     const thirty = Math.max(least, Math.round(1000 / 30 / screen));
-    const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms > LONG ? ms / REST : ms + HAND_OVER) / screen));
+    const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms + HAND_OVER + Math.max(0, ms - LONG) * REST) / screen));
     const need = of(took);
     if (need >= this.every || this.every < least) this.low = Infinity;
-    if (need > this.every || this.every < least) this.every = need;
+    if (need <= this.every) this.high = Infinity;
+    if (need > this.every && this.every >= least && need - this.every < 2) {
+      if (this.high === Infinity) this.high = now;
+      if (now - this.high > AGAIN) [this.every, this.high] = [need, Infinity];
+    } else if (need > this.every || this.every < least) this.every = need;
     else if (of(took / SURE) < this.every) {
       // (It stays quicker only if it surely can: a pace that comes and goes is what one sees.)
       if (this.low === Infinity) this.low = now;

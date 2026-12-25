@@ -615,6 +615,7 @@ export class StyledRenderer implements Renderer {
     this.saves = !this.mains(now) && this.quality === 'auto';
     light.calm(this.saves);
     const stage = this.stage!;
+    stage.samples = levelAt(this.on!.fine).samples;
     const level = levelAt(this.on!.fine);
     this.pace.least = level.coarse;
     const beat = this.beat.settle(now, (this.saves ? Math.min(20, level.fps / 2) : level.fps), level.share);
