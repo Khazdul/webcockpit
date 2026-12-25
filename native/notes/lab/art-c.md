@@ -70,8 +70,8 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 
 | | leaves come (px a room) | crowns | on the ground |
 |---|---|---|---|
-| Low | 88 to 110 | six in ten of the tufts, larger; three in four of the trees, larger | |
-| Medium | 78 to 98 | most of the tufts, a little larger | |
+| Low | 78 to 130 | six in ten of the tufts, larger; three in four of the trees, larger | |
+| Medium | 72 to 106 | most of the tufts, a little larger | |
 | High | 70 to 90 | tufts | |
 | Max | 44 to 68 | sprays of single leaves by kind of tree (`sprays.ts`), 3.4 times as many cards, twigs, bark in ridges, light through the leaves, the shadow of the leaves themselves | grass and flowers (`grass.ts`), a falling leaf a room |
 | Extreme | 22 to 80 | 9 times as many | three times the grass, from 30 px; three falling leaves |

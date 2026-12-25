@@ -42,8 +42,8 @@ export interface Level {
 
 /** The woods' part of each row. */
 const WOODS = {
-  low: { woods: 0.75, leafy: 88, leaves: 110, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
-  medium: { woods: 1, leafy: 78, leaves: 98, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  low: { woods: 0.75, leafy: 78, leaves: 130, cards: 0.6, crowns: 0, grass: 0, grassy: 0, falling: 0 },
+  medium: { woods: 1, leafy: 72, leaves: 106, cards: 0.85, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   high: { woods: 1, leafy: 70, leaves: 90, cards: 1, crowns: 0, grass: 0, grassy: 0, falling: 0 },
   max: { woods: 1, leafy: 44, leaves: 68, cards: 1, crowns: 1, grass: 220, grassy: 56, falling: 1 },
   extreme: { woods: 1, leafy: 22, leaves: 80, cards: 1, crowns: 2, grass: 700, grassy: 30, falling: 3 },
