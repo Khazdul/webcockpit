@@ -145,7 +145,7 @@ it('does not lose a file it cannot read', () => {
 
 it('a command in the search field is run, not looked for', () => {
   const run = vi.fn();
-  const finder = new MapFinder({ own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
+  const finder = new MapFinder({ show: () => true, own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
   finder.start('inn');
   finder.onField(0, { type: 'change', text: '#panes' });
   finder.onField(0, { type: 'submit', text: '#panes' });
@@ -156,7 +156,7 @@ it('a command in the search field is run, not looked for', () => {
 const finding = () => {
   const said: Record<string, unknown>[] = [];
   const focus = vi.fn();
-  const f = new MapFinder({ own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
+  const f = new MapFinder({ show: () => true, own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
   const answer = (): void => {
     const q = said.findLast((m) => m.t === 'seek') as unknown as { n: number; query: { text: string } };
     f.take({ t: 'sought', n: q.n, ...find(q.query.text) });
@@ -226,6 +226,33 @@ it('one letter marks nothing', () => {
   answer();
   key('Ctrl+Enter');
   expect(told('marks')).toEqual([]);
+});
+it('a quick choice written out has its rooms first, then all others with the word', () => {
+  const inns = find('', { pick: 'inn' });
+  const f = find('inn');
+  expect(f.hits.slice(0, 20)).toMatchObject(inns.hits.slice(0, 20).map((h) => ({ room: h.room })));
+  expect(new Set(f.rooms).size).toBe(f.rooms.length);
+  expect(f.rooms.slice(0, inns.total)).toEqual(inns.rooms);
+  expect(f.total).toBeGreaterThan(inns.total);
+  expect(f.by!.all).toBe(f.total);
+});
+it('Enter twice at the room one stands in gives the game its line back', () => {
+  const { f, key, answer, told, focus } = finding();
+  f.start('prancing pony');
+  answer();
+  key('Enter');
+  expect(f.searching).toBe(true);
+  key('Enter');
+  expect([f.searching, told('way').length]).toEqual([false, 0]);
+  expect(focus).toHaveBeenLastCalledWith(null);
+});
+it('does not open where the map cannot be seen', () => {
+  const said = vi.fn();
+  const f = new MapFinder({ show: () => false, say: said, focus: said } as unknown as FinderEnv);
+  f.toggle();
+  f.look('inn');
+  expect(f.searching).toBe(false);
+  expect(said).not.toHaveBeenCalled();
 });
 it('says how far in a word', () => {
   expect([1, 15, 16, 60, 61, 200, 201, 800].map(farWord)).toEqual(['Very near', 'Very near', 'Near', 'Near', 'Far away', 'Far away', 'Very far away', 'Very far away']);

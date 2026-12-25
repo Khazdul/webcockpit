@@ -57,7 +57,7 @@ export interface MapEnv extends PaneEnv {
   /** Shows a box where the mouse is (null takes it away). */
   tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
   /** The search, the way to a room and the player's own notes; none in a played run. */
-  finder?: { own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
+  finder?: { show(): boolean; home(): void; own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
 }
 
 /** The right button has turned the map, not clicked, when it has gone further than this, CSS px. */

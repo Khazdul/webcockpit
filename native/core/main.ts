@@ -98,6 +98,7 @@ type Wire =
   | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
+  | ['settled'] // the answer to coreSettled
   | ['ready'] // the start page, or the game, is painted with all the app has read
   | ['unsaved', string] // why something is not on the disk; '' when all is
   | RemoteWire
@@ -301,6 +302,7 @@ const map: MapView = new MapView({ ...paneEnv, fog,
   bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
+    show: () => showMap(), home: () => mapHome(),
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
     copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
@@ -321,7 +323,7 @@ game.subscribe((part) => {
 });
 lab.subscribe(() => (weather.sync(), map.sync()));
 lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
-const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), placed: sayUnder,
+const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), under: sayUnder,
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());
@@ -412,10 +414,7 @@ function typed(text: string): void {
   const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
   const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
   const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
-  if (find) {
-    if (!cockpit.isOn('map')) cockpit.setOn('map', true);
-    return map.finder!.command(find[1]!);
-  }
+  if (find) return map.finder!.command(find[1]!);
   if (sky) return sys(weather.command(sky[1]!));
   const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
   if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
@@ -425,14 +424,48 @@ function typed(text: string): void {
 
 /** Ctrl+F: the search on the map comes, or goes. */
 function findOnMap(): void {
-  if (map.finder!.searching || (cockpit.isOn('map') && map.ready)) return map.finder!.toggle();
-  sys('No map is shown to search. #panes map on shows it.');
+  map.finder!.toggle();
+}
+/** Whether the map can be seen; if it cannot, it is brought: turned on, or over the game's text where a small window has no room for it. */
+function showMap(): boolean {
+  cockpit.setOn('map', true);
+  if (!cockpit.bring('map')) sys('This window is too small to show the map. Make it larger, or give the map a window of its own: #panes map window.');
+  else if (!map.ready) sys('The map is not read yet. Try again in a moment.');
+  else return true;
+  return false;
+}
+/** A map over the text goes when the search does, or when the way has been looked at. */
+let glance: ReturnType<typeof setTimeout> | null = null;
+let glancing = false;
+function keepMap(): void {
+  const { searching, wanted, leading } = map.finder!;
+  // (The window has been made so small that the pane went, with the search open in it.)
+  if (searching && !cockpit.isLifted) {
+    cockpit.layoutNow();
+    if (!cockpit.size('map').cols) {
+      if (cockpit.isOn('map') && cockpit.bring('map')) map.finder!.refocus();
+      else map.finder!.closeList();
+    }
+  }
+  if (!cockpit.isLifted) return;
+  if (glance !== null && wanted) glance = (clearTimeout(glance), null);
+  if (wanted || glance !== null) return;
+  if (!leading && !glancing) return cockpit.lower();
+  glance = setTimeout(() => {
+    glance = null;
+    glancing = false;
+    if (!map.finder!.wanted) cockpit.lower();
+  }, 5000);
+}
+function mapHome(): void {
+  if (!showMap()) return;
+  glancing = cockpit.isLifted;
+  map.goHome();
 }
 // `mapsearch <words>`, as the web's script of that name has it: typed, or in an alias. One of the player's own goes first.
 script.system.defineCompiled('alias', 'mapsearch', regexPattern('^mapsearch(?:\\s+(.*))?$', true), {
   priority: 9,
   fn: ({ args }) => {
-    if (!cockpit.isOn('map')) cockpit.setOn('map', true);
     map.finder!.look((args[1] ?? '').trim());
   },
 });
@@ -684,9 +717,10 @@ function tellMacros(): void {
   macrosAt = at;
   listKey = list;
   marksKey = map.finder!.marked;
-  const names = [...(list ? ['Escape'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
+  // (With `!`: what the key does may move the keys elsewhere, so the window lets the next ones wait for it.)
+  const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   findFree = !names.includes(FIND_KEY);
-  if (findFree) names.push(FIND_KEY);
+  if (findFree) names.push(FIND_KEY, `${FIND_KEY}!`);
   homeFree = !names.includes(HOME_KEY);
   if (homeFree) names.push(HOME_KEY);
   const key = names.join('\n');
@@ -800,7 +834,7 @@ Object.assign(globalThis, {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
     if (name === FREE_ESC) return map.finder!.unmark();
     if (name === FIND_KEY && findFree) return findOnMap();
-    if (name === HOME_KEY && homeFree) return cockpit.isOn('map') && map.ready ? map.goHome() : sys('No map is shown. #panes map on shows it.');
+    if (name === HOME_KEY && homeFree) return mapHome();
     user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */
@@ -875,6 +909,16 @@ Object.assign(globalThis, {
   },
   /** 1 when nothing more is to be done after `coreQuit`. */
   coreLeft: (): number => Number(left),
+  /** All that came before is done and told: the window gives out the keys it has kept since. */
+  coreSettled(): void {
+    // (Whatever fails in it: without this answer the window would keep every key.)
+    try {
+      (globalThis as unknown as { coreFlush(): void }).coreFlush();
+    } finally {
+      out(['settled']);
+      flush();
+    }
+  },
   /** After every call: rules may have changed, and the batch goes out. */
   coreFlush(): void {
     tellMacros();
@@ -882,7 +926,10 @@ Object.assign(globalThis, {
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     notices.look();
     if (played) played.flush();
-    else cockpit.flush();
+    else {
+      keepMap();
+      cockpit.flush();
+    }
     menus.flush();
     menus.tools.flush();
     flush();
