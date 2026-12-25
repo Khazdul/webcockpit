@@ -8,7 +8,7 @@ import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';
 import type { Look } from './style';
-import { type World, LAYER_STEP, SIDE, heightAt, inRock } from './world';
+import { type World, SIDE, heightAt, inRock } from './world';
 
 export interface Inked {
   width: number;
@@ -141,6 +141,34 @@ export interface Tag {
   y: number;
   text: string;
   hand: HandName;
+  /** How large is what it is the name of (it may go beside it, over it as it is). */
+  r?: number;
+}
+
+/** Boxes in the picture (CSS px) that something has taken; asked for by squares, for a town has hundreds. */
+export class Taken {
+  private readonly cells = new Map<number, number[]>();
+  private each(l: number, t: number, r: number, b: number, fn: (key: number) => boolean | void): boolean {
+    for (let j = Math.floor(t / 64); j <= Math.floor(b / 64); j++) for (let i = Math.floor(l / 64); i <= Math.floor(r / 64); i++) if (fn(j * 4096 + i)) return true;
+    return false;
+  }
+  add(l: number, t: number, r: number, b: number): void {
+    this.each(l, t, r, b, (key) => {
+      const c = this.cells.get(key);
+      if (c) c.push(l, t, r, b);
+      else this.cells.set(key, [l, t, r, b]);
+    });
+  }
+  round(x: number, y: number, r: number): void {
+    this.add(x - r, y - r, x + r, y + r);
+  }
+  free(l: number, t: number, r: number, b: number): boolean {
+    return !this.each(l, t, r, b, (key) => {
+      const c = this.cells.get(key);
+      if (c) for (let i = 0; i < c.length; i += 4) if (l < c[i + 2]! && r > c[i]! && t < c[i + 3]! && b > c[i + 1]!) return true;
+      return false;
+    });
+  }
 }
 
 /** What the flat map says after a door's name: locked, cannot be picked, slow. */
@@ -156,7 +184,7 @@ const REALMS: readonly (readonly [string, RegExp])[] = [
 ];
 
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function* namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y, floor) => heightAt(o, x, y) + floor * LAYER_STEP): Slow<Name[]> {
+export function* namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y) => heightAt(o, x, y)): Slow<Name[]> {
   const { map } = o;
   const out: Name[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
@@ -228,7 +256,10 @@ export class Labels {
   /** The frame's own tags, drawn by `front`. */
   private readonly tagVerts = new Floats();
   private names: Name[] = [];
-  private seen = new Map<Name, number>();
+  /** Those that are seen: how much, which of `places`, and how far that is from its own (CSS px, on its way there). */
+  private seen = new Map<Name, { a: number; k: number; dx: number; dy: number }>();
+  /** Where the frame's own were put last. */
+  private stood = new Map<string, number>();
   private hands: Record<HandName, Hand> = HANDS;
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
@@ -265,17 +296,13 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
 
   /**
    * Writes the names over the picture (premultiplied blending, no depth).
-   * `tags` come first, and are drawn by `front`; `hush` 0..1 dims the map's own. True: some are still
-   * coming or going.
+   * `tags` come first, and are drawn by `front`; `hush` 0..1 dims the map's own; `busy`: where tokens and
+   * signs are, which no name covers: it goes beside them, and stays there, or fades; `quiet`: how much of
+   * the land's own is seen from another layer (0: none). True: some are still coming or going.
    */
-  draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0, fog: { at(x: number, y: number): number } | null = null): boolean {
+  draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0, fog: { at(x: number, y: number): number } | null = null, busy = new Taken(), quiet = 0): boolean {
     const { gl, sheet } = this;
     const { dpr } = cam;
-    const taken: number[] = [];
-    const free = (l: number, t: number, r: number, b: number): boolean => {
-      for (let i = 0; i < taken.length; i += 4) if (l < taken[i + 2]! && r > taken[i]! && t < taken[i + 3]! && b > taken[i + 1]!) return false;
-      return true;
-    };
     let on = false;
     let made = 0;
     const turned = sheet.turned;
@@ -298,35 +325,53 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
       }
       return sheet.get(key, text, h, dpr);
     };
+    const now = new Map<string, number>();
     for (const t of tags) {
       const w = write(t.text, t.hand);
       if (!w) continue;
       // One where another is goes above it. (Their boxes have some air in them.)
       const [hw, hh] = [w.w / dpr / 2, w.h / dpr / 2 - 5];
-      let y = t.y;
-      for (let i = 0; i < 6 && !free(t.x - hw, y - hh, t.x + hw, y + hh); i++) y -= 13;
-      put(w, t.x, y, 1, this.tagVerts);
-      taken.push(t.x - hw, y - hh, t.x + hw, y + hh);
+      const beside = hw + (t.r ?? 0) + 3;
+      const at = [[0, 0], ...(t.r ? [[beside, t.r + 6], [-beside, t.r + 6]] : []), ...[1, 2, 3, 4, 5, 6].map((i) => [0, -13 * i])] as [number, number][];
+      const free = ([dx, dy]: [number, number], air = 0): boolean => busy.free(t.x + dx - hw - air, t.y + dy - hh - air, t.x + dx + hw + air, t.y + dy + hh + air);
+      const was = this.stood.get(t.text);
+      const k = free(at[0]!, 6) ? 0 : was !== undefined && at[was] && free(at[was], -1) ? was : Math.max(0, at.findIndex((q) => free(q)));
+      now.set(t.text, k);
+      const [x, y] = [t.x + at[k]![0], t.y + at[k]![1]];
+      put(w, x, y, 1, this.tagVerts);
+      busy.add(x - hw, y - hh, x + hw, y + hh);
     }
+    this.stood = now;
     const s = cam.scale;
     const box = cam.bounds(1200);
     for (const n of this.names) {
-      let a = this.seen.get(n) ?? 0;
+      const had = this.seen.get(n);
+      let a = had?.a ?? 0;
       let want = 0;
+      let [k, dx, dy, tx, ty] = [had?.k ?? 0, had?.dx ?? 0, had?.dy ?? 0, 0, 0];
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
       // (A name in the fog is not told.)
-      if (n.floor === layer && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
+      const much = n.floor === layer ? 1 : n.floor === 0 ? quiet : 0;
+      if (much > 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand, this.dark?.(n.x, n.y));
           if (w) {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
-            if (free(p.x - hw, p.y - hh, p.x + hw, p.y + hh)) {
-              want = 1;
-              taken.push(p.x - hw, p.y - hh, p.x + hw, p.y + hh);
-            }
+            const [up, side] = [w.h / dpr + 1, hw + 14];
+            const places = [[0, 0], [0, -up], [0, up], [0, -2 * up], [0, 2 * up], [side, 0], [-side, 0]] as const;
+            const { x, y } = p;
+            const free = (i: number, air: number): boolean => busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
+            // (Where it stood it stays as long as it can: nothing jumps about as one turns.)
+            const at = free(0, 8) ? 0 : had && free(k, -2) ? k : places.findIndex((_, i) => free(i, had ? 2 : 1));
+            if (at >= 0) {
+              [want, k] = [much, at];
+              [tx, ty] = places[at]!;
+              if (!had) [dx, dy] = [tx, ty];
+              busy.add(x + tx - hw, y + ty - hh, x + tx + hw, y + ty + hh);
+            } else [tx, ty] = [dx, dy];
           }
         }
       }
@@ -335,8 +380,11 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z * vec4(uTone, 1.0); }`);
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {
-        this.seen.set(n, a);
-        put(w, p.x, p.y, a * hush);
+        const go = Math.hypot(tx - dx, ty - dy) < 0.4 ? 1 : 1 - Math.exp(-dt * 11);
+        [dx, dy] = [dx + (tx - dx) * go, dy + (ty - dy) * go];
+        if (go < 1) on = true;
+        this.seen.set(n, { a, k, dx, dy });
+        put(w, p.x + dx, p.y + dy, a * hush);
       }
     }
     if (sheet.turned !== turned) return true;

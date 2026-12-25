@@ -16,7 +16,7 @@ A style that throws is dropped for the flat map and says why.
 **The world** (`world.ts`, ~150 ms in slices, made once a map). Coordinates are the map's: room (x, y) covers [x, x+1] x [y, y+1], +y north; heights in rooms.
 The grid is `w x h` cells from `(x0, y0)`: `room` (index or -1), `kind` (terrain, also where no room is), `dist` (cells to the nearest room), `corner`
 (heights, `heightAt(world, x, y)`). A room: `inside` (OUTSIDE, BUILDING, CAVE), `island`, `floor`, `side[r*4 + N S E W]` (`& 7`: WALL, OPEN, DOOR, HIDDEN,
-CLIMB; `& NEXT`: it leads to the room beside). `links`: exits that lead elsewhere. Rooms of other layers (248) stand `LAYER_STEP` a layer up or down.
+CLIMB; `& NEXT`: it leads to the room beside). `links`: exits that lead elsewhere. Rooms of other layers (248) stand `LAYER_STEP` a layer up or down in `floor` (the board's); in the Landscape all lie in one plane, see "What lies on top".
 `Style.lift(scale)` raises the heights from afar (multiply yours by `cam.lift`), `tilt` is the slant there. Another ground (a flat board)? Give `height` and `top` in the style: the mouse, camera, tokens, way and names follow them. `look`: its letters and colours for these.
 
 **The camera** (`camera.ts`): `matrix` (uView), `eye`, `distance`, `scale` (CSS px a room), `bounds()` (what ground may be in the picture), `project`,
@@ -123,3 +123,22 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 - A far shape keeps what is seen from there: a roof's two slopes and colour, a light in a window at night, a crown's round light. No ends, undersides, frames, beams, stems.
 
 **Rules of the house**: nothing on the GPU longer than some ms at a time (the text shares it); a picture where nothing moves asks for no frames.
+
+## What lies on top
+
+- **Another layer** (`land/layer.ts`; 248 rooms, 246 of them over or under a room of layer 0). The Landscape is one plane:
+  token, ring, way, hits and names stand where the map has the room. The land steps back (a veil, 0.56 under it, 0.3 over
+  it, less at night and where it is dimmed already), and the layer's rooms lie in it as pits or as floors, drawn on the
+  ground over whatever stands there (depth ALWAYS, written, so the ring and the way lie on them). Layer 0 keeps its names
+  and signs at 0.45 (`Look.plane`). The slabs in the air and `STEP` are gone.
+- **The player's arrows** (`Overlay.ways`): north, east, south, west where they are on the picture, up and down between
+  them, on the sides where the stairs are (up north-east, down north-west). The room's own signs stand at the two other
+  corners (`SignsMore.own`); its up and down signs are not drawn there, the arrows say it.
+- **Names** give way (`Taken`): tokens, arrows and signs first, then the frame's own, then the map's by rank. A name has
+  seven places and keeps the one it has as long as that is free by 2 px less than a new one must be; it goes home when its
+  own place is free by 8 px, and glides. No place: it fades.
+- **Tokens** beside each other make way when rooms are smaller than they are (`apart`): never the player's, never further
+  than 0.7 of a token.
+- **The grid from a house** (`faint` in `land/line.ts`): the land is dimmed there, so the line is 0.48 of what it is
+  outdoors; before it took 63 % of the ground's light, outdoors 24 %.
+- **Connections**: 16 pieces a short one, 32 a long one (8 and 28 before: bends showed as corners).
