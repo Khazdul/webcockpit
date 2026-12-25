@@ -297,8 +297,8 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       g = count.indexOf(Math.max(...count));
       if (r >= 0 && inRock(o.inside[r]!) && !o.earth[r]) g = count[4]! + count[3]! > count[0]! ? 4 : g;
     }
-    // (The river goes on under a bridge and a ferry.)
-    const over = grown.bridges.has(r) || grown.ferries.has(r);
+    // (The river goes on under a bridge, a pier and a ferry.)
+    const over = grown.over(r);
     cells[c * 4] = over ? T.WATER : t;
     cells[c * 4 + 1] = g;
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
@@ -309,7 +309,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
-    const dry = keptDry(o, r, (q) => grown.bridges.has(q) || grown.ferries.has(q));
+    const dry = keptDry(o, r, grown.over);
     for (let d = 0; d < 4; d++) {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;
