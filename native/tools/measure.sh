@@ -12,6 +12,7 @@ me="$1 $$"; shift
 until (set -C; echo "$me" > $mark) 2>/dev/null; do old && [ "$(cat $mark)" != "$me" ] && mv $mark "$mark.dead.$$" 2>/dev/null && rm -f "$mark.dead.$$"; sleep 1; done
 trap '[ "$(cat $mark 2>/dev/null)" = "$me" ] && rm -f $mark' EXIT
 trap 'exit 130' INT TERM
-for _ in $(seq 300); do pgrep -f 'node .*(look|scenes)\.mjs|webcockpit-native[^ ]*/mumecockpit .*--play' > /dev/null || break; sleep 1; done
+busy() { for p in $(pgrep -f 'node .*(look|scenes)\.mjs|webcockpit-native[^ ]*/mumecockpit .*--play'); do pgrep -P "$p" -f 'measure.sh wait' > /dev/null || return 0; done; return 1; } # (Who waits for us is not busy.)
+for _ in $(seq 300); do busy || break; sleep 1; done
 touch $mark
 LAB_MEASURING=1 timeout 540 "$@"
