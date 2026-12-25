@@ -66,8 +66,8 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 - The sway's clock begins anew after 2000 pi seconds and every pace is a whole number of turns in that time (`even`): nobody sees it.
 - It fades from 40 to 24 px a room, trees and shadows alike, and only then stops asking for pictures.
 
-What grows in a room: first what its own name says (`saysOf` in `grow.ts`: needles, birches, willows, holly, oaks and the like, beeches; several are mixed), then what a wood's text tells of the place itself (not of the north, the distance, or needles on the ground), then the block of 6 x 6 and the land.
-Mirkwood, Fangorn, the Old Forest and Lorien keep their own broad-leaved trees, and give way only half where another sort is just told of. On the map of 25 December it changed 635 of 6900 rooms with trees: 191 by name, 444 by text.
+What grows in a room: first what its own name says (`saysOf` in `grow.ts`: needles, birches, willows, holly, oaks and the like, beeches; several are mixed), then what a wood's text tells of the place itself (not of the north, the distance, needles on the ground, or trees with a "no" or a "like" just before them), then the block of 6 x 6 and the land.
+Mirkwood, Fangorn, the Old Forest and Lorien keep their own broad-leaved trees, and give way only half where another sort is just told of. On the map of 25 December it changed about 625 of 6900 rooms with trees, 190 of them by name.
 
 How much it sways: `SWAYS` in `wind.ts`, one number for each weather (a share of what the owner first saw and found a little too much, 25 December), and `SINGLE` for leaves seen one by one.
 Followed in films at 30 pictures a second, a place in a wood moves 0.45 times as far a second as before in fair weather, 0.42 in rain, 0.63 in a storm (the rain itself is in that); never still.

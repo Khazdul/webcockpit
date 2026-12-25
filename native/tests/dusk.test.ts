@@ -293,7 +293,13 @@ describe('the trees a room tells of', () => {
     expect(saysOf('By the Road', 'Great oaks lift their heads above you.', false)).toBe(0);
   });
   it('is not misled by what lies on the ground or grows elsewhere', () => {
-    expect(saysOf('A Path', 'Dead leaves and fir needles cover the ground.', true)).toBe(0);
+    expect(saysOf('A Path', 'Dead leaves, fir needles and pine-needles cover the ground.', true)).toBe(0);
+    expect(saysOf('Dark Forest', 'No oaks, beeches, or other cheerful green trees of sunlit lands grow in this forest.', true)).toBe(0);
+    expect(saysOf('A Path', 'The trees are not ordered and friendly, like in a pine forest, even though no pines grow here.', true)).toBe(0);
+    expect(saysOf('A Path', 'Some evergreen low growing plants cover the ground.', true)).toBe(0);
+    expect(saysOf('A Path', 'Leaves hang from the finger-like twigs of the ancient oak.', true)).toBe(broad);
+    expect(saysOf('A Path', 'Here are other sorts of trees, like alders.', true)).toBe(willow);
+    expect(saysOf('Woody End', 'Although there is no underbrush, it is hard to travel because of the roots of the elm trees.', true)).toBe(broad);
     expect(saysOf('A Path', 'To the north, a beech forest is located. Birches stand here.', true)).toBe(birch);
   });
 });

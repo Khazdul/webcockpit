@@ -65,7 +65,7 @@ const WOODS: readonly (readonly [RegExp, number])[] = [
 /** What a room says itself that grows there: needles, birches, willows, holly, broad leaves (oaks and the like), beeches; a bit each. */
 const OWN = { needles: 1, birch: 2, willow: 4, holly: 8, broad: 16, beech: 32 } as const;
 const OWNS: readonly (readonly [RegExp, number])[] = [
-  [/\b(pines?|firs?|spruces?|larch\w*|conifer\w*|evergreens?)\b(?! needles)/i, OWN.needles], // (needles lie on the ground, too)
+  [/\b(pines?|firs?|spruces?|larch\w*|conifer\w*|evergreens?)\b(?![ -](?:needles|low|plants?|shrubs?|bush\w*|ivy|moss\w*)\b)/i, OWN.needles], // (needles lie on the ground, too)
   [/\b(birch\w*|aspens?|poplars?)\b/i, OWN.birch],
   [/\b(willows?|alders?)\b/i, OWN.willow],
   [/\b(holly|hollies)\b/i, OWN.holly],
@@ -75,6 +75,9 @@ const OWNS: readonly (readonly [RegExp, number])[] = [
 /** (Their own trees are broad-leaved already: only what is another sort altogether is seen among them.) */
 const OTHER = OWN.needles | OWN.birch | OWN.willow | OWN.holly;
 const AWAY = /\b(north|south|east|west)|\bdistan|\bbeyond\b|\bhorizon\b|\bfar (off|away)\b/i;
+/** Trees that are not there: "no oaks, beeches", "like in a pine forest". (Only just before the tree: "no underbrush, but elms" has elms.) */
+const SORT = `(?:${OWNS.map(([re]) => re.source).join('|')})`;
+const NOT = new RegExp(`\\b(?:(?:no|nor|neither|without|not)\\s+(?:[\\w-]+\\s+){0,2}?|(?<!-|trees, )\\b(?:un)?like\\s+(?:(?!among|between)[\\w-]+\\s+){0,4}?)${SORT}(?:\\s*,?\\s*(?:(?:or|and|nor)\\s+)?${SORT})*`, 'gi');
 const sayings = (words: string): number => OWNS.reduce((all, [re, bit]) => (re.test(words) ? all | bit : all), 0);
 /** A name counts before what is told in a wood, and of that not what is told of another place. NAMED: it is in the name. */
 const NAMED = 64;
@@ -82,7 +85,7 @@ export function saysOf(name: string, desc: string, forest: boolean): number {
   const named = sayings(name);
   if (named) return named | NAMED;
   if (!forest || !sayings(desc)) return 0;
-  return sayings(desc.split(/[.;!?]/).filter((l) => !AWAY.test(l)).join('.'));
+  return sayings(desc.split(/[.;!?]/).filter((l) => !AWAY.test(l)).join('.').replace(NOT, ''));
 }
 
 /** The wood of each block of 6 x 6 cells, by the rooms' own words, spread to those without. */
