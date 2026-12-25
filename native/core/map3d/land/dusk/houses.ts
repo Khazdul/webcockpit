@@ -680,6 +680,46 @@ function ruin(fine: boolean, seed: number): Kit {
   k.foot = [w, d];
   return k;
 }
+/** A bees' house of coiled straw. */
+function skep(k: Kit, x: number, y: number, r: number, h: number, fine: boolean, foot = DEEP): void {
+  const n = fine ? (foot ? 9 : 5) : 4;
+  const at = (t: number): number => r * Math.sqrt(Math.max(0, 1 - t ** 2.6));
+  const line: [number, number][] = [[r, foot]];
+  // (Coil on coil: each stands out a little.)
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [(i / n) * 0.97, ((i + 1) / n) * 0.97];
+    if (fine) line.push([at(a) * 0.95, a * h], [at((a + b) / 2) * 1.03, ((a + b) / 2) * h]);
+    else line.push([at(a), a * h]);
+  }
+  line.push([at(0.97) * 0.9, 0.97 * h], [0, h]);
+  k.lathe(x, y, line, fine ? (foot ? 16 : 9) : foot ? 7 : 5, M.HAY, 0.5);
+}
+function hive(fine: boolean, what: 0 | 1 | 2): Kit {
+  const k = new Kit();
+  k.foot = [0.33, 0.33];
+  if (what === 2) {
+    // A row and a row on their benches.
+    for (const y of [-0.2, 0.2]) {
+      k.box(-0.4, 0.4, y - 0.09, y + 0.09, 0.05, 0.07, M.PLANK, fine ? '' : 'b');
+      if (fine) for (const x of [-0.34, 0.34]) k.box(x - 0.02, x + 0.02, y - 0.07, y + 0.07, DEEP, 0.05, M.BEAM, 'bt');
+      for (const x of [-0.27, 0, 0.27]) k.put(x, y, 0.07, 0, () => skep(k, 0, 0, 0.088, 0.15 + 0.02 * Math.sign(x * y), fine, 0));
+    }
+    return k;
+  }
+  if (what === 1) {
+    // Grey paper in uneven bands, with a hole below.
+    const next = rand(5);
+    k.lump([0, 0, 0.24], [0.33, 0.3, 0.32], fine ? 2 : 1, 0.07, 3, M.BARK, 0.3);
+    if (fine) for (let i = 0; i < 6; i++) { const z = 0.06 + i * 0.085; const r = 0.335 * Math.sqrt(Math.max(0.05, 1 - ((z - 0.24) / 0.34) ** 2)); k.lathe(0.012 * (next() - 0.5), 0.01 * (next() - 0.5), [[r - 0.02, z - 0.03], [r + 0.012, z], [r - 0.03, z + 0.035]], 18, i % 2 ? M.HAY : M.BARK, 0.4); }
+    k.disc(0, -0.335, 0.13, 0, 0.06, fine ? 6 : 5, M.DARK);
+    return k;
+  }
+  skep(k, 0, 0, 0.34, 0.62, fine);
+  // The way in, and small holes for the air along the top.
+  k.hoop(0, -0.3, -0.365, 0.02, 0.075, 0.105, fine ? 12 : 5, M.PLANK, 0, Math.PI).disc(0, -0.352, 0.02, 0, 0.078, fine ? 10 : 5, M.DARK, 0, Math.PI);
+  if (fine) for (let i = 0; i < 8; i++) k.put(0, 0, 0, (i / 8) * 2 * Math.PI + 0.2, () => k.disc(0, -0.243, 0.44, 0, 0.018, 6, M.DARK));
+  return k;
+}
 /** What is left of an Elves' hall: white walls that have come down, columns whole and broken, a corner of the roof, and holly. No window has glass, nothing burns. */
 function fallen(fine: boolean, seed: number, round: boolean): Kit {
   const k = new Kit();
@@ -901,6 +941,7 @@ const MAKE: Readonly<Record<Exclude<Home, 'smial'>, Make>> = {
   mill: (f) => mill(f),
   wagon: (f) => wagon(f),
   fallen: (f) => fallen(f, 11, false),
+  hive: (f) => hive(f, 0),
 };
 /** The second shape of some, so that a street is not one house many times. */
 const OTHER: Partial<Record<Home, readonly Make[]>> = {
@@ -909,6 +950,7 @@ const OTHER: Partial<Record<Home, readonly Make[]>> = {
   tower: [(f) => tower(f, 2)],
   ruin: [(f) => ruin(f, 29)],
   fallen: [(f) => fallen(f, 23, true)],
+  hive: [(f) => hive(f, 1), (f) => hive(f, 2)],
   elven: [(f) => elvenRound(f), (f) => elvenHall(f)],
 };
 /** So many shapes there are of a house. */

@@ -67,7 +67,10 @@ describe('the ground', () => {
   it('gives the ground between the rooms the kind of what is around', () => {
     // (One `expect`, not one a square: hundreds of thousands of them met the time limit on a busy machine.)
     const found = new Set<number>();
-    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) found.add(o.kind[c]!);
+    let poured = 0; // (The water that a ship lies in which the map has in none.)
+    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) { if (o.kind[c] === T.WATER) poured++; else found.add(o.kind[c]!); }
+    expect(poured).toBeGreaterThan(20);
+    expect(poured).toBeLessThan(90);
     expect(found.size).toBeGreaterThan(0);
     expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
   });
@@ -366,7 +369,7 @@ describe('what people have made by the water and under the rock', () => {
     expect(boatAt(o, roomOn(o, 167, -77, 0))).toBe(0);
     expect(boatAt(o, is('A Shack'))).toBe(-1);
     expect(ferryAt(o, is('Bucklebury Ferry'))).toBe(true);
-    expect([...map.names.keys()].filter((r) => ferryAt(o, r))).toHaveLength(1);
+    expect([...map.names.keys()].filter((r) => ferryAt(o, r))).toHaveLength(3);
   });
   it('lights the caves that the map says are lit, and not where the fire is long out', () => {
     const at = (x: number, y: number): number => roomOn(o, x, y, 0);

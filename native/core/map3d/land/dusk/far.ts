@@ -18,6 +18,7 @@ export function farHome(home: Home, other = 0): Model {
   const k = new Kit();
   const [form, eave, top] = (home === 'elven' && other === 1 ? (['tent', 0.6, 1.35] as const) : FORM[home]) ?? ['gable', 0.42, 0.92];
   const [x, y] = [0.4, 0.33];
+  if (home === 'hive') return k.lathe(0, 0, [[0.3, DEEP], [0.25, 0.3], [0, 0.5]], 6, M.HAY, 0.3).done(true);
   if (home === 'fallen') {
     // White walls of uneven height, and what is left of the roof over a corner.
     for (const [a, b, c, d, h, e] of [[-x, y, x, y, 0.44, 0.34], [x, y, x, -y, 0.36, 0.1], [-x, -y, -x, y, 0.2, 0.44], [-x, -y, -0.1, -y, 0.2, 0.08]] as const) k.quad([a, b, DEEP], [c, d, DEEP], [c, d, e], [a, b, h], M.WALL).quad([c, d, DEEP], [a, b, DEEP], [a, b, h], [c, d, e], M.WALL);
