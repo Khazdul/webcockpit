@@ -131,7 +131,7 @@ export function* strew(o: World, solid: Uint8Array): Generator<void, Marks[]> {
   };
   const ways = stairsOf(o);
   /** A room with so much to say has no space for a house beside its signs. */
-  const full = (r: number): boolean => kindsOf(o.map, r).length + (ways.at(r, 0) ? 1 : 0) + (ways.at(r, 1) ? 1 : 0) > 1;
+  const full = (r: number): boolean => kindsOf(o.map, r).length + (ways.at(r, 0) || ways.at(r, 1) ? 2 : 0) > 1;
   const wetAt = (c: number): boolean => c >= 0 && o.room[c]! >= 0 && isWet(o.kind[c]!);
   for (const [level, list] of [FAR, MID, NEAR].entries()) {
     const tilesW = Math.ceil(o.w / TILE);

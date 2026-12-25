@@ -261,6 +261,18 @@ describe('the parchment', () => {
       expect(n).toBeGreaterThan(500);
     }
   });
+  it('keeps its drawings inside the frame, and draws no house where the signs fill the room', () => {
+    for (const [level, m] of run(strew(o, run(rockOf(o)))).entries()) {
+      for (const t of m.tiles) {
+        for (let k = 0; k < t.length; k += MARK) {
+          const [x, y, drawing] = [t[k]!, t[k + 1]!, t[k + 3]!];
+          expect(x > o.x0 + 19 && x < o.x0 + o.w - 19 && y > o.y0 + 19 && y < o.y0 + o.h - 19).toBe(true);
+          const r = o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0]!;
+          if (level === 2 && r >= 0 && drawing >= DRAWN.house[0] && drawing < DRAWN.house[0] + 6 && map.terrain[r] === T.INDOORS) expect(kindsOf(map, r).length, map.names[r]).toBeLessThan(2);
+        }
+      }
+    }
+  });
   it('says what is in a room with signs, the most important first', () => {
     const shown = new Set<string>();
     for (let r = 0; r < map.roomCount; r++) for (const k of kindsOf(map, r)) shown.add(k);

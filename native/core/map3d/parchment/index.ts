@@ -608,7 +608,11 @@ void main() {
     for (let i = 0; i < N; i++) {
       const t = (i / (N - 1)) * 2 - 1;
       const [cx, cy] = [Math.floor(x + dx * t) - o.x0, Math.floor(y + dy * t) - o.y0];
-      if (cx < 0 || cy < 0 || cx >= o.w || cy >= o.h) continue;
+      // (Beside the sheet is the table.)
+      if (cx < 0 || cy < 0 || cx >= o.w || cy >= o.h) {
+        n++;
+        continue;
+      }
       const c = cy * o.w + cx;
       // (The ink runs out a room past the rock.)
       if (rock[c] || rock[c - 1] || rock[c + 1] || rock[c - o.w] || rock[c + o.w] || (this.outside < 0.6 && !this.here?.rooms.has(room[c]!))) n++;
