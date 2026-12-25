@@ -51,7 +51,7 @@ const WOODS = {
 export const LEVEL: Readonly<Record<LevelName, Readonly<Level>>> = {
   low: { fps: 30, share: 0.3, dots: 1.6e6, over: 0.8, samples: 2, coarse: 0.5, sheet: 1536, taps: 4, far: 0.7, ...WOODS.low },
   medium: { fps: 60, share: 0.45, dots: 3e6, over: 1, samples: 4, coarse: 0.5, sheet: 2048, taps: 4, far: 1, ...WOODS.medium },
-  high: { fps: 60, share: 0.75, dots: 4.4e6, over: 1, samples: 4, coarse: 0.5, sheet: 2048, taps: 4, far: 1, ...WOODS.high },
+  high: { fps: 60, share: 0.75, dots: 4.4e6, over: 1, samples: 4, coarse: 0.5, sheet: 3072, taps: 4, far: 1, ...WOODS.high },
   max: { fps: 60, share: 0.85, dots: 8.3e6, over: 1, samples: 4, coarse: 0.7, sheet: 4096, taps: 9, far: 1.5, ...WOODS.max },
   extreme: { fps: 1000, share: 1, dots: 19e6, over: 1.5, samples: 4, coarse: 1, sheet: 6144, taps: 16, far: 2.5, ...WOODS.extreme },
 };

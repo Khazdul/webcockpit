@@ -41,9 +41,10 @@ float sheet(highp sampler2DShadow from, vec4 s) {
   }
   return all / float(N * N);
 #else
-  e *= 0.85;
-  return (texture(from, q + vec3(-e.x, -e.y * 0.4, 0.0)) + texture(from, q + vec3(e.x * 0.4, -e.y, 0.0))
-    + texture(from, q + vec3(e.x, e.y * 0.4, 0.0)) + texture(from, q + vec3(-e.x * 0.4, e.y, 0.0))) * 0.25;
+  // (Three looks in a ring: there are two sheets to look into, and an edge between them is softer than in one.)
+  e *= 0.8;
+  return (texture(from, q + vec3(-0.97 * e.x, -0.26 * e.y, 0.0)) + texture(from, q + vec3(0.71 * e.x, -0.71 * e.y, 0.0))
+    + texture(from, q + vec3(0.26 * e.x, 0.97 * e.y, 0.0))) / 3.0;
 #endif
 }
 float sunAt(vec3 p, vec3 n) {
