@@ -181,6 +181,33 @@ it('a result is chosen first; Enter again shows the way to it', () => {
   expect(f.marked).toBe(false);
   expect(told('marks')).toEqual([]);
 });
+it('going through what was found moves nothing; Alt+Enter brings the map there', () => {
+  const { f, key, answer, told, first, second } = finding();
+  f.start('sage');
+  answer();
+  const from = told('spot').length;
+  key('ArrowDown');
+  key('ArrowDown');
+  expect(told('spot').slice(from)).toEqual([{ t: 'spot', room: first.room, still: true }, { t: 'spot', room: second.room, still: true }]);
+  key('Alt+Enter');
+  expect(told('spot').at(-1)).toMatchObject({ room: second.room, near: true });
+  key('Alt+Enter'); // (The hand has moved it since.)
+  expect(told('spot').length).toBe(from + 4);
+  expect(f.searching).toBe(true);
+  expect(told('way')).toEqual([]);
+  // Enter chooses that one still, and then shows the way.
+  key('Enter');
+  key('Enter');
+  expect(told('way')).toMatchObject([{ to: second.room }]);
+});
+it('Alt+Enter before the answer is there waits for it', () => {
+  const { f, key, answer, told, first } = finding();
+  f.start('sage');
+  key('Alt+Enter');
+  expect(f.hurried).toBe(true);
+  answer();
+  expect(told('spot').at(-1)).toMatchObject({ room: first.room, near: true });
+});
 it('Enter twice before the answer is there does the same', () => {
   const { f, key, answer, told, first } = finding();
   f.start('sage');

@@ -357,13 +357,14 @@ void main() { vAt = aAt; gl_Position = vec4(aAt * 2.0 - 1.0, 0.0, 1.0); }`, `#ve
 precision highp float;
 uniform sampler2D uTex;
 uniform float uSeen;
+uniform float uHaze;
 in vec2 vAt;
 out vec4 o;
-void main() { o = vec4(texture(uTex, vAt).rgb, 1.0) * uSeen; }`);
+void main() { o = vec4(mix(texture(uTex, vAt).rgb, textureLod(uTex, vec2(0.5), 16.0).rgb, uHaze), 1.0) * uSeen; }`);
     this.quad = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
   }
-  /** Keeps the picture that has been drawn (`null`). */
-  take(w: number, h: number): void {
+  /** Keeps the picture that has been drawn (`null`). `mean`: and its mean colour, for `haze`. */
+  take(w: number, h: number, mean = false): void {
     const { gl } = this;
     this.free();
     const tex = texture(gl, { w, h, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
@@ -374,15 +375,21 @@ void main() { o = vec4(texture(uTex, vAt).rgb, 1.0) * uSeen; }`);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (mean) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    }
     this.was = { fbo, tex };
   }
-  draw(seen: number): void {
+  /** Over what is there; `haze`: so much of it has gone out into its own mean colour. */
+  draw(seen: number, haze = 0): void {
     const { gl } = this;
     if (!this.was) return;
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSeen', seen).tex('uTex', 0, this.was.tex);
+    this.prog.use().set('uSeen', seen).set('uHaze', haze).tex('uTex', 0, this.was.tex);
     this.quad.draw();
   }
   free(): void {

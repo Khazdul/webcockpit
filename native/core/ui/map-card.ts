@@ -55,15 +55,18 @@ export function eye(k: CardInk, p: Corner, d: number, all: boolean, over: boolea
   s.drawing(p.x + (d - z) / 2, p.y + (d - z) / 2, z, 24, lid + (all ? '' : '<path d="M4 20L20 4"/>'), over || all ? k.gold : k.c.ink, 1.8);
   return s;
 }
+/** To the middle of the map: the same on its button and in the search. */
+function sight(s: Svg, cx: number, cy: number, z: number, color: string): void {
+  s.drawing(cx - z / 2, cy - z / 2, z, 24, '<circle cx="12" cy="12" r="6.500"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/>', color, 2);
+  s.raw(`<circle cx="${cx}" cy="${cy}" r="${z * 0.105}" fill="${color}"/>`);
+}
 /** Back to the character: a sight on its coin. (Where they are the arrow at the map's edge says.) */
 export function home(k: CardInk, p: Corner, d: number, show: number, over: boolean): Svg {
   const s = sheet(k, { ...p, w: d, h: d }, 10);
   return s.group(`opacity="${show}"`, () => {
     const [cx, cy] = [p.x + d / 2, p.y + d / 2];
     coin(s, k, p, d, over);
-    const z = 1.3 * k.em;
-    s.drawing(cx - z / 2, cy - z / 2, z, 24, '<circle cx="12" cy="12" r="6.500"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/>', over ? k.gold : k.c.ink, 2);
-    s.raw(`<circle cx="${cx}" cy="${cy}" r="${z * 0.105}" fill="${over ? k.gold : k.c.ink}"/>`);
+    sight(s, cx, cy, 1.3 * k.em, over ? k.gold : k.c.ink);
   });
 }
 /** The magnifying glass alone; `show`: 0…1. */
@@ -205,15 +208,16 @@ export interface Row {
   marked: boolean;
 }
 const FOUND_CSS = '#46ecd2';
-/** The squares of its two signs, from its right edge inwards: Mark, then Set destination. */
-export const SIGN_W = 2.1;
+/** The squares of its signs, em, from its right edge inwards: Mark, Set destination, and Centre (of the row that is lit). */
+export const signWidth = (k: CardInk, w: number): number => (w < 22 * k.em ? 1.75 : 2.1);
 export const farWidth = (k: CardInk, far: string): number => width(hack(0.85 * k.em), far);
 /** Where the row's words end, from its left edge. */
-export const wordsEnd = (k: CardInk, w: number): number => w - (2 * SIGN_W + 0.4) * k.em;
+export const wordsEnd = (k: CardInk, w: number): number => w - (3 * signWidth(k, w) + 0.4) * k.em;
 /** `chosen`: Enter shows the way to it. `over`: the sign under the pointer. */
 export const rowHeight = (k: CardInk): number => 2.65 * k.em;
-export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean, chosen: boolean, over: 'go' | 'mark' | null): Svg {
+export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean, chosen: boolean, over: 'go' | 'mark' | 'centre' | null): Svg {
   const { em } = k;
+  const SIGN_W = signWidth(k, w);
   const h = rowHeight(k);
   const s = sheet(k, { ...p, w, h });
   if (lit || chosen) {
@@ -232,6 +236,12 @@ export function row(k: CardInk, p: Corner, r: Row, w: number, lit: boolean, chos
     s.raw(`<g transform="translate(${left + (SIGN_W * em - d) / 2} ${p.y + (h - d) / 2}) scale(${d / 64})" opacity="${show}" fill="none" stroke-linecap="round" stroke-linejoin="round">${svg(on || hot || (id === 'go' && chosen) ? color : k.c.ink)}</g>`);
   };
   if (r.leads) sign(2, 'go', r.led, (c) => `<path d="M32 60C24.500 47.500 12 39.500 12 24.500a20 20 0 0 1 40 0C52 39.500 39.500 47.500 32 60z" stroke="${c}" stroke-width="5.500"${r.led ? ` fill="${c}" fill-opacity=".3"` : ''}/><circle cx="32" cy="24.500" r="6.500" fill="${c}"/>`, k.gold);
+  if (lit || chosen) {
+    const left = p.x + w - (3 * SIGN_W + 0.15) * em;
+    const hot = over === 'centre';
+    if (hot) s.box({ x: left + 0.1 * em, y: p.y + 0.4 * em, w: (SIGN_W - 0.2) * em, h: h - 0.8 * em }, { r: 0.35 * em, fill: [thin(k.gold, 0.14)], shadow: [{ spread: 1, color: thin(k.gold, 0.45), inset: true }] });
+    sight(s, left + (SIGN_W * em) / 2, p.y + h / 2, 1.2 * em, hot ? k.gold : k.c.ink);
+  }
   // (On: as its mark on the map.)
   const mint = k.c.light ? '#0b8f7c' : FOUND_CSS;
   sign(1, 'mark', r.marked, (c) => (r.marked ? `<circle cx="32" cy="32" r="25" fill="${c}"/><path d="${TICK}" stroke="${k.c.light ? '#fff' : '#04201c'}" stroke-width="7"/>` : `<circle cx="32" cy="32" r="22" stroke="${c}" stroke-width="5.500"/>`), mint);
@@ -261,6 +271,23 @@ export function all(k: CardInk, p: Corner, label: string, on: boolean, over: boo
   const s = sheet(k, { ...p, w, h });
   s.box({ ...p, w, h }, { r: 0.35 * em, fill: [thin(on ? FOUND_CSS : k.c.lamp, (on ? 0.12 : 0.06) + (over ? 0.1 : 0))], shadow: [{ spread: 1, color: thin(on ? FOUND_CSS : k.c.lamp, over ? 0.5 : 0.28), inset: true }] });
   line(s, p.x + w / 2, p.y, h, label, hack(0.82 * em), { color: over ? k.hot : k.c.ink, anchor: 'middle' }, k.dpr);
+  return s;
+}
+/** The search's keys under what was found: as many as there is room for. */
+export const FOOT_H = 1.55;
+export function foot(k: CardInk, p: Corner, w: number, keys: readonly (readonly [string, string])[]): Svg {
+  const { em } = k;
+  const s = sheet(k, { ...p, w, h: FOOT_H * em });
+  s.box({ x: p.x + 0.5 * em, y: p.y, w: w - em, h: 1 }, { fill: [k.line] });
+  const [f, b] = [hack(0.78 * em), hack(0.78 * em, true)];
+  let x = p.x + 0.95 * em;
+  for (const [key, does] of keys) {
+    if (x + width(b, key) + width(f, ` ${does}`) > p.x + w - 0.6 * em) break;
+    line(s, x, p.y, FOOT_H * em, key, b, { color: k.c.ink }, k.dpr);
+    x += width(b, key) + width(f, ' ');
+    line(s, x, p.y, FOOT_H * em, does, f, { color: k.dim }, k.dpr);
+    x += width(f, does) + 1.1 * em;
+  }
   return s;
 }
 export const rule = (k: CardInk, p: Corner, w: number): Svg => sheet(k, { ...p, w, h: 1 }).box({ x: p.x + 0.5 * k.em, y: p.y, w: w - k.em, h: 1 }, { fill: [k.line] });
@@ -382,7 +409,8 @@ export interface RoomCard {
   color: number;
   /** `null`: no way there. */
   way: 'show' | 'stop' | null;
-  copy: boolean;
+  /** Its directions have just been copied. */
+  copied: boolean;
   noted: boolean;
   /** For a small pane: without the pins and colours. */
   tight: boolean;
@@ -391,27 +419,28 @@ export const ROOM_CARD = { w: 21, h: 12.8, field: 3.45, pins: 5.6, colours: 8.05
 /** Its height, em. */
 export const roomHeight = (tight: boolean): number => ROOM_CARD.h - (tight ? ROOM_CARD.tight : 0);
 /** It has no buttons (one is there, and has no note): it ends before them. */
-const bare = (c: RoomCard): boolean => !c.way && !c.copy && !c.noted;
+const bare = (c: RoomCard): boolean => !c.way && !c.noted;
 const buttonsAt = (c: RoomCard): number => ROOM_CARD.buttons - (c.tight ? ROOM_CARD.tight : 0);
 export const pinBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.55 + i * 2.49) * k.em, y: p.y + ROOM_CARD.pins * k.em, w: 2.4 * k.em, h: 2.3 * k.em });
 export const colourBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.65 + i * 1.95) * k.em, y: p.y + ROOM_CARD.colours * k.em, w: 1.75 * k.em, h: 1.75 * k.em });
-const BUTTONS = { way: ['Show the way', 'Stop showing it'], copy: ['Copy the way'], drop: ['Remove'] } as const;
-export function buttonBoxes(k: CardInk, p: Corner, c: RoomCard): { id: 'way' | 'copy' | 'drop'; label: string; r: Rect }[] {
+const BUTTONS = { way: ['Show the way', 'Stop showing it'], drop: ['Remove'] } as const;
+export function buttonBoxes(k: CardInk, p: Corner, c: RoomCard): { id: 'way' | 'drop'; label: string; r: Rect }[] {
   const { em } = k;
   const f = hack(0.9 * em);
-  const out: { id: 'way' | 'copy' | 'drop'; label: string; r: Rect }[] = [];
+  const out: { id: 'way' | 'drop'; label: string; r: Rect }[] = [];
   let x = p.x + 0.65 * em;
   const y = p.y + buttonsAt(c) * em;
-  const add = (id: 'way' | 'copy' | 'drop', label: string): void => {
+  const add = (id: 'way' | 'drop', label: string): void => {
     const w = width(f, label) + 1.3 * em;
     out.push({ id, label, r: { x: id === 'drop' ? p.x + ROOM_CARD.w * em - 0.65 * em - w : x, y, w, h: 1.8 * em } });
     x += w + 0.4 * em;
   };
   if (c.way) add('way', BUTTONS.way[c.way === 'show' ? 0 : 1]);
-  if (c.copy) add('copy', c.noted ? 'Copy' : BUTTONS.copy[0]);
   if (c.noted) add('drop', BUTTONS.drop[0]);
   return out;
 }
+/** The copy sign, at the right end of the directions. */
+export const copyBox = (k: CardInk, p: Corner): Rect => ({ x: p.x + (ROOM_CARD.w - 2.1) * k.em, y: p.y + 1.72 * k.em, w: 1.5 * k.em, h: 1.45 * k.em });
 export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): Svg {
   const { em } = k;
   const [w, h] = [ROOM_CARD.w * em, (roomHeight(c.tight) - (bare(c) ? 2.15 : 0)) * em];
@@ -421,8 +450,18 @@ export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): S
   const [f, small] = [hack(1.05 * em, true), hack(0.87 * em)];
   line(s, x, p.y + 0.5 * em, 1.3 * em, cut(f, c.name, right - x - 1.6 * em), f, { color: k.hot }, k.dpr);
   sign(s, Math.round(right - 0.8 * em), Math.round(p.y + 0.7 * em), 0.8 * em, 'close', over === 'over-close' ? k.hot : k.dim, 2.1);
-  const e = line(s, x, p.y + 1.85 * em, 1.15 * em, cut(small, c.sub, right - x), small, { color: c.deadly ? k.warn : k.dim }, k.dpr);
-  if (c.dirs && right - e > 4 * em) line(s, right, p.y + 1.85 * em, 1.15 * em, cut(small, c.dirs, right - e - 1.2 * em), small, { color: k.c.light ? k.gold : mixSrgb(k.gold, 0.72, k.dim), anchor: 'end' }, k.dpr);
+  // (The sign at the directions' end is there with them.)
+  const end = c.dirs ? right - 1.5 * em : right;
+  const e = line(s, x, p.y + 1.85 * em, 1.15 * em, cut(small, c.sub, end - x), small, { color: c.deadly ? k.warn : k.dim }, k.dpr);
+  if (c.dirs) {
+    const b = copyBox(k, p);
+    const hot = over === 'over-copy';
+    if (hot) s.box(b, { r: 0.3 * em, fill: [thin(k.c.lamp, 0.12)] });
+    const [cx, cy, z] = [b.x + b.w / 2, b.y + b.h / 2, 0.95 * em];
+    if (c.copied) s.drawing(cx - z / 2, cy - z / 2, z, 24, '<path d="M4 12.500l5.500 5.500L20 6.500"/>', k.c.light ? '#0b8f7c' : FOUND_CSS, 3);
+    else copyIcon(s, Math.round(cx - z / 2), Math.round(cy - z / 2), z, hot ? k.hot : k.dim);
+  }
+  if (c.dirs && end - e > 4 * em) line(s, end, p.y + 1.85 * em, 1.15 * em, cut(small, c.dirs, end - e - 1.2 * em), small, { color: k.c.light ? k.gold : mixSrgb(k.gold, 0.72, k.dim), anchor: 'end' }, k.dpr);
   // The note.
   s.box({ x: p.x + 0.65 * em, y: p.y + ROOM_CARD.field * em, w: w - 1.3 * em, h: 1.8 * em }, { r: 0.35 * em, fill: [k.c.light ? 'rgba(0,0,0,0.04)' : 'rgba(0,0,0,0.42)'], shadow: [{ spread: 1, color: k.line, inset: true }] });
   if (!c.tight) PINS.forEach((kind, i) => {

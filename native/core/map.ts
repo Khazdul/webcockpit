@@ -157,6 +157,7 @@ guide.under = (x, y, w, h) => {
 };
 guide.hides = (room) => fog.hides(room);
 guide.lens = () => styled?.lens ?? null;
+guide.over = (view) => styled?.leap(view);
 
 
 const bitmap = (svg: string): ImageBitmap => {

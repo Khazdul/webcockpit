@@ -41,15 +41,18 @@ const level = (up: boolean): string =>
 /** A room that a search found (map-over.ts draws the same on the flat map). */
 export const FOUND_INK = 0x46ecd2;
 const FOUND = '<circle cx="32" cy="32" r="29" fill="#021613" opacity="0.4"/><circle cx="32" cy="32" r="22" fill="#021613" opacity="0.45"/><circle cx="32" cy="32" r="19" fill="none" stroke="#46ecd2" stroke-width="8"/>';
+/** The one that is pointed at, where a room is too small for a ring round it. */
+const LIT = '<circle cx="32" cy="32" r="31" fill="#ffc94d" opacity="0.3"/><circle cx="32" cy="32" r="25" fill="#1b1006" opacity="0.9"/><circle cx="32" cy="32" r="20.500" fill="#ffc94d"/><circle cx="32" cy="32" r="7.500" fill="#1b1006"/>';
 /** One that the player has marked. */
 export const TICK = 'M20 33.500l8.500 8.500 16-18';
 const KEPT = `<circle cx="32" cy="32" r="31" fill="#46ecd2" opacity="0.28"/><circle cx="32" cy="32" r="27" fill="#021613" opacity="0.9"/><circle cx="32" cy="32" r="22.500" fill="#46ecd2"/><path d="${TICK}" fill="none" stroke="#04201c" stroke-width="6.500" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-/** `goal`, `up`, `down`, `found`, `kept`, or a pin as `kind|colour`. */
+/** `goal`, `up`, `down`, `found`, `lit`, `kept`, or a pin as `kind|colour`. */
 export function signMark(name: string): string {
   if (name === 'goal') return GOAL;
   if (name === 'found') return FOUND;
   if (name === 'kept') return KEPT;
+  if (name === 'lit') return LIT;
   if (name === 'up' || name === 'down') return level(name === 'up');
   const [kind, color] = name.split('|');
   return pinMark(kind!, Number(color));

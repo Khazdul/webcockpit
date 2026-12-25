@@ -92,3 +92,41 @@ it('says that the view is home again when a route has been shown', async () => {
   guide.looked();
   expect(said.filter((m) => m.t === 'away').map((m) => m.on)).toEqual([true, false]);
 });
+
+it('a room near by is glided to, gently; one far away is faded over to; what is only lit moves nothing', async () => {
+  vi.useFakeTimers();
+  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: () => {} };
+  const guide = new MapGuide(core as unknown as MapWorkerCore, () => {}, () => Date.now());
+  const left: View[] = [];
+  guide.over = (v) => void left.push(v);
+  guide.told({ t: 'init', width: 600, height: 400 });
+  guide.handle({ t: 'spot', room: shop, still: true });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(core.view).toEqual(over(here));
+  guide.handle({ t: 'spot', room: shop, near: true });
+  // Never more than some pixels between two pictures.
+  let most = 0;
+  let at = 0;
+  for (let ms = 0; ms < 1000; ms += 15) {
+    const was = core.view;
+    await vi.advanceTimersByTimeAsync(15);
+    const d = Math.hypot(core.view.x - was.x, core.view.y - was.y) * 17.6;
+    if (d > 0) at = ms;
+    most = Math.max(most, d);
+  }
+  expect(core.view).toMatchObject(over(shop));
+  expect(at).toBeGreaterThan(550);
+  expect(at).toBeLessThan(950);
+  expect(most).toBeLessThan(13);
+  expect(left).toEqual([]);
+  const far = map.names.indexOf('Small Cave');
+  guide.handle({ t: 'spot', room: far, near: true });
+  await vi.advanceTimersByTimeAsync(30);
+  expect(core.view).toMatchObject(over(far));
+  expect(left).toMatchObject([over(shop)]);
+  // The search is closed: back to where it was, the same way.
+  guide.handle({ t: 'spot', room: null, home: true });
+  await vi.advanceTimersByTimeAsync(30);
+  expect(core.view).toEqual(over(here));
+  expect(left.length).toBe(2);
+});

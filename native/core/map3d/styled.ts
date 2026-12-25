@@ -20,6 +20,7 @@ import { Camera } from './camera';
 import { Drape } from './drape';
 import { MOUND } from './earth';
 import { Fade, type GL, Program, Stage } from './gl';
+import { OVER_MS, leapAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { underSky } from './open-sky';
@@ -102,6 +103,9 @@ export class StyledRenderer implements Renderer {
   private pushing: ReturnType<typeof setTimeout> | undefined;
   private fade: Fade | null = null;
   private fading = -Infinity;
+  /** The view is elsewhere from the next picture on: what it was; and that the picture fading is that. */
+  private left: View | null = null;
+  private leapt = false;
   private stage: Stage | null = null;
   /** The room the mouse rests on (Frame.over). */
   private over = -1;
@@ -311,15 +315,18 @@ export class StyledRenderer implements Renderer {
     s?.overlay.dispose();
     s?.style.dispose();
   }
+  /** The picture of `view` as it is now, to fade from. */
+  private keep(view: View, mean = false): void {
+    if (this.on) this.draw(view);
+    else this.renderFlat(view);
+    (this.fade ??= new Fade(this.h.gl)).take(this.size.w, this.size.h, mean);
+    this.fading = this.h.now();
+  }
   /** The other look from the next frame on, over the last picture of this one. */
   private change(view: View): void {
     const to = this.work?.made ?? null;
-    if (!this.still) {
-      if (this.on) this.draw(view);
-      else this.renderFlat(view);
-      this.fade?.take(this.size.w, this.size.h);
-      this.fading = this.h.now();
-    }
+    if (!this.still) this.keep(view);
+    this.leapt = false;
     this.drop(this.on);
     this.on = to;
     this.work = null;
@@ -515,6 +522,11 @@ export class StyledRenderer implements Renderer {
     this.stale = true;
     if (this.work) this.begin();
   }
+  /** From the picture of `view` the next one fades over (leap.ts). */
+  leap(view: View): void {
+    if (!this.still) this.left ??= { ...view };
+    this.h.onChange();
+  }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
   }
@@ -549,14 +561,25 @@ export class StyledRenderer implements Renderer {
         // (The kept picture is this frame's; the first of the new look has one of its own.)
         if (!this.still) return this.h.onChange();
       }
+      const { left } = this;
+      this.left = null;
+      if (left && this.complete) {
+        // (In the midst of another: from what is seen now.)
+        if (this.fading === -Infinity || !this.leapt) this.keep(left, true);
+        this.leapt = true;
+        this.fresh = true;
+      }
       if (this.on) this.draw(view);
       else this.renderFlat(view);
-      const gone = (this.h.now() - this.fading) / FADE_MS;
+      const gone = (this.h.now() - this.fading) / (this.leapt ? OVER_MS : FADE_MS);
       if (gone < 1) {
-        this.fade?.draw((1 - gone) ** 2 * (1 + 2 * gone));
+        const l = this.leapt ? leapAt(gone) : null;
+        if (l) this.fade?.draw(l.seen, l.haze);
+        else this.fade?.draw((1 - gone) ** 2 * (1 + 2 * gone));
         this.h.onChange();
       } else if (this.fading > -Infinity) {
         this.fading = -Infinity;
+        this.leapt = false;
         this.fade?.free();
       }
     } catch (e) {
