@@ -3,10 +3,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import { Taken, closer } from '../core/map3d/labels';
 import { EACH, STUFF, roomsOf } from '../core/map3d/land/layer';
+import { aloftAt, floorAt } from '../core/map3d/land/dusk/aloft';
 import { FAINT, faint } from '../core/map3d/land/line';
 import type { Light } from '../core/map3d/light';
 import { apart } from '../core/map3d/overlay';
-import { type World, worldOf } from '../core/map3d/world';
+import { type World, heightAt, worldOf } from '../core/map3d/world';
 
 let o: World;
 beforeAll(async () => {
@@ -40,6 +41,22 @@ describe('the rooms of another layer', () => {
       });
     });
     expect(on).toBeGreaterThan(20);
+  });
+});
+
+describe('up in a tree', () => {
+  const named = (name: string): number => o.map.names.findIndex((n, r) => n === name && o.map.z[r]! > 0);
+  it('is a level floor over all of the ground below, one for flets with a way between them', () => {
+    for (const name of ['Small Flet', 'Upon a Flet', 'A Large Flet', 'In a Tree']) {
+      const r = named(name);
+      for (const i of [0.1, 0.5, 0.9]) for (const j of [0.1, 0.5, 0.9]) expect(floorAt(o, r)!).toBeGreaterThan(heightAt(o, o.map.x[r]! + i, o.map.y[r]! + j) + 0.05);
+    }
+    expect(floorAt(o, named('A White Flet'))).toBe(floorAt(o, named('A Large Flet')));
+  });
+  it('is known by its name', () => {
+    expect(aloftAt(o, named('On a White Swan'))).toBe('swan');
+    expect(aloftAt(o, named('Small Flet'))).toBe('flet');
+    expect(aloftAt(o, named('Top of the Hill'))).toBe(null);
   });
 });
 
