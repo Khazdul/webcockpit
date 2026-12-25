@@ -282,6 +282,10 @@ void main() {
   o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
 }`;
 
+/** What lies over a room, as the cells' blue has it: 1: the sky, 2: a house, 3: the rock (a cave, a hall), 5: the rock, and earth on that. */
+export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
+/** Those that are in the rock. */
+export const ROCKS = [3, 5] as const;
 /** What of each cell the shaders look up. */
 function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
   const n = o.w * o.h;
@@ -319,7 +323,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
     // (A hobbit's hole made as a house is one.)
     const hole = r >= 0 && grown.hole(r);
-    cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
+    cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : coverOf(o, r);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
     cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
     if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;

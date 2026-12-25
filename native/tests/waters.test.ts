@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
+import { ROCKS, coverOf } from '../core/map3d/land/bake';
 import { fallsOf, flowOf } from '../core/map3d/land/flow';
 import { whole } from '../core/map3d/slow';
-import { isWet, worldOf } from '../core/map3d/world';
+import { inRock, isWet, worldOf } from '../core/map3d/world';
 
 describe('how water goes', async () => {
   const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), inflateZlib);
@@ -33,5 +34,11 @@ describe('how water goes', async () => {
     expect(all.length).toBeGreaterThan(20);
     expect(new Set(all.map((f) => `${f.x},${f.y}`)).size).toBe(all.length);
     expect(all.some((f) => f.high)).toBe(true);
+  });
+  it('water in the rock is water, also where earth lies over it', () => {
+    const rooms = Array.from({ length: map.roomCount }, (_, r) => r).filter((r) => map.z[r] === 0 && inRock(o.inside[r]!) && isWet(map.terrain[r]!));
+    expect(rooms.length).toBeGreaterThan(300);
+    expect(rooms.filter((r) => coverOf(o, r) === 5).length).toBeGreaterThan(50);
+    expect(rooms.filter((r) => !(ROCKS as readonly number[]).includes(coverOf(o, r)))).toEqual([]);
   });
 });

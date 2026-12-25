@@ -80,7 +80,7 @@ export class LandWeather {
     const falls = Math.max(this.now.rain.now, this.now.snow.now);
     // (A storm's sky is lower than a rain's, and colder.)
     const heavy = ramp(0.7, 1, this.now.rain.now) * (1 - light.night);
-    const lift = 1 + falls * (0.35 + 0.45 * light.night) - 0.27 * heavy;
+    const lift = 1 + falls * (0.35 + 0.45 * light.night) - 0.10 * heavy;
     // (A night with snow is grey more than blue.)
     const pale = 0.85 * light.night * Math.max(this.now.snow.now, this.now.lying);
     const grey = (0.3 * light.sky[0] + 0.59 * light.sky[1] + 0.11 * light.sky[2]) * lift;
@@ -91,7 +91,7 @@ export class LandWeather {
     };
     this.light = {
       ...light, haze: light.haze - 2.2 * light.foggy,
-      sun: hue(light.sun, Math.max(pale, 0.6 * heavy)), sky: hue(above, 0.6 * heavy), ground: [light.ground[0] * lift, light.ground[1] * lift, light.ground[2] * lift],
+      sun: hue(light.sun, Math.max(pale, 0.5 * heavy)), sky: hue(above, 0.5 * heavy), ground: [light.ground[0] * lift, light.ground[1] * lift, light.ground[2] * lift],
     };
     const seen = Veil.seen(cam.scale) > 0 && light.outside > 0.5 && (this.now.airy || this.clouds(light) > 0.02);
     this.laid = seen ? this.veil.draw(f, this.light, this.clouds(light), this.now.rain, noise, up, this.seconds, this.flash) : null;
