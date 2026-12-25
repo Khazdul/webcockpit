@@ -88,7 +88,7 @@ Each fault in the reviewer's list was looked up in the code first. What there is
 - **Under the fog** a cave's rooms are lit by their own ink only, or their shape is given away.
 - **Left**: walls beside a soft shore stand as steps in the water; towns from afar have three drawings; the marks of a search are the green of all styles; loose lines between near lands.
 - **The map's layers** are washes of ink (`Look.paper`, `uInk` in `map-render/field.ts`): earthier, gathered at their edge. The other styles as before.
-- **Small life**: the ink of a room just entered shines 1.8 s; the seal leaves a faint ring in the room before. Neither with Weather off.
+- **Small life**: the ink of a room just entered shines 1.8 s; not with Weather off. (The seal left a faint ring in the room before: the owner found that odd, it is gone.)
 
 ## Its weather
 
