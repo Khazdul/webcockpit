@@ -210,7 +210,10 @@ const CUT = /* glsl */ `
   } else if (vLeaf.z > 0.5) {
     vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
     vec2 q = vLeaf.xy * 2.0 - 1.0;
-    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62 + 1.1 * (1.0 - tufts)) discard;
+    // (One that is seen from its edge is a flat dark streak, mostly over the far side of a crown: it is smaller the more it is so.)
+    vec2 dx = dFdx(vLeaf.xy), dy = dFdy(vLeaf.xy);
+    float faces = 2.0 * abs(dx.x * dy.y - dx.y * dy.x) / max(dot(dx, dx) + dot(dy, dy), 1e-12);
+    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62 + 1.1 * (1.0 - tufts) + 1.1 * (1.0 - smoothstep(0.30, 0.95, faces))) discard;
     leaf = l.b;
   }`;
 /** How deep the picture is where leaves are, and no colour: then each dot of them is coloured once, however many lie behind each other. */
