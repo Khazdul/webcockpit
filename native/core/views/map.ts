@@ -525,7 +525,11 @@ export class MapView implements Pane {
     const ink = hex(this.background().background);
     if (long) s.text(x, y, says, ink);
     s.text(x + (long ? says.length : 0), y, does, ink, UNDERLINE);
-    s.spot(0, y - 0.25, cols, 1.5, 'slow', says.trim(), () => lab.update({ map: { quality: lower } }));
+    s.spot(0, (y - 0.25) * s.cell.h, cols * s.cell.w, 1.5 * s.cell.h, 'slow', long ? '' : says.trim(), () => {
+      this.slow = 0;
+      this.env.finder?.tip('');
+      lab.update({ map: { quality: lower } });
+    });
   }
   private strays: ReturnType<typeof setTimeout> | undefined;
   private readonly homing: HomeButton = new HomeButton({ wake: (ms) => this.env.wake(this, this.env.now() + ms), press: () => this.goHome(), hush: () => this.env.finder?.tip('') });

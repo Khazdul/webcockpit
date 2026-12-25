@@ -65,7 +65,7 @@ export const QUALITIES: readonly Quality[] = ['auto', ...LEVEL_NAMES];
 /** Where `auto` begins, and the highest it goes by itself: never to Extreme. */
 export const AUTO: LevelName = 'high';
 const HIGHEST = fineOf('max');
-/** A picture takes so long, ms: it no longer comes 30 times a second (then a lower level after `PATIENCE` ms); so long: at once. */
+/** A picture takes so long, ms: it no longer comes 30 times a second (then a lower level after `PATIENCE` ms); so long: soon. */
 const HEAVY = 29;
 const FAR_TOO_HEAVY = 70;
 const PATIENCE = 6000;
@@ -74,11 +74,11 @@ const EASY = 1.1;
 /** So long the pictures of a level that was chosen by hand must take before the player is told, ms. */
 export const SLOW = 55;
 
-/** Chooses for `auto`, by what the card takes for a whole picture. Once it has gone down it does not try again: a look that comes and goes is worse than either. */
+/** Chooses for `auto`, by what the card takes for a whole picture. Once it has gone down it goes back to `AUTO` only after a long quiet time (another program may have had the card), and after a second time not at all: a look that comes and goes is worse than either. */
 export class Auto {
   private since = Infinity;
   private quick = Infinity;
-  private failed = false;
+  private falls = 0;
   constructor(public fine = fineOf(AUTO)) {}
   /** Another map or another size: what was counted is not of this. */
   anew(): void {
@@ -88,17 +88,18 @@ export class Auto {
   look(now: number, ms: number, dots: number): boolean {
     if (ms > HEAVY && this.fine > 0) {
       this.since = Math.min(this.since, now);
-      if (now - this.since > (ms > FAR_TOO_HEAVY ? 500 : PATIENCE)) return this.go(-1);
+      if (now - this.since > (ms > FAR_TOO_HEAVY ? 2000 : PATIENCE)) return this.go(-1);
     } else this.since = Infinity;
-    if (!this.failed && this.fine < HIGHEST && dots > 3e5 && ms / (dots / 1e6) < EASY) {
+    const back = this.fine < fineOf(AUTO);
+    if (back ? this.falls < 2 && ms < 0.4 * HEAVY : !this.falls && this.fine < HIGHEST && dots > 3e5 && ms / (dots / 1e6) < EASY) {
       this.quick = Math.min(this.quick, now);
-      if (now - this.quick > PATIENCE) return this.go(1);
+      if (now - this.quick > (back ? 10 : 1) * PATIENCE) return this.go(1);
     } else this.quick = Infinity;
     return false;
   }
   private go(d: 1 | -1): true {
     this.fine += d;
-    this.failed ||= d < 0;
+    if (d < 0) this.falls++;
     this.anew();
     return true;
   }

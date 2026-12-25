@@ -593,12 +593,14 @@ export class StyledRenderer implements Renderer {
     this.last = now;
     this.frames++;
     cam.lift = style.lift?.(cam.scale) ?? 1;
-    let on = cam.step(view, dt, this.still || this.fresh);
+    // (Nor when the view begins to move: at rest the pictures lie further apart than when it goes.)
+    const go = this.moving ? dt : Math.min(dt, Math.max(this.beat.screen, this.beat.took) / 1000);
+    let on = cam.step(view, go, this.still || this.fresh);
     this.fresh = false;
     const held = now - this.hand;
     this.moving = !this.still && (on || held < REST);
     const { moving } = this;
-    on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
+    on = overlay.walk(this.scene, this.still ? 1 : go, cam.lift) || on;
     on = this.tie(this.on!.name, dt) || on;
     const at = this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);

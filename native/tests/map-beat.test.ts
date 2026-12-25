@@ -65,14 +65,30 @@ describe('auto', () => {
   it('stays where the card manages', () => {
     for (const ms of [6, 13, 25]) expect(run(new Auto(), ms, 60)).toBe(2);
   });
-  it('goes down on a weak card, and does not come back up', () => {
+  it('goes down on a weak card, comes back once after a long quiet time, and then no more', () => {
     const a = new Auto();
     expect(run(a, 40, 9)).toBe(1);
-    expect(run(a, 1, 60, 4.4e6, 1e5)).toBe(1);
+    expect(run(a, 8, 50, 4.4e6, 1e5)).toBe(1);
+    expect(run(a, 8, 30, 4.4e6, 1.5e5)).toBe(2);
+    expect(run(a, 40, 9, 4.4e6, 2e5)).toBe(1);
+    expect(run(a, 1, 200, 4.4e6, 3e5)).toBe(1);
   });
-  it('goes down at once where pictures take far too long, to Low and no further', () => expect(run(new Auto(), 200, 5)).toBe(0));
+  it('goes down soon where pictures take far too long, to Low and no further', () => expect(run(new Auto(), 200, 8)).toBe(0));
   it('goes to Max on a strong card, never to Extreme', () => expect(run(new Auto(), 0.8, 60)).toBe(3));
   it('does not take a small picture for a strong card', () => expect(run(new Auto(), 2.6, 60, 0.83e6)).toBe(2));
+});
+
+it('keeps 30 a second though the time of the pictures wavers, as when the card clocks down', () => {
+  const b = new Beat();
+  const had = new Set<number>();
+  for (let i = 0, x = 7; i < 3000; i++) {
+    x = (x * 16807) % 2147483647;
+    b.began(i * 33);
+    b.ended(i * 33 + 22 + 9 * (x / 2147483647 - 0.5) * 2);
+    const n = Math.round(b.settle(i * 33, 60, 0.75) / b.screen);
+    if (i > 60) had.add(n);
+  }
+  expect([...had]).toEqual([2]);
 });
 
 it('leaves a weak card time for the text', () => {
