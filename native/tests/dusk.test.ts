@@ -14,9 +14,10 @@ import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
-import { Grown, KINDS } from '../core/map3d/land/grow';
+import { Grown, KINDS, TREES } from '../core/map3d/land/grow';
 import { Blocks, STEPS } from '../core/map3d/land/rank';
 import { shapes as landShapes } from '../core/map3d/land/shapes';
+import { woodShapes } from '../core/map3d/land/woods';
 import { Camera } from '../core/map3d/camera';
 import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
 import { MOUND } from '../core/map3d/earth';
@@ -215,6 +216,8 @@ describe('the near view, the film at dusk', () => {
     const blocks = new Blocks(o);
     whole(blocks.measure());
     const land = KINDS.map((k) => ({ k, start: grown.of(k).start }));
+    const shapeOfKind = { ...landShapes(), ...woodShapes() };
+    const stepOf = (k: string) => (TREES.some((x) => x === k) ? STEPS.tree : k === 'bower' ? STEPS.web : k in STEPS ? STEPS[k as keyof typeof STEPS] : /^(bush|rock|boat|door)$/.test(k) ? STEPS.small : STEPS.wall);
     const chunks = blocks.cols * blocks.rows;
     const mine = [...placing.out.lists].filter(([key]) => !/^in:/.test(key)).map(([key, of]) => {
       const start = new Int32Array(chunks + 1);
@@ -231,7 +234,7 @@ describe('the near view, the film at dusk', () => {
       cam.step(v, 0, true);
       const seen = blocks.seen(cam);
       let [t, h] = [0, 0];
-      for (const { k, start } of land) seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
+      for (const { k, start } of land) seen.each(start, stepOf(k), 1, (rank, _, m) => (t += (m * shapeOfKind[k][rank].length) / 21));
       for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
       return Math.round((t + h) / 1000);
     });
