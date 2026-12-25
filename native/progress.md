@@ -347,3 +347,6 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   Parchment 7.8-9.3 to 9.5-11.3; Flat about 1 more. The app: first start 4.7 s (was 4.1), later starts 1.8 s.
 - Next: the owner's answers (the page), harbour water and leaves on their branches (`native/lab-sea`, `native/lab-art-c`), the rare keys,
   battery, the official latency series, Windows and macOS, main's 91c9627d into the lab, what goes to `main`.
+- Later the same morning, on the owner's four answers: the grey half as strong from afar, Moria's two halls paved, water at the Grey Havens and
+  Tharbad (muted: no rooms). Bree near was uneven because the card's clock falls (950 MHz for 1400), not by our code (`tools/map3d/clock.mjs`
+  shows it): at full clock 13.1 before the night, 14.4 after it, 13.8 now. The owner's build: c8eb6a36.
