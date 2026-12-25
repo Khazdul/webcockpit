@@ -135,7 +135,7 @@ void main() {
   else if (vWhat.x < 3.5) {
     float b = q.y * 7.0;
     c = mix(vec3(0.15, 0.095, 0.052), vec3(0.27, 0.18, 0.10), fract(sin(floor(b) * 7.7 + floor(vP.x) * 3.1) * 43.7) * 0.6 + n.a * 0.4) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + px * 7.0, abs(fract(b) - 0.5) * -1.0 + 0.5));
-  } else c = mix(vec3(0.075, 0.115, 0.03), vec3(0.16, 0.20, 0.06), stone);
+  } else c = mix(vec3(0.045, 0.068, 0.018), vec3(0.095, 0.12, 0.038), stone);
   vec3 up = vec3(0.0, 0.0, 1.0);
   if (over) {
     c = lit(c, up, vP, 1.0, 1.0);
