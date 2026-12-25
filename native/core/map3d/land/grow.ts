@@ -390,6 +390,10 @@ export class Grown {
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
     }
   }
+  /** Where all of a kind stand, only to look at: `of` hands them out once, and then they are gone from here. */
+  *places(kind: Kind): Generator<[x: number, y: number]> {
+    for (const l of this.lists.get(kind)?.values() ?? []) for (let i = 0; i < l.n; i += EACH) yield [l.data[i]!, l.data[i + 1]!];
+  }
   /** All of a kind, chunk by chunk, and where each begins. */
   of(kind: Kind): { data: Float32Array; start: Int32Array } {
     return whole(this.slowly(kind));

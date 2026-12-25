@@ -565,10 +565,8 @@ export class Placing {
   private lanterns(): void {
     const { o, grown } = this;
     const lorien = landNamed('lorien');
-    const { data } = grown.of('oak');
     const lit = new Set<number>();
-    for (let i = 0; i < data.length; i += OLD) {
-      const [x, y] = [data[i]!, data[i + 1]!];
+    for (const [x, y] of grown.places('oak')) {
       const [ix, iy] = [Math.floor(x), Math.floor(y)];
       const c = (iy - o.y0) * o.w + ix - o.x0;
       if (o.room[c]! < 0 || lit.has(c) || o.atlas.land[o.atlas.near[c]!] !== lorien || chance(ix, iy, 171) > (chance(ix >> 2, iy >> 2, 172) < 0.5 ? 0.3 : 0.08)) continue;
