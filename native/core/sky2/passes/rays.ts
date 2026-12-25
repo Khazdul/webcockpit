@@ -14,6 +14,8 @@ import { sunMid } from '../../../../src/weather/worker/beams';
 import { sst } from '../../../../src/weather/worker/env';
 
 const N = 16;
+/** The day's own rays swell for ten seconds and fade for ten: so often no dot but one in two thousand goes by more than one of the screen's 256 steps (check.ts `steps`). */
+const SWELL = 5;
 const RAYS = `
 uniform vec2 uFrom;
 uniform vec4 uRay[${N}];      // angle, half its width (radians), strength, softness
@@ -76,7 +78,7 @@ export class Rays implements Pass {
   }
   wants(s: SkyState): number {
     if (s.turn && s.turn.rays + s.turn.glow > 0.004) return SLOW;
-    return this.pulse > 0.01 ? (this.pulse > 0.3 ? SLOW : STILL) : 0;
+    return this.pulse > 0.01 ? (this.pulse > 0.3 ? (s.T - this.asked < 14 ? SLOW : SWELL) : STILL) : 0;
   }
   before(d: Draw): void {
     const { s } = d;

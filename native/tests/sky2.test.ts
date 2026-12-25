@@ -103,6 +103,25 @@ describe('the room for the text', () => {
     expect(r.at(500)).toBeCloseTo(400, 0);
     expect(r.moving).toBe(false);
   });
+  it('asks for fewer pictures the slower its edge goes, and for none when it stands', () => {
+    const r = new Reach();
+    r.rows([500, 900], H);
+    r.rows([500, 300], H);
+    r.step(0.05, H);
+    expect(r.fps).toBeGreaterThan(20);
+    let [asked, last] = [0, r.fps];
+    for (let i = 0; i < 2000 && r.moving; i++) {
+      r.step(0.05, H);
+      expect(r.fps).toBeLessThanOrEqual(last);
+      last = r.fps;
+      asked += Math.min(20, Math.max(2, r.fps)) * 0.05;
+    }
+    r.step(0.05, H);
+    expect(r.fps).toBe(0);
+    // (Twenty a second for as long as it moves were over 400.)
+    expect(asked).toBeLessThan(220);
+  });
+
   it('covers every line whole, and slopes to the short ones beside it', () => {
     const r = new Reach();
     const rows = Array.from({ length: 50 }, (_, i) => [i * 20 + 10, i === 25 ? 1150 : 500]).flat();

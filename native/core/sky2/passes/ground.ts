@@ -193,6 +193,10 @@ const BUBBLE = `in vec2 q; flat in float k; void main() {
 }`;
 
 const CALM = 10;
+/** A town by day: its smoke moves by less than one of the screen's 256 steps of light in half a second, and its candles are not seen (check.ts `steps`). */
+const HAZY = 2;
+/** A wood by day: from one of these to the next a thousandth of the dots go by two steps, hardly any by three. */
+const LEAVES = 7;
 const SWAY = 14;
 const WET = 24;
 
@@ -209,6 +213,10 @@ export class Ground implements Pass {
   private sway = 0;
   private readonly eyes = [{ x: 0, y: 0, t: -20, life: 6, wide: 5 }, { x: 0, y: 0, t: -47, life: 6, wide: 5 }];
 
+  /** How much the light in a town's windows shows. */
+  private candles(s: SkyState): number {
+    return Math.min(1, 0.06 + (1 - s.day) * 0.94 + (s.turn ? s.turn.palette : 0) * 0.5 + s.grey * 0.25);
+  }
   private hills(s: SkyState): number {
     return s.place.heights;
   }
@@ -216,8 +224,9 @@ export class Ground implements Pass {
     const p = s.place;
     if (p.water * s.look.under > 0.01) return WET;
     if (s.out < 0.003 && p.forest < 0.01) return 0;
-    if (p.forest > 0.01 || p.water > 0.01) return SWAY;
-    if (p.city > 0.01) return CALM;
+    if (p.water > 0.01) return SWAY;
+    if (p.forest > 0.01) return s.day > 0.9 ? LEAVES : SWAY;
+    if (p.city > 0.01) return this.candles(s) > 0.12 ? CALM : HAZY;
     return this.hills(s) > 0.01 ? 1 : 0;
   }
   step(s: SkyState, dt: number): void {
@@ -265,7 +274,7 @@ export class Ground implements Pass {
     }
     if (p.city * o > 0.004) {
       const lamp: Rgb = mix3(mix3([1, 0.56, 0.2], [0.72, 0.82, 0.95], l.elven * 0.7), [1, 0.3, 0.1], l.foul * 0.7);
-      this.town.use(d, { uK: [p.city * o, Math.min(1, 0.06 + night * 0.94 + dusk * 0.5 + s.grey * 0.25), -s.wind.v * 0.6, 0], uRoof: times(s.ambient, 0.018), uHaze: mix3(times(haze, 0.8), times(lamp, 0.035), night * 0.7), uWin: lamp });
+      this.town.use(d, { uK: [p.city * o, this.candles(s), -s.wind.v * 0.6, 0], uRoof: times(s.ambient, 0.018), uHaze: mix3(times(haze, 0.8), times(lamp, 0.035), night * 0.7), uWin: lamp });
       full(d.to, low);
     }
     if (p.forest > 0.004) {

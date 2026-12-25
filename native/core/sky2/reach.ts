@@ -15,6 +15,8 @@ const AWAY = 0.12;
 const BACK = 3.5;
 /** The soft edge begins and ends so far from the text, px (glsl.ts `text`). */
 const EDGE = [14, 320] as const;
+/** So far may that edge go from one picture to the next, px: a hundredth or two of the light at its steepest. */
+const UNSEEN = 3;
 
 export class Reach {
   /** What is so now, by height; 0: no text there. */
@@ -23,6 +25,8 @@ export class Reach {
   private height = 1;
   private first = true;
   moving = false;
+  /** Pictures a second it needs, by how fast it goes; 0: it stands. */
+  fps = 0;
   /** In a very wide window there is room for a wider edge: 0 to 1 (state.ts `clear`, glsl.ts `edge`). */
   clear = 0;
 
@@ -59,13 +63,16 @@ export class Reach {
   }
   step(dt: number, H: number): void {
     this.height = H;
+    this.fps = 0;
     if (!this.moving) return;
-    let most = 0;
+    let [most, fast] = [0, 0];
     for (let i = 0; i < N; i++) {
       const d = this.to[i]! - this.now[i]!;
       this.now[i] = this.now[i]! + d * (1 - Math.exp(-dt / (d > 0 ? AWAY : BACK)));
       most = Math.max(most, Math.abs(d));
+      fast = Math.max(fast, d > 0 ? d / AWAY : -d / BACK);
     }
+    this.fps = fast / UNSEEN;
     if (most > 2) return;
     this.now.set(this.to);
     this.moving = false;

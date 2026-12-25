@@ -23,6 +23,9 @@ interface Shot {
   fromPlace?: Shot['place'];
   /** What the card takes for each pass (`costs` in what is printed): the picture drawn again and again with it and without. */
   costs?: boolean;
+  /** How much a picture differs from the one so many seconds before (all of `every`), over eight such pairs: the light of the screen's 256 steps by which
+   *  dots changed. For how often what moves slowly must be drawn (`steps` in what is printed). */
+  steps?: number[];
   /** Categories that are off. */
   off?: (keyof typeof ALL_CATEGORIES)[];
   /** Seconds until the picture; steps of a thirtieth. */
@@ -299,6 +302,29 @@ const api = {
       if (err) errors.push(`gl ${err}`);
       paint();
       if (st) film2!.drawImage(canvas, st.crop[0] * scale, st.crop[1] * scale, st.crop[2] * scale, st.crop[3] * scale, (k % cols) * (st.crop[2] * scale + 6) + 3, Math.floor(k / cols) * (st.crop[3] * scale + 6) + 3, st.crop[2] * scale, st.crop[3] * scale);
+    }
+    for (const every of o.steps ?? []) {
+      const size = out.back!.w * out.back!.h;
+      const grab = (): Uint8Array => {
+        sky.draw();
+        const b = new Uint8Array(size * 4);
+        g.bindFramebuffer(g.FRAMEBUFFER, out.back!.fbo);
+        g.readPixels(0, 0, out.back!.w, out.back!.h, g.RGBA, g.UNSIGNED_BYTE, b);
+        return b;
+      };
+      const by = [0, 0, 0, 0, 0]; // (1, 2, 3, 4 and 5 or more)
+      let most = 0;
+      let last = grab();
+      for (let k = 0; k < 8; k++) {
+        for (let i = 0, m = Math.max(1, Math.round(every * 60)); i < m; i++) sky.step((clock += (every * 1000) / m));
+        const next = grab();
+        for (let i = 0; i < next.length; i += 4) {
+          const d = Math.max(Math.abs(next[i]! - last[i]!), Math.abs(next[i + 1]! - last[i + 1]!), Math.abs(next[i + 2]! - last[i + 2]!));
+          if (d) by[Math.min(5, d) - 1]!++, (most = Math.max(most, d));
+        }
+        last = next;
+      }
+      console.log('steps', `${every} s apart: most ${most}; share of the dots by 1, 2, 3, 4, more: ${by.map((n) => `${((100 * n) / size / 8).toFixed(3)} %`).join(', ')}`);
     }
     if (o.costs) {
       const { list, wants } = sky as unknown as { list: Pass[]; wants: Map<Pass, number> };

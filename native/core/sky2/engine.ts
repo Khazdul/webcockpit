@@ -47,6 +47,8 @@ export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number }
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
+/** The screen's clock and this one's differ by so much: a picture may come so early. */
+const EARLY_MS = 12;
 /** From all of the sky to none of it, s. */
 const GONE_S = 1.5;
 /** The longest step, s. */
@@ -282,17 +284,20 @@ void main() {
     let need = fps <= STILL && moving ? FAST : fps;
     // (Text that comes while the sky stands still: it gives way at once.)
     if (fading) need = FAST;
-    if (s.reach.moving) need = Math.max(need, SLOW);
+    if (s.reach.moving) need = Math.max(need, Math.min(SLOW, Math.max(2, s.reach.fps)));
     const still = s.still();
     if ((need <= STILL && still === this.still) || (fps === 0 && !moving && this.empty)) {
       this.still = still;
       return { wait: prepared() ? IDLE_MS : 60, drew: false };
     }
-    this.still = still;
     need = Math.min(need, this.focused ? (this.mains ? 60 : BATTERY_FPS) : AWAY_FPS);
+    // (It was woken before its time, as by each line of the game's text: what moves goes on when its time comes. It looks round meanwhile.)
+    const left = need > STILL ? this.lastDrawn + 1000 / need - now : 0;
+    if (still === this.still && !fading && this.lastDrawn <= now && left > EARLY_MS) return { wait: Math.min(IDLE_MS, left), drew: false };
+    this.still = still;
     this.draw(fps);
     this.lastDrawn = now;
-    return { wait: need <= STILL ? IDLE_MS : 1000 / need, drew: true };
+    return { wait: need <= STILL ? IDLE_MS : Math.min(IDLE_MS, 1000 / need), drew: true };
   }
   /** What the last picture took, ms, with the card's part (core/sky.ts measures it). */
   spent(ms: number): void {
