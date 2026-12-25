@@ -93,7 +93,9 @@ export function stairShapes(): Readonly<Record<Stair, Trio<Float32Array>>> {
   for (const x of [-HX + 0.02, 0, HX - 0.015]) stair.box(x - 0.009, x + 0.009, HY - 0.012, HY + 0.006, 0, ((x + HX) / (2 * HX)) * 0.33 + 0.16, Q.MADE);
   rod(stair, [-HX, HY - 0.003, 0.17], [HX, HY - 0.003, 0.5], 0.011, Q.MADE);
   const up = ladder(S(), 0, -0.07, -0.02, 0.075, 0.5, 7);
-  const cliff = S().lump([0.03, 0.05, 0.1], [0.15, 0.1, 0.4], 1, 0.14, 71, Q.ROCK, true).lump([-0.09, 0.03, 0.06], [0.085, 0.08, 0.2], 0, 0.16, 75, Q.ROCK, true);
+  // (A crag, wider than it is high, with grass on it: no tower.)
+  const cliff = S().lump([0.03, 0.07, 0.08], [0.15, 0.115, 0.41], 1, 0.2, 71, Q.ROCK, true).lump([-0.12, 0.06, 0.02], [0.115, 0.1, 0.25], 1, 0.22, 75, Q.ROCK, true).lump([0.155, 0.07, 0.0], [0.085, 0.09, 0.33], 0, 0.2, 73, Q.ROCK, true);
+  cliff.lump([-0.03, -0.05, 0.0], [0.05, 0.035, 0.05], 0, 0.2, 77, Q.ROCK, true).lump([0.05, 0.085, 0.44], [0.095, 0.075, 0.05], 0, 0.15, 72, Q.TURF).lump([-0.12, 0.075, 0.23], [0.075, 0.065, 0.04], 0, 0.15, 74, Q.TURF);
   rod(cliff, [0.03, -0.075, 0.02], [0.03, -0.052, 0.3], 0.009, Q.ROPE);
   rod(cliff, [0.03, -0.052, 0.3], [0.035, 0.0, 0.47], 0.009, Q.ROPE);
   cliff.lump([0.03, -0.078, 0.02], [0.03, 0.022, 0.018], 0, 0.1, 78, Q.ROPE).box(0.02, 0.05, -0.005, 0.02, 0.42, 0.53, Q.WOOD);
@@ -168,7 +170,7 @@ export function stairShapes(): Readonly<Record<Stair, Trio<Float32Array>>> {
   return {
     stair: trio(stair.data, flight(S(), 4, 0.33, Q.MADE).data, wedge(0.33, Q.MADE)),
     ladder: trio(up.data, ladder(S(), 0, -0.07, -0.02, 0.075, 0.5, 4, Q.WOOD, 0.055, 0.014).data, wedge(0.33, Q.WOOD)),
-    cliff: trio(cliff.data, S().lump([0.02, 0.05, 0.1], [0.17, 0.1, 0.4], 0, 0.14, 71, Q.ROCK, true).data, wedge(0.4, Q.ROCK)),
+    cliff: trio(cliff.data, S().lump([0.03, 0.07, 0.08], [0.16, 0.11, 0.41], 0, 0.2, 71, Q.ROCK, true).lump([-0.12, 0.06, 0.02], [0.115, 0.1, 0.25], 0, 0.2, 75, Q.ROCK, true).lump([0.05, 0.085, 0.44], [0.095, 0.075, 0.05], 0, 0.15, 72, Q.TURF).data, wedge(0.4, Q.ROCK)),
     bank: trio(bank.data, flight(S(), 4, 0.25, Q.MADE).lump([0.08, 0.1, -0.02], [0.17, 0.08, 0.32], 0, 0.08, 61, Q.TURF).data, wedge(0.25, Q.MADE)),
     tree: trio(tree.data, tree2.data, S().box(-0.13, 0.13, -0.13, 0.13, 0.46, 0.53, Q.WOOD).data),
     well: trio(well.data, plain(Q.FLIGHT, Q.MADE, 0.03), dark()), hatch: trio(hatch.data, plain(Q.SHAFT, Q.WOOD, 0.03), dark()), steps: trio(steps.data, plain(Q.FLIGHT, Q.MADE, 0.07), dark()),
@@ -326,7 +328,7 @@ void main() {
   else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
   else if (part == ${Q.LEAF}) { a = (vHow.z > 1.5 ? vec3(0.036, 0.054, 0.028) : vHow.z > 0.5 ? vec3(0.40, 0.25, 0.045) : vec3(0.070, 0.105, 0.028)) * (0.55 + 0.9 * g2.b); n = normalize(n + vec3((g2.rg - 0.5) * 1.1, 0.0)); ao = mix(0.5, 1.0, smoothstep(0.7, 1.0, vL.z)); }
   else if (part == ${Q.ROPE}) a = vec3(0.42, 0.34, 0.20) * (0.7 + 0.5 * step(0.5, fract(vL.z * 40.0 + vL.x * 30.0)));
-  else if (part == ${Q.ROCK}) { a = made(2, vP, g, n); ao = 0.6 + 0.4 * smoothstep(0.0, 0.2, vL.z); }
+  else if (part == ${Q.ROCK}) { a = of(${STUFF.PLASTER}, mix(vec3(0.150, 0.144, 0.136), vec3(0.235, 0.215, 0.185), g.b), vP, n) * (0.8 + 0.4 * g.z); ao = 0.6 + 0.4 * smoothstep(0.0, 0.2, vL.z); }
   if (part == ${Q.FLIGHT} || part == ${Q.SHAFT}) {
     bool rough = m >= 2;
     if (rough) {

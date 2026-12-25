@@ -2,7 +2,7 @@
 // by a noise, so what stands on the land asks here if it would stand in the
 // river. The same sums as the shader's, in its small floats. Pure.
 
-import { CAVE, type World, isWet } from '../world';
+import { CAVE, OUTSIDE, SIDE, type World, isWet } from '../world';
 
 const f = Math.fround;
 const fract = (x: number): number => f(x - Math.floor(x));
@@ -32,6 +32,38 @@ const spline = (t: number): readonly number[] => {
   return [g * g * g, 3 * t * t * t - 6 * t * t + 4, 3 * g * g * g - 6 * g * g + 4, t * t * t].map((v) => v / 6);
 };
 
+/** Where one walks beside water the ground stays above it: of a room its middle and its ways to others on land (bits 0 to 3: N S E W; bit 4: its middle). */
+export function keptDry(o: World, r: number, over: (room: number) => boolean): number {
+  if (r < 0 || o.map.z[r] !== 0 || o.inside[r] !== OUTSIDE || isWet(o.map.terrain[r]!) || over(r)) return 0;
+  const c = (o.map.y[r]! - o.y0) * o.w + o.map.x[r]! - o.x0;
+  let near = false;
+  for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2 && !near; i++) {
+    const q = c + j * o.w + i;
+    near = isWet(o.kind[q] ?? 0) || ((o.room[q] ?? -1) >= 0 && over(o.room[q]!));
+  }
+  if (!near) return 0;
+  let bits = 16;
+  for (let d = 0; d < 4; d++) {
+    const to = o.room[c + [o.w, -o.w, 1, -1][d]!] ?? -1;
+    if ((o.side[r * 4 + d]! & 7) !== SIDE.WALL && to >= 0 && (over(to) || !isWet(o.map.terrain[to]!))) bits |= 1 << d;
+  }
+  return bits;
+}
+/** How much of the water is left so far from where one walks, rooms. */
+const KEEP = { least: 0.4, from: 0.2, to: 0.44 } as const;
+export const KEEP_GLSL = `mix(${KEEP.least}, 1.0, smoothstep(${KEEP.from}, ${KEEP.to}, away))`;
+function keep(bits: number, u: number, v: number): number {
+  if (!bits) return 1;
+  let away = Math.hypot(u, v);
+  for (let d = 0; d < 4; d++) {
+    if (!(bits >> d & 1)) continue;
+    const [along, across] = d < 2 ? [d ? -v : v, u] : [d === 2 ? u : -u, v];
+    if (along > 0) away = Math.min(away, Math.abs(across));
+  }
+  const t = Math.min(1, Math.max(0, (away - KEEP.from) / (KEEP.to - KEEP.from)));
+  return KEEP.least + (1 - KEEP.least) * t * t * (3 - 2 * t);
+}
+
 /** How much water there is at a place: from 0.3 on it begins, from 0.46 on it is all water. `over`: rooms the river goes on under. */
 export function waterNear(o: World, x: number, y: number, over: (room: number) => boolean): number {
   const [cx, cy] = [Math.floor(x - o.x0), Math.floor(y - o.y0)];
@@ -49,5 +81,6 @@ export function waterNear(o: World, x: number, y: number, over: (room: number) =
   const [wx, wy] = [spline(u - i0), spline(v - j0)];
   let sum = 0;
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (wet(i0 + i - 1, j0 + j - 1)) sum += wx[i]! * wy[j]!;
-  return sum;
+  const r = cx < 0 || cy < 0 || cx >= o.w || cy >= o.h ? -1 : o.room[cy * o.w + cx]!;
+  return sum * keep(keptDry(o, r, over), x - o.x0 - cx - 0.5, y - o.y0 - cy - 0.5);
 }
