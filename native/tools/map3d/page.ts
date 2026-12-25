@@ -150,6 +150,8 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** The scale changes too, picture by picture. */
+  benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
   rest?: number;
 }
@@ -371,7 +373,7 @@ Object.assign(window, {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     for (let i = 0; i < (o.bench ?? 0); i++) {
       const a = performance.now();
-      r.render({ ...view, x: view.x + i * 0.02 });
+      r.render({ ...view, x: view.x + i * 0.02, ...(o.benchZoom ? { zoom: view.zoom * (1 + 0.004 * i) } : {}) });
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }

@@ -6,7 +6,7 @@ import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG } from '../../src/map/model';
 import { Screen } from '../../src/map/render/characters';
 import { pxPerRoom } from '../../src/map/view';
 import { dressed, secrets } from '../core/map-render/crowd';
-import { EACH, KIND, VIOLET, marksOf } from '../core/map-render/marks';
+import { EACH, KIND, VIOLET, isNamed, marksOf } from '../core/map-render/marks';
 
 const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), async (b: Uint8Array) => new Uint8Array(zlib.inflateSync(b)));
 const hiddenAt = [...map.doorFlags.keys()].filter((s) => s % DIR_COUNT < 6 && map.doorFlags[s]! & DOOR_FLAG.HIDDEN && map.exitFlags[s]! & EXIT_FLAG.DOOR && map.exitFlags[s]! & EXIT_FLAG.EXIT);
@@ -26,10 +26,12 @@ describe('the flat map\'s own marks', () => {
     expect(violet).toBeGreaterThanOrEqual(hiddenAt.length);
   });
   it('draws the line of a hidden way violet from either end, and a common one as it was', () => {
-    const slot = hiddenAt.find((s) => map.outStart[s + 1]! > map.outStart[s]!)!;
+    const slot = hiddenAt.find((s) => map.doorNames.has(s) && map.outStart[s + 1]! > map.outStart[s]!)!;
     const [a, b] = [Math.floor(slot / DIR_COUNT), map.outTo[map.outStart[slot]!]!];
     const secret = secrets(map);
-    expect(secret(a, b) && secret(b, a)).toBe(true);
+    expect([secret(a, b), secret(b, a)]).toEqual([2, 2]);
+    // (Many have no name from either side: the shops' of Tharbad.)
+    expect(hiddenAt.filter((q) => !isNamed(map, q)).length).toBeGreaterThan(500);
     const { all } = dressed(map);
     expect(all(a, b).color?.slice(0, 3)).toEqual([...VIOLET]);
     const pony = map.names.findIndex((n) => n.includes('Prancing Pony'));

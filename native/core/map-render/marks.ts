@@ -24,6 +24,16 @@ export const EACH = 13;
 const D = [[0.5, 1], [0.5, 0], [1, 0.5], [0, 0.5]] as const;
 /** Indoors, tunnel, cavern: the tiles whose doors and stairs are lost in the dark. Out of doors the tiles are left as MMapper's users know them. */
 const ROOFED: ReadonlySet<number> = new Set([1, 13, 14]);
+/**
+ * Has a door a name, from either side? 966 of the map's 2587 hidden doors have none: the shops'
+ * of Tharbad and their like. They are violet too, but fainter: there is nothing to say to them.
+ */
+export function isNamed(map: MapData, slot: number): boolean {
+  if (map.doorNames.get(slot)) return true;
+  const back = (slot % DIR_COUNT) ^ 1;
+  for (let k = map.outStart[slot]!; k < map.outStart[slot + 1]!; k++) if (map.doorNames.get(map.outTo[k]! * DIR_COUNT + back)) return true;
+  return false;
+}
 /** The marks of a layer. */
 export function marksOf(map: MapData, z: number): Float32Array {
   const out: number[] = [];
@@ -36,17 +46,18 @@ export function marksOf(map: MapData, z: number): Float32Array {
       const f = map.exitFlags[slot]!;
       const door = (f & EXIT_FLAG.DOOR) !== 0;
       const hidden = door && (map.doorFlags[slot]! & DOOR_FLAG.HIDDEN) !== 0;
+      const much = hidden && !isNamed(map, slot) ? 0.34 : 1;
       if (d < 4) {
         const [x, y] = D[d]!;
         const side = d < 2 ? 0 : 1;
-        if (hidden) put(x, y, KIND.BAR, side, VIOLET, 1, 14, 0);
+        if (hidden) put(x, y, KIND.BAR, side, VIOLET, much, 14, 0);
         else if (door) put(x, y, KIND.BAR, side, PALE, 0.85, 14, dim);
         // (Its walls: a hair within them, longer than a door.)
         if (!(f & EXIT_FLAG.EXIT)) put(x, y, KIND.BAR, side + 2, PALE, 0.36, 18, dim);
       } else if (f & EXIT_FLAG.EXIT) {
         const up = d === 4;
         const [x, y] = up ? [0.5, 0.8] : [0.5, 0.2];
-        put(x, y, KIND.ARROW, up ? 1 : -1, hidden ? VIOLET : PALE, 1, 14, hidden ? 0 : dim);
+        put(x, y, KIND.ARROW, up ? 1 : -1, hidden ? VIOLET : PALE, Math.max(much, 0.7), 14, hidden ? 0 : dim);
       }
     }
   }
