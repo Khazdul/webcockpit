@@ -948,8 +948,8 @@ class Land implements Style {
 }
 let made: Shapes | null = null;
 /** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
-const LEAFY = 60;
-const LEAVES = 76;
+const LEAFY = 70;
+const LEAVES = 82;
 /** In how many beats water wants its next picture: there is none, it runs, it only stands. */
 const WATERS = [Infinity, 1, 2.5] as const;
 export const land: MakeStyle = (h) => new Land(h);
