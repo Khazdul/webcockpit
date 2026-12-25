@@ -14,7 +14,7 @@ import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
 import { pillarsOf, smial } from './hall';
-import { type Bridge, DX, DY, boatAt, bridgeAt, ferryAt } from './crossing';
+import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
 export const EACH = 8;
@@ -25,7 +25,7 @@ export const TONE = {
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const mix32 = (a: number): number => {
@@ -139,8 +139,9 @@ export class Grown {
   /** By room: its cave, numbered on from the houses; -1: not in the rock. */
   cave: Int32Array = new Int32Array(0);
   /** By room. */
-  readonly bridges = new Map<number, Bridge>();
+  bridges: ReadonlyMap<number, Bridge> = new Map();
   readonly ferries = new Set<number>();
+  readonly piers = new Map<number, Pier>();
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
@@ -152,18 +153,15 @@ export class Grown {
   }
   /** All of it. */
   *grow(): Slow {
+    this.bridges = yield* bridgesOf(this.o);
     for (let r = 0; r < this.o.map.roomCount; r++) {
       if (r % 2048 === 0) yield;
-      const b = bridgeAt(this.o, r);
-      if (b) this.bridges.set(r, b);
-      else if (ferryAt(this.o, r)) this.ferries.add(r);
-    }
-    // What is left between two bridges in a row is no island with a bridge's head on each side.
-    for (const r of [...this.bridges.keys()]) for (const d of [0, 2]) {
-      const to = beside(this.o, r, d);
-      if (to < 0 || this.bridges.has(to) || !this.bridges.has(beside(this.o, to, d))) continue;
-      const b = bridgeAt(this.o, to, true);
-      if (b && b.north === (d === 0)) this.bridges.set(to, b);
+      if (this.bridges.has(r)) continue;
+      if (ferryAt(this.o, r)) this.ferries.add(r);
+      else {
+        const p = pierAt(this.o, r);
+        if (p) this.piers.set(r, p);
+      }
     }
     ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.cave = yield* cavesOf(this.o, (r) => inRock(this.o.inside[r]!) && !this.hole(r), this.size.length);
@@ -185,11 +183,13 @@ export class Grown {
   }
   /** A hobbit's hole that is made elsewhere (dusk/place.ts): a house among houses. */
   hole(r: number): boolean {
-    return this.o.earth[r] === MOUND;
+    return this.o.earth[r] === MOUND && !this.ferries.has(r);
   }
+  /** What the river goes on under: a bridge, a ferry, a pier. */
+  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r);
   /** A house, or such a hole. */
   home(r: number): boolean {
-    return this.o.inside[r] === BUILDING || this.hole(r);
+    return !this.ferries.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
   }
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
     let of = this.lists.get(kind);
@@ -219,9 +219,7 @@ export class Grown {
     const [x, y] = [o.x0 + i, o.y0 + j];
     if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
-    const b = this.bridges.get(r);
-    if (b) return this.add(!b.stone ? 'planks' : b.great ? 'arches' : 'bridge', x + 0.5, y + 0.5, b.north ? Math.PI / 2 : 0, 1, 1, b.arch, (b.stone ? TONE.dry : TONE.wood) + 0.5 + Math.max(-0.49, Math.min(0.49, b.slope / 2)), b.at);
-    if (this.ferries.has(r)) return this.add('ferry', x + 0.5, y + 0.5, 0, 0.7, 0.62, 0.3, TONE.wood + 0.5, AFLOAT);
+    if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === CAVE) return this.dig(r, x, y);
     if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
@@ -310,7 +308,7 @@ export class Grown {
 
   /** No water there, or less than so much. */
   dry(x: number, y: number, much = 0.3): boolean {
-    return waterNear(this.o, x, y, (r) => this.bridges.has(r) || this.ferries.has(r)) < much;
+    return waterNear(this.o, x, y, this.over) < much;
   }
   /** A place for a thing in the cell that is in nobody's way, or null. */
   private spot(r: number, x: number, y: number, k: number, wide: number): [number, number] | null {
@@ -344,7 +342,7 @@ export class Grown {
       const to = beside(o, r, d);
       const s = o.side[r * 4 + d]!;
       const back = to < 0 ? 0 : o.side[to * 4 + (d ^ 1)]!;
-      if (this.bridges.has(r) || this.bridges.has(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
+      if (this.over(r) || this.over(to) || (to >= 0 && o.earth[to] === MOUND)) continue;
       if ((s & 7) === SIDE.DOOR || (s & 7) === SIDE.HIDDEN || (to >= 0 && ((back & 7) === SIDE.DOOR || (back & 7) === SIDE.HIDDEN))) continue;
       if (to < 0 || o.inside[to] !== OUTSIDE || (s & NEXT && (s & 7) !== SIDE.WALL) || (back & NEXT && (back & 7) !== SIDE.WALL)) continue;
       const [a, b] = [o.map.terrain[r]!, o.map.terrain[to]!];

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
-import { DX, DY, campAt } from '../core/map3d/land/crossing';
+import { DX, DY, campAt, deckAt } from '../core/map3d/land/crossing';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { Grown } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
@@ -16,7 +16,7 @@ describe('nothing stands where it cannot', async () => {
   whole(grown.grow());
   const placing = new Placing(o, grown);
   whole(placing.all());
-  const over = (r: number): boolean => grown.bridges.has(r) || grown.ferries.has(r);
+  const over = grown.over;
   const roomAt = (x: number, y: number): number => o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0] ?? -1;
   const each = (re: RegExp, go: (x: number, y: number) => void): number => {
     let n = 0;
@@ -44,7 +44,19 @@ describe('nothing stands where it cannot', async () => {
     expect(drowned).toEqual([]);
   });
   it('the Great Causeway is one bridge, with no gap in the middle', () => {
-    for (const x of [273, 274, 275, 276]) expect(grown.bridges.has(roomAt(x, -170))).toBe(true);
+    const of = [273, 274, 275, 276].map((x) => grown.bridges.get(roomAt(x, -170))!);
+    expect(of.map((b) => `${b.style} ${b.part}`)).toEqual(['road from', 'road mid', 'road mid', 'road to']);
+    // Where two rooms meet, one deck.
+    for (let i = 0; i < 3; i++) expect(deckAt(of[i]!, 0.5)).toBeCloseTo(deckAt(of[i + 1]!, -0.5), 3);
+  });
+  it('a pier stands in water, and no house in the river', () => {
+    expect(grown.piers.size).toBeGreaterThan(10);
+    const beside = (r: number): boolean => [0, 1, 2, 3].some((d) => isWet(o.kind[(map.y[r]! + DY[d]! - o.y0) * o.w + map.x[r]! + DX[d]! - o.x0]!));
+    for (const r of grown.piers.keys()) expect(beside(r), map.names[r]).toBe(true);
+    const wet: string[] = [];
+    each(/^(home|hall|hole):/, (x, y) => void (over(roomAt(x, y)) && wet.push(`${x},${y}`)));
+    expect(wet).toEqual([]);
+    expect(each(/^yard:stepping/, (x, y) => expect(isWet(map.terrain[roomAt(x, y)]!)).toBe(true))).toBeGreaterThan(10);
   });
   it('no lamp and nothing else of a yard stands in the river', () => {
     const wet: string[] = [];

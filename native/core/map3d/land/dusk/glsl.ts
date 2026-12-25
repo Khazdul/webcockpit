@@ -47,6 +47,8 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.FLOOR, [1, 1, 1], S.PLANK, 0.3); set(M.HAY, [0.33, 0.255, 0.115], S.THATCH, 0.05); set(M.IRON, [0.055, 0.055, 0.060], S.PLASTER, 0.6);
   set(M.LAMP, [0.30, 0.22, 0.12], S.PLASTER, 0.5); set(M.BLOOM, [0.085, 0.115, 0.035], S.LEAF, 0); set(M.WATER, [0.02, 0.05, 0.06], S.PLASTER, 1);
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
+  set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
+  set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2);
   set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0); set(M.STEEL, [0.165, 0.180, 0.210], S.PLASTER, 0.9);
   return t;
 })();
@@ -113,7 +115,7 @@ float softSun(vec3 p, vec3 n) {
 }
 `;
 
-/** `aloft`: nothing here is. Two ways to stand: as one piece on the ground at its anchor, or every point on the ground under it (uDrape). */
+/** Three ways to stand (uDrape): as one piece on the ground at its anchor, every point on the ground under it, or at a height of its own. */
 export const things = (glsl: { GRID: string; RISEN: string }): string => /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aAt;
@@ -155,7 +157,8 @@ void main() {
   float up = risen(aI.xy);
   p.z *= up;
   if (uIndoors > 1.5) p.z *= dugOf(aJ.z);
-  float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
+  // (What spans the water stands at a height of its own, aK, and slopes.)
+  float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
   p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
   bool hides = skin >= ${HIDES} || skin == ${SECRET};
@@ -170,13 +173,13 @@ void main() {
   else if (k == ${M.CLOTH}) col = CLOTHS[skin] * (0.7 + 0.6 * s2);
   else if (k == ${M.DOOR}) col = hides ? vec3(0.185, 0.080, 0.260) : OF[skin].y == ${S.SCALE} ? vec3(0.40, 0.255, 0.080) : OF[skin].x == ${S.ASHLAR} ? vec3(0.075, 0.075, 0.082) : DOORS[int(s2 * 5.99)];
   else if (k == ${M.FLOOR}) { col = FLOORS[skin] * (0.9 + 0.2 * s2); layer = OF[skin].y == ${S.SCALE} || OF[skin].x == ${S.ASHLAR} ? ${S.FLAG} : OF[skin].x == ${S.RUBBLE} || OF[skin].x == ${S.CLOTH} ? ${S.EARTH} : ${S.PLANK}; }
-  else if (k == ${M.STONE} || k == ${M.TURF}) moss = 0.5;
+  else if (k == ${M.STONE} || k == ${M.TURF} || k == ${M.BLOCK} || k == ${M.FLAG} || k == ${M.ROCK}) moss = 0.5;
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
   vBase = vec4(col, moss);
   // (The hill round an open hole is out of doors.)
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (uIndoors > 1.5 ? 3 : abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof; 3: the rock)
   vSeed = vec3(seed, s2, s3);
-  vAo = vec3(aM.w, q.z, st.a);
+  vAo = vec3(aM.w, uDrape > 1.5 ? q.z + 0.4 : q.z, st.a);
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
   vP = p;
   p.z = stand(p, foot, aJ.z, aI.xy);
@@ -261,7 +264,19 @@ void main() {
     n = normalize(n + (T * (m.r - 0.5) + B * (m.g - 0.5)) * 1.7 * tile.y * near);
     a *= mix(1.0, 0.36 + 0.95 * m.b, tile.y * (0.35 + 0.65 * near)) * (0.80 + 0.40 * m.a);
     a *= 0.84 + 0.32 * big.b;
-    if (k == ${M.BLOOM}) a = mix(a, m.a < 0.35 ? vec3(0.50, 0.09, 0.07) : m.a < 0.6 ? vec3(0.55, 0.42, 0.10) : vec3(0.48, 0.30, 0.45), smoothstep(0.42, 0.62, m.b) * step(0.3, fract(m.a * 7.0)));
+    if (k == ${M.BLOOM}) {
+      // Small round heads among the leaves, one colour a plant; from afar their mean.
+      vec3 w = abs(n);
+      vec2 u = (w.z > 0.5 ? vP.xy : w.x > w.y ? vP.yz : vP.xz) * 62.0;
+      vec2 cell = floor(u);
+      float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5);
+      float r = length(fract(u) - 0.5 - 0.22 * (vec2(h, fract(h * 17.0)) - 0.5));
+      float px = fwidth(u.x) + fwidth(u.y);
+      float head = mix(smoothstep(0.54, 0.38 - min(px, 0.3), r) * step(0.12, h), 0.55, smoothstep(0.5, 1.4, px));
+      float c = fract(sin(dot(floor(vP.xy * 23.0), vec2(39.35, 11.13))) * 917.3);
+      vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
+      a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
+    }
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.34 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
     if (k == ${M.CLOTH} && vWhat.z > 0) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.3 * (w < 0.25 ? vec3(1.0, 0.42, 0.30) : w < 0.5 ? vec3(0.42, 0.58, 0.75) : w < 0.75 ? vec3(0.50, 0.75, 0.42) : vec3(1.0)); }
     if (k == ${M.PAGES}) { float b = floor(vUv.x * 55.0); float h = fract(sin(b * 91.7) * 437.5); a = mix(vec3(0.20, 0.06, 0.04), h < 0.5 ? vec3(0.08, 0.13, 0.09) : vec3(0.26, 0.17, 0.07), step(0.3, h)) * (0.35 + 0.65 * step(0.16, fract(vUv.x * 55.0))); }
@@ -341,7 +356,7 @@ void main() {
   vec3 q = aAt * vec3(aI.w, aI.w, aJ.x);
   vec3 p = vec3(aI.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y), q.z);
   vec2 out_ = vec2(c * aC.z - s * aC.w, s * aC.z + c * aC.w);
-  float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
+  float foot = uDrape > 1.5 ? (aK.x + aK.y * aAt.x) * uLift : mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape), low = 1.0;
   p.z += foot;
   float z = stand(p, foot, aJ.z, aI.xy);
   low -= smoothstep(0.02, 0.12, p.z - z);

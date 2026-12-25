@@ -96,6 +96,17 @@ Minus: darker than the ground. By day dark, in the dark light; between them, a s
 the lines and gone at 9, else it is a hatching. A line is there when either side of it has a room. Walls, hedges and doors already show which edges are closed, so the lines do not tell it.
 Cost: none that is seen. Full screen, charging, card free, by turns: turning 64 to 67 pictures a second near, 64 to 66 at 10 notches out, 63 to 65 at 16, on and off alike (12 to 16 ms behind); the wheel 58 to 62.
 
+**The grey land and its rim (25 Dec).** Land without rooms is grey, softly from the rooms' edge on, and the rooms lie on top of it with a thin worn rim: "D1+6", which the owner chose of ten sketches
+(pictures `land/34` to `52`; the others are on `native/lab-edge-sketch`). `land/grey.ts`; the switch "Grey out land without rooms" in Settings > Mapper and `#map grey on|off` (`map.grey` in `lab.json`), on from the
+start, half a second to come and go. To see it: Bree by day and at night, the wood's edge at Bruinen Moor, the snow over Moria, fog of war on.
+- It goes on the colour as the screen has it, so it tells at every hour. By day a step darker and with less of light and dark; at night darker than any room and without colour; in snow a cool grey, a warm one looks like dirt.
+  What stands there keeps more of its light and shade. Lamps keep their colour and fall out over the edge.
+- The rim is as wide on the screen near and far, and gone where rooms are smaller than some 12 dots. Rounded where a room sticks out. None along water, the shore is an edge itself; open in the middle, with a tongue of
+  the room's own ground, where an exit outdoors leads out into the grey.
+- It is no sea of mist: that is land one has not seen, blue and drifting, and lies over the grey.
+- Cost, full screen 3456 x 2160, by turns with and without, alone on the machine, on mains: 0.3 ms at Bree (15.4 to 15.7), 0.1 at the wood near by (12.5 to 12.6), 0.3 from afar (20.0 to 20.3).
+- Not done: from very close (150 px a room) on pale rock the rim is faint. Lowering the ground (D1+4) was begun and taken away on the owner's choice.
+
 Not tried: on battery, on a real screen with the owner's own hand, the map in a window of its own.
 
 Next: smoke and birds on the parchment, drawn.

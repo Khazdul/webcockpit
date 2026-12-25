@@ -131,6 +131,7 @@ export class StyledRenderer implements Renderer {
     // (The way, the pins and the room pointed at are seen through the fog.)
     this.flat.shroud = (view) => {
       fog?.draw(h.gl, view, this.size.w, this.size.h, this.size.dpr);
+      this.flat.drawNames(h.gl, view, fog?.clear ?? null);
       this.flat.drawOver(view);
     };
   }
@@ -182,7 +183,7 @@ export class StyledRenderer implements Renderer {
     const { h } = this;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null });
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -352,7 +353,13 @@ export class StyledRenderer implements Renderer {
     this.grid = on;
     if (this.on) this.h.onChange();
   }
+  /** Land without rooms is greyed (Frame.grey). */
+  setGrey(on: boolean): void {
+    this.grey = on;
+    if (this.on) this.h.onChange();
+  }
   private grid = true;
+  private grey = true;
   private readonly ties = new TiesNow();
   private modes: Readonly<Record<MapStyle, Ties>> = LAB.map.connections;
   /** The connections (Frame.ties) of each kind of map. */
@@ -369,13 +376,14 @@ export class StyledRenderer implements Renderer {
   /** True while they come or go. */
   private tie(name: MapStyle, dt: number): boolean {
     this.ties.mode = this.modes[name];
-    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still, name === 'flat');
+    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still);
   }
   private renderFlat(view: View): void {
     const now = this.h.now();
     if (this.tie('flat', Math.min(0.05, Math.max(0.001, (now - this.last) / 1000)))) this.h.onChange();
     this.last = now;
     this.flat.setTies(this.ties, view.layer);
+    this.flat.still = this.still;
     this.flat.render(view);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -497,7 +505,7 @@ export class StyledRenderer implements Renderer {
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog);

@@ -61,8 +61,8 @@ export class TiesNow {
   private room: number | null = null;
   private aim: ReadonlyMap<number, number> = NONE;
 
-  /** A frame on; true while something still comes or goes. `over`: the room the mouse is on, or -1; `plain`: with 'all' those where one stands are as others (the flat map, as it was before this). */
-  step(map: MapData, room: number | null, over: number, dt: number, still = false, plain = false): boolean {
+  /** A frame on; true while something still comes or goes. `over`: the room the mouse is on, or -1. */
+  step(map: MapData, room: number | null, over: number, dt: number, still = false): boolean {
     if (map !== this.map) {
       this.near.clear();
       this.own.clear();
@@ -73,7 +73,7 @@ export class TiesNow {
     }
     if (room !== this.room) this.aim = roomsNear(map, (this.room = room));
     const own = new Map<number, number>();
-    if (this.mode !== 'off') for (const r of [plain && this.mode === 'all' ? null : room, over]) if (r !== null && r >= 0 && r < map.roomCount) own.set(r, 1);
+    if (this.mode !== 'off') for (const r of [room, over]) if (r !== null && r >= 0 && r < map.roomCount) own.set(r, 1);
     const d = still ? 1 : dt / SOFT;
     const a = this.go(this.near, this.mode === 'near' ? this.aim : NONE, d);
     const b = this.go(this.own, own, d);
