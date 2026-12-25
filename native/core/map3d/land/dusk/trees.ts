@@ -123,7 +123,7 @@ export class Tree {
 export const DEEP = 0.12;
 /**
  * The leafy tree with the plain one's crown for a heart, `DEEP` inside where it was: grown out again (uFull) it is the plain tree, so that
- * none jumps where leaves begin. Stem and heart come first, then the cards of its leaves in no order (`bodyOf`): any share of them is spread over it all.
+ * none jumps where leaves begin. Stem and heart come first, then the cards of its leaves (`bodyOf`): any share of them is spread over it all.
  */
 export function onHeart(leafy: Float32Array, plain: Float32Array, needles = false): Float32Array {
   const [body, cards]: [number[], Float32Array[]] = [[], []];
@@ -141,8 +141,10 @@ export function onHeart(leafy: Float32Array, plain: Float32Array, needles = fals
     const [x, y, z, a, b, c, part] = plain.subarray(i, i + 7) as unknown as [number, number, number, number, number, number, number];
     body.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
   }
-  const next = rand(cards.length + 1);
-  for (const [, card] of cards.map((c) => [next(), c] as const).sort((a, b) => a[0] - b[0])) body.push(...card);
+  // By height, and from there by the golden ratio: each share has as much of the top, which is what one sees, as of the rest.
+  const high = (c: Float32Array): number => c[2]! + c[9]! + c[16]! + c[23]! + c[30]! + c[37]!;
+  const order = [...cards].sort((a, b) => high(a) - high(b)).map((c, i) => [(i * 0.6180339887) % 1, c] as const);
+  for (const [, card] of order.sort((a, b) => a[0] - b[0])) body.push(...card);
   return new Float32Array(body);
 }
 /** How many corners come before its first card of leaves; 0: it is not of stem and heart first. */
