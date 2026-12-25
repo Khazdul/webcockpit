@@ -50,8 +50,11 @@ describe('everybody on the map', () => {
     play(3, (t) => company(t < 1 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 1]), (c, t) => {
       if (t > 1.02) expect(c.all.get(5)!.place).toEqual([0, 1]);
     });
-    play(3, (t) => company(t < 1 ? [0, 0] : [0, 1]), (c, t) => {
+    play(3, (t) => company(t < 1 ? [0, 0] : [1, 0]), (c, t) => {
       if (t > 1.35) expect(c.all.get(1)!.place).toEqual([0, 1]);
+    });
+    play(3, (t) => company(t < 1 ? [0, 0] : [0, 1]), (c, t) => {
+      if (t > 1.02) expect(c.all.get(1)!.place).toEqual([0, 1]);
     });
   });
   it('never has two in the same place', () => {
