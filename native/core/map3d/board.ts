@@ -171,7 +171,7 @@ class Board implements Style {
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
   /** The rooms' signs are let into the pieces; its stairs and shafts are too small to be made out from afar. */
-  readonly look = { signs: true, stairs: 34, plane: true };
+  readonly look = { signs: true, stairs: 34, plane: true, fit: true };
   private sheet: WebGLTexture | null = null;
   private gone = false;
   top = 1.2;
