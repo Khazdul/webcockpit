@@ -54,6 +54,7 @@ export function calm(much: number): { alpha: number; middle: number; wide: numbe
   return { alpha: Math.max(0.24, 1 / (1 + 0.7 * over)), middle: 0, wide: Math.max(0.5, 1 / (1 + 0.35 * over)) };
 }
 
+const NONE = { alpha: 0, middle: 0 };
 const SECRET = { color: [...VIOLET, 1] as const };
 const FAINT = { color: [0.87, 0.78, 0.98, 1] as const };
 /** Whether a hidden door lies on the way between two rooms, from either side: 2, one with a name. */
@@ -73,12 +74,17 @@ export function secrets(map: MapData): (a: number, b: number) => 0 | 1 | 2 {
 export function dressed(map: MapData): { all: ConnectionShare; of(much: ConnectionShare): ConnectionShare } {
   const crowd = crowds(map);
   const secret = secrets(map);
+  // To another layer: only its ends are clearly drawn, and lie there like marks of their own. An arrow at the room says that a way goes on (marks.ts `waysOf`), or its stairs.
+  const off = (a: number, b: number): boolean => map.z[a] !== map.z[b];
   const dress = <T extends object>(a: number, b: number, how: T): T => {
     const s = secret(a, b);
     return s ? { ...how, ...(s === 2 ? SECRET : FAINT) } : how;
   };
   return {
-    all: (a, b) => dress(a, b, calm(Math.max(crowd[a]!, crowd[b]!))),
-    of: (much) => (a, b) => dress(a, b, much(a, b)),
+    all: (a, b) => (off(a, b) ? NONE : dress(a, b, calm(Math.max(crowd[a]!, crowd[b]!)))),
+    of: (much) => (a, b) => {
+      const how = much(a, b);
+      return off(a, b) && how.middle <= 0 ? NONE : dress(a, b, how);
+    },
   };
 }

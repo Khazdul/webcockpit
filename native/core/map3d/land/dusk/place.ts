@@ -4,6 +4,7 @@
 //
 // The rule of the map comes first: a room's middle and its ways out are free.
 
+import { gapes, perils } from '../peril';
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
@@ -183,6 +184,10 @@ export class Placing {
   /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
   private rock(r: number): void {
     const { map } = this.o;
+    // (Where one falls or burns nobody has put a bed; where the rock came down it lies.)
+    const mark = perils(this.o)[r]!;
+    if (gapes(mark)) return;
+    if (mark) return this.add('yard:rubble', map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 1, 1, YARDS[0]!, -this.grown.cave[r]! - 1, 0.4);
     const use = useOf(map.names[r]!, map.mobFlags[r]);
     // (What is called a room or a hole there is most often only that.)
     if (use === 'plain' || use === 'cottage' || (use === 'parlour' && !/\b(home|house|living|parlour)\b/i.test(map.names[r]!))) return;

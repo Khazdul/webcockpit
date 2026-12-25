@@ -14,6 +14,7 @@ import { type Slow, until } from '../slow';
 import { flowOf } from './flow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
+import { perils, stirring } from './peril';
 import { KEEP_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
@@ -325,7 +326,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     const hole = r >= 0 && grown.hole(r);
     cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : coverOf(o, r);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
-    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
     if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
@@ -345,7 +346,8 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);
-  const waters = Uint8Array.from(o.kind, (k, c) => (!isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
+  // (Lava goes slowly, as what stands does.)
+  const waters = Uint8Array.from(o.kind, (k, c) => (o.room[c]! >= 0 && stirring(perils(o)[o.room[c]!]!) ? 2 : !isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
   for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   yield;
