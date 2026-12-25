@@ -40,7 +40,7 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws ten places from 210 to 3 px a room and
 back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change stands out from those beside it, or when a place is another when one comes back to it. What it found, and what is there instead:
 
-- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 70 px tufts grow at its edge (`uTufts`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 82. A fir is its three cones with boughs that grow out of them. Of a tree's leaves only the share that size calls for is drawn (`grow`; they lie in no order, so any share is spread over the crown): at 70 px it has hardly more than a plain one. Stem and heart are drawn as what is solid (`Things.solid`: culled, the small program, no depth first); only the cards go the dear way (depth first, `discard`, both sides). Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
+- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 70 px tufts grow at its edge (`uTufts`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 90. A fir is its three cones with boughs that grow out of them. Of a tree's leaves only the share that size calls for is drawn (`grow`; they lie in no order, so any share is spread over the crown): at 70 px it has hardly more than a plain one. Stem and heart are drawn as what is solid (`Things.solid`: culled, the small program, no depth first); only the cards go the dear way (depth first, `discard`, both sides). Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
 - The shadows of the houses' small parts went at 75 px: now at `FINE_SHADE` 40, where nobody sees them go.
 - The clouds' shadows went at 13 px: now less and less from 33 down. The tussocks came at 110 dots: now from 90 to 190.
 - A shadow map made from far away stayed when one came near: it is made anew when it is for more than 1.6 times as wide a picture.
@@ -110,9 +110,16 @@ snow lay thinner on roads in squares (now it goes over from room to room), and t
 - Rivendell still has many marks of ways up and down: they are what the map knows, and are left.
 - Not looked at on Windows or macOS.
 
-## Left on native/lab-art-c (25 December, 07:40): the leaves by share, 70 to 82 px
+## The sun creeps (25 December, in native/lab as 57b8d5de)
 
-Not merged. Card's ms, native/lab against this, warm, on mains: 66 px 14.7/14.7, 13.9/13.9, 14.2/14.1 (Lorien, Mirkwood,
-pines); 71 px 18.3/14.8, 24.5/15.9, 20.4/14.6; 80 px 17.6/15.4, 23.1/18.0, 19.0/16.4. So never dearer. But
-`steps.mjs` fails at Lorien and the wood between 76 and 80 px (at most 39 against `BITS` 20). To try: a longer
-stretch (`LEAVES` 90 or so), then both tests again. With 60 to 76 px it cost 1.4 to 4.8 ms more at 62 and 66 px.
+The hour goes on in steps of 0.004 of the day and the light creeps there with the pictures the land draws anyway, one a
+second at the least (one in two on battery). Card's share at rest, Bree 60 px, 3456 x 2160: 40 and 43 % before, 37 and
+39 now; at battery's pace (set by hand, on mains) 34 and 35 before, 34 now.
+
+## Left on native/lab-art-c (25 December, 07:45): the leaves by share, 70 to 90 px
+
+Not merged: `steps.mjs` still fails at Lorien between 80 and 82 px (26 against `BITS` 20; all other places pass), and
+the cost at 70 to 90 px is not measured. With 70 to 82 px it was, ms a picture, native/lab against this, on mains
+(Lorien, Mirkwood, pines): 66 px 14.7/14.7, 13.9/13.9, 14.2/14.1; 71 px 18.3/14.8, 24.5/15.9, 20.4/14.6; 80 px
+17.6/15.4, 23.1/18.0, 19.0/16.4; but there Lorien (39) and the wood (21) showed a step. With 60 to 76 px it cost 1.4 to
+4.8 ms more at 62 and 66 px.
