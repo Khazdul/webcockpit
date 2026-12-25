@@ -1,38 +1,57 @@
-// The sun's shadows: the land seen from the sun, as depths. Made for a part of
-// the land larger than the picture and kept until the camera leaves it or the
-// sun has moved, so that a still picture and most steps cost nothing.
+// The shadows of what stands, by the sun or the moon: the land seen from there, as depths, in two sheets that stand quite still.
+// The sun turns all the time, and a sheet for every place of it lets every edge swim back and forth over the sheet's dots. So
+// the shadows' sun goes in small steps: one sheet for the last, one for the next, and the picture goes over from the one to the
+// other as evenly as the sun goes. A step moves an edge by less than it is soft, so one never sees two edges, nor any go back.
+// The dots lie fast on the land, however the view goes. Nothing sways here: crowns do, their shadows do not.
 
-import { type GL } from '../gl';
+import { type GL, type Program } from '../gl';
 
-/** Seconds a shadow is kept while the view moves. */
+/** Seconds a sheet is kept while the view moves, though it no longer holds all of it. */
 const KEEP = 0.15;
-/** The sun has turned (1 - its cosine): with nearly every picture of the land, or one sees all shadows step at once. */
-const TURNED = 5e-9;
+/** A step of the sun moves the end of a shadow three rooms long by so many of the picture's dots; and it is at least and at most so large, radians. */
+const STEP = 2.5, LEAST = 0.004, MOST = 0.024;
+/** What is further away than so many steps is another hour altogether: it is gone over to in so many seconds. */
+const FAR = 2.5, OVER = 3;
+/** A sheet's dots are never smaller, rooms: the edges are soft near by. */
+const DOT = 0.016;
+/** Each size of a sheet is so much larger than the next. */
+const SIZES = 1.25;
+/** The sun goes from the one height to the other, radians (light.ts); its shadows from `LOW`. */
+const LOW0 = (11 * Math.PI) / 180, LOW = (20 * Math.PI) / 180, HIGH = (46 * Math.PI) / 180;
+/** So much of the sun a shadow takes at the most. */
+const DEPTH = 0.86;
 
 export const SHADOW_GLSL = /* glsl */ `
-uniform highp sampler2DShadow uShadow;
-uniform mat4 uSun;
-uniform float uShade; // a dot of the shadow, in rooms
-float sunAt(vec3 p, vec3 n) {
-  vec4 s = uSun * vec4(p + n * (0.02 + uShade * 1.5), 1.0);
+uniform highp sampler2DShadow uShadow, uShadow2;
+uniform mat4 uSun, uSun2;
+uniform vec2 uDots; // a dot of each sheet, in rooms
+uniform float uStep; // how far it has gone from the one to the other
+float sheet(highp sampler2DShadow from, vec4 s) {
   vec3 q = s.xyz * 0.5 + 0.5;
   if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
   q.z -= 0.0006;
-  vec2 e = 1.0 / vec2(textureSize(uShadow, 0));
+  vec2 e = 1.0 / vec2(textureSize(from, 0));
 #if TAPS > 4
   // (Sixteen or nine looks, a square a little turned, so that a straight edge has as many shades as there are looks.)
   const int N = TAPS > 9 ? 4 : 3;
   float all = 0.0;
   for (int i = 0; i < N * N; i++) {
     vec2 o = (vec2(float(i % N), float(i / N)) - 0.5 * float(N - 1)) * (TAPS > 9 ? 1.5 : 1.2);
-    all += texture(uShadow, q + vec3((o + o.yx * vec2(-0.3, 0.3)) * e, 0.0));
+    all += texture(from, q + vec3((o + o.yx * vec2(-0.3, 0.3)) * e, 0.0));
   }
   return all / float(N * N);
 #else
-  e *= 0.85;
-  return (texture(uShadow, q + vec3(-e.x, -e.y * 0.4, 0.0)) + texture(uShadow, q + vec3(e.x * 0.4, -e.y, 0.0))
-    + texture(uShadow, q + vec3(e.x, e.y * 0.4, 0.0)) + texture(uShadow, q + vec3(-e.x * 0.4, e.y, 0.0))) * 0.25;
+  // (Three looks in a ring: there are two sheets to look into, and an edge between them is softer than in one.)
+  e *= 0.8;
+  return (texture(from, q + vec3(-0.97 * e.x, -0.26 * e.y, 0.0)) + texture(from, q + vec3(0.71 * e.x, -0.71 * e.y, 0.0))
+    + texture(from, q + vec3(0.26 * e.x, 0.97 * e.y, 0.0))) / 3.0;
 #endif
+}
+float sunAt(vec3 p, vec3 n) {
+  float s = 0.0;
+  if (uStep < 1.0) s += (1.0 - uStep) * sheet(uShadow, uSun * vec4(p + n * (0.02 + uDots.x * 1.5), 1.0));
+  if (uStep > 0.0) s += uStep * sheet(uShadow2, uSun2 * vec4(p + n * (0.02 + uDots.y * 1.5), 1.0));
+  return mix(1.0, s, ${DEPTH});
 }
 `;
 
@@ -43,30 +62,31 @@ export interface Box {
   maxY: number;
 }
 
-export class Sun {
-  readonly matrix = new Float32Array(16);
-  readonly tex: WebGLTexture;
-  private readonly sheet: number;
-  private readonly fbo: WebGLFramebuffer;
-  private has: (Box & { dir: readonly number[]; key: string; up: number; at: number; wide: number }) | null = null;
-  private readonly leaning = new Float32Array(16);
-  /** `matrix` for a land that stands up `up` times: the shadow may be of one that stood a little lower or higher. */
-  for(up: number): Float32Array {
-    this.leaning.set(this.matrix);
-    const k = (this.has?.up ?? up) / up;
-    for (let i = 8; i < 12; i++) this.leaning[i]! *= k;
-    return this.leaning;
-  }
-  /** A dot of the shadow, in rooms. */
-  dot = 0.01;
-  box: Box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+type V3 = readonly [number, number, number];
+const angle = (a: V3, b: V3): number => Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
 
-  /** `sheet`: dots each way. */
-  constructor(private readonly gl: GL, sheet: number) {
-    this.sheet = Math.min(sheet, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+/** Where the shadows' sun stands: half as far from the south as the sun or the moon that gives the light, and never quite low, or all shadows would run. */
+export function shadowSun(d: V3): V3 {
+  const az = Math.atan2(d[0], -d[1]) / 2, z = Math.sin(LOW + (Math.asin(Math.min(1, d[2])) - LOW0) * ((HIGH - LOW) / (HIGH - LOW0)));
+  const flat = Math.sqrt(1 - z * z);
+  return [Math.sin(az) * flat, -Math.cos(az) * flat, z];
+}
+
+/** One sheet: which way the light comes, and what lies where. */
+class Sheet {
+  readonly tex: WebGLTexture;
+  readonly matrix = new Float32Array(16);
+  private readonly fbo: WebGLFramebuffer;
+  private readonly leaning = new Float32Array(16);
+  dir: V3 = [0, 0, 1];
+  dot = DOT;
+  /** The land stood up so many times when it was drawn. */
+  up = 1;
+  drawn = false;
+  constructor(private readonly gl: GL, readonly dots: number) {
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, this.sheet, this.sheet, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, dots, dots, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -78,64 +98,139 @@ export class Sun {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0);
     gl.drawBuffers([gl.NONE]);
   }
+  /** `matrix` for a land that stands up `up` times: the sheet may be of one that stood a little lower or higher. */
+  for(up: number): Float32Array {
+    this.leaning.set(this.matrix);
+    for (let i = 8; i < 12; i++) this.leaning[i]! *= this.up / up;
+    return this.leaning;
+  }
+  /** Lays it over `box` and binds it to be drawn. */
+  lay(box: Box, top: number, up: number): void {
+    lay(this.matrix, this, box, top);
+    this.up = up;
+    this.drawn = true;
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, this.dots, this.dots);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+  dispose(): void {
+    this.gl.deleteTexture(this.tex);
+    this.gl.deleteFramebuffer(this.fbo);
+  }
+}
+
+/** The sheet over a box of the land. Only a few sizes, and its dots at whole numbers from the land's own middle: however the box goes, they fall on the same places. */
+export function lay(m: Float32Array, s: { dir: V3; readonly dots: number; dot: number }, box: Box, top: number): void {
+  const { dir } = s;
+  // The sheet lies flat on the land and everything is pushed down on it along the light. (Turned to face the light its dots would turn
+  // with it, and fall on other places of an edge at each step: an edge then goes back a little now and then.)
+  const u = [1, 0, -dir[0] / dir[2]];
+  const v = [0, 1, -dir[1] / dir[2]];
+  const lim = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+  const axes = [u, v, [0, 0, -1]];
+  for (const x of [box.minX, box.maxX]) for (const y of [box.minY, box.maxY]) for (const z of [-1, top]) axes.forEach((a, i) => {
+    const p = x * a[0]! + y * a[1]! + z * a[2]!;
+    [lim[i * 2], lim[i * 2 + 1]] = [Math.min(lim[i * 2]!, p), Math.max(lim[i * 2 + 1]!, p)];
+  });
+  const sized = (need: number, least: number): number => least * SIZES ** Math.max(0, Math.ceil(Math.log(need / least) / Math.log(SIZES) - 1e-9));
+  const wide = sized(Math.max(lim[1]! - lim[0]!, lim[3]! - lim[2]!) * (1 + 4 / s.dots), DOT * s.dots);
+  s.dot = wide / s.dots;
+  axes.forEach((a, i) => {
+    const size = i < 2 ? wide : sized(lim[5]! - lim[4]! + 2, 16), dot = i < 2 ? s.dot : 1;
+    const mid = Math.round((lim[i * 2]! + lim[i * 2 + 1]!) / 2 / dot) * dot;
+    for (let k = 0; k < 3; k++) m[k * 4 + i] = (2 * a[k]!) / size;
+    m[12 + i] = (-2 * mid) / size;
+    m[i * 4 + 3] = 0;
+  });
+  m[15] = 1;
+}
+
+/** How the shadows' sun goes: from the one place to the other, and which sheet must be drawn. Pure but for the sheets' `dir`. */
+export class Steps {
+  /** 0: the first sheet alone .. 1: the second alone. */
+  gone = 1;
+  private size = LEAST;
+  private last = 0;
+  private fresh = true;
+  /** `a`, `b`: whence the light came in either sheet; true: the second is the first now, and the second is to be of `dir`. `px`: dots of the picture to a room. */
+  step(a: V3, b: V3, dir: V3, now: number, px: number, still: boolean): 'keep' | 'on' | 'anew' {
+    const dt = Math.min(0.5, Math.max(0, now - this.last));
+    this.last = now;
+    if (this.fresh || still) {
+      this.fresh = false;
+      this.gone = 1;
+      return angle(b, dir) > 1e-7 ? 'anew' : 'keep';
+    }
+    // (Nothing goes back, and what is an hour away not in a leap.)
+    const to = angle(a, b) > FAR * this.size || angle(b, dir) > FAR * this.size ? 1 : Math.min(1, angle(b, dir) / this.size);
+    this.gone = Math.max(this.gone, Math.min(to, this.gone + dt / OVER));
+    if (this.gone < 1 || angle(b, dir) < 1e-5) return 'keep';
+    this.gone = 0;
+    this.size = Math.min(MOST, Math.max(LEAST, STEP / (3 * px)));
+    return 'on';
+  }
+  /** The next light is another one: nothing lies between. */
+  anew(): void {
+    this.fresh = true;
+  }
+}
+
+export class Sun {
+  private readonly steps = new Steps();
+  private sheets: [Sheet, Sheet];
+  /** Sheets drawn so far. */
+  laid = 0;
+  private has: (Box & { key: string; up: number; at: number; wide: number }) | null = null;
+  box: Box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+  /** `sheet`: dots each way. */
+  constructor(gl: GL, sheet: number) {
+    const dots = Math.min(sheet, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    this.sheets = [new Sheet(gl, dots), new Sheet(gl, dots)];
+  }
 
   /**
-   * The shadow is to cover `b`, of a land that stands up `up` times; true: it must be drawn anew, and is bound for it.
-   * `moving`: then one is kept a while that is only a little wrong, or a little coarse, and a new one is for a larger part.
-   * `sways`: something in it moves by itself.
+   * The shadow is to cover `b`, of a land that stands up `up` times; which sheets are to be drawn anew, each after its `lay`.
+   * `dark`: there is no light to throw a shadow just now. `moving`: then one is kept a while that is only a little wrong, and a new
+   * one is for a larger part. `px`: dots of the picture to a room.
    */
-  begin(b: Box, dir: readonly [number, number, number], top: number, key: string, up: number, moving: boolean, now: number, sways: boolean): boolean {
+  begin(b: Box, light: V3, dark: boolean, key: string, up: number, moving: boolean, now: number, px: number, still: boolean): Sheet[] {
+    if (dark) return this.steps.anew(), [];
+    const dir = shadowSun(light);
+    const [one, two] = this.sheets;
+    const go = this.steps.step(one.dir, two.dir, dir, now, px, still);
+    if (go === 'on') this.sheets = [two, one];
+    if (go !== 'keep') {
+      this.sheets[1].dir = [...dir];
+      this.sheets[1].drawn = false;
+    }
     const o = this.has;
     const late = moving && o && now - o.at < KEEP;
     const same = o && ((o.key === key && Math.abs(o.up - up) < 0.005) || late);
     // (Nor is one kept that was made for so much more of the land that its dots are too large here.)
-    const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY), fine = o && (o.wide <= wide * (moving ? 2 : 1.6) || late);
-    const holds = o && fine && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY;
-    if (o && holds && same && !(sways && !late) && 1 - (dir[0] * o.dir[0]! + dir[1] * o.dir[1]! + dir[2] * o.dir[2]!) < (late ? 5e-5 : TURNED)) return false;
-    if (!holds) {
-      const grow = (moving ? 0.3 : 0.16) * wide;
-      this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow };
-      this.size = [0, 0];
-    }
-    const { box } = this;
-    this.has = { ...box, dir: [...dir], key, up, at: now, wide: box.maxX - box.minX > box.maxY - box.minY ? box.maxX - box.minX : box.maxY - box.minY };
-    // The picture seen along the light: `u` across, `v` up.
-    const l = Math.hypot(dir[0], dir[1]) || 1;
-    const u = [-dir[1] / l, dir[0] / l, 0];
-    const v = [-dir[2] * (dir[0] / l), -dir[2] * (dir[1] / l), l];
-    const lim = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
-    for (const x of [box.minX, box.maxX]) for (const y of [box.minY, box.maxY]) for (const z of [-1, top]) {
-      const p = [x * u[0]! + y * u[1]!, x * v[0]! + y * v[1]! + z * v[2]!, -(x * dir[0] + y * dir[1] + z * dir[2])];
-      for (let i = 0; i < 3; i++) [lim[i * 2], lim[i * 2 + 1]] = [Math.min(lim[i * 2]!, p[i]!), Math.max(lim[i * 2 + 1]!, p[i]!)];
-    }
-    const m = this.matrix;
-    const middle = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
-    [u, v, dir.map((d) => -d)].forEach((a, i) => {
-      let [lo, hi] = [lim[i * 2]!, lim[i * 2 + 1]!];
-      if (i < 2) {
-        // As large dots as last time and one of their corners at the same place of the land: fitted anew each time, the edges of all shadows would crawl.
-        const need = (hi - lo) * (1 + 4 / this.sheet), has = this.size[i]!;
-        if (need > has || need < has * 0.8) this.size[i] = need * 1.04;
-        const dot = this.size[i]! / this.sheet, at = middle[0]! * a[0]! + middle[1]! * a[1]!;
-        const mid = at + Math.round(((lo + hi) / 2 - at) / dot) * dot;
-        [lo, hi] = [mid - this.size[i]! / 2, mid + this.size[i]! / 2];
+    const wide = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    const holds = o && (late || (o.wide <= wide * (moving ? 2 : 1.6) && b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY));
+    if (!same || !holds) {
+      if (!holds) {
+        const grow = (moving ? 0.3 : 0.16) * wide;
+        this.box = { minX: b.minX - grow, maxX: b.maxX + grow, minY: b.minY - grow, maxY: b.maxY + grow };
       }
-      for (let k = 0; k < 3; k++) m[k * 4 + i] = (2 * a[k]!) / (hi - lo);
-      m[12 + i] = -(hi + lo) / (hi - lo);
-      m[i * 4 + 3] = 0;
-    });
-    m[15] = 1;
-    this.dot = Math.max(...this.size) / this.sheet;
-    const { gl } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, this.sheet, this.sheet);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    return true;
+      const { box } = this;
+      this.has = { ...box, key, up, at: now, wide: Math.max(box.maxX - box.minX, box.maxY - box.minY) };
+      for (const s of this.sheets) s.drawn = false;
+    }
+    // (One that is not seen just now waits.)
+    const anew = this.sheets.filter((s, i) => !s.drawn && (i ? this.steps.gone > 0 || go === 'on' : this.steps.gone < 1));
+    this.laid += anew.length;
+    return anew;
   }
-  /** The sheet's width and height in rooms; 0: to be fitted. */
-  private size: [number, number] = [0, 0];
+  /** Gives a program the shadows, for a land that stands up `up` times. */
+  give(p: Program, up: number): Program {
+    const [one, two] = this.sheets;
+    return p.mat4('uSun', one.for(up)).mat4('uSun2', two.for(up)).set('uDots', one.dot, two.dot).set('uStep', this.steps.gone).tex('uShadow', 1, one.tex).tex('uShadow2', 15, two.tex);
+  }
   dispose(): void {
-    this.gl.deleteTexture(this.tex);
-    this.gl.deleteFramebuffer(this.fbo);
+    for (const s of this.sheets) s.dispose();
   }
 }

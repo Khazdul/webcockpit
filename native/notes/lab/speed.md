@@ -88,8 +88,12 @@ anew, so that every edge jumped; and pictures began every 15 ms on a screen that
 one that is meant, in the middle of the time there is. What moves by itself is drawn at every, every second or every third of the screen's
 pictures: from what a picture takes, against the share of the card's time that its level may have. Down after a quarter of a second, up only after ten seconds (after two and a half where it was under 30 a second).
 
-**One sheet of shadows, drawn with every picture.** It costs 0.4 to 1.4 ms of 2 to 18, so nothing is kept in layers. Its dots stay as large and at the
-same place of the land from one to the next: else the edges crawl.
+**Two sheets of shadows, both still** (`core/map3d/land/sun.ts`). For a while the one sheet was drawn with every picture, and the owner saw every
+edge float back and forth: a sheet's axes turn with the sun, so its dots fall on other places of an edge each time. Now the shadows' sun goes in
+steps, one sheet for the last and one for the next, and the picture goes over from the one to the other as evenly as the sun goes. A step moves the end of a
+shadow three rooms long by 2.5 dots, less than an edge is soft. A sheet lies flat on the land, and all is pushed down
+on it along the light: so its dots lie fast on the ground, at whole numbers from the land's own origin and in a few fixed sizes, and a dot of ground is shaded or lit once as the sun goes by, never back.
+Nothing sways in a sheet: crowns do, their shadows do not. The shadows' sun goes half as far round as the real one and is never under 20 degrees.
 
 **Walking.** The glide of the view and of the token lasts nine tenths of the time between two rooms (at most 0.45 s), so that the pace is even. A
 single step is as quick as before; while one runs the view is up to a room behind.

@@ -850,45 +850,46 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    // (Trees sway, and their shadows with them.)
-    const swaying = f.light.live > 0 && !f.still && sways > 0 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.sheetEvery === 0;
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}|${this.fine ? Math.round(16 * Math.min(1.1, Math.max(0, leaves))) : 0}`, this.up, f.moving, f.time, swaying)) {
+    const lay = this.sun.begin(dark, light.dir, Math.max(...light.sun) < 0.01, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}|${this.fine ? Math.round(16 * Math.min(1.1, Math.max(0, leaves))) : 0}`, this.up, f.moving, f.time, px, f.still);
+    if (lay.length) {
       const all = blocks.within(this.sun.box, cam.scale * this.level.far);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
       // (Never finer than what is drawn, or the land throws shadows on itself.)
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), darkOf, blocks.patches(all.blocks, null));
-      for (const [kind, t] of this.made) {
-        if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web' || kind === 'bower') continue;
-        // (They stand as their trees do in this picture.)
-        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
-        this.backs(!OPEN.has(kind));
-        // (The finest crowns throw the shadow of their leaves.)
-        if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, SHADED).loose) {
-          const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
-          stand(this.dark.stand);
-          all.each(t.start, t.steps, share, t.solid);
-          this.backs(false);
-          this.dusk.dress(stand(this.first), light).tex('uSpray', 9, this.spray(kind));
-          all.each(t.start, t.steps, share, t.leafy);
-          continue;
+      for (const sheet of lay) {
+        sheet.lay(this.sun.box, (o.top + 4) * this.up, this.up);
+        this.drawGround(this.dark.ground.use().mat4('uView', sheet.matrix), darkOf, blocks.patches(all.blocks, null));
+        for (const [kind, t] of this.made) {
+          if (this.away(kind, light.cave) || kind === 'fern' || kind === 'web' || kind === 'bower') continue;
+          // (They stand still, however their trees sway.)
+          this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+          this.backs(!OPEN.has(kind));
+          // (The finest crowns throw the shadow of their leaves.)
+          if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, SHADED).loose) {
+            const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), true).mat4('uView', sheet.matrix).set('uHow', how[0], sized(kind, t), how[2], 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
+            stand(this.dark.stand);
+            all.each(t.start, t.steps, share, t.solid);
+            this.backs(false);
+            this.dusk.dress(stand(this.first), light).tex('uSpray', 9, this.spray(kind));
+            all.each(t.start, t.steps, share, t.leafy);
+            continue;
+          }
+          all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, this.fine && t.how === 'tree' ? FULL : PLAIN);
         }
-        all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, this.fine && t.how === 'tree' ? FULL : PLAIN);
+        this.backs(false);
+        this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', sheet.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
+        this.dusk.sight.set(setFog(this.stairs.dark.use(), light.fog), true).mat4('uView', sheet.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        this.stairs.draw(all, PLAIN);
       }
-      this.backs(false);
-      this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
-      this.dusk.sight.set(setFog(this.stairs.dark.use(), light.fog), true).mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
-      this.stairs.draw(all, PLAIN);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
     }
 
     const sky = this.life.clouds(f, box, this.wind);
-    const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
-      p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
+      this.sun.give(p.use(), this.up).set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.tex('uGround', 0, b.ground).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(this.wind.give(p));
       setLight(p, light, cam.eye, f.you, cam.distance);
       setGrey(setLines(p, light), this.grey, light, this.weather.lying, cam.scale);
@@ -1023,8 +1024,6 @@ class Land implements Style {
   }
 
   private readonly wind = new Wind();
-  /** Pictures of the land, for what is not made at each. */
-  private turn = 0;
   /** When the land was last drawn, s. */
   private drawn = 0;
   private clear(): void {
