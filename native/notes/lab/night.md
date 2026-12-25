@@ -33,6 +33,8 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - To measure when quiet: the time to get the Landscape ready, 00e271bf against 27f30751 (signs).
 - Landscape: may it show grazing animals that are no mobs? May the Grey Havens have a harbour where the map has no water? (`work/better/list.md` 11 and 21; neither is built.)
 
+- For `main` (0.1.1) too?: keys go to a field in a pane's own window though the main window has them; the search track says how it can be met.
+
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
 - 01:15 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
@@ -66,3 +68,9 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 04:41 Flat and the app's faults done (5b81070a): search in a small window, letters kept after Esc, #map commands. Below ground costs nothing that shows. A reader of code goes through all the lab changed in the app itself and in src: keys, text, memory.
 - 04:43 Third review of the Landscape, the first five: flaps in the grey land by water (land), names from afar (search), green knolls and clefts' ends (art-b), snow on steep roofs (art-a). Handed out.
 - 04:48 Flaps by the water gone (2f93f2b7: 1160 cuts to 0). The moon's comb on the rivers: sky.
+- 04:57 Code review: three ways a word reaches the wrong place (worst: with the map in its own window, a command typed in the main one goes to the search). All to the search track, before all else. Damaged cache file: place. Knolls and clefts mended (1bdb514a).
+- 04:57 The sky behind the text reviewed: never hard to read; the moon (flat near text, dark in clouds), two lightnings, sunrise out of step with the map, a wedge by long lines, a jump every two hours. All to the sky track; two small matters of taste I decided (the moon keeps its face, dimmer; the hours follow the map's light).
+- 04:57 Code review done: beside the keys and the cache file nothing worse; web client unchanged (6595 tests), nothing new written to the account, no graphics objects leaked over style changes.
+- 05:00 Watch: eight tracks and the Landscape's reviewer at work, land is finished; queue down from ten to five; 3.6 GB free; on mains. Merged since 04:30: flaps by water, knolls, clefts, snow on roofs.
+- 05:00 One track saw the battery 'Discharging': the charger is in (15 V 4.5 A, performance profile, 99 %), the status flips under load. Numbers stand.
+- 05:01 Third review of the Landscape done: ten faults, five already mended or merging; the low falls (art-b), Ost-in-Edhil as an elvish ruin, ravines in snow (art-a), birds' size and small life in towns (land) handed out. Its good list: not to be touched.

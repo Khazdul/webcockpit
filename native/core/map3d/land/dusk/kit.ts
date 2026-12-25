@@ -3,7 +3,7 @@
 // normals where they shall be round, and with the shade that lies in every
 // corner worked out for each point. Pure.
 //
-// A corner is CORNER numbers: place, normal, stuff (M), u, v, shade.
+// A corner is CORNER numbers: place, normal, stuff (M; a roof's with what is over it by a chimney), u, v, shade.
 
 export type V = readonly [number, number, number];
 export const CORNER = 10;
@@ -263,7 +263,10 @@ export class Kit {
           if (was === undefined) here.set(w, (ao = shade.at(under ? [p[0], p[1], p[2] + under] : p, n)));
           else ao = was;
         }
-        out.set([p[0], p[1], p[2], n[0], n[1], n[2], t.part, t.uv[c]![0], t.uv[c]![1], ao], k);
+        // (Snow thaws round a chimney: how near it is, 0..0.4, goes with the roof's stuff.)
+        const { smoke } = this;
+        const warm = smoke && t.part === M.ROOF ? 0.4 * Math.max(0, 1 - Math.hypot(p[0] - smoke[0], p[1] - smoke[1]) / 0.24) : 0;
+        out.set([p[0], p[1], p[2], n[0], n[1], n[2], t.part + warm, t.uv[c]![0], t.uv[c]![1], ao], k);
         k += CORNER;
       });
     });

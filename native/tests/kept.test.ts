@@ -11,6 +11,7 @@ import { type World, heightAt, worldSlowly } from '../core/map3d/world';
 const shelfOf = (files: Map<string, Uint8Array>): Shelf => ({
   get: (n) => (files.has(n) ? deserialize(files.get(n)!) : undefined),
   put: (n, v) => void files.set(n, serialize(v)),
+  drop: () => files.clear(),
 });
 
 it('makes a thing once, and again when any of it is gone', () => {
@@ -30,6 +31,15 @@ it('makes a thing once, and again when any of it is gone', () => {
   expect(made).toBe(2);
   expect(get(shelfOf(files))).toEqual(first);
   expect(made).toBe(2);
+  // One that throws as it is read, one that is something else.
+  for (const [name, bad] of [['thing.list', new Uint8Array([1, 2, 3])], ['thing', new Uint8Array(0)], ['thing', serialize({ large: 7 })]] as const) {
+    files.set(name, bad);
+    const before = made;
+    expect(get(shelfOf(files))).toEqual(first);
+    expect(get(shelfOf(files))).toEqual(first);
+    expect(made).toBe(before + 1);
+  }
+  made = 2;
   expect(get(null)).toEqual(first);
   expect(made).toBe(3);
 });
