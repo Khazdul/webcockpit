@@ -16,6 +16,7 @@ import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '..
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
+import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, WAYS_AT, draw as drawAll } from './pen';
 
 /** How much of the land's heights the sheet has, and how high its folds go (rooms). */
@@ -68,7 +69,8 @@ float lamp(vec2 at) {
   return mix(uLamp.w, 1.0, 1.0 / (1.0 + dot(d, d) * 1.7 + dot(d, d) * dot(d, d) * 0.8));
 }
 ${CANDLE_GLSL}
-vec3 warm(vec3 c, float l, float dim) { return c * l * candle(gl_FragCoord.xy, dim) * mix(vec3(0.86, 0.72, 0.62), vec3(1.03, 1.0, 0.93), smoothstep(0.25, 1.0, l)); }
+${WEATHER_GLSL}
+vec3 warm(vec3 c, float l, float dim) { return struck(c) * l * candle(gl_FragCoord.xy, dim) * mix(vec3(0.86, 0.72, 0.62), vec3(1.03, 1.0, 0.93), smoothstep(0.25, 1.0, l)); }
 vec3 warm(vec3 c, float l) { return warm(c, l, 1.0); }
 // The paper itself. u: rooms a CSS px. Its grain is as large whatever the scale.
 vec3 paper(vec2 p, float u) {
@@ -110,6 +112,7 @@ class Parchment implements Style {
     this.look.ring = by(LOOK.ring!);
   }
   private readonly dusk = new Dusk();
+  private readonly weather = new SheetWeather();
   /** What the light makes of the letters. */
   private tone: readonly [number, number, number] = [1, 1, 1];
   top = 1;
@@ -255,7 +258,9 @@ void main() {
   bool room = (t.r & 128u) != 0u;
   float press = 0.62 + 0.75 * n3.a; // how hard the pen is held
   vec4 fld = soft(uField, p + hand * 1.6);
-  vec4 wsh = soft(uWash, p);
+  // (In the rain the washes run.)
+  vec2 damp = uSky.x > 0.0 ? dampAt(p, u, smoothstep(0.55, 0.88, texture(uWash, (p - uGrid.xy) / uGrid.zw).a)) : vec2(0.0);
+  vec4 wsh = soft(uWash, p + (0.4 * uSky.x + damp.x) * vec2(n2.r - 0.5, 0.35 + 0.9 * n2.g));
 
   // Ink that has run: caves. Its edge follows the paper's fibres.
   float cv = fld.g + (n2.a - 0.5) * 0.24 + (n3.a - 0.5) * 0.14;
@@ -279,7 +284,8 @@ void main() {
 
   float ink = 0.0, wall = 0.0, red = 0.0;
   float near = smoothstep(9.0, 20.0, scale), mid = smoothstep(2.6, 7.0, scale);
-  float aa = dot1 * 0.75;
+  // (Where the sheet is damp the pen's lines have run a little.)
+  float aa = dot1 * 0.75 + u * 0.9 * damp.x;
 #define LINE(d, w) (1.0 - smoothstep((w) - aa, (w) + aa, abs(d)))
 
   if (room) {
@@ -345,6 +351,10 @@ void main() {
     red = max(red, (1.0 - smoothstep(2.8, 3.8, scale)) * smoothstep(-0.7, 0.5, (road - 0.4) / gr) * press);
   }
 
+  if (uSky.y > 0.0) {
+    bool in1 = room && ((t.r >> 5) & 3u) != 0u;
+    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, n3.a, near), mix(n1.a, n2.a, 0.35));
+  }
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
   float dry = smoothstep(0.02, 0.3, fld.b);
@@ -354,6 +364,7 @@ void main() {
     float sd = (wet - 0.3) / gw, sd2 = (wet - 0.52) / gw;
     float shore = (1.0 - smoothstep(0.55, 1.35, abs(sd))) * press, inner = (1.0 - smoothstep(0.2, 1.0, abs(sd2))) * 0.45 * mid;
     float in1 = smoothstep(-0.5, 0.5, sd);
+    sheet *= mix(vec3(1.0), vec3(0.78, 0.87, 0.93), uSky.x * (1.0 - in1) * smoothstep(0.03, 0.3, wet + 0.2 * (n2.a - 0.5)));
     sheet = mix(sheet, sheet * vec3(0.5, 0.68, 0.84), in1 * (0.7 + 0.35 * n1.a) * smoothstep(-0.5, 6.0, sd + 2.5));
     dark = mix(dark, dark * vec3(0.55, 0.75, 1.0), in1);
     float wy = q.y * 4.0 + 0.32 * sin(q.x * 7.0) + n2.r;
@@ -365,7 +376,9 @@ void main() {
   // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
   float known = drawn(p + hand, 0.5 * n2.a + 0.5 * n3.a);
   ink *= known; red *= known;
-  sheet = mix(bare, sheet, known);
+  sheet = rained(mix(bare, sheet, known), damp);
+  float far = veil(gl_FragCoord.xy);
+  sheet = veiled(sheet, far);
 
   // The frame around it all.
   vec2 fr = min(q - uPaper.xy, uPaper.zw - q) - 15.0;
@@ -389,6 +402,7 @@ void main() {
   vec2 cut = (1.0 - smoothstep(vec2(0.0), max(vec2(0.1), vec2(u)), abs(away + side * 0.0))) * real;
 
   vec3 k = mix(sheet, dark, cave);
+  ink *= 1.0 - 0.2 * far;
   k = mix(k, black(INK), inked(ink) * (0.9 + 0.06 * uCandle.z) * (1.0 - cave));
   k = mix(k, RED * (1.0 - 0.2 * uCandle.z), inked(red) * 0.88 * (1.0 - cave));
   k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
@@ -401,7 +415,7 @@ void main() {
   // Inside the rock or a house the rest of the sheet goes into the dark, but for the house one is in.
   k *= mix(uAir.y, 1.0, max(cave, room && !below ? here(c) : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
-  o = vec4(warm(k, l, 1.0 - cave), 1.0);
+  o = vec4(warm(k, veiled(l, far * (1.0 - cave)), 1.0 - cave), 1.0);
 }`);
 
     const markIn = /* glsl */ `#version 300 es
@@ -457,10 +471,21 @@ void main() {
   vec3 k = paper(vP.xy + vec2(0.0, vP.z), u) * 1.07;
   k *= 1.0 - 0.27 * t.b * vInk.x;
   k = mix(k, vec3(0.47, 0.12, 0.08), t.a * 0.62 * vInk.x);
-  k = mix(k, black(vec3(0.13, 0.075, 0.05)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x);
+  if (uSky.x > 0.01) k *= 1.0 - 0.06 * uSky.x;
+  if (uSky.y > 0.01) {
+    // White on roofs, and along the upper edge of all that stands.
+    vec2 up = vec2(0.0, -1.0 / ${ROWS}.0);
+    float top = max(t.g - texture(uAtlas, vUv.xy + up * 0.07, 0.5).g, 0.7 * (t.g - texture(uAtlas, vUv.xy + up * 0.16, 1.0).g));
+    float n = texture(uNoise, vP.xy * 0.4 + vUv.xy * 9.0).a;
+    float on = max(smoothstep(0.1, 0.55, t.a), smoothstep(0.25, 0.65, top + 0.5 * (n - 0.5) + 0.34 * vUv.z * vUv.z));
+    k = mix(k, WHITE, 0.92 * uSky.y * on);
+  }
+  float haze = veil(gl_FragCoord.xy);
+  k = veiled(k, haze);
+  k = mix(k, black(vec3(0.13, 0.075, 0.05)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
   k *= vInk.y;
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
-  k = warm(k, lamp(gl_FragCoord.xy));
+  k = warm(k, veiled(lamp(gl_FragCoord.xy), haze));
   // At its foot it is still a part of the sheet.
   a *= max(smoothstep(0.0, 0.1, vUv.z), t.r);
   o = vec4(k * a, a);
@@ -547,7 +572,7 @@ const vec3 DARKINK[5] = vec3[5](vec3(0.93, 0.79, 0.57), vec3(0.98, 0.45, 0.28), 
 void main() {
   vec4 t = texture(uAtlas, vUv.xy, -0.4);
   int i = int(vMore.x + 0.5);
-  vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : vec3(0.83, 0.66, 0.45), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i] * (1.0 - 0.2 * uCandle.z), smoothstep(0.15, 0.75, t.r));
+  vec3 k = mix(vMore.y > 0.5 ? vec3(0.1, 0.07, 0.055) : veiled(vec3(0.83, 0.66, 0.45), veil(gl_FragCoord.xy)), vMore.y > 0.5 ? DARKINK[i] : LIGHTINK[i] * (1.0 - 0.2 * uCandle.z), smoothstep(0.15, 0.75, t.r));
   k = mix(k, vec3(0.045, 0.028, 0.02), t.b * (1.0 - t.r)); // the dark of a way down
   float a = max(t.g * 0.94, t.r) * vUv.z * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
   float l = max(lamp(gl_FragCoord.xy), 0.62);
@@ -780,6 +805,8 @@ void main() {
     const seen = standsAt(you, cam.w, cam.h);
     const dusk = this.dusk.step(light.night, f.dt, light.time);
     const candle = candleOf({ night: dusk.night, cave: light.cave, live: light.live, time: light.time });
+    this.weather.step(light, f.dt, f.still);
+    const { bow } = this.weather;
     this.tone = toneOf(candle.much, light.cave);
     this.inks(light.cave);
     this.outside = light.outside;
@@ -789,11 +816,11 @@ void main() {
     // The lantern stands by the player, more in the middle the further out.
     const ratio = f.w / cam.w;
     const lampAt: [number, number, number, number] = [
-      (seen.x * 0.6 + cam.w * 0.2) * ratio, f.h - (seen.y * 0.6 + cam.h * 0.2) * ratio,
-      Math.max(cam.h, cam.w * 0.62) * 0.72 * ratio, 0.38 + 0.03 * candle.much,
+      (seen.x * 0.6 + cam.w * (0.2 + bow.x)) * ratio, f.h - (seen.y * 0.6 + cam.h * 0.2) * ratio,
+      Math.max(cam.h, cam.w * 0.62) * 0.72 * bow.left * ratio, 0.38 + 0.03 * candle.much,
     ];
-    const common = (p: Program): Program => (setFog(p.use(), f.fog), p).mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
-      .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.1 * light.wet, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
+    const common = (p: Program): Program => (setFog(p.use(), f.fog), this.weather.set(p)).mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).set('uPaper', ...paper).set('uFold', ...this.folds, TASTE.fold, TASTE.relief)
+      .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.07 * light.wet + 0.1 * light.foggy, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise).tex('uHere', 6, here?.tex ?? null).set('uHereAt', ...(here?.at ?? ([0, 0, 0, 0] as const)));
 
     const at: number[] = [];
@@ -858,7 +885,7 @@ void main() {
     f.cloth();
     this.connections.draw(f);
     f.ground();
-    return age < 1.9 || this.turned < 1 ? 0 : dusk.gliding ? 33 : candle.wait;
+    return age < 1.9 || this.turned < 1 ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
     const [one, two] = this.spots;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
-import { Taken } from '../core/map3d/labels';
+import { Taken, closer } from '../core/map3d/labels';
 import { EACH, STUFF, roomsOf } from '../core/map3d/land/layer';
 import { FAINT, faint } from '../core/map3d/land/line';
 import type { Light } from '../core/map3d/light';
@@ -52,6 +52,14 @@ describe('what lies on top', () => {
     expect(t.free(201, 60, 260, 90)).toBe(true);
     expect(t.free(60, 71, 190, 90)).toBe(true);
     expect(t.free(-25, -25, -10, -10)).toBe(false);
+  });
+  it('comes to rest, a dimmed name too', () => {
+    for (const [from, want] of [[0, 0.45], [1, 0.45], [0, 1], [1, 0], [0.45, 0]] as const) {
+      let a: number = from;
+      for (let i = 0; i < 60; i++) a = closer(a, want, 1 / 60);
+      expect(a).toBe(want);
+      expect(closer(a, want, 1 / 60)).toBe(want);
+    }
   });
   it('moves tokens that lie over each other, but never the player\'s, and none far', () => {
     const at = (x: number, y: number, still = false) => ({ p: { x, y, d: 10 }, still });
