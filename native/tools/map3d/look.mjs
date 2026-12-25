@@ -2,7 +2,7 @@
 // (a list of page.ts `Shot`, each with a `name`; `-`: from stdin). Drawn by the graphics card in a hidden Chromium.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -11,6 +11,7 @@ import path from 'node:path';
 const here = import.meta.dirname;
 const root = path.resolve(here, '../../..');
 const [out, list] = process.argv.slice(2);
+spawnSync(path.join(here, '../measure.sh'), ['wait']); // (Somebody measures: the card is theirs.)
 const shots = JSON.parse(fs.readFileSync(list === '-' ? 0 : list, 'utf8'));
 const js = (await build({ entryPoints: [path.join(here, 'page.ts')], bundle: true, format: 'esm', target: 'es2024', write: false, sourcemap: false, define: { 'import.meta.env.DEV': 'false', 'import.meta.env': '{}', 'import.meta.glob': 'Object' }, loader: { '.css': 'empty' } })).outputFiles[0].text;
 const fonts = [['Cinzel', 400, 'Cinzel-Medium-latin'], ['Cinzel', 700, 'Cinzel-Bold-latin'], ['Hack', 400, 'hack-regular'], ['Hack', 700, 'hack-bold'],
