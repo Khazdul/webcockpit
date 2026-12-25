@@ -113,7 +113,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 47;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);

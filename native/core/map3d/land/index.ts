@@ -3,6 +3,7 @@
 // shapes.ts); the sun, the water, the mist and the player's lantern are made
 // at each frame.
 
+import { groundless } from './rift';
 import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
@@ -575,7 +576,7 @@ class Land implements Style {
     const o = this.world;
     if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
     if (inRock(o.inside[w.room]!) && !this.grown.hole(w.room)) return this.dug < 0.5 || (this.open > 0 && this.grown.within(w.room) !== this.open);
-    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room);
+    return groundless(o, w.room) || (this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room));
   };
   setWorld(o: World): void {
     this.clear();

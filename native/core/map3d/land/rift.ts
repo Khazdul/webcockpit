@@ -5,6 +5,7 @@
 import { LOAD_FLAGS } from '../../../../src/map/model';
 import { OUTSIDE, type World } from '../world';
 import { cleftAt } from './crossing';
+import { gapes, perils } from './peril';
 
 /** Of a room: a drop; a cleft under a way from west to east, or from south to north. DROP with one of those: the rock itself is the bridge. */
 export const RIFT = { DROP: 1, ACROSS: 2, ALONG: 4 } as const;
@@ -22,6 +23,8 @@ export function rifts(o: World): Uint8Array {
   }
   return out;
 }
+/** No ground to stand on there, under the sky or in the rock: no stairs are built. */
+export const groundless = (o: World, r: number): boolean => rifts(o)[r]! > 0 || gapes(perils(o)[r]!);
 /** The bit of each channel of the sides' picture (bake.ts) that says it: near one; DROP; ACROSS; ALONG. */
 export const RIFT_BIT = 16;
 export function markRifts(o: World, sides: Uint8Array): void {

@@ -1,3 +1,4 @@
+import { groundless } from '../core/map3d/land/rift';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
@@ -53,7 +54,7 @@ describe('the ways up and down', () => {
   it('stand in the land block by block, all of them', () => {
     let n = 0;
     for (const { data, start } of stairLists(o, () => 0, () => false).values()) expect(start.at(-1)! * 8).toBe(data.length), (n += data.length / 8);
-    expect(n).toBe(s.all.filter((w) => w.what && o.map.z[w.room] === 0).length);
+    expect(n).toBe(s.all.filter((w) => w.what && o.map.z[w.room] === 0 && !groundless(o, w.room)).length);
     for (const shapes of Object.values(stairShapes())) for (const [i, most] of [400, 90, 30].entries()) expect(shapes[i]!.length / 21).toBeLessThanOrEqual(most);
   });
   it('have a mark until the stairs themselves are seen, and always where they are covered', () => {
