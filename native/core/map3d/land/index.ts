@@ -628,7 +628,8 @@ class Land implements Style {
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return this.layer.goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    // (A bird's every beat is not worth a picture where the land has stepped back.)
+    return this.layer.goes ? 0 : Math.min(less < 1 ? Math.max(66, lives) : lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;
