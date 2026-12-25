@@ -46,3 +46,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 02:00 Watch: nine building, power on, /tmp 3.5 GB free, load low. Merged: Parchment's weather (ad0ab9df), the map at rest on other layers. All as planned.
 - 02:07 Measurings had starved the picture runs since 01:52: `measure.sh` shares the time now. Flat's first round seen and good (mazes, names from afar, below ground).
 - 02:32 Built a0b90c83, four maps looked at in the app, six scenes alike, installed as the test build. Merged since: greyed land with its rim (0.1 to 0.3 ms), Board's list and weather, Flat's first round.
+- 02:33 Watch: all nine at work, five wait their turn to measure (the pause between two is shorter now).
