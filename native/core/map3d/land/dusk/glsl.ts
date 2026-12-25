@@ -352,7 +352,7 @@ void main() {
     if (k == ${M.FLAME}) col = mix(vec3(1.35, 0.27, 0.03), vec3(2.9, 1.55, 0.34), smoothstep(0.35, 0.95, abs(dot(flat_, v)) + (big.b - 0.5) * 0.3) * mix(1.0, 0.55, smoothstep(0.045, 0.125, vAo.y)));
     if (k == ${M.FALL}) {
       // The river's own water, clear over the lip; then it breaks into threads that run down (vUv: along it and down it from the lip),
-      // thick in one place and thin in another, and never for long the same.
+      // thick in one place and thin in another, and never for long the same. (Far down between them the air is full of it.)
       float t = uNow.w, down = vUv.y, u = vUv.x + vSeed.x;
       float thick = tiled(vec2(u * 0.83 + t * 0.011, t * 0.017)).b;
       float s = tiled(vec2(u * 2.3, down * 0.8 - t * 0.17)).b;
@@ -364,7 +364,7 @@ void main() {
       vec4 river = textureLod(uPaint, at, 1.0);
       vec3 deep = mix(vec3(0.022, 0.050, 0.074), river.rgb * river.rgb, smoothstep(0.7, 0.95, river.a)) * mix(vec3(1.0), vec3(0.62, 0.74, 0.86), smoothstep(0.15, 0.85, texture(uFar, at).g)) * (1.0 + 0.35 * broken);
       col = mix(deep * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn)), mix(uMist.rgb * 1.1, uSkyCol * 0.95, 0.8), fres);
-      col = mix(col, ((uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 + lantern(vP, n) * 0.35 + WARM * up * 0.6) * (0.50 + 0.95 * s), white * 0.88);
+      col = mix(col, ((uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 + lantern(vP, n) * 0.35 + WARM * up * 0.6) * (0.50 + 0.95 * s), max(white * 0.88, 0.46 * smoothstep(0.12, 0.30, down)));
       col += flashed(vec3(0.16, 0.19, 0.24), wn, vP);
     }
     if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
