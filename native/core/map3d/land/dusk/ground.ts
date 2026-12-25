@@ -191,13 +191,14 @@ void main() {
       hole = max(hole, 0.99 * smoothstep(0.36, 0.18, r));
     }
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
-    // Of the land's own colour; where that is green a little moss has crept over it.
+    // Of the land's own rock (rock.ts); where that is green a little moss has crept over it.
     vec3 round_ = textureLod(uPaint, uv, 4.0).rgb;
     float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
     vec3 land = round_ * round_;
     float verdant = smoothstep(0.0, 0.22, (land.g - max(land.r, land.b)) / (land.g + 1e-3));
-    r = r * 0.66 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
+    vec3 stone_ = ROCK[min(k.g >> 3, ROCK.length() - 1)];
+    r = r * 0.66 * mix(vec3(1.0), stone_ / dot(stone_, vec3(0.3, 0.59, 0.11)), 0.7) * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.2);
     r *= 0.72 + 0.56 * smoothstep(0.30, 0.70, d3.b * 0.5 + d2.a * 0.5); // (its lumps and cracks)
     r = mix(r, turf, 0.42 * verdant * smoothstep(0.50, 0.66, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
     vec4 crag = mix(d3, d2, 0.4);
