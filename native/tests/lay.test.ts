@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import { whole } from '../core/map3d/slow';
 import { EACH, Grown } from '../core/map3d/land/grow';
-import { LAY, layOf } from '../core/map3d/land/lay';
+import { LAY, layOf, tilled } from '../core/map3d/land/lay';
 import { SIDE, type World, worldOf } from '../core/map3d/world';
 
 let o: World;
@@ -44,5 +44,18 @@ it('grows reeds at the rim of a marsh room, never in its middle nor in a way', (
     }
   }
   expect(marsh / (data.length / EACH)).toBeGreaterThan(0.6);
-  console.log('reeds', data.length / EACH, 'in marsh', marsh);
+});
+it('tills what the map says is tilled, and leaves the rest of its fields as grass', () => {
+  for (const [name, crop] of [['Vineyard', LAY.VINES], ['Field of Wheat', LAY.WHEAT], ['Field of Pipe-weed', LAY.ROWS], ['A Ploughed Field', LAY.PLOUGHED], ['An Apple Orchard', LAY.ORCHARD]] as const) {
+    const c = rooms(name);
+    expect(c.length, name).toBeGreaterThan(0);
+    expect(c.every((q) => tilled(lay[q]!) === crop), name).toBe(true);
+  }
+  for (const name of ['Abandoned Farm', 'Overgrown Fields', 'The High Hay', 'Destroyed Orchard', 'Pasture by an Orchard']) expect(rooms(name).some((q) => tilled(lay[q]!)), name).toBe(false);
+  const all = [...lay].filter((v) => tilled(v)).length;
+  expect(all).toBeGreaterThan(150);
+  expect(all).toBeLessThan(700);
+});
+it('gives a field that hangs together its rows one way', () => {
+  for (let c = 0; c < lay.length - 1; c++) if (tilled(lay[c]!) && tilled(lay[c]!) === tilled(lay[c + 1]!) && tilled(lay[c]!) === LAY.VINES) expect(lay[c]).toBe(lay[c + 1]);
 });

@@ -10,7 +10,7 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
-import { LAY, REEDS, layOf } from './lay';
+import { LAY, REEDS, ROWS, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
@@ -362,6 +362,7 @@ export class Grown {
     const far = o.dist[c]!;
     if (r < 0 && far > 17) return;
     this.reeds(c, r, x, y);
+    if (r >= 0 && tilled(this.lay[c]!)) return this.crops(r, x, y, this.lay[c]!);
     // Elves live among trees: birches and beeches stand round what they have built.
     const grove = r < 0 && far < 3 && t === T.FIELD && /^(elves|galadhrim)$/.test(folkOf(o.atlas, o.atlas.near[c]!));
     let trees = 0;
@@ -447,6 +448,22 @@ export class Grown {
     }
   }
 
+  /** Vines on their rows, fruit trees in lines. (Corn, furrows and cabbages are painted: dusk/paint.ts.) */
+  private crops(r: number, x: number, y: number, lay: number): void {
+    const [vines, orchard] = [tilled(lay) === LAY.VINES, tilled(lay) === LAY.ORCHARD];
+    if (!vines && !orchard) return;
+    const n = vines ? 5 : 2;
+    for (let i = 0; i < ROWS; i++) for (let k = 0; k < n; k++) {
+      if (orchard && i === 1) continue;
+      const [a, b] = [(i + 0.5) / ROWS, (k + 0.5) / n];
+      const [u, v] = lay & LAY.ALONG ? [a, b] : [b, a];
+      if (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.19 || !this.open(r, u, v, vines ? 0.02 : 0.06) || !this.dry(x + u, y + v)) continue;
+      const q = chance(x, y, 230 + i * 8 + k) * 0.99;
+      const s = vines ? 0.075 + 0.015 * q : 0.25 + 0.05 * q;
+      if (vines) this.add('bush', x + u, y + v, q * 6.28, s * 1.25, s * 1.25, s * 1.7, TONE.bush + 0.35 * q);
+      else this.add('oak', x + u, y + v, q * 6.28, s * 1.05, s * 1.05, s, (q > 0.8 ? TONE.beech : TONE.oak) + 0.5 * q);
+    }
+  }
   /** Reeds in a marsh, thick at its rim, and some along a still shore that is told to have them. */
   private reeds(c: number, r: number, x: number, y: number): void {
     const { o } = this;
