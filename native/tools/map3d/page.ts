@@ -202,6 +202,8 @@ interface Shot {
   hours?: [number, number];
   /** As on the battery. */
   battery?: boolean;
+  /** `bench` with the wind on. */
+  sways?: boolean;
   /** Which of LEVEL_NAMES (core/map3d/levels.ts); 2, High, when nothing is said. */
   fine?: number;
 }
@@ -501,6 +503,7 @@ Object.assign(window, {
     const at: number[] = [];
     // (What was asked for above is done first.)
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (o.sways) r.still = false; // (Then the wind blows, and the shadows are drawn anew with every picture.)
     for (let i = 0; i < (o.bench ?? 0); i++) {
       const a = performance.now();
       r.render({ ...view, x: view.x + i * 0.02, ...(o.benchZoom ? { zoom: view.zoom * (1 + 0.004 * i) } : {}) });
@@ -508,6 +511,7 @@ Object.assign(window, {
       ms.push(performance.now() - a);
       at.push(performance.timeOrigin + performance.now());
     }
+    if (o.sways) r.still = true;
     const each = ms.map((v, i) => [Math.round(at[i]!), +v.toFixed(1)]);
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);

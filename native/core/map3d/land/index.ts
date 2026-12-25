@@ -836,9 +836,9 @@ class Land implements Style {
 
     const { level } = this;
     const leafy = cam.scale > level.leafy;
-    // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
+    // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark, as far as there are leaves enough to hide it.
     const leaves = (cam.scale - level.leafy) / (level.leaves - level.leafy);
-    const thins = Math.min(1, Math.max(0, (leaves - 0.2) / 0.8)) * level.cards;
+    const thins = Math.min(1, Math.max(0, (leaves - 0.2) / 0.8)) * Math.max(0, 2.5 * level.cards - 1.5);
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
