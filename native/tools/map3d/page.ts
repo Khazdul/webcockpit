@@ -75,6 +75,8 @@ interface Film {
   px?: [number, number];
   /** Turned so far (radians) from its start to its end, evenly. */
   turn?: number;
+  /** The parchment is unrolled at its start. */
+  unroll?: boolean;
 }
 let last: { view: { x: number; y: number; zoom: number; layer: number }; scene: Scene } | null = null;
 let reel: { rooms: number[]; from: number } | null = null;
@@ -85,6 +87,7 @@ function frame(f: Film, i: number): string {
   const t = i / (f.fps ?? 30);
   tick = reel.from + (f.from ?? 60) * 1000 + t * 1000;
   r.still = false;
+  if (f.unroll && i === 0) (r as unknown as { on: { style: { began?: number } } }).on.style.began = tick / 1000;
   if (f.sky) {
     const k = Math.max(0, f.sky.findLastIndex(([at]) => at <= t));
     const [a, b] = [f.sky[k]!, f.sky[k + 1] ?? f.sky[k]!];
