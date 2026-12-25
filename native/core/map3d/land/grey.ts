@@ -89,7 +89,7 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
     float d = length(v) - R;
     return corner && min(v.x, v.y) > 0.0 && d > 0.0 ? vec4(d, normalize(v), 1.0) : vec4(0.0);
   }
-  ivec4 is4 = ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5); // (over 15: rift.ts)
+  ivec4 is4 = ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5) & 15; // (over it: rift.ts)
   vec4 s = vec4(is4 & 3);
   bool shore = (is4[at] & ${CORNER_WET}) != 0;
   corner = corner || shore;
