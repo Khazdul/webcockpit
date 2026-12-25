@@ -32,7 +32,13 @@ export interface Fact {
   /** '': the sign says it all. */
   text: string;
 }
-export interface RoomInfo {
+/** The way there from where the player stands. */
+export interface WayThere {
+  steps: number | null;
+  dirs: string | null;
+  deadly: boolean;
+}
+export interface RoomInfo extends WayThere {
   room: number;
   name: string;
   area: string;
@@ -44,15 +50,12 @@ export interface RoomInfo {
   lay: readonly string[];
   exits: string;
   facts: readonly Fact[];
-  steps: number | null;
-  dirs: string | null;
-  deadly: boolean;
 }
 export type FromBox =
   /** `moving`: the map is on its way, or the room is not in the picture. */
   | { t: 'box'; n: number; info: RoomInfo | null; rect: Rect; moving: boolean; /** The player's own room, when it is another and in the picture. */ you?: Rect }
   /** Its room is here now; null: no longer in the picture. */
-  | { t: 'boxAt'; rect: Rect | null };
+  | { t: 'boxAt'; rect: Rect | null; you?: Rect; /** The player has come to another room. */ way?: WayThere };
 
 const lines = (text: string): string[] => text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
 

@@ -115,6 +115,21 @@ it('opens at once, goes with its room, and closes when that is out of the pictur
   expect(q.guest()).toBeNull();
   vi.useRealTimers();
 });
+it('knows when the player walks on: the way is another, and it goes from over their token', () => {
+  const q = setup();
+  q.box.ask({ x: 10, y: 10 });
+  q.come();
+  const at = { ...q.guest()!.rect };
+  const rect = { x: 240, y: 140, w: 40, h: 40 };
+  const you = { x: at.x - 900 + 60, y: 150, w: 40, h: 40 };
+  q.box.take({ t: 'boxAt', rect, you, way: { steps: 3, dirs: '2n e', deadly: false } });
+  const to = q.guest()!.rect;
+  expect(to.x + to.w <= you.x + 900 || to.x >= you.x + 940 || to.y + to.h <= you.y + 300 || to.y >= you.y + 340).toBe(true);
+  expect((q.box as unknown as { info: { steps: number } }).info.steps).toBe(3);
+  // (And stays there while nothing is under it.)
+  q.box.take({ t: 'boxAt', rect, you });
+  expect(q.guest()!.rect).toEqual(to);
+});
 it('an answer to an older press does nothing, and a press beside every room closes it', () => {
   const q = setup();
   q.box.ask({ x: 1, y: 1 });

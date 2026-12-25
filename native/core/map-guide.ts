@@ -9,7 +9,7 @@
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
 import { Company, type FromCompany, type Outside, type ToCompany } from './map-company';
-import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, roomInfo } from './map-box';
+import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from './map-box';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
 import { type OwnNote, findRoom, pinOf, roomKey } from './own-notes';
@@ -276,7 +276,7 @@ export class MapGuide {
   // -------------------------------------------------------- the box of a room
 
   /** Whose box is open; on which floor the view was then; where the room was told to be last. */
-  private boxed: { room: number; layer: number; at: string; near: boolean } | null = null;
+  private boxed: { room: number; layer: number; at: string; near: boolean; from: number | null } | null = null;
   /** The view has given way to it. */
   private gave = false;
   /** It is on its way there. */
@@ -292,11 +292,22 @@ export class MapGuide {
     const { room } = under;
     // (Of a room that was found, seen from so far that a room is a dot: nearer.)
     const near = at !== 'here' && 'room' in at && view.zoom < SPOT_ZOOM;
-    this.boxed = { room, layer: view.layer, at: '', near };
+    this.boxed = { room, layer: view.layer, at: '', near, from: tracker.current.room };
     this.lights(room);
+    this.post({ t: 'box', n, info: this.info(under), ...this.youBeside(room), rect: this.rectOf(room), moving: near || !this.inPicture(this.rectOf(room)) || ((at === 'here' || 'room' in at) && (this.onItsWay || map.z[room] !== view.layer)) });
+  }
+  /** Where the player's token is, when it is in the picture and not in the box's own room. */
+  private youBeside(room: number): { you?: Rect } {
+    const { map, tracker, view } = this.core;
     const here = tracker.current.room;
-    const you = here !== null && here !== room && map.z[here] === view.layer ? this.rectOf(here) : null;
-    this.post({ t: 'box', n, info: this.info(under), ...(you && this.inPicture(you) ? { you } : {}), rect: this.rectOf(room), moving: near || !this.inPicture(this.rectOf(room)) || ((at === 'here' || 'room' in at) && (this.onItsWay || map.z[room] !== view.layer)) });
+    if (here === null || here === room || !(here >= 0 && here < map!.roomCount) || map!.z[here] !== view.layer) return {};
+    const you = this.rectOf(here);
+    return this.inPicture(you) ? { you } : {};
+  }
+  private wayThere(room: number): WayThere {
+    const here = this.core.tracker.current.room;
+    const way = here === null || this.hides(room) ? null : wayTo(this.core.map!, here, room);
+    return { steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly };
   }
   /** (The camera of the map in 3D comes a little after.) */
   private get onItsWay(): boolean {
@@ -305,14 +316,12 @@ export class MapGuide {
   private info(under: Under): RoomInfo {
     const { map, tracker } = this.core;
     const { room } = under;
-    const here = tracker.current.room;
     let server = 0;
     for (const [id, r] of tracker.learned) if (r === room) server = id;
     const key = roomKey(map!, room, server);
     // (A room nobody has seen says nothing: core/fog.)
     if (this.hides(room)) return { room, name: 'Not seen yet', area: '', key, hidden: true, desc: '', lay: [], exits: '', facts: [], steps: null, dirs: null, deadly: false };
-    const way = here === null ? null : wayTo(map!, here, room);
-    return { room, key, hidden: false, ...roomInfo(map!, room, under), steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly };
+    return { room, key, hidden: false, ...roomInfo(map!, room, under), ...this.wayThere(room) };
   }
   /** A room's square in the picture, CSS px. */
   private rectOf(room: number): Rect {
@@ -359,9 +368,12 @@ export class MapGuide {
       return this.post({ t: 'boxAt', rect: null });
     }
     const at = [r.x, r.y, r.w, r.h].map((v) => Math.round(v * 2) / 2);
-    if (at.join() === b.at) return;
+    const here = this.core.tracker.current.room;
+    const walked = here !== b.from;
+    if (at.join() === b.at && !walked) return;
     b.at = at.join();
-    this.post({ t: 'boxAt', rect: { x: at[0]!, y: at[1]!, w: at[2]!, h: at[3]! } });
+    b.from = here;
+    this.post({ t: 'boxAt', rect: { x: at[0]!, y: at[1]!, w: at[2]!, h: at[3]! }, ...this.youBeside(b.room), ...(walked ? { way: this.wayThere(b.room) } : {}) });
   }
 
   /** Whom the view follows instead of the player, and who is outside the picture. */

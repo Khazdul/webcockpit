@@ -29,6 +29,10 @@ const USUAL = 10.235;
 /** px at that size: how wide it is, how high at the most (then its text rolls), how far from its room, and from the window's edge. */
 const WIDE = 372;
 const MOST = 480;
+/** Over or under its room it may be so low. */
+const LOWEST = 210;
+/** What it does not show of itself matters so much (the map it covers is 1). */
+const HIDDEN = 0.5;
 const GAP = 14;
 const EDGE = 6;
 /** How much of a small map it may take, when there is no place beside the room. */
@@ -78,20 +82,22 @@ export type Side = 'right' | 'left' | 'below' | 'above';
 const SIDES: readonly Side[] = ['right', 'left', 'below', 'above'];
 const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`; `up`: how far its top is over the room's middle) while there is room, else where it covers what matters least (`cost`); null: nowhere. */
-export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: { side: Side | null; up: number } | null, cost: (at: Rect) => number = () => 0): { side: Side; x: number; y: number; up: number } | null {
-  if (w > free.w || h > free.h) return null;
+/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`; `up`: how far its top is over the room's middle) while there is room, else where it covers what matters least (`cost`); null: nowhere. Over or under the room it may be lower than `h`, but not than `low`: its text rolls. */
+export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: { side: Side | null; up: number } | null, cost: (at: Rect) => number = () => 0, low = h): { side: Side; x: number; y: number; h: number; up: number } | null {
+  if (w > free.w) return null;
   const [right, foot] = [free.x + free.w - w, free.y + free.h - h];
+  const under = Math.min(h, free.y + free.h - (room.y + room.h + gap));
+  const over = Math.min(h, room.y - gap - free.y);
   const across = within(room.x + room.w / 2 - w / 2, free.x, right);
   // (Beside it, it keeps its height when it grows by a row: a button stays under the pointer.)
   const up = keep?.side ? keep.up : 0.3 * h;
   const down = within(room.y + room.h / 2 - up, free.y, foot);
-  const at = { right: [room.x + room.w + gap, down], left: [room.x - gap - w, down], below: [across, room.y + room.h + gap], above: [across, room.y - gap - h] } as const;
+  const at = { right: [room.x + room.w + gap, down, h], left: [room.x - gap - w, down, h], below: [across, room.y + room.h + gap, under], above: [across, room.y - gap - over, over] } as const;
   const fits = SIDES.flatMap((side) => {
-    const [x, y] = at[side];
-    return x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y <= foot + 0.5 ? [{ side, x, y, up }] : [];
+    const [x, y, high] = at[side];
+    return high >= Math.min(low, h) && x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y + high <= free.y + free.h + 0.5 ? [{ side, x, y, h: high, up }] : [];
   });
-  return fits.find((p) => p.side === keep?.side) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h }) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
+  return fits.find((p) => p.side === keep?.side) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h: p.h }) + (HIDDEN * (h - p.h) * w) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
 }
 
 /** So much of `b` lies under `a`, px². */
@@ -105,7 +111,7 @@ export class MapBox {
   private info: RoomInfo | null = null;
   /** Its room in the map's picture; null: the map is on its way there. */
   private rect: Rect | null = null;
-  /** Where the player stood when it came. */
+  /** Where the player's token is, when it is in the picture and not in this room. */
   private you: Rect | null = null;
   private n = 0;
   /** Asked for: what is done with the room instead of showing it, and whether its note is written at once. */
@@ -162,6 +168,8 @@ export class MapBox {
       if (!this.open) return;
       if (!m.rect) return this.close(true, false);
       this.rect = m.rect;
+      this.you = m.you ?? null;
+      if (m.way) this.info = { ...this.info!, ...m.way };
       return this.update();
     }
     if (m.n !== this.n || !this.asks) return;
@@ -293,6 +301,10 @@ export class MapBox {
     this.scroll = within(this.scroll, 0, this.laid.l.all - this.laid.l.view.h);
     return this.laid.l;
   }
+  /** The player has walked in under it: then it may change sides. */
+  private under(you: Rect): boolean {
+    return !!this.at?.side && !!this.laid && covers({ ...this.at, w: this.laid.l.w, h: this.laid.l.h }, you) > 0.25 * you.w * you.h;
+  }
   /** Lays it out where it is to be now. */
   private place(g: Ground): void {
     const { map } = g;
@@ -303,8 +315,12 @@ export class MapBox {
       const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), Math.min(MOST * k, 0.9 * free.h), k);
       // (What the player has to see in a fight first of all: their hits and their own token.)
       const you = this.you && shift(this.you, map.x, map.y);
-      const to = beside(room, l.w, l.h, free, GAP * k, this.at, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0));
-      if (to) return void (this.at = to);
+      const to = beside(room, l.w, l.h, free, GAP * k, you && this.under(you) ? null : this.at, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0), LOWEST * k);
+      if (to) {
+        const { side, x, up } = to;
+        const h = to.h < l.h ? this.lay(l.w, to.h, k).h : l.h;
+        return void (this.at = { side, x, y: side === 'above' ? to.y + to.h - h : to.y, up });
+      }
     }
     // Along the lower edge of the map, which gives way so that the room is seen over it.
     const z = Math.min(k, Math.max(0.78, map.h / 420));
