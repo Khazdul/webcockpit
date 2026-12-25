@@ -18,12 +18,16 @@ All of it is made in code; nothing is taken from anybody's pictures or models. L
 | `trees.ts` | Trees with leaves and needles, from 70 px a room; a grove round what elves have built (`grow.ts`) | yes |
 | `ground.ts`, `paint.ts` | The ground: cobbles and flags with grass at their edges, mud, grass, earth, wet shores, the kerb of a barrow, a cave's mouth | needs `matter` and `touch` |
 | `matter.ts` | 14 materials, 512 x 512 each, painted on the card once | yes |
-| `touch.ts` | A sheet over the whole map, 6 dots a room: shade round what stands, the windows' light, paving | yes |
+| `touch.ts` | A sheet over the whole map, 6 dots a room: shade round what stands, the windows' light, paving; a second one for the light of two of the four hours (21 MB) | yes |
 | `glsl.ts` | The houses' shader; `film` (the tone) and `aired` (the haze), which the ground, trees and mist share; the glow round lamps | `film`/`aired` alone: two lines in each shader |
 
 Rules kept: a room's middle and its ways out are free (tested); hidden doors stay violet; a house one is in opens, and so does a hobbits' hill; nothing is baked while the view moves; a still picture asks for no frames.
 
 **Dusk**: `lastLight` (glsl.ts) lifts the ground and the trees between the lamps, most when it is half dark, not at all by day or in full night.
+**Lit windows on the ground**: a house keeps one of four hours (`HOURS` in touch.ts; the first is up all night, with street lamps and hearths), and each hour's light has a channel of its own (`uTouch` g and b, `uHoused` r and g), so that the card may read between the dots.
+There used to be one channel of light and one with the house's number. Read between two dots, the number went through other houses' numbers, some of which had gone to bed: thin dark lines along the light, late at night only (`late` in `sky`; without it `look.mjs` did not show them).
+Check: `node native/tools/map3d/streaks.mjs <folder>` draws four places early and late and looks for thin lines in the one over the other (0.2 to 1.2 a thousand now; 6 and more then).
+Rule: a sheet that is read between its dots holds amounts, never numbers of things.
 **Gates**: a door out of doors is a gate in a short fence, a hedge, a wall or the rock, by its name on the map (`CALLED` in place.ts) or by the people there; a round door is only in a hole's own front.
 **Hidden doors**: a skin + `HIDES` (glsl.ts) makes a house's own door violet; one in another wall is a low leaf against it (`yard:doorSecret`, `place.ts` `secrets`). Hidden stairs: a violet runner on the steps, a violet tinge in a ladder or a kerb.
 **Stairs** (`../stairs.ts`) are of the houses' stuffs (`DUSK_GLSL`), pale among the Elves (`made` + 8), shaded and lit by `touch.ts` like the rest.
