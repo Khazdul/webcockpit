@@ -2,10 +2,11 @@
 // folds from within, and in about half of them a bolt that feels its way down
 // and then strikes. All that is lit by it reads `SkyState.flash`: clouds,
 // rain, mist, the iron. Never a white window. While a storm lasts it also
-// flickers far off, low and soundless.
+// flickers far off, low and soundless, at the times of lightning.ts, as the map does.
 
 import { type Draw, FAST, type Pass } from '../pass';
 import { Program, Quads, full } from '../gl';
+import { boltAfter } from '../../lightning';
 import type { SkyState } from '../state';
 import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
 
@@ -71,15 +72,15 @@ export class Storm implements Pass {
   private readonly quads = new Quads([4, 3], 512);
   private flash: Flash | null = null;
   private drawnTo = -1;
-  /** The last one the game had, s; and when it flickers far off next. */
-  private last = -1e9;
-  private far = 0;
+  /** Until when (the clock's ms) the storm's flashes have been seen to. */
+  private gone = 0;
   private bolts = 0;
 
   event(s: SkyState, name: string): void {
     if (name !== 'strike' || !s.cats.lightning || !s.mix.outdoors || s.roof === 1) return;
-    this.last = s.T;
-    this.far = s.T + 3 + 6 * s.random();
+    this.strike(s);
+  }
+  private strike(s: SkyState): void {
     // (Every second one at least is a bolt.)
     const bolt = s.random() < 0.55 || this.bolts > 0;
     this.bolts = bolt ? 0 : this.bolts + 1;
@@ -140,10 +141,14 @@ export class Storm implements Pass {
   }
 
   step(s: SkyState): void {
-    const lasts = s.mix.rain + s.mix.snow > 0.4 && s.T - this.last < 75 && s.cats.lightning;
-    if (!this.flash && lasts && s.T > this.far) {
-      this.far = s.T + 4 + 11 * s.random();
-      this.begin(s, false, 0.3 + 0.16 * s.random());
+    if (s.told > 0 && s.mix.rain + s.mix.snow > 0.4 && s.cats.lightning) {
+      const now = s.date();
+      const next = boltAfter(s.told, Math.max(this.gone, s.told));
+      if (next && next.at <= now) {
+        this.gone = next.at;
+        // (One that came while nothing was drawn has gone by.)
+        if (now - next.at < 400 && !this.flash) next.k < 1 ? this.begin(s, false, next.k) : this.strike(s);
+      }
     }
     const f = this.flash;
     s.flash.k = 0;

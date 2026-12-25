@@ -35,6 +35,8 @@ function; watch that nothing costs the computer too much; keep only what truly n
 
 - For `main` (0.1.1), a small mend and a release?: with Comm in a window of its own and the cursor in its reply field, going to the main window without a click sends what is typed as a tell (read in the code, not run). A click in the main window avoids it.
 
+- Tell: a pool of water now lies round three ships and ferries where the map has none (Grey Ship 28836, the Anduin ferry 22926, Avallone 18310): goes with the question of Grey Havens' harbour. Private houses changed shape once (now by their place, and stay).
+
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
 - 01:15 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
@@ -77,3 +79,5 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 05:21 Keys mended (277d53c0) and read again by the one who found the faults, with one unexplained failure to chase. The kept land mended (f42fb658): the Landscape stands after about 1 s at later starts (a hint, not alone on the machine).
 - 05:31 Watch: ten at work. Load was 69 from a stress test of the keys: told to take a turn of measure.sh. /tmp back to 4.2 GB free (my old audit folder moved to disk). Merged since 05:00: keys, cache folder, elves' ruins and about 110 houses to their right folk, snow in chasms, grid lines at dusk, falls.
 - 05:39 The unexplained failure of the keys found and made at will: a map slower than 1.5 s left the search open with the keys in it. Mend decided: it closes, says so, and the kept keys lie unsent in the input line. Parchment finished (9.9 to 11.2 ms full screen, slowest 15.7). Ships, ferries and hives drawn as such. Small life in Bree and Hobbiton on film (land/64-67).
+- 05:40 Ships, ferries, hives, keeps merged (5fec05a3, 545 tests). art-a has no more to do.
+- 05:43 Built 15eee0e3: all four maps right in the app after 9 s with load 15 (before: the Landscape was not). art-b, place, art-a, parchment finished. The last round begins an hour early: one reviewer on Board, Parchment, Flat, one who plays with the Landscape; lists by 06:45.
