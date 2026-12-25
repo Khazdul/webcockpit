@@ -274,7 +274,7 @@ export const HANDS: Partial<Record<Drawn, (p: Pen, i: number, r: () => number) =
     p.line([at(0.46, 0.12), at(0.45, 0.3), at(0.53, 0.46)], 0.01, { ends: 0.3 });
     if (i < 2) p.fill(arc(at(0.5, 0)[0], 0.27, 0.022, 0.04, 0, 2 * PI, 10), INK, 0.9);
     // Clumps of leaves at the ends of the boughs.
-    const clumps = [[0.17, 0.66, 0.15], [0.82, 0.75, 0.16], [0.47, 0.84, 0.19], [0.66, 0.62, 0.11]] as const;
+    const clumps = [[0.2, 0.66, 0.18], [0.79, 0.74, 0.19], [0.48, 0.81, 0.23], [0.67, 0.6, 0.13]] as const;
     for (const [x, y, w] of clumps.slice(0, i === 2 ? 2 : 4)) {
       const c: P[] = [];
       for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) {

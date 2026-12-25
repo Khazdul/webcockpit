@@ -3,6 +3,7 @@
 // out where nobody has been, and never over a road, a river or a town. Pure.
 
 import { CAVE, T, type World, inRock, isWet } from '../world';
+import { landAt } from '../atlas';
 import { stairsOf } from '../stairs';
 import { type Drawn, DRAWN, chance } from './pen';
 import { hillOf, houseOf, treeOf } from './hands';
@@ -200,11 +201,12 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
       const deep = [0, 1, 2, 3].filter(beside).length;
       const signs = kindsOf(o.map, room).length > 0 || ways.at(room, 0) || ways.at(room, 1);
       const what = woods(x, y);
+      const old = ['old', 'dark'].includes(landAt(o.atlas, (y - o.y0) * o.w + x - o.x0).woods);
       const row = r() * 0.5;
       // (From the back to the front, a row before the next in the gaps between.)
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
         const [q, big, a, b] = [r(), r(), r(), r()];
-        if (q > (deep > 3 ? 0.68 : deep > 2 ? 0.56 : 0.44)) continue;
+        if (q > (deep > 3 ? 0.68 : deep > 2 ? 0.56 : 0.44) + (old && deep > 1 ? 0.14 : 0)) continue;
         let u = ((i + 0.5 * j + row) * 0.5 + 0.5 * a) % 1;
         const v = 0.96 - (j + 0.92 * b) * 0.48;
         // Mostly middling, now and then a great one or a young one.
@@ -273,4 +275,25 @@ export function* empties(o: World, edge: number): Generator<void, { x: number; y
     out.push(best);
   }
   return out;
+}
+
+/** Where there is room for something wide (`tall`: its height for its width), clear of the drawings round the rooms and of what lies there: its middle and half its width. */
+export function* wideEmpty(o: World, edge: number, tall: number, taken: readonly { x: number; y: number; w: number; h: number }[]): Generator<void, { x: number; y: number; w: number } | null> {
+  const CLEAR = 17;
+  for (const w of [56, 50, 45, 40, 36, 32, 28, 24]) {
+    const h = w * tall;
+    let best = { x: 0, y: 0, w, free: 0 };
+    for (let j = Math.ceil(edge + h); j < o.h - edge - h; j += 4) {
+      if (j % 24 === 0) yield;
+      for (let i = Math.ceil(edge + w); i < o.w - edge - w; i += 4) {
+        const [x, y] = [o.x0 + i, o.y0 + j];
+        if (taken.some((q) => Math.abs(q.x - x) < q.w + w + 3 && Math.abs(q.y - y) < q.h + h + 3)) continue;
+        let free = 1e9;
+        for (let v = -1; v <= 1 && free > CLEAR; v++) for (let u = -2; u <= 2; u++) free = Math.min(free, o.dist[Math.round(j + v * h) * o.w + Math.round(i + (u * w) / 2)]!);
+        if (free > Math.max(CLEAR, best.free)) best = { x, y, w, free };
+      }
+    }
+    if (best.free) return best;
+  }
+  return null;
 }

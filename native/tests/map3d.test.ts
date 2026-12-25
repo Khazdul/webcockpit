@@ -10,7 +10,7 @@ import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
-import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
+import { MARK, empties, wideEmpty, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { AWAY, Dusk, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
 import { COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT } from '../core/map3d/parchment/pen';
 import { SIGN, kindsOf, signsOf } from '../core/map3d/parchment/signs';
@@ -319,8 +319,13 @@ describe('the parchment', () => {
       for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE && !o.earth[r]) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
     }
   });
-  it('has room for a rose and a title where nothing is mapped', () => {
-    for (const e of run(empties(o, 22))) expect(e.r).toBeGreaterThan(20);
+  it('has room for a rose, a title and a legend where nothing is mapped', () => {
+    const all = run(empties(o, 22));
+    expect(all).toHaveLength(2);
+    const at = run(wideEmpty(o, 24, 0.57, all.map((e) => ({ ...e, w: e.r, h: e.r }))))!;
+    expect(at.w).toBeGreaterThan(24);
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0) expect(Math.abs(map.x[r]! - at.x) < at.w && Math.abs(map.y[r]! - at.y) < at.w * 0.57).toBe(false);
+    for (const e of all) expect(e.r).toBeGreaterThan(20);
   });
 });
 
