@@ -1,0 +1,35 @@
+# The night of 25 December 2026: the plan
+
+The owner sleeps; the work goes on until about 09:00, not ready before. Their words: more independent reviews of the Landscape, now also of what could look better (trees
+that do not look alive, or that all sway in step); the same for Board, Parchment and Flat, which keep their character but may look better or lack something that plainly adds
+function; watch that nothing costs the computer too much; keep only what truly needs the owner for them; spread the work so that the pace is even and high.
+
+## Shifts
+1. (from 01:15) The 45 faults of the first review mended; signs; greyed land. Beside it: what could look better on the Landscape; Board reviewed.
+2. (about 03:00) What could look better is built; Parchment and Flat reviewed; Board's list built.
+3. (about 05:00) Parchment's and Flat's lists built; a second independent round over the Landscape, with other eyes, under ground and above it.
+4. (about 07:00) Speed of everything, memory, a last round over all four, mends. Nothing new is begun after 08:00.
+5. (about 08:30) One build, checked in the app, installed; pictures; the summary and the few questions.
+
+## Rules
+- Nothing is pushed; `main` is not touched; the owner's own app and folders are not touched; the test copy is changed only by `lab-try.sh install`.
+- Speed: 60 pictures a second in full screen when turning, near and far. A frame no more than 3 ms dearer than `native/lab` e31e5e48 with everything in; what lives (trees,
+  smoke, water) must not make a map at rest dearer than it is: see what it costs at rest, too.
+- A locked or dark screen halves frame rates in windows: at night speed is measured in the picture tool (`look.mjs`, by turns), and in the app only with the screen on.
+- `/tmp` is small: pictures and work go to `~/.cache/webcockpit-lab-pictures/work/`.
+- A reviewer has built nothing of what it reviews and mends nothing.
+
+## Decided by the owner before the night ("all sounds good, go hard")
+- Greyed land: I choose the best sketch and build it; they see all sketches in the morning and may change; the switch is there.
+- Flat keeps its look: only clearer and with what it lacks; the web client is not changed.
+- Trees in step were an example of what to look for, not something they know to be so.
+- Cost: at least 60 pictures a second in full screen when turning; at rest no more than today.
+
+## For the owner in the morning
+(filled in during the night)
+- Greyed land: D1+4, greyer and a little lowered, soft edge. Chosen by me; the sketches are land/41 to 52. The builder itself would have taken D3+4 (drawn in ink and lowered): show both.
+
+## Log
+- 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
+- 01:35 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
+- 01:50 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.

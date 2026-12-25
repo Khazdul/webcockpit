@@ -10,6 +10,7 @@ import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
 import { CORNER, M, type Model } from '../core/map3d/land/dusk/kit';
 import { SHELLS, shellModel } from '../core/map3d/land/dusk/shells';
 import { Opening, openCells } from '../core/map3d/land/dusk/sight';
+import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
@@ -30,6 +31,21 @@ const sound = (m: Model): void => {
 };
 
 describe('the near view, the film at dusk', () => {
+  it('has every house keep one of the hours, and never reads between dots whose light it is', () => {
+    const n = [0, 0, 0, 0];
+    for (let k = 0; k < 250; k++) n[hoursOf(k / 255)]!++;
+    expect(Math.min(...n)).toBeGreaterThan(40);
+    expect(hoursOf(1)).toBe(0); // street lamps, hearths
+    expect(hours(0, 0)).toEqual([0, 0, 0, 0]);
+    expect(hours(1, 0)).toEqual([1, 1, 1, 1]);
+    expect(hours(1, 1)).toEqual([1, 0, 0, 0]);
+    // The shaders say the same of a seed, and give `awake` only a seed that is the same all over a shape.
+    const dir = 'native/core/map3d/land/';
+    const code = ['dusk/glsl.ts', 'dusk/ground.ts', 'stairs.ts'].map((f) => fs.readFileSync(dir + f, 'utf8')).join('\n');
+    expect(code).toContain('int k = int(seed * 255.0 + 0.5), h = (k * 7) % 15;');
+    expect(code).toContain('uHours[k > 250 || h < 3 ? 0 : 1 + h % 3]');
+    expect(new Set([...code.matchAll(/awake\(([^)]*)\)/g)].map((m) => m[1]))).toEqual(new Set(['float seed', 'vSeed.x', 'vS.x']));
+  });
   it('makes every shape, near and far', () => {
     const houses = HOMES.filter((h) => h !== 'smial'); // (hobbits.ts)
     for (const h of houses) for (const fine of [true, false]) for (let i = 0; i < shapesOf(h); i++) sound(homeModel(h, fine, i)!);
@@ -209,7 +225,7 @@ describe('the near view, the film at dusk', () => {
       cam.step(v, 0, true);
       const seen = blocks.seen(cam);
       let [t, h] = [0, 0];
-      for (const { k, start } of land) if (k !== 'slab') seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
+      for (const { k, start } of land) seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
       for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
       return Math.round((t + h) / 1000);
     });

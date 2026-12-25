@@ -5,7 +5,7 @@
 
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
-import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
+import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import type { Way } from '../stairs';
 import { T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
@@ -19,6 +19,7 @@ import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
 import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
 import { Connections } from '../connections';
+import { OtherLayer } from './layer';
 import { StairThings } from './stairs';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { Dusk, type View } from './dusk';
@@ -178,7 +179,6 @@ ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
 ${CLOUD_GLSL}
-uniform float uLate;
 ${SEA}
 ${BEHIND}
 ${FILM_GLSL}
@@ -361,13 +361,13 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
   return texture(gl, { w: n, h: n, inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d, mips: true, repeat: true });
 }
 
-type How = 'tree' | 'afloat' | 'door' | 'crag' | 'aloft' | 'span';
+type How = 'tree' | 'afloat' | 'door' | 'crag' | 'span';
 /** How each kind stands, and from where on it is plainer (rank.ts). */
 const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
   boat: ['afloat', STEPS.small], ferry: ['afloat', STEPS.small], door: ['door', STEPS.small],
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
-  slab: ['aloft', STEPS.house], bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
+  bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
 };
 
 /** All of a kind: its three shapes, on one list of places. */
@@ -399,6 +399,7 @@ class Things {
 }
 
 class Land implements Style {
+  readonly look: Look = { plane: true };
   private readonly gl: GL;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
@@ -410,6 +411,7 @@ class Land implements Style {
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
   private readonly stairs: StairThings;
   private readonly connections: Connections;
+  private readonly layer: OtherLayer;
   private readonly mist: Program;
   private readonly plane: Mesh;
   private readonly sheets: Mesh[];
@@ -448,6 +450,7 @@ class Land implements Style {
     });
     this.stairs = new StairThings(gl, STANDS);
     this.connections = new Connections(gl);
+    this.layer = new OtherLayer(gl, GRID, `${LIGHT_GLSL}${TILED}`);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
@@ -500,6 +503,7 @@ class Land implements Style {
     this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
+    this.layer.make(o);
     yield;
     yield* this.dusk.finish(o);
     yield* this.weather.setWorld(o);
@@ -555,7 +559,7 @@ class Land implements Style {
       gl.polygonOffset(2, 4);
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
-        if (t.how === 'aloft' || this.away(kind, light.cave)) continue;
+        if (this.away(kind, light.cave)) continue;
         pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
@@ -569,7 +573,7 @@ class Land implements Style {
     const sky = this.life.clouds(f, box);
     const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
@@ -589,10 +593,6 @@ class Land implements Style {
     }
     for (const [kind, t] of this.made) {
       if (this.away(kind, light.cave)) continue;
-      if (t.how === 'aloft') {
-        if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), view.each(t.start, t.steps, 1, t.draw);
-        continue;
-      }
       this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
       const again = leafy && t.how === 'tree';
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
@@ -609,7 +609,7 @@ class Land implements Style {
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
-    const lives = f.layer === 0 ? this.life.draw(f, box, seen, b.ground, this.noise!, open) : Infinity;
+    const lives = this.life.draw(f, box, seen, b.ground, this.noise!, open);
 
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
@@ -621,11 +621,12 @@ class Land implements Style {
     gl.disable(gl.BLEND);
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
+    const goes = this.layer.draw(f, light, common);
     f.cloth();
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return Math.min(giving ? 0 : Infinity, lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    return goes || giving ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;
@@ -666,6 +667,7 @@ class Land implements Style {
     this.sun.dispose();
     this.stairs.dispose();
     this.connections.dispose();
+    this.layer.dispose();
     this.life.dispose();
     this.dusk.dispose();
     this.weather.dispose();

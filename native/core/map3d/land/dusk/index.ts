@@ -20,9 +20,9 @@ import { type Inner, innerModel } from './insides';
 import { CORNER, type Model } from './kit';
 import { Matter } from './matter';
 import { EACH, type Key, Placing } from './place';
-import { SPOT, Touch } from './touch';
 import { type Shell, type ShellPart, shellModel } from './shells';
 import { Sight } from './sight';
+import { SPOT, Touch, hours } from './touch';
 import { type Yard, yardModel } from './yards';
 
 const NOTHING = `#version 300 es
@@ -218,7 +218,7 @@ export class Dusk {
   }
   /** After the land's `common`: the pictures this look has of its own. */
   dress(p: Program, l: Readonly<Light>): Program {
-    return p.tex('uTouch', 11, this.touch.tex).tex('uStuff', 12, this.matter.tex, this.gl.TEXTURE_2D_ARRAY).set('uLamp', Dusk.lamps(l));
+    return p.tex('uTouch', 11, this.touch.tex).tex('uStuff', 12, this.matter.tex, this.gl.TEXTURE_2D_ARRAY).tex('uHoused', 13, this.touch.housed).set('uLamp', Dusk.lamps(l)).set('uHours', ...hours(Dusk.lamps(l), l.late));
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
@@ -237,7 +237,7 @@ export class Dusk {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     gl.depthMask(false);
-    const p = this.sight.set(common(this.glow)).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
+    const p = this.sight.set(common(this.glow)).set('uLamp', lamp).set('uHours', ...hours(lamp, v.light.late)).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
     this.each(p, v, (t) => {
       if (t.glow) v.seen.each(t.start, t.steps, 1, (_, first, n) => t.glow!.draw(first, n));
     });

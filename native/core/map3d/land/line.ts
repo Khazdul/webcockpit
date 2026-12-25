@@ -16,8 +16,9 @@ export const FAINT = 0.078;
  */
 export const LINE_GLSL = /* glsl */ `
 uniform float uPale; // how many of the lines are lighter than the ground
+uniform float uFaint; // how far a line is from it
 vec3 lined(vec3 c, float k, float grain) {
-  k *= ${FAINT};
+  k *= uFaint;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-3;
   // At dusk some stretches are light already and others dark still: all are seen, at every hour.
   return grain * 0.98 + 0.01 < uPale ? c + k * 0.8 * mix(vec3(1.0), c / l, 0.5) : c * max(0.0, 1.0 - k / l);
@@ -36,5 +37,7 @@ export function pale(l: Readonly<Light>): number {
   const t = Math.min(1, Math.max(0, (0.25 - ground) / 0.035));
   return Math.max(t * t * (3 - 2 * t), l.cave);
 }
+/** How far a line is from the ground: less where the land is dimmed, for one is in a house, or it would be black on it. */
+export const faint = (l: Readonly<Light>): number => FAINT * (1 - 0.58 * (1 - l.outside) * (1 - l.cave));
 /** What `lined` goes by; the light a program is given (`setLight`). */
-export const setLines = (p: Program, l: Readonly<Light>): Program => p.set('uPale', pale(l));
+export const setLines = (p: Program, l: Readonly<Light>): Program => p.set('uPale', pale(l)).set('uFaint', faint(l));

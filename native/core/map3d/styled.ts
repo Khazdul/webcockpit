@@ -27,7 +27,7 @@ import { type Slow, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
 import { type Ties, TiesNow } from './ties';
-import { type World, LAYER_STEP, heightAt, inRock, roomOn, worldSlowly } from './world';
+import { type World, heightAt, inRock, roomOn, worldSlowly } from './world';
 
 /** So many dots at most are drawn in 3D. */
 const FULL = 4.4e6;
@@ -60,8 +60,6 @@ interface Side {
   /** The map's layers lie on this cloth. */
   drape: Drape | null;
   ground: (x: number, y: number) => number;
-  /** How far a layer is over the one below: none on a style's own ground, where all lie in one plane. */
-  step: number;
   born: number;
 }
 
@@ -201,7 +199,7 @@ export class StyledRenderer implements Renderer {
     style.setWorld(world);
     while (!style.prepare()) yield true;
     yield* overlay.setWorld(world, style);
-    const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), step: style.height ? 0 : LAYER_STEP, born: h.now() };
+    const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), born: h.now() };
     free.push(() => side.drape?.dispose());
     if (this.lit) this.drapeOver(side);
     yield* until(() => Program.allDone && loaded);
@@ -299,12 +297,13 @@ export class StyledRenderer implements Renderer {
       };
       under(-1);
       const { on } = this;
-      const up = v.layer * (on?.step ?? 0);
-      const p = this.cam.groundAt(x, y, up);
+      const p = this.cam.groundAt(x, y, 0);
       if (!p || on?.world.map !== map) return null;
-      const room = roomOn(on.world, p.x, p.y, v.layer);
+      // (Where the player's layer has none the land under it or over it is seen.)
+      let room = roomOn(on.world, p.x, p.y, v.layer);
+      if (room < 0 && on.overlay.plane) room = roomOn(on.world, p.x, p.y, 0);
       under(room);
-      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
+      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, 0);
       if (rect && room !== this.over) {
         this.over = room;
         this.h.onChange();
@@ -317,8 +316,8 @@ export class StyledRenderer implements Renderer {
     return this.on ? this.slantedLens : null;
   }
   private readonly slantedLens: Lens = {
-    rect: (x, y, z) => this.cam.roomRect(x, y, z * (this.on?.step ?? 0)) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
-    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * ((this.on?.ground(v.x, v.y) ?? 0) + v.layer * (this.on?.step ?? 0)), px, py),
+    rect: (x, y) => this.cam.roomRect(x, y, 0) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
+    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * (this.on?.ground(v.x, v.y) ?? 0), px, py),
     fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, Math.min(40, 0.16 * Math.min(w, h))),
   };
 

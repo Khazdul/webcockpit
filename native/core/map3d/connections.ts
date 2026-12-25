@@ -15,14 +15,14 @@ import { HEIGHT_GLSL } from './light';
 import { DOWN_AT, UP_AT } from './stairs';
 import { type Frame, cornerTexture, gridOf } from './style';
 import type { TiesNow } from './ties';
-import { LAYER_STEP, type World, inRock } from './world';
+import { type World, inRock } from './world';
 
 /** A thread: from x, y with its pull; to x, y with its pull; the middles of both rooms; HOW, the layer, how much of it is drawn, how much of it whole. */
 export const EACH = 16;
 export const HOW = { ONE_WAY: 1, HIDDEN: 2, STUB: 4, ROCK: 8 } as const;
 /** Threads are drawn by squares of so many rooms, near ones with fewer pieces than long ones. */
 const BLOCK = 32;
-const [FEW, MANY] = [8, 28];
+const [FEW, MANY] = [16, 32];
 /** Rooms: a thread at most so long has FEW pieces. */
 const SHORT = 3;
 /** CSS px a room where they begin to show, and are all there. */
@@ -153,7 +153,7 @@ layout(location = 2) in vec4 aB;
 layout(location = 3) in vec4 aMid;
 layout(location = 4) in vec4 aHow;
 uniform mat4 uView;
-uniform float uLift, uLayer, uStep, uWide;
+uniform float uLift, uLayer, uWide;
 uniform float uOwn; // 1: heights of the style's own, straight between the corners
 uniform vec2 uHalf; // half the picture, CSS px
 uniform float uSee; // CSS px a room at a distance of 1
@@ -184,7 +184,7 @@ void main() {
   vec2 at = p0 * s * s * s + p1 * 3.0 * s * s * t + p2 * 3.0 * s * t * t + p3 * t * t * t;
   vec2 on = (p1 - p0) * s * s + (p2 - p1) * 2.0 * s * t + (p3 - p2) * t * t;
   on = normalize(dot(on, on) > 1e-8 ? on : p3 - p0);
-  float z = (high(at) + aHow.y * uStep) * uLift + 0.03;
+  float z = high(at) * uLift + 0.03;
   vec4 a = uView * vec4(at, z, 1.0);
   vec4 b = uView * vec4(at + on * 0.05, z, 1.0);
   vec2 d = (b.xy / b.w - a.xy / a.w) * uHalf;
@@ -286,7 +286,7 @@ export class Connections {
     this.pick(ties, threads);
     const b = cam.bounds();
     const p = this.prog.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(world)).tex('uCorner', 0, this.corner);
-    p.set('uLift', cam.lift).set('uStep', LAYER_STEP).set('uLayer', f.layer).set('uHalf', cam.w / 2, cam.h / 2).set('uSee', cam.scale * cam.distance);
+    p.set('uLift', cam.lift).set('uLayer', f.layer).set('uHalf', cam.w / 2, cam.h / 2).set('uSee', cam.scale * cam.distance);
     p.set('uDark', Math.max(f.light.night, f.light.cave, 1 - f.light.outside));
     const { dress } = this;
     const own = dress.own?.();

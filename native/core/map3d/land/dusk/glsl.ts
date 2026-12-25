@@ -85,15 +85,22 @@ ${FILM_GLSL}
 uniform highp sampler2DArray uStuff;
 uniform sampler2D uTouch;
 uniform float uLamp; // how much lamps are lit
-uniform float uLate;
+uniform vec4 uHours; // of each of HOURS (touch.ts): are they up?
+uniform sampler2D uHoused;
 const vec2 TILE[${TILE.length}] = vec2[${TILE.length}](${TILE.map(([a, b]) => `vec2(${f1(1 / a)}, ${f1(b)})`).join(', ')});
 /** Of a house: is somebody up there? They light their lamps one by one, and go to bed one by one. */
 float awake(float seed) {
-  seed = floor(seed * 255.0 + 0.5) / 255.0;
-  float up = smoothstep(0.0, 0.12, uLamp - 0.05 - 0.42 * fract(seed * 7.13));
-  return up * (seed > 0.985 || fract(seed * 13.7) > 0.8 ? 1.0 : 1.0 - smoothstep(0.0, 0.05, uLate - 0.28 - 0.42 * fract(seed * 5.31)));
+  int k = int(seed * 255.0 + 0.5), h = (k * 7) % 15; // (hoursOf in touch.ts)
+  return uHours[k > 250 || h < 3 ? 0 : 1 + h % 3];
 }
 const vec3 WARM = vec3(1.55, 0.72, 0.22);
+// The light here of windows and lamps that are lit (0..1). t: uTouch here. Every sheet holds light only, never whose it is: what
+// lies between two dots is then light too. (A number for the house, read between dots, went through all the other houses' numbers.)
+float lamplight(vec4 t, vec2 uv) {
+  if (uLamp <= 0.0) return 0.0;
+  vec4 l = vec4(t.gb, texture(uHoused, uv).rg) * uHours;
+  return max(max(l.x, l.y), max(l.z, l.w)) * uLamp;
+}
 // Sun with a softer edge than the land's own.
 float softSun(vec3 p, vec3 n) {
   vec4 s = uSun * vec4(p + n * (0.016 + uShade * 1.4), 1.0);
@@ -278,11 +285,11 @@ void main() {
     col += uSunCol * sheen * 0.42 * sh + uSkyCol * gloss * 0.22 * pow(1.0 - max(0.0, dot(n, v)), 3.0) * open;
     if (k == ${M.GOLD}) col += a * (uSunCol * 0.5 * pow(max(0.0, dot(reflect(-v, n), uSunDir)), 6.0) * sh + uSkyCol * 0.5);
     // The light that falls out of the houses beside.
-    float up = t.g * awake(t.b) * exp(-max(0.0, vAo.y) * (k == ${M.TURF} ? 11.0 : 3.2));
-    col += a * WARM * up * 2.4 * uLamp;
+    float up = lamplight(t, at) * exp(-max(0.0, vAo.y) * (k == ${M.TURF} ? 11.0 : 3.2));
+    col += a * WARM * up * 2.4;
     if (vWhat.z > 0) {
       // In a house: lamps, and the hearth's glow in the room.
-      float hearth = t.g * step(0.99, t.b);
+      float hearth = t.g;
       col = col * 0.62 + a * WARM * ((0.34 + 0.55 * uLamp) * open + hearth * (1.5 + 0.8 * uLamp));
     }
     if (k == ${M.EMBER}) {
@@ -345,7 +352,8 @@ void main() {
 export const GLOW_FS = (glsl: { LIGHT: string }): string => /* glsl */ `#version 300 es
 precision highp float;
 ${glsl.LIGHT}
-uniform float uLamp, uLate, uAll;
+uniform float uLamp, uAll;
+uniform vec4 uHours;
 in vec2 vC;
 in vec3 vP;
 flat in vec2 vS;
