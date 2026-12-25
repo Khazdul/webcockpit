@@ -117,7 +117,8 @@ export function* flowOf(o: World): Slow<Flow> {
 export const plunges = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === BUILDING && /^(the |a )?(roaring )?waterfall$/i.test(o.map.names[r]!);
 
 /** A waterfall: where, which way it falls (0 N, 1 S, 2 E, 3 W), and whether from a cliff rather than over a sill in the stream. */
-export interface Fall { room: number; x: number; y: number; way: number; high: boolean }
+/** `wide`: a low one's rooms to its left and right as one looks along x or y, from bank to bank. */
+export interface Fall { room: number; x: number; y: number; way: number; high: boolean; wide: readonly [number, number] }
 export function fallsOf(o: World): Fall[] {
   const { map } = o;
   const all: Fall[] = [];
@@ -145,7 +146,15 @@ export function fallsOf(o: World): Fall[] {
     if (taken.has(here) || taken.has(there)) continue;
     taken.add(here).add(there);
     const over = at === up ? there : here;
-    all.push({ room: r, x: map.x[r]! + 0.5 + DX[at]! * 0.5, y: map.y[r]! + 0.5 + DY[at]! * 0.5, way, high: !isWet(o.kind[over]!) || GREAT.test(name) || (o.room[there]! >= 0 && GREAT.test(map.names[o.room[there]!]!)) });
+    const high = !isWet(o.kind[over]!) || GREAT.test(name) || (o.room[there]! >= 0 && GREAT.test(map.names[o.room[there]!]!));
+    // (A low one goes over the whole river, as far as it is water on both sides.)
+    const side = at < 2 ? 1 : o.w;
+    const wide = [-1, 1].map((s) => {
+      let n = 0;
+      while (!high && n < 5) { const [p, q] = [here + s * side * (n + 1), there + s * side * (n + 1)]; if (!isWet(o.kind[p] ?? 0) || !isWet(o.kind[q] ?? 0)) break; taken.add(p).add(q); n++; }
+      return n;
+    });
+    all.push({ wide: [wide[0]!, wide[1]!], room: r, x: map.x[r]! + 0.5 + DX[at]! * 0.5, y: map.y[r]! + 0.5 + DY[at]! * 0.5, way, high });
   }
   return all;
 }

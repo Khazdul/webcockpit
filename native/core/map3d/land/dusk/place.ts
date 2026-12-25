@@ -171,6 +171,8 @@ export class Placing {
       if (o.inside[r] === OUTSIDE || grown.over(r)) this.outside(r);
       else if (grown.cave[r]! >= 0) this.rock(r);
     }
+    this.plots();
+    yield;
     for (const f of grown.falls) this.fall(f);
     yield;
     this.lanterns();
@@ -229,7 +231,6 @@ export class Placing {
       const [fx, fy] = footOf(home);
       const front = this.secrets(r, face, [fx * s, fy * s], id, seed) ? skin + HIDES : skin;
       if (home === 'mill') sails = { face, high: s * (0.94 + 0.16 * v) };
-      if (home === 'smial' || home === 'burrowed') this.plots(r, face, skin, seed);
       if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, front, id, seed);
       else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * (close ? 0 : 0.12)), s, s * (0.94 + 0.16 * v), front, id, seed);
     } else {
@@ -326,18 +327,31 @@ export class Placing {
   }
 
   /** Before a hole that is closed. */
-  /** Behind a hobbit's house, in the corners that it leaves: what is grown, and the washing. */
-  private plots(r: number, face: number, skin: number, seed: number): void {
-    const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
-    const what: readonly Yard[] = ['cabbages', 'beans', 'washing', 'wheelbarrow', 'cabbages', 'beans'];
-    const [fx, fy] = [DX[face]!, DY[face]!];
-    for (const s of [-1, 1]) {
-      const v = chance(x, y, 180 + s);
-      if (v > 0.8) continue;
-      const [px, py] = [x + 0.5 - fx * 0.47 + fy * s * 0.46, y + 0.5 - fy * 0.47 + fx * s * 0.46];
-      if (!this.grown.dry(px, py, 0.2)) continue;
-      this.add(`yard:${what[Math.floor((v / 0.8) * what.length)]!}`, px, py, Math.atan2(fy, fx) - (s * Math.PI) / 4, 0.95, 1, skin, 0, seed);
-      this.spot(px, py, 0, 0.2, 0.2, SPOT.ROUND, 0.5);
+  /** Beside the hobbits' houses, where the grass is no room: what is grown, and the washing. */
+  private plots(): void {
+    const { o, grown } = this;
+    const { map } = o;
+    const had = new Set<number>();
+    for (let r = 0; r < map.roomCount; r++) {
+      if (map.z[r] !== 0 || o.inside[r] !== BUILDING || !grown.home(r) || folkAt(o, r) !== FOLK.HOBBIT) continue;
+      for (let d = 0; d < 4; d++) {
+        const [x, y] = [map.x[r]! + DX[d]!, map.y[r]! + DY[d]!];
+        const c = (y - o.y0) * o.w + x - o.x0;
+        if (o.room[c] !== -1 || had.has(c) || chance(x, y, 180) > 0.62 || !grown.dry(x + 0.5, y + 0.5, 0.45)) continue;
+        had.add(c);
+        const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+        const v = chance(x, y, 181);
+        // (Rows along the house: a bed next to it, and beans or the washing outside that.)
+        const put = (what: Yard, out: number, along: number, size: number): void => {
+          const [px, py] = [x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along)];
+          this.add(`yard:${what}`, px, py, d < 2 ? 0 : Math.PI / 2, size, size * 0.85, YARDS[FOLK.HOBBIT]!, 0, seed);
+          this.spot(px, py, 0, 0.3, 0.3, SPOT.ROUND, 0.4);
+        };
+        put('cabbages', -0.14, 0, 1.9);
+        if (v < 0.45) put('beans', 0.22, 0, 1.7);
+        else if (v < 0.8) put('washing', 0.2, 0, 1.9);
+        else put('wheelbarrow', 0.2, 0.15, 1.4);
+      }
     }
   }
   private garden(r: number, face: number, skin: number, id: number, seed: number): void {
@@ -607,7 +621,15 @@ export class Placing {
   private fall(f: Fall): void {
     const { o } = this;
     const [x, y] = [f.x + DX[f.way]! * 0.3, f.y + DY[f.way]! * 0.3];
-    this.add(f.high ? 'span:fallhigh' : 'span:fall', f.x, f.y, [Math.PI, 0, Math.PI / 2, -Math.PI / 2][f.way]!, 1, 1, 13, 0, chance(f.x, f.y, 21), heightAt(o, x, y), 0);
+    const turn = [Math.PI, 0, Math.PI / 2, -Math.PI / 2][f.way]!;
+    const high = heightAt(o, x, y);
+    if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
+    const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
+    // (Which end is its left one hangs on which way it looks.)
+    const right = Math.cos(turn) + Math.sin(turn) > 0;
+    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
+    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {

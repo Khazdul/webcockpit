@@ -49,6 +49,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
   set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2); set(M.FALL, [0.10, 0.16, 0.17], S.PLASTER, 0.5);
+  set(M.FOAM, [0.10, 0.16, 0.17], S.PLASTER, 0.4); set(M.WET, [0.098, 0.096, 0.090], S.PLASTER, 0.55);
   set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0); set(M.STEEL, [0.165, 0.180, 0.210], S.PLASTER, 0.9);
   return t;
 })();
@@ -277,12 +278,19 @@ void main() {
       vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
       a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
     }
+    if (k == ${M.FOAM}) {
+      // Torn, and drawn out down the river until it is as the water is.
+      float t = uNow.w, out_ = 1.0 - clamp(vAo.y / 0.045, 0.0, 1.0); // (how high it lies says how far out it is)
+      float f = tiled(vP.xy * 1.9 + vec2(0.0, t * 0.05)).b * 0.6 + tiled(vP.xy * 5.3 - vec2(t * 0.04, 0.0)).a * 0.4;
+      a = mix(vec3(0.030, 0.062, 0.088), vec3(0.42, 0.48, 0.51), smoothstep(0.30, 0.62, f + 0.30 - 0.62 * out_));
+      n = flat_;
+    }
     if (k == ${M.FALL}) {
       // Threads that run down, whiter towards the foot.
       vec3 w = abs(flat_);
       float along = w.x > w.y ? vP.y : vP.x, z = vP.z / max(uLift, 0.05), t = uNow.w;
       float s = tiled(vec2(along * 4.1, z * 0.30 + t * 0.15)).b * 0.5 + tiled(vec2(along * 9.7 + 0.3, z * 0.55 + t * 0.26)).a * 0.5;
-      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.10 * smoothstep(0.5, 0.9, w.z));
+      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.34 * smoothstep(0.6, 0.95, w.z));
       a = mix(vec3(0.050, 0.095, 0.115), vec3(0.46, 0.52, 0.55), white * (0.62 + 0.38 * tiled(vec2(along * 6.0, z * 1.6 + t * 0.4)).b));
       n = flat_;
     }

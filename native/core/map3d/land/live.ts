@@ -388,7 +388,10 @@ export class Life {
       const roof = o.inside[r] === BUILDING && grown.small(r);
       if (map.mobFlags[r]! & INN && !inRock(o.inside[r]!)) put(this.still, x, y, Thing.FLAG, x + (roof ? 0.86 : 0.93), y + (roof ? 0.18 : 0.93), roof ? 0.92 : 0.8, 0, 0.42, seed, o.inside[r] === BUILDING ? grown.group[r]! + 1 : 0);
     }
-    for (const f of grown.falls) put(this.spots, Math.floor(f.x), Math.floor(f.y), f.x + DX[f.way]! * 0.16, f.y + DY[f.way]! * 0.16, 0, Puff.SPRAY, chance(f.x, f.y, 78), 0);
+    for (const f of grown.falls) for (let i = -f.wide[0]; i <= f.wide[1]; i++) {
+      const [x, y] = [f.x + (f.way < 2 ? i : 0) + DX[f.way]! * 0.16, f.y + (f.way < 2 ? 0 : i) + DY[f.way]! * 0.16];
+      put(this.spots, Math.floor(x), Math.floor(y), x, y, 0, Puff.SPRAY, chance(x, y, 78), 0);
+    }
     this.world = o;
   }
 
