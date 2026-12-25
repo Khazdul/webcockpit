@@ -4,7 +4,7 @@
 map's own thread; the window never waits for it. A style is one file that exports a `MakeStyle` (`style.ts`); `index.ts` has them by name.
 
 **What a style does.** `setWorld(world)`: a new map. `prepare()`: some 4 ms of work at a time, never more than 8, until true. The look that is shown goes on
-living meanwhile (`Side` in `styled.ts`: one shown, one being made; 3 ms of work, 2 ms of rest), then a cross-fade of 320 ms. Long work is a generator (`slow.ts`:
+living meanwhile (`Side` in `styled.ts`: one shown, one being made; 8 ms of work at a time), then a cross-fade of 320 ms. Long work is a generator (`slow.ts`:
 `some(work, ms)`); `yield true` waits for something, as `until(() => program.done)`. Shaders: make every `Program` (gl.ts) at once and wait for `done`; a
 thread of its own compiles them in the app (`Builder`, `app/src/map.rs`). One used before it is done holds the map up.
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
@@ -142,3 +142,16 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 - **The grid from a house** (`faint` in `land/line.ts`): the land is dimmed there, so the line is 0.48 of what it is
   outdoors; before it took 63 % of the ground's light, outdoors 24 %.
 - **Connections**: 16 pieces a short one, 32 a long one (8 and 28 before: bends showed as corners).
+
+## Until a look stands
+
+What a look reckons from the map alone is made without the card and kept on disk (`kept.ts`; in the app `app/src/shelf.rs`: `map/` in the system's own folder for
+copies, `cache/map/` in `--dir` when it is given; some 43 MB, by the program's version and script and the map's sum; those of other versions and maps are removed when new ones are written).
+- Each file has the version, its full name, its length and its sum in front. One that is not whole is removed and made again; a look that fails with what was kept
+  is made once more without it (`anew`, styled.ts). Written to a name of its own and moved over; never more than 160 MB. Read on the map's thread, written on another.
+- Kept: the world (`world.ts`), and of the Landscape `reckoned` (what grows, the houses, the trees in order), `cellsOf` and the noise.
+- **What you add to these must be in what they give back**, and be a fact of the map: no hour, no weather, no setting. Else the second start is without it.
+- `part('name')` (`slow.ts`) names what is being made. The app's log says how long each took ("map: land was made in ..."); look.mjs does with `"parts": true`.
+- `node native/tools/map3d/ready.mjs land` makes it without a card: the time of each part, the longest piece, and a sum of all that the card is given. A change that is
+  only for speed leaves that sum as it was. `KEPT=<folder>` twice: the second time from what was kept, and the sum must be the same.
+- A shader that is waited for goes to the front of the line (`programSteps(..., true)`); before, the flat map's first picture waited behind the look's.

@@ -68,7 +68,7 @@ void main() {
     vec2 at = p - uGrid.xy;
     ivec2 co = ivec2(floor(at));
     ivec4 here = cellAt(co);
-    int lay = here.b == 1 ? here.a >> 4 : 0, crop = lay & 7;
+    int lay = here.b == 1 && (here.r < 7 || here.r > 10) ? here.a >> 4 : 0, crop = lay & 7;
     if (crop > 1) {
       vec2 f = at - vec2(co);
       float rim = 1.0;

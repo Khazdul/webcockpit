@@ -51,7 +51,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
   set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2); set(M.FALL, [0.10, 0.16, 0.17], S.PLASTER, 0.5);
-  set(M.FOAM, [0.10, 0.16, 0.17], S.PLASTER, 0.4); set(M.WET, [0.098, 0.096, 0.090], S.PLASTER, 0.55);
+  set(M.WET, [0.098, 0.096, 0.090], S.PLASTER, 0.55);
   set(M.FLAME, [0.10, 0.04, 0.02], S.PLASTER, 0); set(M.STEEL, [0.165, 0.180, 0.210], S.PLASTER, 0.9);
   return t;
 })();
@@ -130,6 +130,7 @@ layout(location = 5) in vec2 aK; // where the ground is asked how high it is
 uniform mat4 uView;
 uniform float uDrape;
 uniform float uIndoors; // 1: in a house, 2: in the rock
+uniform float uCasts; // 1: for the shadows
 ${glsl.GRID}
 ${SIGHT_GLSL}
 ${glsl.RISEN}
@@ -205,13 +206,14 @@ void main() {
   p.z = stand(p, foot, aJ.z, aI.xy);
   gl_Position = uView * vec4(p, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
-  if (!shown(aJ.z) || up <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  // (Nor does falling water throw a shadow: light goes through it.)
+  if (!shown(aJ.z) || up <= 0.0 || (uCasts > 0.5 && k == ${M.FALL})) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx, uHouses;
-uniform sampler2D uFar;
+uniform sampler2D uFar, uPaint;
 uniform vec4 uGrid;
 uniform float uLift;
 ${glsl.LIGHT}
@@ -297,22 +299,7 @@ void main() {
       vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
       a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
     }
-    if (k == ${M.FOAM}) {
-      // Torn, and drawn out down the river until it is as the water is.
-      float t = uNow.w, out_ = 1.0 - vUv.y;
-      float f = tiled(vP.xy * 1.9 + vec2(0.0, t * 0.05)).b * 0.6 + tiled(vP.xy * 5.3 - vec2(t * 0.04, 0.0)).a * 0.4;
-      a = mix(vec3(0.030, 0.062, 0.088), vec3(0.42, 0.48, 0.51), 0.85 * smoothstep(0.40, 0.72, f + 0.24 - 0.5 * out_) * (1.0 - smoothstep(0.6, 1.0, out_)));
-      n = flat_;
-    }
-    if (k == ${M.FALL}) {
-      // Threads that run down, whiter towards the foot.
-      vec3 w = abs(flat_);
-      float along = w.x > w.y ? vP.y : vP.x, z = vP.z / max(uLift, 0.05), t = uNow.w;
-      float s = tiled(vec2(along * 4.1, z * 0.30 + t * 0.15)).b * 0.5 + tiled(vec2(along * 9.7 + 0.3, z * 0.55 + t * 0.26)).a * 0.5;
-      float white = smoothstep(0.36, 0.70, s + 0.14 * smoothstep(0.72, 0.38, vAo.y) - 0.10 * smoothstep(0.5, 0.9, w.z)) * (1.0 - 0.88 * smoothstep(0.72, 0.93, w.z));
-      a = mix(vec3(0.050, 0.095, 0.115), vec3(0.46, 0.52, 0.55), white * (0.62 + 0.38 * tiled(vec2(along * 6.0, z * 1.6 + t * 0.4)).b));
-      n = flat_;
-    }
+    if (k == ${M.FALL}) n = flat_;
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.34 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
     if (k == ${M.CLOTH} && vWhat.z > 0) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.3 * (w < 0.25 ? vec3(1.0, 0.42, 0.30) : w < 0.5 ? vec3(0.42, 0.58, 0.75) : w < 0.75 ? vec3(0.50, 0.75, 0.42) : vec3(1.0)); }
     if (k == ${M.PAGES}) { float b = floor(vUv.x * 55.0); float h = fract(sin(b * 91.7) * 437.5); a = mix(vec3(0.20, 0.06, 0.04), h < 0.5 ? vec3(0.08, 0.13, 0.09) : vec3(0.26, 0.17, 0.07), step(0.3, h)) * (0.35 + 0.65 * step(0.16, fract(vUv.x * 55.0))); }
@@ -352,8 +339,11 @@ void main() {
     } else if (vWhat.z > 0) {
       // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
+      vec3 sky = col;
       col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
       // (By night nothing is as bright as the fire: pale stone near it is held.)
+      // (A ruin has no roof: the day comes in, and snow there is as white as beside it.)
+      if (vWhat.z == 2) col = mix(sky, col, 0.3 + 0.4 * uNow.x);
       float bright = max(dot(col, vec3(0.3, 0.6, 0.1)), 1e-3), over = max(0.0, bright - 0.26);
       col *= mix(1.0, (bright - over + over / (1.0 + 2.0 * over)) / bright, uLamp);
     }
@@ -363,6 +353,23 @@ void main() {
     }
     // (Hot and yellow where one looks into it, red along its edge.)
     if (k == ${M.FLAME}) col = mix(vec3(1.35, 0.27, 0.03), vec3(2.9, 1.55, 0.34), smoothstep(0.35, 0.95, abs(dot(flat_, v)) + (big.b - 0.5) * 0.3) * mix(1.0, 0.55, smoothstep(0.045, 0.125, vAo.y)));
+    if (k == ${M.FALL}) {
+      // The river's own water, clear over the lip; then it breaks into threads that run down (vUv: along it and down it from the lip),
+      // thick in one place and thin in another, and never for long the same. (Far down between them the air is full of it.)
+      float t = uNow.w, down = vUv.y, u = vUv.x + vSeed.x;
+      float thick = tiled(vec2(u * 0.83 + t * 0.011, t * 0.017)).b;
+      float s = tiled(vec2(u * 2.3, down * 0.8 - t * 0.17)).b;
+      s = s * 0.5 + 0.5 * tiled(vec2(u * 6.7 + s * 0.3, down * 1.3 - t * 0.33)).a;
+      float broken = smoothstep(-0.03, 0.15, down + (thick - 0.5) * 0.14);
+      float white = smoothstep(0.50, 0.66, s + 0.55 * (thick - 0.5) + 0.22 * broken - 0.14) * smoothstep(0.0, 0.45, broken);
+      vec3 wn = normalize(vec3(flat_.xy * 0.5 * broken + (big.rg - 0.5) * 0.25, 1.0));
+      float fres = 0.05 + 0.75 * pow(1.0 - max(0.0, dot(wn, v)), 4.0);
+      vec4 river = textureLod(uPaint, at, 1.0);
+      vec3 deep = mix(vec3(0.022, 0.050, 0.074), river.rgb * river.rgb, smoothstep(0.7, 0.95, river.a)) * mix(vec3(1.0), vec3(0.62, 0.74, 0.86), smoothstep(0.15, 0.85, texture(uFar, at).g)) * (1.0 + 0.35 * broken);
+      col = mix(deep * (uSkyCol * 1.15 + uSunCol * (0.22 + 0.3 * sh) + lantern(vP, wn)), mix(uMist.rgb * 1.1, uSkyCol * 0.95, 0.8), fres);
+      col = mix(col, ((uSkyCol * 1.15 + uSunCol * 0.32 * sh) * 0.56 + lantern(vP, n) * 0.35 + WARM * up * 0.6) * (0.50 + 0.95 * s), max(white * 0.88, 0.46 * smoothstep(0.12, 0.30, down)));
+      col += flashed(vec3(0.16, 0.19, 0.24), wn, vP);
+    }
     if (vWhat.z != 3) col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z > 0 ? uHouses : uOutside);
     o.rgb = col;
   }
