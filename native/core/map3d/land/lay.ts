@@ -29,20 +29,25 @@ const CROPS: readonly (readonly [RegExp, number])[] = [
 ];
 /** Tilled, it does not say with what. */
 const FARMED = /\b(cultivated|crops?|farm(s|land|lands|ed)?|well-(tended|farmed) fields?|fertile fields?)\b/i;
-const WILD = /\b(abandoned|overgrown|ruin(s|ed)?|barren|burnt|uncultivated|wild|poorly|old|former|desolate|forsaken|path|trail|road|track|lane|way|edge|house|farmhouse|yard|courtyard|gate|entrance|before|outside|front|felled|destroyed|forgotten|salted|drought-\w+|near|by|below|overlooking|beside|pasture|high hay)\b/i; // (The High Hay is Buckland's hedge.)
+const WILD = /\b(abandoned|overgrown|ruin(s|ed)?|barren|burnt|uncultivated|wild|poorly|old|former|desolate|forsaken|path|trail|road|track|lane|way|edge|house|farmhouse|yard|courtyard|gate|entrance|before|outside|front|felled|destroyed|forgotten|salted|drought-\w+|near|by|behind|among|through|below|overlooking|beside|pasture|high hay)\b/i; // (The High Hay is Buckland's hedge.)
 const FARMHOUSE = /\b(farm\w*|barn|mill|granary)\b/i;
 
 /** The fields, into `by`; those that hang together are one, with one crop and its rows one way. */
 function* fields(o: World, by: Uint8Array): Slow {
   const { map, atlas } = o;
   const at = (x: number, y: number): number => o.room[(y - o.y0) * o.w + x - o.x0] ?? -1;
-  const open = (r: number): boolean => map.z[r] === 0 && map.terrain[r] === T.FIELD && o.inside[r] === OUTSIDE && !by[r];
+  const open = (r: number): boolean => map.z[r] === 0 && o.inside[r] === OUTSIDE && !by[r];
+  const plain = (r: number): boolean => open(r) && map.terrain[r] === T.FIELD;
+  /** Where vines and fruit trees may stand too. */
+  const PLANTED: readonly number[] = [T.FOREST, T.BRUSH, T.HILLS];
   const crop = new Uint8Array(map.roomCount);
   const ANY = 7;
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 1024 === 0) yield;
     if (!open(r) || WILD.test(map.names[r]!)) continue;
-    crop[r] = CROPS.find(([re]) => re.test(map.names[r]!))?.[1] ?? (FARMED.test(map.names[r]!) ? ANY : 0);
+    const said = CROPS.find(([re]) => re.test(map.names[r]!))?.[1] ?? 0;
+    if (plain(r)) crop[r] = said || (FARMED.test(map.names[r]!) ? ANY : 0);
+    else if ((said === LAY.VINES || said === LAY.ORCHARD) && PLANTED.includes(map.terrain[r]!)) crop[r] = said;
   }
   // About a farm in a farmed land there are fields, whatever the map calls the grass.
   for (let r = 0; r < map.roomCount; r++) {
@@ -51,7 +56,7 @@ function* fields(o: World, by: Uint8Array): Slow {
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const [x, y] = [map.x[r]! + i, map.y[r]! + j];
       const q = at(x, y);
-      if (q >= 0 && open(q) && !crop[q] && !WILD.test(map.names[q]!) && chance(x >> 1, y >> 1, 220) < 0.45) crop[q] = ANY;
+      if (q >= 0 && plain(q) && !crop[q] && !WILD.test(map.names[q]!) && chance(x >> 1, y >> 1, 220) < 0.45) crop[q] = ANY;
     }
   }
   for (let r = 0; r < map.roomCount; r++) {

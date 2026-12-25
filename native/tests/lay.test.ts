@@ -5,7 +5,7 @@ import { readMm2 } from '../../src/map/mm2';
 import { whole } from '../core/map3d/slow';
 import { EACH, Grown } from '../core/map3d/land/grow';
 import { LAY, layOf, tilled } from '../core/map3d/land/lay';
-import { SIDE, type World, worldOf } from '../core/map3d/world';
+import { SIDE, T, type World, worldOf } from '../core/map3d/world';
 
 let o: World;
 let lay: Uint8Array;
@@ -47,7 +47,7 @@ it('grows reeds at the rim of a marsh room, never in its middle nor in a way', (
 });
 it('tills what the map says is tilled, and leaves the rest of its fields as grass', () => {
   for (const [name, crop] of [['Vineyard', LAY.VINES], ['Field of Wheat', LAY.WHEAT], ['Field of Pipe-weed', LAY.ROWS], ['A Ploughed Field', LAY.PLOUGHED], ['An Apple Orchard', LAY.ORCHARD]] as const) {
-    const c = rooms(name);
+    const c = rooms(name).filter((q) => o.kind[q] !== T.CITY); // (A town's stones stay.)
     expect(c.length, name).toBeGreaterThan(0);
     expect(c.every((q) => tilled(lay[q]!) === crop), name).toBe(true);
   }
