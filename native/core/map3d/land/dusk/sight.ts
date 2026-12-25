@@ -135,7 +135,7 @@ export class Sight {
     const { now, was } = this.opening;
     p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye);
     p.set('uWhich', now.id, whole ? -1 : was.id).set('uShare', whole ? 1 : soft(now.share), whole ? 0 : soft(was.share));
-    return p.tex('uOpenAt', 13, this.tex);
+    return p.tex('uOpenAt', 14, this.tex);
   }
   private wipe(): void {
     if (this.tex) this.gl.deleteTexture(this.tex);

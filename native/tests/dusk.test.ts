@@ -101,6 +101,12 @@ describe('the near view, the film at dusk', () => {
       for (let i = 0; i < m.data.length; i += CORNER) expect(m.data[i + 6]).toBe(M.ROOF);
     }
   });
+  it('gives every picture of its own a unit of its own', () => {
+    const dir = 'native/core/map3d/land/dusk/';
+    const units = new Map<string, string>();
+    for (const f of fs.readdirSync(dir)) for (const [, name, unit] of fs.readFileSync(dir + f, 'utf8').matchAll(/tex\('(\w+)', (\d+)/g)) expect(units.get(unit!) ?? name, unit).toBe(name), units.set(unit!, name!);
+    expect(units.size).toBeGreaterThan(3);
+  });
   it('opens a house softly, and closes the one before it', () => {
     const o = new Opening();
     expect(o.turn(-1)).toBe(false);
