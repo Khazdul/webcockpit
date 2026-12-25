@@ -10,7 +10,6 @@ import { LayoutDialog } from '../core/ui/layout-dialog';
 import { MapFiles } from '../core/map-files';
 import { GEAR_IDS, GearPopup } from '../core/ui/gear-popups';
 import { fromHsv, toHsv } from '../core/ui/pickers';
-import { roomBox } from '../core/ui/room-box';
 import { Ui } from '../core/ui/ui';
 
 const sheets = new Map<string, { x: number; y: number; w: number; h: number; svg: string }>();
@@ -130,26 +129,6 @@ it('gives a bar a colour: a swatch, one of your own, and Auto again', () => {
 
 it('mixes colours there and back', () => {
   for (const c of ['#000000', '#ffffff', '#ff0000', '#12ab9f', '#c46fd2', '#7f7f80']) expect(fromHsv(toHsv(c))).toBe(c);
-});
-
-it('draws a room in the size chosen, inside the window', () => {
-  const info = { name: 'A Hill', desc: 'word '.repeat(400), exits: 'Exits: north.', note: 'one\ntwo' };
-  const at = (hoverSize: 'small' | 'large', w = 1700) => {
-    t.store.update({ mapper: { hoverSize } });
-    return roomBox(info, t.store.get(), w - 10, 500, { w, h: 600, dpr: 2 });
-  };
-  const [small, large] = [at('small'), at('large')];
-  expect(small.area.w).toBeLessThan(large.area.w);
-  expect(large.area.x + large.area.w).toBeLessThanOrEqual(1696);
-  expect(large.area.h).toBeLessThanOrEqual(592);
-  expect(large.toString()).toContain('…');
-  expect(large.toString()).toContain('two');
-});
-
-it('says under the name what the sign means that the mouse is on', () => {
-  const box = (sign?: string): string => roomBox({ name: 'Animal Market', note: '', ...(sign ? { sign } : {}) }, t.store.get(), 300, 300, { w: 1700, h: 600, dpr: 2 }).toString();
-  expect(box()).not.toContain('Pet shop');
-  expect(box('Pet shop').indexOf('Pet shop')).toBeGreaterThan(box('Pet shop').indexOf('Animal Market'));
 });
 
 it('saves, renames, replaces and deletes a layout of your own', () => {

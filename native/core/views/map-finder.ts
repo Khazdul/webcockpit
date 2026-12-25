@@ -1,34 +1,32 @@
 // What the player does on the Map pane beside looking at it: the search on
-// the map, the way that is shown, and a room's card with the player's own
-// note. The map's thread finds and measures (core/map-guide.ts); this asks,
-// shows and takes the keys. Nothing here sends anything to the game.
+// the map, and the way that is shown. (A room's box is map-box.ts.) The map's
+// thread finds and measures (core/map-guide.ts); this asks, shows and takes
+// the keys. Nothing here sends anything to the game.
 
 import type { FieldEvent } from '../../../src/panes/script-pane';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
 import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../map-find';
-import type { About, FromGuide, ToGuide } from '../map-guide';
+import type { FromGuide, ToGuide } from '../map-guide';
 import { lab } from '../lab-now';
 import { QUALITIES, titled } from '../map3d/levels';
-import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
+import { type OwnNotes, PINS } from '../own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
 import { commInk, fieldTop } from '../ui/comm';
+import type { BoxDoor } from './map-box';
 import * as ui from '../ui/map-card';
 import { paneInk } from '../ui/pane';
 import type { Rect, Svg } from '../ui/svg';
 
 const FIND = 1;
-const NOTE = 2;
 /** The glass comes and goes in so many steps. */
 const FADE = 6;
 const FADE_MS = 24;
 const TOLD_MS = 6000;
 /** So long after the last letter the map is drawn out to what was found. */
 const WIDE_MS = 380;
-/** The smallest letters of a whole room card, logical px. */
-const CARD_EM = 9.8;
 const PICK_IDS = Object.keys(PICKS) as Pick[];
 /** What the field says in each place, and what is under it before a word is there. */
 const ASK: Record<Scope, [string, string]> = {
@@ -63,8 +61,8 @@ export interface FinderEnv {
   run(text: string): void;
   /** To the game's text, as the app's own word. */
   sys(text: string): void;
-  /** The box about a room goes. */
-  hush(): void;
+  /** The box of a room (map-box.ts). */
+  box(): BoxDoor;
 }
 
 /** What a key or a button of the list does: Enter (choose, then the way), and its sisters. */
@@ -73,8 +71,6 @@ const SISTERS: Partial<Record<string, Act>> = { 'Shift+Enter': 'mark', 'Ctrl+Ent
 const SISTER_KEYS = Object.keys(SISTERS).flatMap((k) => [k, k.replace('Enter', 'NumpadEnter')]);
 /** The search says its keys under the results, once a card is so many rows high. */
 const FOOT_ROWS = 2;
-/** The tick at what was copied stands so long. */
-const COPIED_MS = 1400;
 /** There is a way to it, and one is not there already. */
 const leads = (h: Hit): boolean => !!h.steps;
 
@@ -135,19 +131,6 @@ export class MapFinder {
   private told: { word: string; name: string; fine: boolean } | null = null;
   private toldEnds: ReturnType<typeof setTimeout> | null = null;
 
-  private about: About | null = null;
-  /** Where its card was put: it stays there. */
-  private placed: { x: number; y: number; for: About } | null = null;
-  /** The card whose directions have just been copied. */
-  private copied: About | null = null;
-  private copiedEnds: ReturnType<typeof setTimeout> | null = null;
-  private draft = '';
-  private abouts = 0;
-  /** What is done when the room is known, instead of its card. */
-  private then: ((a: About | null) => void) | null = null;
-  /** It is the card that comes, and it takes the keys. */
-  private opens = false;
-
   constructor(private readonly env: FinderEnv) {}
 
   // ------------------------------------------------------------ the thread
@@ -161,7 +144,7 @@ export class MapFinder {
     if (this.open) this.seek(false);
     this.env.changed();
   }
-  take(m: Exclude<FromGuide, { t: 'away' | 'beacons' | 'company' }>): void {
+  take(m: Exclude<FromGuide, { t: 'away' | 'beacons' | 'company' | 'box' | 'boxAt' }>): void {
     const { env } = this;
     if (m.t === 'owned') return env.own.placed(m.rooms);
     if (m.t === 'unmarked') {
@@ -189,14 +172,6 @@ export class MapFinder {
       if (m.done) this.tell('You are there', m.way!.name, true);
       else if (m.none) this.tell('No way that is known', was?.name ?? this.goal, false);
       else if (m.way) this.told = null;
-    } else {
-      if (m.n !== this.abouts) return;
-      const { then } = this;
-      this.then = null;
-      if (then) return then(m.about);
-      this.about = m.about;
-      this.draft = env.own.in(m.about?.room)?.text ?? '';
-      if (m.about) this.shut(false);
     }
     env.changed();
   }
@@ -218,13 +193,12 @@ export class MapFinder {
 
   start(text = '', pick: Pick | null = null, scope: Scope = 'all'): void {
     if (!this.env.show()) return;
-    this.close(true);
+    this.env.box().close();
     this.open = true;
     this.text = text;
     this.pick = pick;
     this.scope = scope;
     this.sel = -1;
-    this.env.hush();
     this.seek(true);
     this.env.focus(FIND);
     this.env.changed();
@@ -378,6 +352,10 @@ export class MapFinder {
     this.env.focus(FIND);
     this.env.changed();
   }
+  /** To which room the way is shown. */
+  get leads(): number | null {
+    return this.way?.to ?? null;
+  }
   lead(room: number, name: string): void {
     this.goal = name;
     this.env.glance();
@@ -404,49 +382,20 @@ export class MapFinder {
     this.env.changed();
   }
 
-  // ------------------------------------------------------------ the room card
-
-  ask(at: (ToGuide & { t: 'about' })['at'], then?: (a: About | null) => void, opens = false): void {
-    this.close(true);
-    this.then = then ?? null;
-    this.opens = opens;
-    this.env.hush();
-    this.env.say({ t: 'about', n: ++this.abouts, at });
-  }
-  private close(save: boolean): void {
-    if (this.about && save) this.note();
-    if (!this.about) return;
-    this.about = this.placed = null;
-    this.env.say({ t: 'spot', room: null });
-    this.env.changed();
-  }
-  /** What stands in the field is the note. */
-  private note(what: { pin?: PinKind; color?: number } = {}): void {
-    const a = this.about;
-    if (!a) return;
-    const was = this.env.own.in(a.room);
-    const text = this.draft.trim();
-    if (!Object.keys(what).length && text === (was?.text ?? '')) return;
-    this.env.own.set(a.room, a.key, { text, ...what });
-  }
-
   // ------------------------------------------------------------ keys, mouse
 
   get listOpen(): boolean {
-    return this.open || this.about !== null;
+    return this.open;
   }
   /** Something was pressed that waits for what the map's thread finds. */
   get hurried(): boolean {
-    return (this.open && this.hasty.length > 0) || (this.opens && this.then !== null);
+    return (this.open && this.hasty.length > 0) || this.env.box().hurried;
   }
   /** Nobody waits for it any more: the search or the card goes, the input line has the keys again, and an answer
       that comes now does nothing. */
   giveUp(): void {
     if (!this.hurried) return;
-    if (this.opens && this.then) {
-      this.then = null;
-      this.abouts++;
-    }
+    if (this.env.box().hurried) this.env.box().giveUp();
     this.asked++;
     this.shut();
     this.env.focus(null);
@@ -455,7 +404,7 @@ export class MapFinder {
   }
   /** A card is on its way or there: the map is to be seen. */
   get wanted(): boolean {
-    return this.listOpen || this.then !== null;
+    return this.open || this.env.box().wanted;
   }
   /** The search has the keys, also when its pane has just come to another place. */
   refocus(): void {
@@ -471,22 +420,17 @@ export class MapFinder {
     this.shut();
     this.env.focus(null);
   }
-  closeList(): void {
-    this.shut();
-    this.close(true);
+  /** `stays`: the map as it is, and nothing on it is pointed at. */
+  closeList(stays = false): void {
+    if (!this.open) return;
+    this.shut(!stays);
+    if (stays) this.env.say({ t: 'spot', room: null, still: true });
   }
   /** Enter leaves the keys in the search while it is open. */
   get keepsFocus(): boolean {
     return this.open;
   }
   onField(id: number, e: FieldEvent): void {
-    if (id === NOTE) {
-      if (e.type === 'change') this.draft = e.text;
-      else if (e.type === 'submit') this.close(true);
-      else if (e.type === 'cancel') this.close(false);
-      else if (e.type === 'blur') this.note();
-      return;
-    }
     if (e.type === 'cancel') return this.shut();
     if (e.type === 'change') {
       const place = placeOf(e.text);
@@ -544,18 +488,13 @@ export class MapFinder {
     this.top = Math.max(0, Math.min(this.body.all - this.body.h, this.top + dy * 1.3 * em));
     return true;
   }
-  /** The right button: a result's room, or the one on the map. */
-  onMenu(over: string | null, x: number, y: number): void {
+  /** The right button on a result: its room's box. True: it was the card's. */
+  onMenu(over: string | null, x: number, y: number): boolean {
     const hit = /^over-[rgmsv]\d/.test(over ?? '') ? this.hits[Number(over!.slice(6))] : undefined;
-    // (The view stays where the search has shown it; it goes home when the card does.)
-    if (hit) this.shut(false);
-    else if (inBox(this.card, x, y)) return;
-    this.ask(hit ? { room: hit.room } : { x, y });
-  }
-
-  /** The map in 3D is being turned: a card would no longer be at its room. */
-  turned(): void {
-    this.close(true);
+    if (!hit) return inBox(this.card, x, y);
+    this.closeList(true);
+    this.env.box().ask({ room: hit.room });
+    return true;
   }
 
   /** The part of the map beside the search; null: it is not open. */
@@ -616,19 +555,15 @@ export class MapFinder {
         return env.sys("The light on the map follows the game's hour and weather.");
       case 'note':
         if (!rest && !env.show()) return;
-        return this.ask('here', (a) => {
+        this.closeList();
+        if (!rest) return env.box().ask('here', { write: true });
+        return env.box().ask('here', { then: (a) => {
           if (!a) return env.sys('The map does not know where you are.');
-          if (!rest) {
-            this.about = a;
-            this.draft = env.own.in(a.room)?.text ?? '';
-            env.focus(NOTE);
-            return env.changed();
-          }
           if (rest.toLowerCase() === 'remove') return env.sys(env.own.remove(a.room) ? `Your note on ${a.name} is removed.` : `You have no note on ${a.name}.`);
           const pin = PINS.find((p) => p === more[0]!.toLowerCase());
           env.own.set(a.room, a.key, { text: pin ? rest.slice(pin.length).trim() : rest, ...(pin ? { pin } : {}) });
           env.sys(`Noted on ${a.name}.`);
-        }, !rest);
+        } });
       default:
         return this.look(args);
     }
@@ -684,14 +619,6 @@ export class MapFinder {
         this.wayBox = { ...at, w: Math.min(at.w, 27 * em), h: ui.WAY_HEIGHT * em };
       }
     }
-    if (this.about) {
-      // Whole in a small pane too: smaller, and then without its pins.
-      const [aw, ah] = [box.w / ui.ROOM_CARD.w, box.h];
-      const tight = Math.min(aw, ah / ui.roomHeight(false)) < CARD_EM;
-      const size = Math.min(em, Math.max(CARD_EM - 0.6, Math.min(aw, ah / ui.roomHeight(tight))));
-      this.room(s, size === em ? k : inkOf(size), put, box, seen, gap, tight);
-    }
-    if (inBox(this.card, px?.x ?? -1, px?.y ?? -1)) env.hush();
     this.overWas = s.over;
     this.parts.sweep();
   }
@@ -894,7 +821,7 @@ export class MapFinder {
   private lines(k: ui.CardInk, w: number): string[] {
     const { scope } = this;
     const none = `No ${scope === 'herb' ? 'herb' : scope === 'note' ? 'note' : scope === 'name' ? 'name' : 'room'} has that.`;
-    const text = this.text.startsWith('#') ? 'A command: Enter runs it.' : this.text.trim() || this.pick ? (scope === 'all' ? 'No room on the map has that.' : none) : scope === 'note' ? `${ASK.note[1]} Right-click a room to write one, or look for a word in the map's.` : ASK[scope][1];
+    const text = this.text.startsWith('#') ? 'A command: Enter runs it.' : this.text.trim() || this.pick ? (scope === 'all' ? 'No room on the map has that.' : none) : scope === 'note' ? `${ASK.note[1]} Click a room and then the pencil to write one, or look for a word in the map's.` : ASK[scope][1];
     return ui.broken(k, text, w);
   }
 
@@ -913,78 +840,5 @@ export class MapFinder {
     if (!told) s.spot(at.x + w - 0.3 * em - 2 * b, at.y + 0.3 * em, b, b, 'over-copy', 'Copy the whole way', () => this.env.copy(way!.dirs));
   }
 
-  private room(s: Scene, k: ui.CardInk, put: Put, box: Rect, seen: Rect, gap: number, tight: boolean): void {
-    const { em } = k;
-    const { env } = this;
-    const a = this.about!;
-    const own = env.own.in(a.room);
-    const [w, h] = [ui.ROOM_CARD.w * em, ui.roomHeight(tight) * em];
-    const shown = this.way?.to === a.room;
-    const c: ui.RoomCard = {
-      name: a.name || 'A room without a name',
-      sub: [a.area, a.steps === null ? 'no known way' : a.steps === 0 ? 'you are here' : stepsText(a.steps), ...(a.deadly ? ['a death trap on the way'] : [])].filter(Boolean).join(' · '),
-      dirs: a.dirs ?? '', deadly: a.deadly, pin: own?.pin ?? null, color: own?.color ?? PIN_COLORS[0], way: shown ? 'stop' : a.steps ? 'show' : null, copied: this.copied === a, noted: !!own, tight,
-    };
-    // Beside its room, where there is room.
-    const r = a.rect;
-    if (this.placed?.for !== a) {
-      const off = 0.6 * em;
-      const [end, foot] = [box.x + box.w - w, box.y + box.h - h];
-      const [mx, my] = [r.x + r.w / 2, r.y + r.h / 2];
-      const across = Math.max(box.x, Math.min(end, mx - w / 2));
-      const down = Math.max(box.y, Math.min(foot, my - 2.5 * em));
-      const places = [[r.x + r.w + off, down], [r.x - off - w, down], [across, r.y + r.h + off], [across, r.y - off - h]] as const;
-      const there = !a.moving && inBox(seen, mx, my);
-      const fits = places.find(([px, py]) => px >= box.x && px <= end && py >= box.y && py <= foot && there);
-      const left = !there || mx >= seen.x + seen.w / 2;
-      const [x, y] = fits ?? [left ? box.x : end, down];
-      this.placed = { x, y, for: a };
-      // Without room for both the map gives way: its room is seen beside the card.
-      env.say({ t: 'spot', room: a.room, ...(fits ? { still: true } : { free: left ? { ...seen, x: x + w, w: seen.x + seen.w - x - w } : { ...seen, w: x - seen.x } }) });
-    }
-    const { x, y } = this.placed;
-    const at = { x, y };
-    const lit = /^over-(pin|ink|way|copy|drop|close)/.test(s.over ?? '') ? s.over : null;
-    put('room', `${JSON.stringify(c)}|${lit}|${em}`, at, (p) => ui.room(k, p, c, lit));
-    s.spot(x, y, w, h, 'over-room', '');
-    s.spot(x + w - 2 * em, y, 2 * em, 1.9 * em, 'over-close', 'Close', () => this.close(true));
-    s.fields.push({
-      id: NOTE, x: (x + 1.1 * em) / k.cw, y: fieldTop(k, y + (ui.ROOM_CARD.field + 0.25) * em) / k.ch, w: Math.floor((w - 2.2 * em) / k.cw), value: this.draft, placeholder: 'A note of your own', max: NOTE_MAX,
-      fg: hex(k.hot), bg: 0xff000000, keys: [], ink: [hex(k.dim), hex(k.gold)],
-    });
-    if (!tight) PINS.forEach((kind, i) => {
-      const b = ui.pinBox(k, at, i);
-      s.spot(b.x, b.y, b.w, b.h, `over-pin-${kind}`, PIN_NAMES[kind], () => (this.note({ pin: kind }), env.changed()));
-    });
-    if (!tight) PIN_COLORS.forEach((color, i) => {
-      const b = ui.colourBox(k, at, i);
-      s.spot(b.x, b.y, b.w, b.h, `over-ink-${i}`, '', () => (this.note({ color }), env.changed()));
-    });
-    if (c.dirs) {
-      const b = ui.copyBox(k, at);
-      s.spot(b.x, b.y, b.w, b.h, 'over-copy', 'Copy directions', () => {
-        env.copy(a.dirs!);
-        this.copied = a;
-        if (this.copiedEnds !== null) clearTimeout(this.copiedEnds);
-        this.copiedEnds = setTimeout(() => {
-          this.copied = null;
-          env.changed();
-        }, COPIED_MS);
-        env.changed();
-      });
-    }
-    for (const { id, r: b } of ui.buttonBoxes(k, at, c)) {
-      s.spot(b.x, b.y, b.w, b.h, `over-${id}`, '', () => {
-        if (id === 'drop') {
-          env.own.remove(a.room);
-          this.draft = '';
-          return this.close(false);
-        }
-        this.close(true);
-        if (shown) this.stop();
-        else this.lead(a.room, a.name);
-      });
-    }
-  }
 }
 type Put = (key: string, state: string, to: { x: number; y: number }, make: (p: { x: number; y: number }) => Svg, cut?: Rect) => void;

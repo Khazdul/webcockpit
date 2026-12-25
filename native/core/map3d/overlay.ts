@@ -18,6 +18,8 @@ import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag, Taken } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
+import type { Under } from '../map-box';
+import { RoomLight } from './room-light';
 import { StairSigns } from './stair-signs';
 import { type Stride, WALK_MAX } from './stride';
 import { type SignsMore, Symbols } from './symbols';
@@ -214,6 +216,7 @@ export class Overlay {
   you: [number, number, number] | null = null;
 
   readonly symbols: Symbols;
+  private readonly shine: RoomLight;
   private readonly stairs: StairSigns;
   constructor(private readonly gl: GL, drawing: Drawing, changed: () => void) {
     this.ribbons = new Ribbons(gl);
@@ -321,6 +324,7 @@ void main() {
   }
   o = k;
 }`);
+    this.shine = new RoomLight(gl);
     this.symbols = new Symbols(gl, changed);
     this.stairs = new StairSigns(gl);
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
@@ -425,9 +429,10 @@ void main() {
   }
 
   /** The way, the marks and where one stands, on the ground; the depth of the land must be there. True: something moves. */
-  ground(cam: Camera, scene: Scene, time: number, others: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void = () => {}): boolean {
+  ground(cam: Camera, scene: Scene, time: number, others: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void = () => {}, lit: { room: number; night: number } | null = null): boolean {
     const o = this.world;
     if (!o) return false;
+    if (lit && this.valid(lit.room)) this.shine.draw(cam, o, lit.room, (x, y) => this.height(lit.room, x, y), this.look.lit ?? 'glass', lit.night);
     const { gl, ribbons } = this;
     const { map } = o;
     ribbons.clear();
@@ -527,6 +532,21 @@ void main() {
     this.ribbons.line([x + 0.06, y + 0.5, this.height(r, x, y + 0.5) + lift, x + 0.94, y + 0.5, this.height(r, x + 1, y + 0.5) + lift], c, a * 0.3, 0.88, 2);
   }
 
+  private people: { x: number; y: number; r: number; room: number; who: string[] }[] = [];
+  private readonly roomOf = new WeakMap<object, number>();
+  /** What lies over the ground at a point of the last picture (CSS px), the topmost first: characters, pins, signs, the marks of stairs. */
+  at(x: number, y: number, cam: Camera, fog: { at(x: number, y: number): number } | null): Under | null {
+    const on = (px: number, py: number, r: number): boolean => Math.hypot(x - px, y - py) <= Math.max(7, r) + 1;
+    const p = this.people.filter((q) => on(q.x, q.y, q.r)).at(-1);
+    if (p) return { room: p.room, who: p.who };
+    const pin = this.guide.there.filter((q) => on(q[0], q[1], q[2])).at(-1);
+    if (pin) return { room: pin[3] };
+    const sign = this.symbols.at(x, y) ?? [...(this.look.signsAt?.(cam, fog) ?? [])].filter((q) => on(q[0], q[1], q[2])).map((q) => ({ room: q[3], flag: q[4]! })).at(-1);
+    if (sign) return sign.flag ? sign : { room: sign.room };
+    const way = this.stairs.there.filter((q) => on(q[0], q[1], q[2])).at(-1);
+    return way ? { room: way[3] } : null;
+  }
+
   /** In front of all: tokens, names, arrows to what is outside, the compass. The map's own picture is bound. True: something moves. */
   top(cam: Camera, scene: Scene, dt: number, hush: number, layer: number, fog: { at(x: number, y: number): number; hides?(room: number): boolean } | null = null): boolean {
     const o = this.world;
@@ -544,10 +564,11 @@ void main() {
     let own: SignsMore['own'] = null;
     /** Where the tokens are drawn: middle and half the size, with the arrows round the player's own. */
     const taken: { x: number; y: number; r: number }[] = [];
+    this.people = [];
     const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
     const at = (room: number, w: { x: number; y: number }): NonNullable<ReturnType<typeof rooms.get>> => {
       let q = rooms.get(room);
-      if (!q) rooms.set(room, (q = { x: w.x, y: w.y, z: this.height(room, w.x, w.y), list: [], names: [], color: 0, you: false }));
+      if (!q) this.roomOf.set((q = { x: w.x, y: w.y, z: this.height(room, w.x, w.y), list: [], names: [], color: 0, you: false }), room), rooms.set(room, q);
       return q;
     };
     const t = scene.tokens;
@@ -592,6 +613,7 @@ void main() {
       }
       if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45, fog?.hides && ((r) => fog.hides!(r)));
       if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
+      this.people.push({ x: p.x, y: p.y - lift, r: s * (q.list.length > 1 ? 0.48 : 0.37), room: this.roomOf.get(q)!, who: q.you ? ['You are here', ...q.names] : q.names });
       const over = Math.min(4, q.names.length) * 6.5;
       taken.push({ x: p.x, y: p.y - lift - over, r: Math.max(s * 0.5, q.you ? s * 0.36 + 22 : 0) + over });
       const from = quads.length;
@@ -649,7 +671,7 @@ void main() {
     const more: SignsMore = { quiet: this.look.plane && layer !== 0 ? QUIET : 0, own, taken: busy };
     this.stairs.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, (w) => this.covers(w), more);
     this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, more);
-    for (const q of this.look.signsAt?.(cam, fog) ?? []) busy.round(...q);
+    for (const q of this.look.signsAt?.(cam, fog) ?? []) busy.round(q[0], q[1], q[2]);
     draw(this.signV.data);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.guide.top(cam, scene, tokenRoom);
@@ -680,6 +702,7 @@ void main() {
     this.symbols.dispose();
     this.stairs.dispose();
     this.guide.dispose();
+    this.shine.dispose();
     this.tokens.dispose();
     for (const p of [this.token, this.sign]) p.dispose();
     for (const m of [this.tokenMesh, this.signs]) m.dispose();

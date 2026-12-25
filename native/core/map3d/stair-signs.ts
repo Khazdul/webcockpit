@@ -75,6 +75,7 @@ void main() {
   }
   /** `covered`: what stands there cannot be seen from outside. */
   draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null, covered: (w: Way) => boolean, more: SignsMore = {}): void {
+    this.there.length = 0;
     if (!this.shown || cam.scale < (this.until ? this.until * 0.5 : FROM * 0.8)) return;
     const { v } = this;
     const { map } = o;
@@ -95,6 +96,7 @@ void main() {
       if (seen <= 0 || (fog && fog.at(map.x[r]! + 0.5, map.y[r]! + 0.5) <= 0.55)) continue; // (Not told, as the names.)
       const s = this.until ? Math.min(6, Math.max(2.4, px * 0.16)) * far(x - mid[0], y - mid[1]) : Math.min(9, Math.max(4.6, px * 0.135));
       if (seen * much > 0.3) more.taken?.round(p.x, p.y, s);
+      if (seen * much > 0.3) this.there.push([p.x, p.y, s, r]);
       v.push(p.x, p.y, s, seen * much, w.up ? 0 : 1, w.hidden ? 1 : 0, w.climb && s > 5 ? 1 : 0);
     }
     if (!v.n) return;
@@ -103,6 +105,8 @@ void main() {
     this.prog.use().set('uSize', cam.w, cam.h);
     this.mesh.give(v.data).draw();
   }
+  /** Where the last picture has them: x, y, half their size (CSS px), whose. */
+  readonly there: [number, number, number, number][] = [];
   dispose(): void {
     this.prog.dispose();
     this.mesh.dispose();

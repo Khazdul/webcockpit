@@ -21,7 +21,7 @@ import { UI_COLORS } from '../../src/theme/presets';
 import { type Boundary, boundaryAt, dropPane } from './docking';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets, sheetRect } from './sheets';
-import type { Svg } from './ui/svg';
+import type { Ground, Guest } from './views/map-box';
 import { parseColor } from './ui/color';
 import { type HotLine, type Patch, dockButtons, docksInWeather, drawDocks, headSheet, hotSheets } from './ui/dock';
 import { SKY } from './ui/dock-parts';
@@ -68,7 +68,8 @@ export interface Pane {
   readonly keepsFocus?: boolean;
   /** A list of its own is open over it: Escape and a press beside its places close it. */
   readonly listOpen?: boolean;
-  closeList?(): void;
+  /** `here`: by a press on the pane itself. */
+  closeList?(here?: boolean): void;
 }
 
 export interface TempSpec {
@@ -134,6 +135,9 @@ const FREE_LINES = 6;
 const DOCK_ROWS = 42;
 /** And so many it asks for there. */
 const DOCKED_ROWS = 9;
+
+/** The guest's name among the panes. */
+const GUEST = '#room' as PaneId;
 
 const groupKey = (key: string): string => `group:${key}`;
 
@@ -562,6 +566,7 @@ export class Cockpit {
     for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id), this.ownPx.delete(id);
     this.docks(r, s);
     this.chrome();
+    if (this.over) seen.add(GUEST);
     this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
     this.onLaid?.();
     if (!this.drag) for (const fn of [...this.listeners]) fn();
@@ -802,6 +807,11 @@ export class Cockpit {
       o.rect(d.x + d.w - 0.25, d.y, 0.25, d.h, ACCENT);
       boxes.over = o.ops;
     }
+    if (this.over) {
+      const { x, y, w, h } = this.over.rect;
+      const at: XYWH = [x / view.w, y / view.h, w / view.w, h / view.h];
+      boxes.boxes.push({ id: GUEST, title: '', win: false, rect: at, content: at, bg: null, ops: [], top: [] });
+    }
     const line = this.hotLine();
     this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H, this.sky) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
     this.once('layout', ['layout', boxes]);
@@ -901,8 +911,11 @@ export class Cockpit {
     // A pane may change its size wish or another pane while it draws.
     for (let i = 0; i < 4 && (this.layoutDirty || this.dirty.size > 0); i++) {
       this.layoutNow();
+      if (this.moved) this.chrome();
+      this.moved = false;
       const now = [...this.dirty];
       this.dirty.clear();
+      if (now.includes(GUEST)) this.drawGuest();
       for (const id of now) {
         const p = this.panes.get(id);
         const { cols, rows } = this.size(id);
@@ -929,11 +942,64 @@ export class Cockpit {
         }
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
-        this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
+        this.tellFields(id, s);
       }
     }
     this.focus?.();
     this.focus = null;
+  }
+
+  // ----------------------------------------------------------------- guest
+
+  /** What lies over all the panes for a while (a room's box, views/map-box.ts), in logical px of the client's window. */
+  private over: Guest | null = null;
+  /** It has come to another place: the window is to know. */
+  private moved = false;
+  guest(g: Guest | null): void {
+    if (!g && !this.over) return;
+    this.moved ||= JSON.stringify(g?.rect) !== JSON.stringify(this.over?.rect);
+    this.over = g;
+    this.dirty.add(GUEST);
+  }
+  private drawGuest(): void {
+    const g = this.over;
+    const { view } = this;
+    if (!g) {
+      this.sheets.put(`pane/${GUEST}`, '', [], 0, 0, 1, 0);
+      this.scenes.delete(GUEST);
+      this.sent.delete(GUEST);
+      this.sent.delete(`f:${GUEST}`);
+      return;
+    }
+    const at = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
+    const s = new Scene(view, 'float', (at?.id === GUEST && this.hotAt(at)?.name) || null);
+    g.render(s);
+    this.scenes.set(GUEST, s);
+    this.sheets.put(`pane/${GUEST}`, `pane/${GUEST}/`, s.sheets, g.rect.x, g.rect.y, view.dpr, -1000);
+    this.tellFields(GUEST, s);
+  }
+  private tellFields(id: PaneId, s: Scene): void {
+    this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
+  }
+  /** Where that pane's content is, and how far something may go out over what is beside it: over the game's text and the panes, not the line one types in. */
+  groundOf(id: PaneId): Ground | null {
+    if (id in this.popped) {
+      const [cell, px] = [this.ownCells.get(id), this.ownPx.get(id)];
+      const all = px && { x: 0, y: 0, w: px.w, h: px.h };
+      return cell && all ? { map: all, free: all, own: true, cell } : null;
+    }
+    const b = this.boxes.find((q) => q.id === id);
+    if (!b || this.away) return null;
+    const [c, { w, h, W, H }] = [this.contentOf(b), this.view];
+    const map = { x: c.x * w, y: c.y * h, w: c.w * w, h: c.h * h };
+    const line = this.last!.input.y * h;
+    const g = this.game;
+    return { map, game: { x: g.x * w, y: g.y * h, w: g.w * w, h: g.h * h }, free: { x: 0, y: 0, w: W, h: line >= map.y + map.h - h ? line : H }, own: false, cell: this.view };
+  }
+  /** Whether a press at a place is on the guest, or on that pane. */
+  isAt(id: PaneId, win: string, x: number, y: number): boolean {
+    const u = this.under(win, x, y);
+    return u?.id === GUEST || u?.id === id;
   }
 
   // ----------------------------------------------------------------- mouse
@@ -941,6 +1007,11 @@ export class Cockpit {
   /** The pane under the pointer, and the place in its content. */
   private under(win: string, x: number, y: number): { id: PaneId; box: PaneBox | null; x: number; y: number } | null {
     if (win !== '') return this.has(win) ? { id: win, box: null, x: x - this.ownContent(win).x, y } : null;
+    if (this.over) {
+      const { rect: r } = this.over;
+      const [px, py] = [x * this.view.w - r.x, y * this.view.h - r.y];
+      if (px >= 0 && py >= 0 && px < r.w && py < r.h) return { id: GUEST, box: null, x: px / this.view.w, y: py / this.view.h };
+    }
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i]!;
       if (!inside(b.rect, x, y)) continue;
@@ -978,16 +1049,6 @@ export class Cockpit {
     if (c === this.cursor) return;
     this.cursor = c;
     this.out(['cursor', c]);
-  }
-
-  /** A pane's own box over everything, about what the mouse is on: `draw` gets the pointer and the window in logical px. */
-  tell(id: PaneId, draw: ((x: number, y: number, v: { w: number; h: number; dpr: number }) => Svg) | null): void {
-    const at = this.hover;
-    const p = this.popped[id];
-    const c = p ? this.ownCells.get(id) : this.view;
-    const { W, H } = this.view;
-    const list = draw && at && c ? [{ key: 'tell', svg: draw(at.x * c.w, at.y * c.h, p ? { ...(this.ownPx.get(id) ?? { w: (p.cols + 1) * c.w, h: p.rows * c.h }), dpr: c.dpr } : { w: W, h: H, dpr: c.dpr }) }] : [];
-    this.sheets.put(`tell/${id}`, p ? `own/${id}/` : `tell/${id}/`, list, 0, 0, c?.dpr ?? 1, 10);
   }
 
   /** A pane's own words about what the mouse is on, in a tooltip. */
@@ -1034,7 +1095,7 @@ export class Cockpit {
   closeLists(at?: { win: string; x: number; y: number }): void {
     if (!this.listOpen) return;
     const u = at && this.under(at.win, at.x, at.y);
-    for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.();
+    for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.(u?.id === p.id);
   }
 
   /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
@@ -1099,7 +1160,7 @@ export class Cockpit {
     const hot = u && this.hotAt(u);
     const button = u?.box ? this.buttonAt(u.box, x, y) : undefined;
     const edges = u?.box && !button ? this.edgesOf(u.box, x, y) : '';
-    const edge = win === '' && u?.box?.dock !== 'float' && !button ? this.edgeAt(x, y) : null;
+    const edge = win === '' && u?.id !== GUEST && u?.box?.dock !== 'float' && !button ? this.edgeAt(x, y) : null;
     this.edge = edge?.drag ?? null;
     const headed = !!u?.box && (u.box.framed || !!u.box.docked?.head);
     const title = headed && y < u!.box!.rect.y + 1;
@@ -1168,6 +1229,7 @@ export class Cockpit {
 
   wheel(win: string, x: number, y: number, dx: number, dy: number, shift = false): void {
     const u = this.under(win, x, y);
+    if (u?.id === GUEST) return void (this.over!.onWheel(dy) && this.setTip(win, x, y, ''));
     // Sideways, or turned so by Shift, is a script's to know.
     if (u && isBuiltinPaneId(u.id)) {
       if (dy === 0) return;
@@ -1269,13 +1331,20 @@ export class Cockpit {
   field(pane: string, id: number, e: FieldEvent, seq: number): void {
     // The window takes our value only when it answers its latest word.
     this.fieldSeq = seq;
+    if (pane === GUEST) {
+      if (e.type === 'cancel' || e.type === 'submit') this.focusGame();
+      this.over?.onField(id, e);
+      return void this.dirty.add(GUEST);
+    }
     if (!this.has(pane)) return;
     if (e.type === 'cancel' || (e.type === 'submit' && !this.panes.get(pane)!.keepsFocus)) this.focusGame();
     this.panes.get(pane)!.onField?.(id, e);
     this.dirty.add(pane);
   }
 
-  focusField(pane: PaneId, id: number, select: boolean): void {
+  /** `pane` null: the guest's. */
+  focusField(at: PaneId | null, id: number, select: boolean): void {
+    const pane = at ?? GUEST;
     // Its place first: the window must know the field.
     this.dirty.add(pane);
     this.focus = () => this.out(['focus', pane, id, select]);

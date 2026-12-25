@@ -324,8 +324,11 @@ export class Guide3d {
     }
   }
 
+  /** Where the last picture has the pins and the way's signs: x, y, half their size (CSS px), whose. */
+  readonly there: [number, number, number, number][] = [];
   /** The signs: pins, the end of the way, its stairs. In front of the land, behind the characters; premultiplied blending is set. `token`: how large a character is in a room of so many px. */
   top(cam: Camera, scene: Scene, token: (px: number) => number): void {
+    this.there.length = 0;
     const { route, pins, found, kept, spot } = scene;
     if (!this.world || (!route && !pins?.length && !found && !kept && !spot)) return;
     const { map } = this.world;
@@ -338,6 +341,7 @@ export class Guide3d {
       const s = size(px);
       const off = room === scene.room ? token(px) * 0.52 : 0;
       list.push({ name, d: p.d, box: [p.x - s / 2 + off, p.y - s * foot, s, s], a });
+      this.there.push([p.x + off, p.y - s * (foot - 0.5), s * 0.42, room]);
     };
     for (const p of this.inView) {
       // (A marked one keeps its sign near too.)

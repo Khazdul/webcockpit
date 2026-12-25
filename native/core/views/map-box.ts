@@ -1,0 +1,422 @@
+// The box of a room on the map: opened by a click on the room, on a sign or
+// on somebody who stands there. It stands beside its room, never over it, and
+// goes along with it; in the client's window it may lie over what is beside
+// the map. The map's thread says what is in the room and where that is in the
+// picture (core/map-guide.ts); this shows it and takes the mouse. The keys are
+// the game's all the while, but while a note is being written.
+
+import type { FieldEvent } from '../../../src/panes/script-pane';
+import type { BoxFor, FromBox, RoomInfo, ToBox } from '../map-box';
+import type { MapStyle } from '../lab';
+import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../own-notes';
+import { type Scene, hex } from '../scene';
+import { Parts } from '../sheets';
+import { ADVANCE } from '../ui/map-card';
+import { type BoxNow, type Laid, type SpotId, boxFixed, boxGround, boxText, boxThumb, layBox } from '../ui/room-box';
+import type { Rect, Svg } from '../ui/svg';
+
+/** The note's field; the search has 1 (map-finder.ts). */
+export const NOTE = 2;
+/** It comes and goes in this time, and is seen from the first picture on. */
+const FADE_MS = 120;
+const FIRST = 0.4;
+const FRAME_MS = 16;
+/** The tick at what was copied stands so long. */
+const COPIED_MS = 1400;
+/** After a press beside it the field stays so long: the press may be on the pencil. */
+const BLUR_MS = 150;
+/** px at the usual size of letters: how wide it is, how far from its room, and from the window's edge. */
+const WIDE = 372;
+const GAP = 14;
+const EDGE = 6;
+/** How much of a small map it may take, when there is no place beside the room. */
+const LOW = 0.6;
+
+/** The window as it is for the box, logical px. */
+export interface Ground {
+  /** The map's picture. */
+  map: Rect;
+  /** Where the box may lie. */
+  free: Rect;
+  /** The map has this window to itself: the box is drawn in its pane. */
+  own: boolean;
+  /** The game's text. */
+  game?: Rect;
+  cell: { w: number; h: number; dpr: number };
+}
+/** What the cockpit shows over all panes (cockpit.ts `guest`). */
+export interface Guest {
+  rect: Rect;
+  render(s: Scene): void;
+  onField(id: number, e: FieldEvent): void;
+  onWheel(rows: number): boolean;
+}
+export interface BoxEnv {
+  own: OwnNotes | null;
+  say(m: ToBox): void;
+  /** The map's pane is drawn again. */
+  changed(): void;
+  now(): number;
+  style(): MapStyle;
+  /** The colour behind the game's text. */
+  bg(): string;
+  /** null: the map is not seen. */
+  ground(): Ground | null;
+  guest(g: Guest | null): void;
+  /** Gives the note's field the keys, or the game's line. */
+  focus(field: number | null): void;
+  copy(text: string): void;
+  /** To which room the way is shown. */
+  way(): number | null;
+  lead(room: number, name: string): void;
+  stop(): void;
+}
+
+export type Side = 'right' | 'left' | 'below' | 'above';
+const SIDES: readonly Side[] = ['right', 'left', 'below', 'above'];
+const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`) while there is room, else where it covers what matters least (`cost`); null: nowhere. */
+export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: Side | null, cost: (at: Rect) => number = () => 0): { side: Side; x: number; y: number } | null {
+  if (w > free.w || h > free.h) return null;
+  const [right, foot] = [free.x + free.w - w, free.y + free.h - h];
+  const across = within(room.x + room.w / 2 - w / 2, free.x, right);
+  const down = within(room.y + room.h / 2 - 0.3 * h, free.y, foot);
+  const at = { right: [room.x + room.w + gap, down], left: [room.x - gap - w, down], below: [across, room.y + room.h + gap], above: [across, room.y - gap - h] } as const;
+  const fits = SIDES.flatMap((side) => {
+    const [x, y] = at[side];
+    return x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y <= foot + 0.5 ? [{ side, x, y }] : [];
+  });
+  return fits.find((p) => p.side === keep) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h }) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
+}
+
+/** So much of `b` lies under `a`, px². */
+const covers = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+const shift = (r: Rect, x: number, y: number): Rect => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
+const middle = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
+const holds = (r: Rect, [x, y]: [number, number]): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+export class MapBox {
+  private readonly parts = new Parts();
+  private info: RoomInfo | null = null;
+  /** Its room in the map's picture; null: the map is on its way there. */
+  private rect: Rect | null = null;
+  /** Where the player stood when it came. */
+  private you: Rect | null = null;
+  private n = 0;
+  /** Asked for: what is done with the room instead of showing it, and whether its note is written at once. */
+  private asks: { then?: (a: RoomInfo | null) => void; write: boolean } | null = null;
+  private laid: { l: Laid; key: string } | null = null;
+  private at: { x: number; y: number; side: Side | null } | null = null;
+  /** Without a place beside the room the map gives way: it has been told. */
+  private gave = false;
+  private scroll = 0;
+  private writes = false;
+  private pins = false;
+  private draft = '';
+  private copied = false;
+  private copiedEnds: ReturnType<typeof setTimeout> | undefined;
+  private blurs: ReturnType<typeof setTimeout> | undefined;
+  /** When it began to come, or to go. */
+  private from = 0;
+  private goes = false;
+  private ticks: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly env: BoxEnv) {}
+
+  /** It is there (not: on its way out). */
+  get open(): boolean {
+    return this.info !== null && !this.goes;
+  }
+  get room(): number | null {
+    return this.open ? this.info!.room : null;
+  }
+  /** It is there or asked for: the map is to be seen. */
+  get wanted(): boolean {
+    return this.open || this.asks !== null;
+  }
+  /** The keys wait for its field. */
+  get hurried(): boolean {
+    return !!this.asks?.write;
+  }
+
+  /** Opens it, or changes it to another room. With `then` nothing is shown. */
+  ask(at: BoxFor, o: { then?: (a: RoomInfo | null) => void; write?: boolean } = {}): void {
+    if (this.open) this.keep();
+    this.asks = { ...(o.then ? { then: o.then } : {}), write: !!o.write };
+    this.env.say({ t: 'box', n: ++this.n, at });
+  }
+  giveUp(): void {
+    this.asks = null;
+    this.n++;
+    this.env.say({ t: 'unbox' });
+  }
+
+  take(m: FromBox): void {
+    if (m.t === 'boxAt') {
+      if (!this.open) return;
+      if (!m.rect) return this.close(true, false);
+      this.rect = m.rect;
+      return this.update();
+    }
+    if (m.n !== this.n || !this.asks) return;
+    const { then, write } = this.asks;
+    this.asks = null;
+    if (then) {
+      this.close();
+      this.env.say({ t: 'unbox' });
+      return then(m.info);
+    }
+    if (!m.info) return this.close();
+    const same = this.open && m.info.room === this.info!.room;
+    if (!this.open) this.from = this.env.now();
+    this.goes = false;
+    this.info = m.info;
+    this.rect = m.moving ? null : m.rect;
+    this.you = m.moving ? null : (m.you ?? null);
+    if (!same) {
+      this.at = null;
+      this.gave = this.writes = this.pins = this.copied = false;
+      this.scroll = 0;
+    }
+    if (this.rect && !same) this.at = null;
+    if (m.moving) this.approach(m.rect);
+    if (write) this.write(true);
+    this.update();
+  }
+
+  /** Its room comes to the middle of the map: it stands as if that were there already. */
+  private approach(r: Rect): void {
+    const g = this.env.ground();
+    if (!g) return;
+    const side = within(Math.max(r.w, r.h), 12, 0.3 * Math.min(g.map.w, g.map.h));
+    this.rect = { x: (g.map.w - side) / 2, y: (g.map.h - side) / 2, w: side, h: side };
+    this.at = null;
+    this.gave = false;
+    this.place(g);
+    if (!this.gave) this.env.say({ t: 'boxFree', free: { x: 0, y: 0, w: g.map.w, h: g.map.h } });
+  }
+
+  /** `save`: what stands in the field is the note. `told`: the thread knows it is gone. */
+  close(save = true, tell = true): void {
+    if (!this.open) return;
+    if (save) this.keep();
+    const wrote = this.writes;
+    this.goes = true;
+    this.from = this.env.now();
+    this.writes = false;
+    if (tell) this.env.say({ t: 'unbox' });
+    if (wrote) this.env.focus(null);
+    this.update();
+  }
+  /** The map is another's, or not seen: it is gone at once. */
+  gone(): void {
+    if (!this.info) return;
+    if (this.open) this.close();
+    this.end();
+  }
+  private end(): void {
+    clearTimeout(this.ticks);
+    clearTimeout(this.blurs);
+    this.info = this.laid = this.at = this.rect = null;
+    this.goes = false;
+    this.env.guest(null);
+    this.env.changed();
+  }
+
+  // ------------------------------------------------------------ the note
+
+  private get mine() {
+    return (this.info && this.env.own?.in(this.info.room)) ?? null;
+  }
+  /** What is written is the note. */
+  private keep(): void {
+    if (!this.writes || !this.info) return;
+    const text = this.draft.trim();
+    if (text !== (this.mine?.text ?? '')) this.env.own?.set(this.info.room, this.info.key, { text });
+  }
+  private write(on: boolean): void {
+    clearTimeout(this.blurs);
+    if (on === this.writes || !this.env.own) return;
+    if (!on) this.keep();
+    this.writes = on;
+    if (on) this.draft = this.mine?.text ?? '';
+    this.update();
+    this.env.focus(on ? NOTE : null);
+  }
+  onField(id: number, e: FieldEvent): void {
+    if (id !== NOTE || !this.writes) return;
+    if (e.type === 'change') this.draft = e.text;
+    else if (e.type === 'submit') this.write(false);
+    else if (e.type === 'cancel') {
+      this.draft = this.mine?.text ?? '';
+      this.write(false);
+    } else if (e.type === 'blur') {
+      this.keep();
+      clearTimeout(this.blurs);
+      this.blurs = setTimeout(() => {
+        if (!this.writes) return;
+        this.writes = false;
+        this.update();
+      }, BLUR_MS);
+    }
+  }
+  onWheel(rows: number): boolean {
+    const l = this.laid?.l;
+    if (!l) return false;
+    const to = within(this.scroll + rows * l.m.h, 0, l.all - l.view.h);
+    if (to === this.scroll) return false;
+    this.scroll = to;
+    this.update();
+    return true;
+  }
+
+  // ----------------------------------------------------------- where it is
+
+  private get now(): BoxNow {
+    const i = this.info!;
+    const own = this.env.own;
+    const more = own !== null;
+    return { own: this.mine, writes: this.writes, pins: this.pins, way: !more ? null : this.env.way() === i.room ? 'stop' : i.steps ? 'show' : null, copied: this.copied, more };
+  }
+  private lay(w: number, most: number, k: number): Laid {
+    const { now, info } = this;
+    const [style, bg] = [this.env.style(), this.env.bg()];
+    const key = JSON.stringify([style, bg, w, most, k, now, info]);
+    if (this.laid?.key !== key) this.laid = { key, l: layBox(style, info!, now, w, most, k, bg) };
+    this.scroll = within(this.scroll, 0, this.laid.l.all - this.laid.l.view.h);
+    return this.laid.l;
+  }
+  /** Lays it out where it is to be now. */
+  private place(g: Ground): void {
+    const { map } = g;
+    const k = within((0.88 * g.cell.w) / ADVANCE / 12.5, 0.8, 2.2);
+    const free = { x: g.free.x + EDGE, y: g.free.y + EDGE, w: g.free.w - 2 * EDGE, h: g.free.h - 2 * EDGE };
+    const room = shift(this.rect!, map.x, map.y);
+    if (!this.gave) {
+      const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), 0.9 * free.h, k);
+      // (The player's own token first of all, then the map, then the game's text.)
+      const you = this.you && shift(this.you, map.x, map.y);
+      const to = beside(room, l.w, l.h, free, GAP * k, this.at?.side, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.game ? 0.7 * covers(at, g.game) : 0));
+      if (to) return void (this.at = to);
+    }
+    // Along the lower edge of the map, which gives way so that the room is seen over it.
+    const z = Math.min(k, Math.max(0.78, map.h / 420));
+    const l = this.lay(Math.round(Math.min(WIDE * z, map.w - 2 * EDGE)), LOW * map.h, z);
+    const y = map.h - EDGE - l.h;
+    this.at = { side: null, x: map.x + Math.min(EDGE, map.w - l.w), y: map.y + y };
+    if (this.gave) return;
+    this.gave = true;
+    this.env.say({ t: 'boxFree', free: { x: 0, y: 0, w: map.w, h: Math.max(24, y - 4) } });
+  }
+
+  /** Something of it may be otherwise: the room's place, the note, the window. */
+  update(): void {
+    clearTimeout(this.ticks);
+    if (!this.info) return;
+    const g = this.env.ground();
+    if (!g) return void this.gone();
+    const t = (this.env.now() - this.from) / FADE_MS;
+    if (this.goes && t >= 1) return this.end();
+    if (t < 1) this.ticks = setTimeout(() => this.update(), FRAME_MS);
+    if (!this.goes && this.rect) {
+      const was = this.gave;
+      this.place(g);
+      // (The map gives way first; then the room has been taken under it by hand.)
+      if (was && this.gave && this.laid && holds({ ...this.at!, w: this.laid.l.w, h: this.laid.l.h }, middle(shift(this.rect, g.map.x, g.map.y)))) {
+        const y = this.at!.y - g.map.y;
+        if (middle(this.rect)[1] > y + 2) return this.close();
+      }
+    }
+    if (g.own) {
+      this.env.guest(null);
+      return this.env.changed();
+    }
+    const { l } = this.laid!;
+    this.env.guest({ rect: { x: this.at!.x, y: this.at!.y, w: l.w, h: l.h }, render: (s) => this.render(s, 0, 0, ''), onField: (id, e) => this.onField(id, e), onWheel: (rows) => this.onWheel(rows) });
+  }
+  /** In the map's own window it is part of the pane. */
+  inPane(s: Scene): void {
+    if (!this.info || !this.at || !this.env.ground()?.own) return;
+    this.render(s, this.at.x, this.at.y, 'over-');
+  }
+  /** The pointer is on it, in the map's own window. */
+  has(x: number, y: number): boolean {
+    return !!this.info && !!this.at && !!this.laid && !!this.env.ground()?.own && holds({ ...this.at, w: this.laid.l.w, h: this.laid.l.h }, [x, y]);
+  }
+
+  // -------------------------------------------------------------- drawing
+
+  private get fade(): number {
+    const t = within((this.env.now() - this.from) / FADE_MS, 0, 1);
+    return this.goes ? 1 - t : FIRST + (1 - FIRST) * t;
+  }
+  private render(s: Scene, x: number, y: number, pre: string): void {
+    const l = this.laid?.l;
+    if (!l || !this.info) return;
+    const { dpr } = s.cell;
+    const { fade, now } = this;
+    const { key } = this.laid!;
+    const bg = this.env.bg();
+    const put = (id: string, state: string, make: () => Svg, dx = 0, dy = 0, cut?: Rect): void => void s.sheets.push({ ...this.parts.get(`${pre}box-${id}`, `${state}|${dpr}`, make), at: { x: x + dx, y: y + dy }, fade, ...(cut ? { cut } : {}) });
+    const over = this.open && s.over?.startsWith('box-') ? (s.over.slice(4) as SpotId) : null;
+    put('a', `${l.style}|${l.w}|${l.h}|${l.k}|${bg}`, () => boxGround(l, dpr, bg));
+    put('b', key, () => boxText(l, dpr), 0, l.view.y - this.scroll, shift(l.view, x, y));
+    put('c', `${key}|${over}`, () => boxFixed(l, now, over, dpr));
+    if (l.all > l.view.h + 0.5) {
+      const h = Math.max(18, (l.view.h * l.view.h) / l.all);
+      put('d', `${h}|${l.style}`, () => boxThumb(l, dpr), l.w - Math.min(9, l.m.pad[1] / 2) - 1.5, l.view.y + ((l.view.h - h) * this.scroll) / (l.all - l.view.h));
+    }
+    this.parts.sweep();
+    if (!this.open) return;
+    // (Its ground: a press beside the buttons is nobody's.)
+    s.spot(x, y, l.w, l.h, 'box', '');
+    for (const { id, r } of l.spots) s.spot(x + r.x, y + r.y, r.w, r.h, `box-${id}`, this.tip(id, now), () => this.press(id));
+    if (l.field) {
+      const { w: cw, h: ch } = s.cell;
+      s.fields.push({
+        id: NOTE, x: (x + l.field.x) / cw, y: (y + l.field.y + (l.field.h - ch) / 2) / ch, w: Math.floor(l.field.w / cw), value: this.draft, placeholder: 'A note of your own', max: NOTE_MAX,
+        fg: hex(l.m.c.own), bg: 0xff000000, keys: [], ink: [hex(l.m.c.dim), hex(l.m.c.own)],
+      });
+    }
+  }
+  private tip(id: SpotId, now: BoxNow): string {
+    if (id.startsWith('pin-')) return PIN_NAMES[PINS[Number(id.slice(4))]!];
+    const says: Partial<Record<SpotId, string>> = { close: 'Close', way: now.way === 'stop' ? 'Do not show the way any more' : 'Show the way here', note: now.own?.text ? 'Change your note' : 'Write a note of your own', pin: 'Your pin and its colour', copy: 'Copy directions' };
+    return says[id] ?? '';
+  }
+  private press(id: SpotId): void {
+    const { info, env } = this;
+    if (!info || !this.open) return;
+    if (id === 'close') return this.close();
+    if (id === 'note') return this.write(!this.writes);
+    if (id === 'pin') this.pins = !this.pins;
+    else if (id === 'way') {
+      if (env.way() === info.room) env.stop();
+      else {
+        // (First where the map goes, then that it need not go back.)
+        env.lead(info.room, info.name);
+        return this.close();
+      }
+    } else if (id === 'copy') {
+      env.copy(info.dirs!);
+      this.copied = true;
+      clearTimeout(this.copiedEnds);
+      this.copiedEnds = setTimeout(() => {
+        this.copied = false;
+        this.update();
+      }, COPIED_MS);
+    } else if (id === 'drop') {
+      env.own!.remove(info.room);
+      this.draft = '';
+      this.pins = false;
+    } else {
+      this.keep();
+      const i = Number(id.slice(4));
+      env.own!.set(info.room, info.key, id.startsWith('pin-') ? { pin: PINS[i]! } : { color: PIN_COLORS[i]! });
+    }
+    this.update();
+  }
+}
+/** What the search and `#map note` do with it. */
+export type BoxDoor = Pick<MapBox, 'ask' | 'close' | 'wanted' | 'hurried' | 'giveUp'>;

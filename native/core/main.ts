@@ -303,7 +303,7 @@ bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
 const map: MapView = new MapView({ ...paneEnv, fog,
-  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
+  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), over: () => cockpit,
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
     show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
@@ -730,6 +730,9 @@ let listKey = false;
 /** Escape, when the window has no use of its own for it (app/src/main.rs): the marks of a search go from the map. */
 const FREE_ESC = 'Escape?';
 let marksKey = false;
+let boxKey = false;
+/** Escape closes the box of a room. */
+let escBox = false;
 /** Opens and closes the search on the map, while the player has no macro of their own on it. */
 const FIND_KEY = 'Ctrl+F';
 let findFree = false;
@@ -741,7 +744,9 @@ function tellMacros(): void {
   const at = stores.reduce((n, s) => n + s.version, 0);
   // (Escape is the list's while one is open; everything else is still typed to the game.)
   const list = cockpit.listOpen;
-  if (at === macrosAt && list === listKey && map.finder!.marked === marksKey) return;
+  const boxed = map.box.open;
+  if (at === macrosAt && list === listKey && map.finder!.marked === marksKey && boxed === boxKey) return;
+  boxKey = boxed;
   macrosAt = at;
   listKey = list;
   marksKey = map.finder!.marked;
@@ -750,6 +755,9 @@ function tellMacros(): void {
   const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro')).flatMap((r) => { const k = normalizeKey(r.pattern) ?? r.pattern; return says(r.body) ? [k, `${k}!`] : [k]; }),
     // (And with a space after it, a word that does: openers.ts.)
     ...words.map((w) => `${w} `), ...shapes];
+  // (A room's box goes with it too, but a macro of the player's own is theirs.)
+  escBox = boxed && !names.includes('Escape');
+  if (escBox) names.push('Escape', 'Escape!');
   findFree = !names.includes(FIND_KEY);
   if (findFree) names.push(FIND_KEY, `${FIND_KEY}!`);
   homeFree = !names.includes(HOME_KEY);
@@ -879,6 +887,7 @@ Object.assign(globalThis, {
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
+    if (name === 'Escape' && escBox) return map.box.close();
     if (name === FREE_ESC) return map.finder!.unmark();
     if (name === FIND_KEY && findFree) return findOnMap();
     if (name === HOME_KEY && homeFree) return mapHome();
@@ -916,7 +925,12 @@ Object.assign(globalThis, {
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
-    if (what === 'press') return cockpit.closeLists({ win, x, y });
+    if (what === 'press') {
+      cockpit.closeLists({ win, x, y });
+      // (A press on the map itself is for the map to say; one in another window leaves the box alone.)
+      if (map.box.open && win === (cockpit.isOwn('map') ? 'map' : '') && !cockpit.isAt('map', win, x, y)) map.box.close();
+      return;
+    }
     if (what === 'turn') return ownPopup(win) ? undefined : cockpit.right(win, x, y);
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);

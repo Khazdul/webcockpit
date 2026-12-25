@@ -16,7 +16,7 @@ import { BoardWeather } from './board-weather';
 import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import type { Camera } from './camera';
-import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf } from './style';
+import { type Frame, type Look, type MakeStyle, type SignAt, type Style, type StyleHost, gridOf } from './style';
 import { FLAGS, MATTERS } from './badges';
 import { FROM, LOOKS, sheetOf } from './symbols';
 import { type World, roomOn } from './world';
@@ -177,7 +177,7 @@ class Board implements Style {
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
   /** The rooms' signs are let into the pieces; its stairs and shafts are too small to be made out from afar. */
-  readonly look: Look = { signs: true, stairs: 34, plane: true, fit: true, signsAt: (cam, fog) => this.signsAt(cam, fog), own: () => this.sheet };
+  readonly look: Look = { signs: true, lit: 'edge', stairs: 34, plane: true, fit: true, signsAt: (cam, fog) => this.signsAt(cam, fog), own: () => this.sheet };
   /** The room whose signs stand round the token (symbols.ts), not on its piece. */
   private mine = -1;
   private sheet: WebGLTexture | null = null;
@@ -520,12 +520,12 @@ class Board implements Style {
   }
 
   /** Where the signs are, as board-shaders.ts' `inlay` has them. */
-  private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<readonly [number, number, number]> {
+  private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<SignAt> {
     yield* this.platesOf(this.layer, cam, fog);
     // (Of the land round another layer only those that say one dies there.)
     if (this.layer !== 0) yield* this.platesOf(0, cam, fog, true);
   }
-  private *platesOf(z0: number, cam: Camera, fog: { at(x: number, y: number): number } | null, deadly = false): Generator<readonly [number, number, number]> {
+  private *platesOf(z0: number, cam: Camera, fog: { at(x: number, y: number): number } | null, deadly = false): Generator<SignAt> {
     const px = cam.scale;
     const here = this.stock.get(z0);
     if (px <= 9 || !here || !this.sheet) return;
@@ -546,7 +546,7 @@ class Board implements Style {
         const near = Math.max(smooth(25.5, 28, px), which > 3 ? smooth(16, 19, px) : 0);
         const p = cam.project(x + 0.5 + (cx - 0.5 + c * u - s * v) * near, y + 0.5 + (cy - 0.5 + s * u + c * v) * near, z);
         if (!p || p.x < -20 || p.y < -20 || p.x > cam.w + 20 || p.y > cam.h + 20) continue;
-        yield [p.x, p.y, ((1 - near) * Math.min(0.31, Math.max(0.25, half * 1.25)) * Math.min(1.3, Math.max(1, 24 / px)) + near * half) * cam.scaleAt(p.d) * (kind === DEATH ? 1 : 0.9) + (kind === DEATH ? 3 : 0)];
+        yield [p.x, p.y, ((1 - near) * Math.min(0.31, Math.max(0.25, half * 1.25)) * Math.min(1.3, Math.max(1, 24 / px)) + near * half) * cam.scaleAt(p.d) * (kind === DEATH ? 1 : 0.9) + (kind === DEATH ? 3 : 0), roomOn(this.world!, x, y, z0), FLAGS[kind]];
       }
     }
   }

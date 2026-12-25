@@ -1,7 +1,7 @@
 // What the flat map says more clearly than its tiles do: a hidden door is
 // violet, and where the ground is dark (Shimrod's caves) its doors, its walls
 // and its ways up and down have a pale mark, as large as they are. Then the
-// room under the mouse in a thin frame, and from afar a ring round the player
+// room whose box is open lit, in a frame, and from afar a ring round the player
 // and a dot for each of the group. And the lines' dark rim over snow and sand.
 //
 // How dark the ground is the card reads from the tiles themselves, so it holds
@@ -164,9 +164,12 @@ void main() {
     float h = clamp(s * 0.095, 2.2, 9.0), far = max(3.0, s * 0.17);
     d = min(tri(p - vec2(0.0, far * 0.75), h), box(p + vec2(0.0, far * 0.25), vec2(clamp(s * 0.022, 0.8, 2.2), far), 0.4));
   } else {
-    d = abs(box(vP, vec2(s * 0.5 + 0.5), 2.0)) - 0.65;
-    rim = 1.0;
-    dark = 0.55;
+    // Lighter within, a white edge and a thin dark one round it.
+    float e = box(vP, vec2(max(3.0, s * 0.5)), 1.0), line = 1.0 - smoothstep(0.7, 1.5, abs(e)), in2 = 1.0 - smoothstep(-0.5, 0.5, e);
+    float out2 = (1.0 - smoothstep(2.3, 3.2, abs(e))) * 0.85, a = max(line, max(0.3 * in2, out2 * (1.0 - in2)));
+    if (a < 0.004) discard;
+    o = vec4(vec3(max(line, in2)), a * vColor.a);
+    return;
   }
   float in1 = 1.0 - smoothstep(-0.5, 0.5, d);
   float out1 = (1.0 - smoothstep(rim - 0.5, rim + 0.7, d)) * dark * (1.0 - in1);

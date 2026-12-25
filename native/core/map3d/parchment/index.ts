@@ -13,11 +13,11 @@ import type { Hand, HandName } from '../labels';
 import { tokenRoom, toward } from '../overlay';
 import type { Camera } from '../camera';
 import { HEIGHT_GLSL } from '../light';
-import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
-import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
+import { type Frame, type Look, type MakeStyle, type SignAt, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
+import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet, roomOn } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, wideEmpty, floorOf, parts, rockOf, strew } from './marks';
 import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
-import { SIGN, signsOf } from './signs';
+import { SIGN, flagOf, signsOf } from './signs';
 import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
 import { OVER, crossingsOf } from './crossing';
@@ -52,7 +52,7 @@ const PALE: Partial<Record<HandName, Hand>> = {
   land: pale('land', '#ecd3a2'), town: pale('town', '#f0a27a'), river: pale('river', '#a9cbd8'), note: pale('note', '#e6cc9c'),
   mob: pale('mob', '#f2936f'), door: pale('door', '#dcb67c'), hidden: pale('hidden', '#ff9468'),
 };
-const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], paper: true, seal: true, signs: true, stairs: true };
+const LOOK: Look = { hands: HANDS, pale: PALE, path: [0.56, 0.09, 0.06], ring: [0.5, 0.1, 0.07], paper: true, lit: 'ink', seal: true, signs: true, stairs: true };
 
 /** The sheet: its form and its paper, the same in all that lies or stands on it. */
 const SHEET_GLSL = /* glsl */ `
@@ -158,7 +158,7 @@ class Parchment implements Style {
   /** The floor that is drawn, the one before it, and how far that has given way (0..1). */
   private onto = { now: 0, was: 0, much: 1 };
   /** The signs of the room one is in, those that matter most first, and where they stand in the picture. */
-  private mine: { room: number; layer: number; signs: Float32Array; at: [number, number, number][] } | null = null;
+  private mine: { room: number; layer: number; signs: Float32Array; at: [number, number, number, number][] } | null = null;
   private readonly minePart: Mesh;
   /** Doors in rooms that have a house: drawn once more, over it. */
   private readonly doorPart: Mesh;
@@ -1234,18 +1234,18 @@ void main() {
       const size = signPx(cell, cam.scale);
       const far = s * 0.64 + size * 0.52 + (n > 3 ? size * 1.1 : 0);
       const [u, v] = ways[n % 4]!;
-      mine.at.push([p.x + u * far, p.y - s * 0.4 + v * far, size * 0.5]);
+      mine.at.push([p.x + u * far, p.y - s * 0.4 + v * far, size * 0.5, cell]);
       px.push(p.x + u * far, p.y - s * 0.4 + v * far, cell, from, mine.signs[k + 4]!, mine.signs[k + 5]!);
     }
     if (px.length) this.minePart.give(new Float32Array(px));
   }
   /** Where the signs are in the last picture (CSS px). */
-  private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<readonly [number, number, number]> {
+  private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<SignAt> {
     const floor = this.floors.get(this.onto.now) ?? this.floors.get(0);
     const o = this.world;
     if (!floor || !o || cam.scale <= 11) return;
     const { mine } = this;
-    if (mine) yield* mine.at;
+    if (mine) for (const [x, y, r, cell] of mine.at) yield [x, y, r, mine.room, flagOf(o.map, mine.room, cell)];
     const [mx, my] = mine ? [o.map.x[mine.room]!, o.map.y[mine.room]!] : [1e9, 0];
     const b = cam.bounds();
     const l = Math.hypot(cam.right[0]!, cam.right[1]!) || 1;
@@ -1261,7 +1261,8 @@ void main() {
       const p = cam.project(px, py, this.height(px, py) + 0.03);
       // (All of a skull and a little round it: one dies there.)
       const skull = all[k + 2] === SIGN_AT.skull;
-      if (p && p.x > -20 && p.y > -20 && p.x < cam.w + 20 && p.y < cam.h + 20) yield [p.x, p.y, signPx(all[k + 2]!, cam.scaleAt(p.d)) * (skull ? 0.5 : 0.4) + (skull ? 3 : 0)];
+      const room = roomOn(o, i + 0.5, j + 0.5, this.floors.has(this.onto.now) ? this.onto.now : 0);
+      if (p && room >= 0 && p.x > -20 && p.y > -20 && p.x < cam.w + 20 && p.y < cam.h + 20) yield [p.x, p.y, signPx(all[k + 2]!, cam.scaleAt(p.d)) * (skull ? 0.5 : 0.4) + (skull ? 3 : 0), room, flagOf(o.map, room, all[k + 2]!)];
     }
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {
