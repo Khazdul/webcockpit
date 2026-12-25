@@ -33,7 +33,7 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - To measure when quiet: the time to get the Landscape ready, 00e271bf against 27f30751 (signs).
 - Landscape: may it show grazing animals that are no mobs? May the Grey Havens have a harbour where the map has no water? (`work/better/list.md` 11 and 21; neither is built.)
 
-- For `main` (0.1.1) too?: keys go to a field in a pane's own window though the main window has them; the search track says how it can be met.
+- For `main` (0.1.1), a small mend and a release?: with Comm in a window of its own and the cursor in its reply field, going to the main window without a click sends what is typed as a tell (read in the code, not run). A click in the main window avoids it.
 
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
@@ -74,3 +74,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 05:00 Watch: eight tracks and the Landscape's reviewer at work, land is finished; queue down from ten to five; 3.6 GB free; on mains. Merged since 04:30: flaps by water, knolls, clefts, snow on roofs.
 - 05:00 One track saw the battery 'Discharging': the charger is in (15 V 4.5 A, performance profile, 99 %), the status flips under load. Numbers stand.
 - 05:01 Third review of the Landscape done: ten faults, five already mended or merging; the low falls (art-b), Ost-in-Edhil as an elvish ruin, ravines in snow (art-a), birds' size and small life in towns (land) handed out. Its good list: not to be touched.
+- 05:21 Keys mended (277d53c0) and read again by the one who found the faults, with one unexplained failure to chase. The kept land mended (f42fb658): the Landscape stands after about 1 s at later starts (a hint, not alone on the machine).
