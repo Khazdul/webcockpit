@@ -54,6 +54,8 @@ vec2 openAt(vec2 q) { return textureLod(uOpenAt, (q - uOpenBox.xy) / uOpenBox.zw
 bool shown(float group) { return group > 0.5 ? openOf(group) < 1.0 : group > -0.5 || openOf(group) > 0.0; }
 /** (What was highest is still highest: an eave's dark underside must not come up through the tiles.) */
 float cut(float z, float high) { return z > high ? high + 0.03 * (z - high) : z; }
+/** How high the line of sight goes over a point "far" from an eye that is "over" the ground, to the ground "s" behind it. (A little flatter than it is, or the cut would be seen from its edge.) */
+float lineAt(float s, float over, float far) { return 0.78 * s * over / max(far + s, 0.1); }
 float stand(vec3 p, float foot, float group, vec2 mid) {
   if (group < 0.5 || uOpenBox.z <= 0.0) return p.z;
   float own = openOf(group);
@@ -66,8 +68,7 @@ float stand(vec3 p, float foot, float group, vec2 mid) {
   vec2 across = vec2(-way.y, way.x) * 0.3;
   vec2 to = at + way * ${REACH.toFixed(2)};
   if (any(greaterThan(uOpenBox.xy, max(at, to))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, to)))) return p.z;
-  // (A little flatter than the sight itself, or the cut would be seen from its edge.)
-  float slope = 0.8 * max(uFrom.z - foot - 0.3, 0.0) / far;
+  float over = max(uFrom.z - foot - 0.3, 0.0);
   float high = 9.0, along = dot(p.xy - at, way);
   for (int i = 0; i < ${STEPS}; i++) {
     float s = float(i) * ${(REACH / (STEPS - 1)).toFixed(4)};
@@ -77,7 +78,7 @@ float stand(vec3 p, float foot, float group, vec2 mid) {
     vec2 in_ = smoothstep(vec2(0.22), vec2(0.5), seen);
     if (in_.x + in_.y <= 0.0) continue;
     vec2 more = (1.0 - in_) * 1.3 + (1.0 - uShare) * 2.0 + step(in_, vec2(0.0)) * 9.0;
-    high = min(high, groundOf(q).r + ${STAYS} + (s - along) * slope + min(more.x, more.y));
+    high = min(high, groundOf(q).r + ${STAYS} + lineAt(s - along, over, far) + min(more.x, more.y));
   }
   return cut(p.z, max(high, foot + min(p.z - foot, 0.06)));
 }
@@ -86,18 +87,18 @@ float bowed(vec2 at, float foot, float tall, vec2 you) {
   vec2 way = at - uFrom.xy;
   float far = max(length(way), 1e-3);
   way /= far;
-  float slope = 0.9 * max(uFrom.z - foot - 0.3, 0.0) / far;
+  float over = max(uFrom.z - foot - 0.3, 0.0);
   // The room one stands in: a half wide, and softer out to its sides.
   vec2 to = you - at;
   float on = dot(to, way), off = abs(dot(to, vec2(-way.y, way.x)));
-  float high = on > 0.0 ? ${STAYS} + max(0.0, on - 0.45) * slope + 1.6 * max(0.0, off - 0.4) : 9.0;
+  float high = on > 0.0 ? ${STAYS} + lineAt(max(0.0, on - 0.45), over, far) + 1.6 * max(0.0, off - 0.4) : 9.0;
   if (uOpenBox.z > 0.0 && !(any(greaterThan(uOpenBox.xy, max(at, at + way * ${TREES}))) || any(lessThan(uOpenBox.xy + uOpenBox.zw, min(at, at + way * ${TREES}))))) {
     for (int i = 1; i < 7; i++) {
       float s = float(i) * ${(1.8 / 6).toFixed(4)};
       vec2 in_ = smoothstep(vec2(0.1), vec2(0.6), openAt(at + way * s));
       if (in_.x + in_.y <= 0.0) continue;
       vec2 more = (1.0 - in_) * 0.8 + (1.0 - uShare) * 1.5 + step(in_, vec2(0.0)) * 9.0;
-      high = min(high, ${STAYS} + max(0.0, s - 0.3) * slope + min(more.x, more.y));
+      high = min(high, ${STAYS} + lineAt(max(0.0, s - 0.3), over, far) + min(more.x, more.y));
     }
   }
   return clamp(high / max(tall, 0.01), 0.3, 1.0);

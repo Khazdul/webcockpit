@@ -178,10 +178,13 @@ export function wareModel(what: Ware): Kit {
       }
       break;
     case 'hide': {
-      // (In small pieces, as the floor under it is.)
-      const l = [[0, 0.185], [0.05, 0.162], [0.09, 0.178], [0.118, 0.16], [0.102, 0.112], [0.086, 0.02], [0.098, -0.07], [0.132, -0.118], [0.112, -0.146], [0.058, -0.128], [0.02, -0.195]] as const;
-      const rim = [...l, ...[...l].slice(1, -1).reverse().map(([x, y]) => [-x, y] as const), [0, 0.185] as const];
-      for (const [s, z, part] of [[1, 0.02, M.BARK], [0.8, 0.025, M.PLANK]] as const) for (let i = 0; i + 1 < rim.length; i++) {
+      // Broad over the shoulders, a leg at each corner, all of it round. (In small pieces, as the floor under it is.)
+      const rim = Array.from({ length: 33 }, (_, i): readonly [number, number] => {
+        const a = (i / 32) * 2 * Math.PI;
+        const legs = Math.max(0, -Math.cos(4 * a)) ** 2 * 0.036;
+        return [Math.sin(a) * (0.108 + legs), Math.cos(a) * (0.165 + legs + 0.02 * Math.max(0, Math.cos(a)) ** 6)];
+      });
+      for (const [s, z, part] of [[1, 0.02, M.PLANK], [0.9, 0.024, M.BARK]] as const) for (let i = 0; i + 1 < rim.length; i++) {
         const [a, b] = [rim[i]!, rim[i + 1]!];
         const at = (q: readonly [number, number], t: number): V => [q[0] * s * t, q[1] * s * t, z];
         // (It goes round with the clock.)
@@ -216,7 +219,7 @@ export function wareModel(what: Ware): Kit {
       break;
     case 'pallet':
       // Straw to lie on, and a bucket.
-      k.lump([-0.01, 0.01, 0], [0.1, 0.12, 0.026], 1, 0.25, 9, M.HAY).box(-0.07, 0.06, -0.08, 0.03, 0.02, 0.03, M.CLOTH, 'b').lathe(0.0, -0.15, [[0.02, 0], [0.026, 0.04], [0.021, 0.04], [0, 0.012]], 8, M.PLANK, 0.5);
+      k.lump([-0.01, 0.01, 0.006], [0.115, 0.14, 0.04], 1, 0.2, 9, M.HAY).box(-0.08, 0.06, -0.095, 0.03, 0.03, 0.048, M.CLOTH, 'b').lump([-0.01, 0.085, 0.046], [0.05, 0.026, 0.016], 0, 0.1, 5, M.PALE).lathe(0.0, -0.15, [[0.02, 0], [0.026, 0.04], [0.021, 0.04], [0, 0.012]], 8, M.PLANK, 0.5);
       break;
     case 'throne':
       // On two steps, its back high over the walls.
