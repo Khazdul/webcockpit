@@ -23,7 +23,7 @@ import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { BEAT, CLOUD_GLSL, Life } from './live';
 import { GUST_GLSL, Wind } from './wind';
-import { Blocks, FULL, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
+import { Blocks, FULL, PATCH, PLAIN, STEPS, type Rank, type Steps, type Trio, joined, shareAt, turnedOut } from './rank';
 import { Connections } from '../connections';
 import { OtherLayer } from './layer';
 import { StairThings } from './stairs';
@@ -83,7 +83,7 @@ uniform mat4 uView;
 ${GRID}
 out vec3 vP;
 void main() {
-  vec2 p = aChunk + aAt * ${CHUNK}.0;
+  vec2 p = aChunk + aAt * ${PATCH}.0;
   vP = vec3(p, groundOf(p).r);
   gl_Position = uView * vec4(vP, 1.0);
 }`;
@@ -470,6 +470,9 @@ const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
   crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
 };
 
+/** Of leaves, threads or boards that are seen from both sides (as every tree's leaves are quite near by); the rest is closed, and its backs are not drawn. */
+const OPEN: ReadonlySet<Kind> = new Set<Kind>(['fern', 'web', 'boat']);
+
 /** All of a kind: its three shapes, on one list of places. */
 class Things {
   private readonly meshes: Trio<Mesh>;
@@ -480,7 +483,7 @@ class Things {
     const mesh = (d: Float32Array): Mesh => {
       let m = made.get(d);
       if (!m) {
-        const { data: at, index } = joined(d, 7);
+        const { data: at, index } = joined(turnedOut(d, 7), 7);
         made.set(d, (m = new Mesh(gl, [[0, 3], [1, 3], [2, 1]], at, index, [[3, 4], [4, 4]])));
         const first = made.values().next().value!;
         if (m === first) m.give(data);
@@ -546,7 +549,8 @@ class Land implements Style {
     this.leaves = new Program(gl, 'trees', thingVs('stand', false), THING_FS);
     this.first = new Program(gl, 'trees, how deep', thingVs('stand', false), FIRST_FS);
     this.dark = { ...make(NOTHING, 'shadows'), ground: new Program(gl, 'shadow', LAND_VS, NOTHING) };
-    this.sheets = [64, 32, 16].map((n) => {
+    // (So many squares a patch.)
+    this.sheets = [16, 8, 4].map((n) => {
       const s = sheet(n);
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
@@ -619,11 +623,16 @@ class Land implements Style {
     yield* this.baked.bake(grown);
   }
 
-  private drawGround(p: Program, m: Mesh, chunks: readonly number[]): void {
+  /** Whether the backs of what is closed are left out. */
+  private backs(out: boolean): void {
+    if (out) this.gl.enable(this.gl.CULL_FACE);
+    else this.gl.disable(this.gl.CULL_FACE);
+  }
+  private drawGround(p: Program, m: Mesh, patches: readonly number[]): void {
     const o = this.world!;
-    const { cols } = this.grown!;
-    const at = new Float32Array(chunks.length * 2);
-    chunks.forEach((c, i) => at.set([o.x0 + (c % cols) * CHUNK, o.y0 + Math.floor(c / cols) * CHUNK], i * 2));
+    const cols = (this.blocks!.cols * CHUNK) / PATCH;
+    const at = new Float32Array(patches.length * 2);
+    patches.forEach((c, i) => ((at[i * 2] = o.x0 + (c % cols) * PATCH), (at[i * 2 + 1] = o.y0 + Math.floor(c / cols) * PATCH)));
     p.set('uGrid', ...gridOf(o)).set('uLift', this.up).tex('uGround', 0, this.baked!.ground);
     m.give(at).draw();
   }
@@ -649,7 +658,7 @@ class Land implements Style {
     const seen = view.blocks;
     const sheetOf = this.sheets[px > 30 ? 0 : px > 20 ? 1 : 2]!;
     // Fewer and larger trees as one rises.
-    const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
+    const share = shareAt(px);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const known = f.scene.room !== null && f.scene.room >= 0 && o.map.z[f.scene.room] === 0;
     const open = known ? this.grown!.within(f.scene.room!) : -1;
@@ -672,12 +681,14 @@ class Land implements Style {
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
+      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, blocks.patches(all.blocks, null));
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         this.dusk.sight.set(setFog(pick(this.dark, t).use(), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        this.backs(!OPEN.has(kind));
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
+      this.backs(false);
       this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
       this.dusk.sight.set(setFog(this.stairs.dark.use(), light.fog), true).mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
       this.stairs.draw(all, PLAIN);
@@ -714,19 +725,25 @@ class Land implements Style {
       if (this.away(kind, light.cave)) continue;
       this.dusk.sight.set(this.dusk.dress(common(pick(leafy ? { ...this.things, stand: this.leaves } : this.things, t)), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uTufts', kind === 'fern' ? 1 : tufts).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
       const again = leafy && t.how === 'tree';
+      this.backs(!again && !OPEN.has(kind));
       if (again) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, leafy ? t.leafy : t.draw);
       if (again) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     }
+    this.backs(false);
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
     this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
-    const ground = px > 40 ? this.dusk.ground : this.dusk.plain;
-    setGrid(this.dusk.sight.set(this.dusk.dress(common(ground), light)), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
-    this.drawGround(ground, sheetOf, seen);
+    const patches = blocks.patches(seen, cam);
+    const dry = this.weather.none ? this.dusk.dry(px <= 40) : null;
+    for (const [ground, of] of [[dry, dry ? patches.filter((c) => !b.wild[c]) : []], [px > 40 ? this.dusk.ground : this.dusk.plain, dry ? patches.filter((c) => b.wild[c]) : patches]] as const) {
+      if (!ground || !of.length) continue;
+      setGrid(this.dusk.sight.set(this.dusk.dress(common(ground), light)), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
+      this.drawGround(ground, sheetOf, of);
+    }
 
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)

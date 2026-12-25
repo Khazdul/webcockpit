@@ -349,7 +349,10 @@ export class MapGuide {
         this.wide = null;
         const v = this.fit({ ...this.home, layer: at(here!).z }, at(here!), this.way.rooms.map(at), box.w, box.h);
         this.glide(this.seenIn({ ...v, layer: at(here!).z }, box));
-        this.back = setTimeout(() => this.goHome(), LOOK_MS);
+        this.back = setTimeout(() => {
+          this.back = null;
+          this.goHome();
+        }, LOOK_MS);
       }
     }
     this.show();

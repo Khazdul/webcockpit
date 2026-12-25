@@ -521,6 +521,7 @@ enum Wire {
     Browse(tag::Browse, String),
     Restart((tag::Restart,)),
     Ready((tag::Ready,)),
+    Settled((tag::Settled,)),
     Unsaved(tag::Unsaved, String),
     Links(tag::Links, Vec<(u32, u32, String)>),
     Look(tag::Look, Box<crate::look::Look>),
@@ -546,7 +547,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" Fill "fill" ResetDead "resetDead" Fullscreen "fullscreen" FillOwn "fillOwn" Browse "browse" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Settled "settled" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" Fill "fill" ResetDead "resetDead" Fullscreen "fullscreen" FillOwn "fillOwn" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after" Append "append"
         Player "player" At "at" Clear "clear" Mark "mark" Behind "behind"
         Notice "notice" Unnotice "unnotice");
@@ -606,6 +607,7 @@ impl From<Wire> for CoreEvent {
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
             Wire::Ready(_) => CoreEvent::Ready,
+            Wire::Settled(_) => CoreEvent::Settled,
             Wire::Links(_, l) => CoreEvent::Links(l),
             Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
@@ -674,6 +676,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let tick = function(scope, "coreTick");
     let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
+    let settled = function(scope, "coreSettled");
 
     call(scope, &start, &[Arg::Bool(enter)]);
     let mut heap = crate::trace::Heap::default();
@@ -724,6 +727,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
+                    UiEvent::Settle => call(scope, &settled, &[]),
                     UiEvent::Size { cols, rows, cell, px, whole, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full), Arg::Num(whole[0].into()), Arg::Num(whole[1].into())]),
                     UiEvent::MenuMouse { win, what, x, y, n, shift } => call(scope, &menu_mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into()), Arg::Bool(shift)]),
                     UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),

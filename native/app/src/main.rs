@@ -268,6 +268,10 @@ struct App {
     altgr: keys::AltGr,
     /// The last key was a dead one that ran a macro.
     dead_ran: bool,
+    /// A key that may move the keys elsewhere (it closes a menu, opens the search) is on its way through the core.
+    settling: bool,
+    /// The keys pressed since: they go where it has put them, in their order. None is lost, and no half of a line sent.
+    kept_keys: std::collections::VecDeque<KeptKey>,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -306,6 +310,9 @@ struct App {
     /// It stays after the picture.
     snap: bool,
 }
+
+/// The window it was pressed in, its name, what was held, what it means and what it types.
+type KeptKey = (String, Option<String>, ModifiersState, Key, Option<String>);
 
 /// All of its screen, or back to the size it had.
 fn fill_screen(w: &Window) {
@@ -476,6 +483,7 @@ impl App {
                 CoreEvent::Unnotice(key) => self.unnotice(key),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
+                CoreEvent::Settled => self.settling = false,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
@@ -1616,6 +1624,24 @@ impl App {
         }
     }
 
+    /// The next keys wait until the core has done with this one.
+    fn settle(&mut self) {
+        if !self.raw {
+            self.settling = true;
+            (self.to_core)(UiEvent::Settle);
+        }
+    }
+    /// The keys that waited, until one of them has the others wait again.
+    fn give_kept(&mut self, el: &ActiveEventLoop) {
+        while !self.settling
+            && let Some((win, name, mods, key, text)) = self.kept_keys.pop_front()
+        {
+            let (win, mods) = (std::mem::replace(&mut self.key_win, win), std::mem::replace(&mut self.mods, mods));
+            self.on_press(el, name, &key, text.as_deref());
+            (self.key_win, self.mods) = (win, mods);
+        }
+    }
+
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
         if self.asking {
             match key {
@@ -1625,12 +1651,16 @@ impl App {
             }
             return self.draw_soon(el);
         }
+        if self.settling {
+            return self.kept_keys.push_back((self.key_win.clone(), name, self.mods, key.clone(), text.map(String::from)));
+        }
         // A check's keys go to an open text, as the player's would.
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
         if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
-            return self.menu_press("", name, key, text);
+            self.menu_press("", name, key, text);
+            return self.settle();
         }
         if let Some(name) = &name
             && self.macros.contains(name)
@@ -1641,7 +1671,12 @@ impl App {
                 w.window.reset_dead_keys();
             }
             self.dead_ran = matches!(key, Key::Dead(_));
-            return (self.to_core)(UiEvent::Key(name.clone()));
+            (self.to_core)(UiEvent::Key(name.clone()));
+            // (`!`: core/main.ts `tellMacros`.)
+            if self.macros.contains(&format!("{name}!")) {
+                self.settle();
+            }
+            return;
         }
         // Escape is the text's while it is scrolled or searched, then the map's search has it (core/main.ts `FREE_ESC`).
         if name.as_deref() == Some("Escape") && self.macros.contains("Escape?") && self.panes.focus.is_none() && (self.own_win(&self.key_win).is_some() || self.find.is_none() && !self.text.scrolled()) {
@@ -1655,6 +1690,9 @@ impl App {
         }
         if self.panes.focus.is_some() {
             self.on_field_key(name, key, text);
+            if matches!(key, Key::Named(NamedKey::Enter | NamedKey::Escape)) {
+                self.settle();
+            }
             return self.draw_soon(el);
         }
         self.still = Instant::now();
@@ -1671,7 +1709,11 @@ impl App {
             Key::Named(NamedKey::Enter) => {
                 let (text, secret) = self.input.submit();
                 // Send first: nothing is drawn before the command is on its way.
+                let of_client = !secret && text.trim_start().starts_with('#');
                 (self.to_core)(UiEvent::Submit { text, secret });
+                if of_client {
+                    self.settle();
+                }
                 // The split shows the answer already (ADR 0117).
             }
             Key::Named(NamedKey::ArrowUp) if !self.mods.shift_key() => self.input.older(),
@@ -1844,6 +1886,7 @@ impl ApplicationHandler<AppEvent> for App {
                 }
                 self.editor_windows(el);
                 self.tool_windows(el);
+                self.give_kept(el);
             }
             AppEvent::Map => {}
             AppEvent::Sky => self.sky_new = true,
@@ -2251,6 +2294,8 @@ fn main() {
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
         dead_ran: false,
+        settling: false,
+        kept_keys: Default::default(),
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         pressed: None,

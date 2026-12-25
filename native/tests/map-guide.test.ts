@@ -77,3 +77,18 @@ it('says when the view stands elsewhere than at the player, and goes back as nea
   expect(away()).toEqual([true, false]);
   expect(core.view).toMatchObject({ x: map.x[here]! + 0.5, y: map.y[here]! + 0.5, zoom: 0.6, layer: map.z[here] });
 });
+
+it('says that the view is home again when a route has been shown', async () => {
+  vi.useFakeTimers();
+  const said: { t: string; on?: boolean }[] = [];
+  const core = { map, view: over(here), tracker: { current: { room: here }, learned: new Map() }, setOver: () => {} };
+  const guide = new MapGuide(core as unknown as MapWorkerCore, (m) => said.push(m), () => Date.now());
+  guide.told({ t: 'init', width: 600, height: 400 });
+  core.view = { ...core.view, x: core.view.x + 60 };
+  guide.looked();
+  guide.handle({ t: 'way', to: shop, look: true });
+  await vi.advanceTimersByTimeAsync(6000);
+  core.view = over(here);
+  guide.looked();
+  expect(said.filter((m) => m.t === 'away').map((m) => m.on)).toEqual([true, false]);
+});

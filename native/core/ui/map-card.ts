@@ -3,6 +3,7 @@
 // in one paper: the pane's ink on dark glass with a thread of lantern light
 // round it, as Comm's round buttons.
 
+import { type Flag, badgeSvg } from '../map3d/badges';
 import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../map-find';
 import { PIN_COLORS, PIN_COLOR, PINS, type PinKind } from '../own-notes';
 import { type CommInk, type Corner, cut } from './comm';
@@ -76,15 +77,9 @@ export function glass(k: CardInk, p: Corner, d: number, show: number, over: bool
 
 // ------------------------------------------------------------ quick choices
 
-/** A tile's picture, and the square of its 128 px that has the drawing. */
-const ART: Record<Pick, [string, number, number, number]> = {
-  inn: ['mob-rent', 36, 22, 91], shop: ['mob-shop', 36, 21, 91], food: ['mob-foodshop', 33, 16, 96], weapons: ['mob-weaponshop', 35, 17, 95], armour: ['mob-armourshop', 36, 21, 91], guild: ['mob-guild', 36, 21, 91],
-  water: ['load-water', 15, 12, 50], stable: ['load-stable', 5, 5, 59], mail: ['load-mail', 4, 8, 59], ferry: ['load-ferry', 27, 27, 74], quest: ['mob-questmob', 10, 6, 107],
-};
-export function pickArt(s: Svg, id: Pick, x: number, y: number, size: number): void {
-  const [file, a, b, side] = ART[id];
-  s.raw(`<g transform="translate(${x} ${y}) scale(${size / side}) translate(${-a} ${-b})"><image href="map/pixmaps/${file}.png" x="0" y="0" width="128" height="128"/></g>`);
-}
+/** The Landscape's own sign of each. */
+const ART: Record<Pick, Flag> = { inn: 'rent', shop: 'shop', food: 'food_shop', weapons: 'weapon_shop', armour: 'armour_shop', guild: 'guild', water: 'water', stable: 'stable', mail: 'mail', ferry: 'ferry', quest: 'quest_mob' };
+const pickArt = (s: Svg, id: Pick, x: number, y: number, size: number): void => void s.raw(`<g transform="translate(${x} ${y}) scale(${size / 100})">${badgeSvg(ART[id])}</g>`);
 export function mark(s: Svg, kind: string, color: number, x: number, y: number, size: number, opacity = 1): void {
   s.raw(`<g transform="translate(${x} ${y}) scale(${size / 64})"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${pinMark(kind, color)}</g>`);
 }
@@ -96,7 +91,9 @@ export function chip(k: CardInk, p: Corner, id: Pick, w: number, lit: boolean): 
   const s = sheet(k, { ...p, w, h });
   if (lit) s.box({ ...p, w, h }, { r: 0.4 * em, fill: [k.sel], shadow: [{ spread: 1, color: thin(k.c.lamp, 0.3), inset: true }] });
   const f = hack(0.92 * em);
-  line(s, p.x + 0.6 * em, p.y, h, cut(f, PICKS[id].label, w - 0.6 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
+  const d = 1.05 * em;
+  pickArt(s, id, Math.round(p.x + 0.3 * em), Math.round(p.y + (h - d) / 2), d);
+  line(s, p.x + 1.6 * em, p.y, h, cut(f, PICKS[id].label, w - 1.6 * em), f, { color: lit ? k.hot : k.c.ink }, k.dpr);
   return s;
 }
 

@@ -34,6 +34,13 @@ export const PICKS = {
 } as const;
 export type Pick = keyof typeof PICKS;
 
+const ALSO: Record<string, Pick> = { rent: 'inn', inns: 'inn', shops: 'shop', stables: 'stable', armor: 'armour' };
+/** The quick choice that is called so. */
+export function pickOf(text: string): Pick | null {
+  const word = text.trim().toLowerCase();
+  return (Object.keys(PICKS) as Pick[]).find((id) => id === word) ?? (Object.hasOwn(ALSO, word) ? ALSO[word]! : null);
+}
+
 /** What a flag is called by those who look for it, beside MMapper's own word. */
 const SAID: Record<string, string> = {
   rent: 'rent inn', shop: 'shop', weapon_shop: 'weapon shop weaponshop weaponsmith smith', armour_shop: 'armour shop armourshop armor armourer smith', food_shop: 'food shop foodshop grocer', pet_shop: 'pet shop petshop',
@@ -183,6 +190,9 @@ const PLACE_IDS = Object.keys(SCOPES) as Scope[];
 /** What is worth as much as the name: the room is this, not only has it. */
 const PROPER: Record<Scope, number> = { all: NAME | OTHER | PLANT | OWN, name: NAME, note: 255, herb: 255, text: THERE };
 
+/** Before all others, however far away. */
+const FIRST = -1e7;
+
 /** `own`: the player's notes by room. */
 export function findRooms(map: MapData, q: Query, here: number | null, own: ReadonlyMap<number, OwnNote>): Found {
   const ix = indexOf(map);
@@ -190,6 +200,9 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
   const ws = flat(q.text).trim().split(' ').filter(Boolean);
   const pick = q.pick ? PICKS[q.pick] : null;
   const scope = q.scope ?? 'all';
+  // (Its name alone, written: those rooms first, then every other that has the word.)
+  const named = pick || scope !== 'all' ? null : pickOf(q.text);
+  const quick = named && PICKS[named];
   const nothing: Found = { hits: [], total: 0, here, rooms: [], weak: 0, by: null };
   const rare = !pick && RARE.exec(q.text);
   if (rare) return rarely(map, rare, here, q.max);
@@ -222,6 +235,7 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
       const herb = !!(map.loadFlags[r]! & HERB_FLAG) || !!plant || !!m?.herbs;
       // The fields that have every word, and those that have each of them whole.
       let [every, whole] = [255, 255];
+      const first = !!quick && !!(map.mobFlags[r]! & quick.mob || map.loadFlags[r]! & quick.load);
       let [lacks, deeply] = [false, false];
       for (let i = 0; i < ws.length; i++) {
         const w = at[i]!;
@@ -252,6 +266,10 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
         every &= has;
         whole &= is;
       }
+      if (first) {
+        by.all++;
+        found.push({ r, more: FIRST, weak: false });
+      }
       if (lacks) continue;
       if (!ws.length) {
         if (scope === 'herb' ? !herb : scope === 'note' && !m) continue;
@@ -259,12 +277,12 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
         continue;
       }
       // Words of two fields ("bree inn") are found in All alone.
-      by.all++;
+      if (!first) by.all++;
       if (every & LOOKS.name) by.name++;
       if (every & LOOKS.note) by.note++;
       if (every & LOOKS.herb) by.herb++;
       if (every & LOOKS.text) by.text++;
-      if (scope !== 'all' && !(every & LOOKS[scope])) continue;
+      if (first || (scope !== 'all' && !(every & LOOKS[scope]))) continue;
       const of = LOOKS[scope];
       const weak = scope === 'all' && deeply;
       const best = whole & of;
@@ -276,7 +294,7 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
   look(false);
   // The middle of a word ("sage" in "passage") only when nothing begins so.
   if (!found.length && ws.some((w) => w.length > 2)) look(true);
-  return answer(map, found, here, q.max, ws.length && !pick ? by : null, (r) => reason(map, ix, r, ws, own.get(r), flags, scope, q.pick ?? null));
+  return answer(map, found, here, q.max, ws.length && !pick ? by : null, (r) => reason(map, ix, r, ws, own.get(r), flags, scope, q.pick ?? named));
 }
 
 interface Match {

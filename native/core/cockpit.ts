@@ -128,6 +128,8 @@ const xywh = (r: Rect): XYWH => [r.x, r.y, r.w, r.h];
 const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 /** A pane of the app's own: docked `under` that pane where it is and the dock is high enough, else over the game's text. */
 export type AppPlace = ScriptPanePlace & { under?: PaneId };
+/** So many of the game's last lines are seen under a pane that is over the text for a while. */
+const FREE_LINES = 6;
 /** So many rows has a dock where one pane more still leaves room for the others. */
 const DOCK_ROWS = 42;
 /** And so many it asks for there. */
@@ -310,6 +312,42 @@ export class Cockpit {
     } else if (this.isOn(id) !== on) this.settings.update(togglePatch(this.settings.get().panes, id, on));
   }
 
+  /** A pane that has no room in the layout stands over the game's text for a while, where the settings have it none the less. */
+  private lifted: PaneId | null = null;
+  get isLifted(): boolean {
+    return this.lifted !== null;
+  }
+  /** Brings a pane that is on to be seen; false: there is no room for it at all. */
+  bring(id: PaneId): boolean {
+    this.layoutNow();
+    if (this.size(id).cols > 0) return true;
+    this.lifted = id;
+    this.relayout();
+    this.layoutNow();
+    if (this.size(id).cols > 0) return true;
+    this.lifted = null;
+    return false;
+  }
+  lower(): void {
+    if (this.lifted === null) return;
+    this.lifted = null;
+    this.relayout();
+  }
+  private liftedBox(r: LayoutResult): PaneBox[] {
+    const id = this.lifted;
+    const { game } = r;
+    if (id === null || !this.panes.has(id) || !this.isOn(id) || id in this.popped || r.panes.some((b) => b.id === id)) return [];
+    // Over the upper part only: the newest lines of the game are read all the while.
+    const [w, h] = [Math.min(game.w, 90), Math.min(32, game.h - FREE_LINES, Math.max(12, Math.round(0.6 * game.h)))];
+    if (w < 24 || h < 9) return [];
+    const rect = { x: game.x + game.w - w, y: game.y, w, h };
+    return [{ id, dock: 'float', track: 0, item: 0, part: null, index: 1000, rect, content: { x: rect.x + 1, y: rect.y + 1, w: w - 2, h: h - 2 }, framed: true }];
+  }
+  /** (It has no place of its own to be dragged from.) */
+  private isUp(b: PaneBox): boolean {
+    return b.id === this.lifted && b.index === 1000;
+  }
+
   isOwn = (id: PaneId): boolean => id in this.popped;
   has = (id: string): id is PaneId => this.panes.has(id as PaneId);
   list = (): { id: PaneId; title: string; on: boolean; own: boolean }[] =>
@@ -486,7 +524,7 @@ export class Cockpit {
     }
     const r = allocate({ layout, panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
     this.last = r;
-    this.boxes = r.tooSmall ? [] : [...r.panes, ...this.tempBoxes(r, layout)];
+    this.boxes = r.tooSmall ? [] : [...r.panes, ...this.liftedBox(r), ...this.tempBoxes(r, layout)];
     const seen = new Set<PaneId>();
     for (const b of this.boxes) {
       seen.add(b.id);
@@ -841,6 +879,10 @@ export class Cockpit {
   close(id: PaneId): void {
     const t = this.temps.get(id);
     if (t) t.onClose();
+    else if (id === this.lifted) {
+      this.panes.get(id)!.closeList?.();
+      this.lower();
+    }
     else this.setOn(id, false);
   }
 
@@ -969,7 +1011,7 @@ export class Cockpit {
 
   /** The edges of a floating pane at a place, or ''. */
   private edgesOf(b: PaneBox, x: number, y: number): string {
-    if (b.dock !== 'float') return '';
+    if (b.dock !== 'float' || this.isUp(b)) return '';
     const { x: l, y: t, w, h } = b.rect;
     if (!b.framed) {
       // No frame to take: 3 px of each side, 6 in the corners (layout.css).
@@ -1104,7 +1146,7 @@ export class Cockpit {
     }
     if (!u.box) return;
     if (edges) this.drag = { kind: 'edge', id: u.id, edges, x, y, from: u.box.rect };
-    else if (title || grip) move();
+    else if ((title || grip) && !this.isUp(u.box)) move();
   }
 
   /** The right button went down: a pane that can be turned has the drag from there (and says itself when it was a click); any other has a click. */

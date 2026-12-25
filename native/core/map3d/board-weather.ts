@@ -54,7 +54,17 @@ float drift(vec2 p) {
   return s / 0.9375;
 }
 // How the water stands about p: how much of a pool it is.
-float pool(vec2 p) { return 0.8 * smoothstep(0.54 - 0.10 * uSky.x, 0.80 - 0.10 * uSky.x, drift(p * 0.7 + 3.7)); }
+float pool(vec2 p) {
+  // (Its two coarsest noises say already where there can be none.)
+  p = p * 0.7 + 3.7;
+  const mat2 T = mat2(0.80, 0.60, -0.60, 0.80);
+  vec2 q = T * p * 2.07 + 13.1;
+  float s = 0.5 * noise(p) + 0.25 * noise(q), low = 0.54 - 0.10 * uSky.x;
+  if (s + 0.1875 <= low * 0.9375) return 0.0;
+  q = T * q * 2.07 + 13.1;
+  s += 0.125 * noise(q) + 0.0625 * noise(T * q * 2.07 + 13.1);
+  return 0.8 * smoothstep(low, low + 0.26, s / 0.9375);
+}
 // Rings where drops fall: how they lean the water.
 vec2 rings(vec2 p) {
   vec2 lean = vec2(0.0);
@@ -62,10 +72,12 @@ vec2 rings(vec2 p) {
   for (int i = 0; i < 2; i++) {
     vec2 g = p * (i == 0 ? 3.1 : 4.3) + float(i) * 17.3, c = floor(g);
     float t = uFalls.y * 0.75 + hash(c + 0.5) * 9.0, n = mod(floor(t), 97.0);
+    if (hash(c + n * 3.1 + 9.0) > uFalls.x) continue;
     t = fract(t);
     vec2 at = vec2(hash(c + n * 1.7), hash(c + n * 2.3 + 40.0)) * 0.4 + 0.3, d = g - c - at;
     float r = length(d), w = r - t * 0.34;
-    lean += d / max(r, 1e-3) * sin(w * 30.0) * exp(-w * w * 190.0) * (1.0 - t) * step(hash(c + n * 3.1 + 9.0), uFalls.x);
+    if (abs(w) > 0.17) continue; // (nothing of it is seen there)
+    lean += d / max(r, 1e-3) * sin(w * 30.0) * exp(-w * w * 190.0) * (1.0 - t);
   }
   return lean * uFalls.z;
 }
