@@ -18,6 +18,8 @@ const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
 /** A side of a cell without a room, towards a room: a rim; one that is open in the middle, where a way goes out; the shore, which is an edge itself. */
 export const EDGE = { RIM: 1, OPEN: 2, SHORE: 3 } as const;
+/** With them, in the channel of the corner (NE NW SE SW): the room across it is water under the sky. */
+export const CORNER_WET = 4;
 
 /**
  * Of every cell without a room: EDGE by its sides N S E W (`sides`), and bits for
@@ -27,7 +29,8 @@ export const EDGE = { RIM: 1, OPEN: 2, SHORE: 3 } as const;
 export function edges(o: World, sides: Uint8Array, over: (r: number) => boolean): Uint8Array {
   const { w } = o;
   const corners = new Uint8Array(w * o.h);
-  const wet = (r: number): boolean => isWet(o.map.terrain[r]!) || over(r);
+  // (Water in the rock has no shore: what is seen there is the rock over it.)
+  const wet = (r: number): boolean => o.inside[r] === OUTSIDE && (isWet(o.map.terrain[r]!) || over(r));
   for (let r = 0; r < o.map.roomCount; r++) {
     if (o.map.z[r] !== 0) continue;
     const c = (o.map.y[r]! - o.y0) * w + o.map.x[r]! - o.x0;
@@ -36,12 +39,13 @@ export function edges(o: World, sides: Uint8Array, over: (r: number) => boolean)
       const to = c + DY[d]! * w + DX[d]!;
       if (o.room[to] !== -1) continue;
       const open = o.inside[r] === OUTSIDE && (o.side[r * 4 + d]! & 7) !== SIDE.WALL;
-      sides[to * 4 + (d ^ 1)] = wet(r) ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM;
+      sides[to * 4 + (d ^ 1)]! |= wet(r) ? EDGE.SHORE : open ? EDGE.OPEN : EDGE.RIM;
     }
     for (let k = 0; k < 4; k++) {
       const [i, j] = [k & 1 ? -1 : 1, k & 2 ? -w : w];
       if (o.room[c + i + j] !== -1) continue;
-      if (!wet(r)) corners[c + i + j]! |= 1 << (3 - k);
+      if (wet(r)) sides[(c + i + j) * 4 + 3 - k]! |= CORNER_WET;
+      else corners[c + i + j]! |= 1 << (3 - k);
       if (o.inside[r] === OUTSIDE && o.room[c + i] === -1 && o.room[c + j] === -1 && !wet(r)) corners[c]! |= 1 << k;
     }
   }
@@ -72,19 +76,23 @@ vec3 greyed(vec3 c, float k) {
 /** Of the ground: after GREY_GLSL and GRID_GLSL (uLines, uPale); wants uSides and uOutside. */
 export const RIM_GLSL = /* glsl */ `
 // Out from the rooms' edge, whose corners are round: how far (0 in a room; 1: far), which way that is, and how much of a rim there
-// is. Only what is nearest counts: one side each way, and the corner between them.
+// is (-1: a shore, which has none, and is no way out). Only what is nearest counts: one side each way, and the corner between them.
 vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
   const float R = ${ROUND};
   bvec2 far = greaterThan(f, vec2(0.5));
   vec2 q = 0.5 - abs(f - 0.5);
-  bool corner = (corners & (1 << ((far.x ? 0 : 1) + (far.y ? 0 : 2)))) != 0;
+  int at = (far.x ? 0 : 1) + (far.y ? 0 : 2);
+  bool corner = (corners & (1 << at)) != 0;
   if (room) {
     // Only what lies outside its round corners.
     vec2 v = R - q;
     float d = length(v) - R;
     return corner && min(v.x, v.y) > 0.0 && d > 0.0 ? vec4(d, normalize(v), 1.0) : vec4(0.0);
   }
-  vec4 s = vec4(ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5) & 15); // (over it: rift.ts)
+  ivec4 is4 = ivec4(texelFetch(uSides, cell, 0) * 255.0 + 0.5) & 15; // (over it: rift.ts)
+  vec4 s = vec4(is4 & 3);
+  bool shore = (is4[at] & ${CORNER_WET}) != 0;
+  corner = corner || shore;
   vec2 side = vec2(far.x ? s.z : s.w, far.y ? s.x : s.y);
   bvec2 is = greaterThan(side, vec2(0.5));
   if (is.x || is.y) {
@@ -96,13 +104,13 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
       float l = length(v);
       e.xyz = vec3(l - R, v / l);
     }
-    e.w = e.w > ${EDGE.SHORE - 0.5} ? 0.0 : e.w > ${EDGE.OPEN - 0.5} ? smoothstep(0.37, 0.20, end) : 1.0;
+    e.w = e.w > ${EDGE.SHORE - 0.5} ? -1.0 : e.w > ${EDGE.OPEN - 0.5} ? smoothstep(0.37, 0.20, end) : 1.0;
     return e;
   }
   if (!corner) return vec4(1.0, 1.0, 0.0, 1.0);
   vec2 v = q + R;
   float l = length(v);
-  return vec4(l - R, v / l, 1.0);
+  return vec4(l - R, v / l, shore ? -1.0 : 1.0);
 }
 // c: the ground as the screen has it; dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines;
 // grain: noise that lies still on the ground.
@@ -113,13 +121,13 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
   if (e.x <= 0.0) return c;
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
-  float dry = 1.0 - water, open = (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
+  float dry = 1.0 - water, open = (e.w < 0.0 ? 0.0 : 1.0) * (1.0 - e.w) * (1.0 - e.w) * dry * smoothstep(0.5, 0.25, e.x);
   float soft = smoothstep(0.0, 0.29, e.x + (grain.x - 0.5) * 0.30 - 0.18 * open);
   vec3 q = dulled(c, much * soft * dry);
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);
-  float rim = e.w * much * dry * uOutside;
+  float rim = max(0.0, e.w) * much * dry * uOutside;
   float s = 1.0 - smoothstep(0.0, 0.50, d);
   // The played land lies on top: its shadow falls on what is under it, and its edge catches a little light.
   q *= 1.0 - 0.60 * s * s * soft * rim * (1.0 - 0.6 * uPale);
