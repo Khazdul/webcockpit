@@ -47,7 +47,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.LAMP, [0.30, 0.22, 0.12], S.PLASTER, 0.5); set(M.BLOOM, [0.085, 0.115, 0.035], S.LEAF, 0); set(M.WATER, [0.02, 0.05, 0.06], S.PLASTER, 1);
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   set(M.BLOCK, [0.265, 0.245, 0.210], S.ASHLAR, 0.2); set(M.BASALT, [0.115, 0.118, 0.128], S.ASHLAR, 0.35); set(M.FLAG, [0.235, 0.220, 0.190], S.FLAG, 0.25);
-  set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2);
+  set(M.ROCK, [0.205, 0.192, 0.170], S.PLASTER, 0.2); set(M.FALL, [0.10, 0.16, 0.17], S.PLASTER, 0.5);
   return t;
 })();
 const v3 = (c: RGB): string => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
@@ -271,6 +271,14 @@ void main() {
       float c = fract(sin(dot(floor(vP.xy * 23.0), vec2(39.35, 11.13))) * 917.3);
       vec3 petal = c < 0.3 ? vec3(0.50, 0.14, 0.13) : c < 0.55 ? vec3(0.50, 0.40, 0.16) : c < 0.8 ? vec3(0.44, 0.27, 0.46) : vec3(0.52, 0.49, 0.42);
       a = mix(a, petal * (0.78 + 0.35 * fract(h * 7.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, r)), head);
+    }
+    if (k == ${M.FALL}) {
+      // Threads that run down, whiter towards the foot.
+      vec3 w = abs(flat_);
+      float along = w.x > w.y ? vP.y : vP.x, z = vP.z / max(uLift, 0.05), t = uNow.w;
+      float s = tiled(vec2(along * 1.7, z * 0.22 + t * 0.15)).b * 0.6 + tiled(vec2(along * 4.3 + 0.3, z * 0.40 + t * 0.26)).a * 0.4;
+      a = mix(vec3(0.075, 0.135, 0.150), vec3(0.62, 0.68, 0.70), smoothstep(0.40, 0.62, s + 0.16 * smoothstep(0.75, 0.38, vAo.y) - 0.12 * smoothstep(0.5, 0.9, w.z)));
+      n = flat_;
     }
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.34 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
     if (k == ${M.CLOTH} && vWhat.z > 0) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.3 * (w < 0.25 ? vec3(1.0, 0.42, 0.30) : w < 0.5 ? vec3(0.42, 0.58, 0.75) : w < 0.75 ? vec3(0.50, 0.75, 0.42) : vec3(1.0)); }

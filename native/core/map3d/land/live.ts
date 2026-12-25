@@ -44,7 +44,7 @@ float cloudy(vec2 p) {
 }
 `;
 
-const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH }
+const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY }
 /** `group` of what burns under the rock. */
 const UNDER = -1;
 const PUFFS = 11;
@@ -124,6 +124,14 @@ void main() {
       size = mix(0.055, 0.016, age);
       vInk = vec4(mix(vec3(3.4, 1.7, 0.45), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
+  } else if (what == ${Puff.SPRAY} && n < 7.5) {
+    // The mist at a waterfall's foot: it wells up and out, and is gone.
+    float age = fract(uTime * 0.16 + odd(n + 2.0));
+    vec2 way = vec2(odd(n + 7.0), odd(n + 11.0)) - 0.5;
+    p.xy += way * (0.5 + 0.35 * age) + uWind.xy * uWind.z * 0.18 * age * age;
+    p.z += 0.03 + 0.24 * age * (1.0 - 0.35 * age);
+    size = mix(0.07, 0.21, age);
+    vInk = vec4(uSkyCol * 0.18, 0.34 * aJ.y * smoothstep(0.0, 0.2, age) * (1.0 - age));
   } else if (what == ${Puff.SHADE} && n < 0.5) {
     p += vec3(aC.xy * aJ.y * 1.1, 0.0);
     vInk = vec4(0.0, 0.0, 0.0, -0.5);
@@ -334,6 +342,7 @@ export class Life {
       const roof = o.inside[r] === BUILDING && grown.small(r);
       if (map.mobFlags[r]! & INN && !inRock(o.inside[r]!)) put(this.still, x, y, Thing.FLAG, x + (roof ? 0.86 : 0.93), y + (roof ? 0.18 : 0.93), roof ? 0.92 : 0.8, 0, 0.42, seed, 0);
     }
+    for (const f of grown.falls) put(this.spots, Math.floor(f.x), Math.floor(f.y), f.x + DX[f.way]! * 0.16, f.y + DY[f.way]! * 0.16, 0, Puff.SPRAY, chance(f.x, f.y, 78), 0);
     this.world = o;
   }
 

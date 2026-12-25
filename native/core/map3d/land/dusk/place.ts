@@ -17,6 +17,7 @@ import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, type Home, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
+import type { Fall } from '../flow';
 import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';
 import { homeModel, shapesOf } from './houses';
@@ -148,6 +149,7 @@ export class Placing {
       if (r % 512 === 0) yield;
       if (map.z[r] === 0 && (o.inside[r] === OUTSIDE || grown.over(r))) this.outside(r);
     }
+    for (const f of grown.falls) this.fall(f);
   }
 
   private house(g: number, l: readonly number[]): void {
@@ -487,6 +489,12 @@ export class Placing {
     const land = (d: number): boolean => { const to = this.beside(r, d); return to >= 0 && this.side(r, d) !== SIDE.WALL; };
     const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
     this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
+  }
+  /** A waterfall, from the lower water's height. */
+  private fall(f: Fall): void {
+    const { o } = this;
+    const [x, y] = [f.x + DX[f.way]! * 0.3, f.y + DY[f.way]! * 0.3];
+    this.add(f.high ? 'span:fallhigh' : 'span:fall', f.x, f.y, [Math.PI, 0, Math.PI / 2, -Math.PI / 2][f.way]!, 1, 1, 13, 0, chance(f.x, f.y, 21), heightAt(o, x, y), 0);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {

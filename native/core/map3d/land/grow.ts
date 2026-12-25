@@ -10,6 +10,7 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
+import { type Fall, fallsOf } from './flow';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
@@ -122,6 +123,7 @@ export class Grown {
   /** By room. */
   bridges: ReadonlyMap<number, Bridge> = new Map();
   readonly ferries = new Set<number>();
+  falls: readonly Fall[] = [];
   readonly piers = new Map<number, Pier>();
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
@@ -135,6 +137,7 @@ export class Grown {
   /** All of it. */
   *grow(): Slow {
     this.bridges = yield* bridgesOf(this.o);
+    this.falls = fallsOf(this.o);
     for (let r = 0; r < this.o.map.roomCount; r++) {
       if (r % 2048 === 0) yield;
       if (this.bridges.has(r)) continue;

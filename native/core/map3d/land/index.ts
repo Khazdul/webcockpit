@@ -8,7 +8,7 @@ import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import type { Way } from '../stairs';
-import { T, type World, heightAt, inRock, isWet } from '../world';
+import { T, type World, heightAt, inRock } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { PIER_UP, deckAt } from './crossing';
@@ -633,7 +633,7 @@ class Land implements Style {
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live ? WATERS[this.waterIn(box, seen)]! : Infinity);
   }
 
   airy = false;
@@ -646,14 +646,19 @@ class Land implements Style {
     return kind === 'pillar' && cave < 0.01;
   }
 
-  /** Water in the picture: then it flows, at a low rate. */
-  private waterIn(b: Box, seen: readonly number[]): boolean {
+  /** Water in the picture: 1: it runs, 2: it only stands, 0: none. */
+  private waterIn(b: Box, seen: readonly number[]): number {
     const o = this.world!;
-    if (!seen.some((c) => this.grown!.wet[c])) return false;
+    if (!seen.some((c) => this.grown!.wet[c])) return 0;
+    let stands = 0;
     const [x0, x1] = [Math.max(0, Math.floor(b.minX - o.x0)), Math.min(o.w - 1, Math.floor(b.maxX - o.x0))];
     const [y0, y1] = [Math.max(0, Math.floor(b.minY - o.y0)), Math.min(o.h - 1, Math.floor(b.maxY - o.y0))];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (isWet(o.kind[y * o.w + x]!)) return true;
-    return false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const is = this.baked!.waters[y * o.w + x]!;
+      if (is === 1) return 1;
+      if (is) stands = 2;
+    }
+    return stands;
   }
 
   private clear(): void {
@@ -684,4 +689,6 @@ class Land implements Style {
 let made: Shapes | null = null;
 /** So many CSS px a room, and trees have leaves. */
 const LEAFY = 70;
+/** In how many ms water wants its next picture: there is none, it runs, it only stands. */
+const WATERS = [Infinity, 80, 240] as const;
 export const land: MakeStyle = (h) => new Land(h);

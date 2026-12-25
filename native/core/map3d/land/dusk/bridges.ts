@@ -137,6 +137,7 @@ export function spanModel(what: string, d: Detail): Model {
   else if (what === 'mole') mole(k, d);
   else if (what === 'stumps') stumps(k, d, next);
   else if (what === 'ferry') ferry(k, d);
+  else if (what === 'fall' || what === 'fallhigh') fall(k, d, next, what === 'fallhigh');
   else {
     const { style, part, worn } = piece(what);
     const deck: Line = (x) => rise(style, part, x);
@@ -378,6 +379,32 @@ function stumps(k: Kit, d: Detail, next: () => number): void {
   for (let i = 0; i < 5; i += d > 1 ? 2 : 1) { const [x, y, z] = [-0.42 + i * 0.21, 0.1 * Math.sin(i * 3), 0.05 + 0.16 * next()]; k.box(x - 0.042, x + 0.042, y - 0.042, y + 0.042, -UNDER, z, M.STONE, 'b', d ? 1 : 2); }
   if (d > 0) return;
   for (let i = 0; i < 4; i++) k.lump([-0.35 + 0.7 * next(), 0.2 * (next() - 0.5) + 0.2, -0.02], [0.06, 0.05, 0.045], 0, 0.3, i + 2, M.ROCK, 1);
+}
+/** Water over a sill of rock (or off a cliff), towards -y; a room wide. */
+function fall(k: Kit, d: Detail, next: () => number, high: boolean): void {
+  const top = high ? 0.78 : 0.3;
+  const n = [8, 5, 3][d]!;
+  // From the lip out and down; its middle hangs back, as water has worn it.
+  const line: readonly (readonly [number, number])[] = d > 1 ? [[0.12, top], [-0.02, top * 0.9], [-0.12, -0.1]] : [[0.26, top + 0.004], [0.06, top], [-0.02, top * 0.93], [-0.065, top * 0.7], [-0.1, top * 0.32], [-0.13, -0.1]];
+  const at = (i: number, j: number): V => {
+    const x = -0.4 + (0.8 * i) / n;
+    const t = x / 0.4;
+    return [x, line[j]![0] + 0.05 - 0.1 * t * t + (j > 1 && !d ? 0.012 * Math.sin(i * 2.3 + 1) : 0), line[j]![1]];
+  };
+  for (let i = 0; i < n; i++) for (let j = 0; j + 1 < line.length; j++) k.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), M.FALL, { soft: 0.5 });
+  // The rock that it comes over: behind it and to both sides, stepped and broken.
+  const rock = (x: number, y: number, z: number, a: number, b: number, c: number): Kit => k.lump([x, y, z], [a, b, c], 0, 0.2, Math.floor(next() * 99), M.ROCK, 1);
+  for (const s of sides) {
+    rock(s * 0.45, 0.06, top * 0.42, 0.13, 0.2, top * 0.75);
+    if (d > 1) continue;
+    rock(s * 0.41, -0.13, 0.03, 0.08, 0.09, high ? 0.2 : 0.11);
+    rock(s * 0.33, 0.27, top * 0.55, 0.12, 0.12, top * 0.62);
+  }
+  for (const x of d > 1 ? [0] : [-0.24, 0, 0.22]) rock(x, 0.36, top * 0.4, d > 1 ? 0.4 : 0.17, 0.13, top * (d > 1 ? 0.62 : 0.66));
+  if (d) return;
+  for (const [x, y, q] of [[-0.17, -0.2, 0.055], [0.09, -0.25, 0.045], [0.25, -0.19, 0.06], [-0.03, -0.16, 0.035]] as const) rock(x, y, 0.0, q, q, q * 0.8);
+  rock(0.12, 0.02, top * 0.98, 0.05, 0.05, 0.05);
+  for (const [x, y] of [[-0.44, 0.12], [0.42, 0.2]] as const) k.lump([x, y, top * 1.08], [0.08, 0.08, 0.04], 0, 0.25, 7, M.TURF);
 }
 /** A broad flat raft with rails and a landing board at each end, and posts for the rope that it goes along. */
 function ferry(k: Kit, d: Detail): void {

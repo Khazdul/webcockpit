@@ -14,6 +14,8 @@ export const M = {
   CLOTH: 12, DARK: 13, EMBER: 14, FLOOR: 15, HAY: 16, IRON: 17, LAMP: 18, BLOOM: 19, WATER: 20, CUT: 21, ROUND: 22, PAGES: 23,
   /** Dressed blocks, dark blocks, flags, and rock as it grew: bridges. */
   BLOCK: 24, BASALT: 25, FLAG: 26, ROCK: 27,
+  /** Water that falls. */
+  FALL: 28,
 } as const;
 
 /** A window, a door ajar or a lamp: where, which way it looks, how large. */
