@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping'] as const;
 export type Yard = (typeof YARD)[number];
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
@@ -68,6 +68,21 @@ export function yardModel(what: Yard, fine: boolean): Model {
   k.foot = [0, 0];
   const next = rand(YARD.indexOf(what) + 3);
   switch (what) {
+    case 'stepping': {
+      const n = fine ? 9 : 6;
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [-0.56 + (1.12 * (i + 0.15 * next())) / (n - 1), 0.035 * Math.sin(i * 2.4)];
+        const [w, d] = [0.045 + 0.016 * next(), 0.052 + 0.02 * next()];
+        const ring = (q: number, z: number): V[] => Array.from({ length: fine ? 8 : 5 }, (_, j) => { const t = ((j + 0.3 * Math.sin(i * 7 + j * 3)) / (fine ? 8 : 5)) * 2 * Math.PI; return [x + Math.cos(t) * w * q, y + Math.sin(t) * d * q, z]; });
+        const [foot, rim, top] = [ring(1.25, -0.06), ring(1, 0.026 + 0.008 * (i % 3)), ring(0.8, 0.036 + 0.008 * (i % 3))];
+        for (let j = 0; j < foot.length; j++) {
+          const q = (j + 1) % foot.length;
+          k.quad(foot[j]!, foot[q]!, rim[q]!, rim[j]!, M.ROCK, { soft: 0.6 }).quad(rim[j]!, rim[q]!, top[q]!, top[j]!, M.ROCK, { soft: 0.6 });
+          if (j > 0 && j + 1 < foot.length) k.tri(top[0]!, top[j]!, top[q]!, M.ROCK);
+        }
+      }
+      break;
+    }
     case 'drystone': {
       const n = fine ? 7 : 4;
       const h = (i: number): number => 0.115 + 0.012 * Math.sin(i * 2.3);
@@ -199,7 +214,7 @@ export function yardModel(what: Yard, fine: boolean): Model {
       k.lathe(0, 0, [[0.125, 0.0], [0.1, 0.012], [0, 0.016]], fine ? 12 : 7, M.DARK, 0.3).lump([0, 0, 0.018], [0.05, 0.05, 0.022], 0, 0.25, 4, M.EMBER);
       for (let i = 0; i < (fine ? 9 : 6); i++) { const a = (i / (fine ? 9 : 6)) * 2 * Math.PI; const r = 0.024 + 0.008 * next(); k.lump([Math.cos(a) * 0.118, Math.sin(a) * 0.118, 0.01], [r * 1.2, r, r], 0, 0.25, i + 2, M.STONE, 1); }
       for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4; k.beam([Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0.016], [-Math.cos(a) * 0.012, -Math.sin(a) * 0.012, 0.085], 0.019, i % 2 ? M.BARK : M.DARK, fine ? 5 : 4); }
-      if (fine) for (let i = 0; i < 4; i++) k.beam([0.2 + i * 0.014, -0.1, 0.014 + (i % 2) * 0.022], [0.2 + i * 0.014, 0.03, 0.014 + (i % 2) * 0.022], 0.022, M.BARK, 5);
+      if (fine) for (let i = 0; i < 4; i++) k.beam([0.235 + i * 0.014, -0.055, 0.014 + (i % 2) * 0.022], [0.235 + i * 0.014, 0.055, 0.014 + (i % 2) * 0.022], 0.022, M.BARK, 5);
       break;
     case 'statue': k.box(-0.08, 0.08, -0.08, 0.08, -0.1, 0.04, M.STONE, 'b').box(-0.06, 0.06, -0.06, 0.06, 0.04, 0.13, M.PALE, 'b').lathe(0, 0, [[0.045, 0.13], [0.034, 0.2], [0.04, 0.27], [0.034, 0.31], [0.014, 0.325]], 9, M.PALE, 0.3).lump([0, 0, 0.35], [0.021, 0.022, 0.028], 1, 0.05, 1, M.PALE).beam([0.035, -0.01, 0.29], [0.05, -0.05, 0.19], 0.016, M.PALE, 5).beam([0.05, -0.05, 0.1], [0.05, -0.05, 0.36], 0.008, M.PALE); break;
   }

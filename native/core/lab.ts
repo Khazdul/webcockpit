@@ -39,7 +39,7 @@ export interface Lab {
 }
 
 export const LAB: Readonly<Lab> = {
-  map: { style: 'land', fog: false, grid: true, grey: true, connections: { flat: 'all', board: 'all', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
+  map: { style: 'land', fog: false, grid: true, grey: true, connections: { flat: 'all', board: 'near', parchment: 'near', land: 'near' }, layers: [], search: true, pins: true },
   text: { hiddenExits: true, exitWarnings: true },
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };
