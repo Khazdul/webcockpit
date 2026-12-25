@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LightNow, NOON, type SkyNow, lightOf } from '../core/map3d/light';
+import { boardLight } from '../core/map3d/board';
+import { BoardWeather } from '../core/map3d/board-weather';
 import { SheetWeather } from '../core/map3d/parchment/weather';
 import { valley } from '../core/map3d/land/weather';
 import { hollows } from '../core/map3d/land/weather/hollows';
@@ -188,5 +190,25 @@ describe('the weather on the parchment', () => {
     for (let i = 0; i < 1200; i++) { w.step({ ...sky({ weather: '"' }), time: i / 30 }, 1 / 30, false); least = Math.min(least, w.bow.left); }
     expect(least).toBeLessThan(0.98);
     expect(least).toBeGreaterThan(0.85);
+  });
+});
+
+describe('the weather on the board', () => {
+  const run = (s: Partial<SkyNow>) => {
+    const w = new BoardWeather();
+    for (let i = 0; i < 40 * 60; i++) w.step({ ...sky(s), time: i / 60 }, 1 / 60, false);
+    w.wait(60); // (Once after what has changed.)
+    return w;
+  };
+  it('asks for pictures only for the rings of falling rain, from near by', () => {
+    for (const s of [{}, { fog: '=' }, { weather: '*' }]) expect(run(s).wait(60)).toBe(Infinity);
+    expect(run({ weather: "'" }).wait(60)).toBeGreaterThanOrEqual(60);
+    expect(run({ weather: "'" }).wait(12)).toBe(Infinity);
+    expect(run({ weather: "'", live: false }).wait(60)).toBe(Infinity);
+  });
+  it('is no darker in fog by day than under a grey sky', () => {
+    const all = (o: object) => { const l = boardLight(sky(o)); return l.sun[1] * l.dir[2] + l.sky[1]; };
+    expect(all({ fog: '=' })).toBeGreaterThan(all({ weather: '~' }));
+    expect(all({ fog: '=', sun: -1, day: 0 })).toBeCloseTo(all({ sun: -1, day: 0 }), 1);
   });
 });

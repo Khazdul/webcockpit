@@ -2,6 +2,7 @@
 // COMMON and VIEW say; what they are lit by is light.ts'.
 
 import { type GL, Program } from './gl';
+import { BOARD_WEATHER_GLSL } from './board-weather';
 import { LIGHT_GLSL } from './light';
 
 const COMMON = /* glsl */ `#version 300 es
@@ -23,6 +24,7 @@ float gloss(vec3 n, vec3 p, float hard) {
   vec3 h = normalize(uSunDir + normalize(uEye.xyz - p));
   return pow(max(0.0, dot(n, h)), hard);
 }
+${BOARD_WEATHER_GLSL}
 // How much of a room in the open is seen from within, and a layer that is not one's own.
 vec3 seen(vec3 c, float inside) {
   c *= mix(uOutside, 1.0, inside);
@@ -30,6 +32,7 @@ vec3 seen(vec3 c, float inside) {
 }
 // Fog of war: all that stands there goes into the same slow banks, so that no edge tells of a room nobody has seen.
 vec3 fogged(vec3 c, vec3 p) {
+  c = struck(c);
   float u = unseen(p.xy);
   if (u <= 0.0) return c;
   float n = 0.6 * noise(p.xy * 0.45) + 0.4 * noise(p.xy * 1.3 + 7.0);
@@ -120,6 +123,17 @@ void main() {
   a = mix(a, core, body);
   float bevel = 1.0 - smoothstep(0.75, 0.98, n.z);
   a = mix(a, a * 0.8 + uEdge * 0.16, bevel * (1.0 - body) * smoothstep(12.0, 30.0, uHere.z));
+  float out_ = uHere.x * (1.0 - vInside);
+  bool water = vB.w > 6.5 && vB.w < 10.5;
+  if (uSky.y > 0.01) {
+    // In the joints and along the edges, deepest in the corners.
+    vec2 e = min(vUv, 1.0 - vUv);
+    float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
+    float at = exp(-e.x / 0.075) + exp(-e.y / 0.075) + bevel;
+    float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
+    a = mix(a, SNOW, uSky.y * out_ * max(on, water ? 0.0 : 0.16));
+  }
+  a *= 1.0 - 0.22 * uSky.x * out_;
   float shade = 1.0, open = 1.0;
   if (uHere.x > 0.5) {
     vec4 d = vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x);
@@ -135,13 +149,14 @@ void main() {
   }
   vec3 c = lit(a, n, vP, shade, open);
   c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel);
-  if (vB.w > 6.5 && vB.w < 10.5 && n.z > 0.9) {
+  if (n.z > 0.9 && !water) c = wetted(c, vP, out_ * (0.25 + 0.65 * pool(vP.xy)), shade);
+  if (water && n.z > 0.9) {
     // Water: a little of the sky in it.
     vec2 w = vP.xy * 5.0;
-    vec3 m = normalize(vec3(noise(w) - 0.5, noise(w + 17.0) - 0.5, 2.2));
+    vec3 m = normalize(vec3(noise(w) - 0.5, noise(w + 17.0) - 0.5, 2.2) + vec3(rings(vP.xy) * uSky.x * 1.2, 0.0));
     c = c * 0.92 + uSkyCol * 0.05 + uSunCol * shade * gloss(m, vP, 90.0) * 0.35;
   }
-  o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
+  o = vec4(fogged(misted(shown(seen(c, vInside)), vP, out_ * 0.62), vP), 1.0);
 }`);
 
   add('beam', /* glsl */ `${SIDE_GLSL}
@@ -206,8 +221,12 @@ void main() {
   float worn = smoothstep(0.35, 0.65, n.z) * (1.0 - smoothstep(0.75, 0.95, n.z));
   a = mix(a, uEdge, worn * 0.5);
   float open = mix(0.55, 1.0, high);
+  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 2.5 ? 0.6 : 1.0) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)));
+  a *= 1.0 - 0.3 * uSky.x;
+  shine += 0.5 * uSky.x;
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * shine * gloss(n, vP, 30.0) + more * 0.45;
-  o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
+  if (n.z > 0.9) c = wetted(c, vP, 0.4, 1.0);
+  o = vec4(fogged(misted(shown(seen(c, vInside)), vP, 0.7), vP), 1.0);
 }`);
 
   add('sign', /* glsl */ `
@@ -520,6 +539,7 @@ void main() {
   float w = px * 1.2;
   float line = max(smoothstep(0.35 + w, 0.35, abs(r + 3.0)), smoothstep(0.09 + w, 0.09, abs(r + 4.0)));
   a = mix(a, uInlay, line);
+  a *= 1.0 - 0.45 * uSky.x;
   // The shadow the pieces throw, and how they close off the light around their feet.
   float dark = 0.0, near = 9.0;
   vec2 base = floor(vP.xy - 0.5);
@@ -537,10 +557,16 @@ void main() {
   }
   float open = 1.0 - 0.62 * exp(-max(near, 0.0) / 0.11);
   open *= 1.0 - 0.25 * exp(-max(near, 0.0) / 0.5);
+  if (uSky.y > 0.01) {
+    // Drifts about the pieces, and thin in the table's grain.
+    float g = drift(vP.xy * 0.9 + 5.0);
+    a = mix(a, SNOW * 0.92, uSky.y * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.7 * (g - 0.5)) + 0.07 + 0.30 * smoothstep(0.38, 0.75, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
+  }
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;
+  c = wetted(c, vP, 0.35 + 0.65 * pool(vP.xy), 1.0 - dark);
   c = mix(c, uMist.rgb * 0.5, smoothstep(2.2, 5.0, far));
-  o = vec4(fogged(shown(c), vP), 1.0);
+  o = vec4(fogged(misted(shown(c), vP, 1.0), vP), 1.0);
 }`);
 
   add('ghost', /* glsl */ `
