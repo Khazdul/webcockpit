@@ -4,7 +4,7 @@ import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { rockiness } from '../core/map3d/halls';
 import { COVERED, MOUND } from '../core/map3d/earth';
-import { FLOOR, floorOf, hallCell, pillarsOf } from '../core/map3d/land/hall';
+import { FLOOR, PAVED, floorOf, hallCell, isHall, paved, pillarsOf } from '../core/map3d/land/hall';
 import { BUILDING, CAVE, HALL, T, type World, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -75,5 +75,28 @@ describe('how a hall looks', () => {
       expect(k).toBeLessThan(256);
     }
     expect(hallCell(o, map.terrain.indexOf(T.CAVERN), 0)).toBe(0);
+  });
+});
+
+// The one thing that hangs on names of this map alone (land/hall.ts, PAVED).
+describe('First Hall and Durin\'s Way', () => {
+  it('are in the map by those names: when this fails the map file was changed, and PAVED must follow it or go', () => {
+    const all = [...map.names.keys()];
+    expect(all.filter((r) => PAVED.hall.test(map.names[r]!)).length, 'no room is called First Hall of Moria any more').toBeGreaterThan(0);
+    expect(all.filter((r) => PAVED.way.test(map.names[r]!)).length, "no room is called Durin's Way any more").toBeGreaterThan(0);
+  });
+  it('are paved on the landscape, and nothing else is that the map calls a cave', () => {
+    const laid = [...map.names.keys()].filter((r) => paved(o, r));
+    expect(new Set(laid.map((r) => map.names[r]))).toEqual(new Set(['First Hall of Moria', "Durin's Way", "Bend in Durin's Way"]));
+    for (const r of laid) {
+      expect(o.inside[r]).toBe(CAVE); // (as before for the other looks, the signs and the stairs)
+      expect(hallCell(o, r, 0.2)).toBeGreaterThanOrEqual(64);
+      expect(floorOf(o, r)).not.toBe(FLOOR.BOARDS);
+    }
+    expect([...map.names.keys()].filter((r) => isHall(o, r) && o.inside[r] !== HALL).length).toBe(laid.length);
+  });
+  it('are caves like the rest in a map without the names, and nothing breaks', () => {
+    const other = { ...o, map: { ...map, names: map.names.map((n) => (/First Hall|Durin's Way/.test(n) ? 'A Long Tunnel' : n)) } } as World;
+    for (let r = 0; r < map.roomCount; r++) if (paved(o, r)) expect(isHall(other, r) || hallCell(other, r, 0.2) !== 0).toBe(false);
   });
 });
