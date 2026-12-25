@@ -63,6 +63,8 @@ export interface Look {
   pale?: Partial<Record<HandName, Hand>>;
   /** What it is drawn on ends there (x0, y0, x1, y1): the great names move in rather than hang over its edge. */
   within?: () => readonly [number, number, number, number] | null;
+  /** What the map's own names leave free (x0, y0, x1, y1 in rooms): a legend. */
+  clear?: () => readonly [number, number, number, number] | null;
   /** What the hour's light makes of names, the way and the ring (they are multiplied by it); asked for in every frame. */
   tone?: () => readonly [number, number, number];
   /** How much firmer the dark round the names is, for land that is white (0: as it is). */

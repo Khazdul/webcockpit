@@ -99,13 +99,22 @@ void main() {
   } else if (k.b == 3) {
     c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
   }
+  // A marsh: moss and sedge on black mud, wetter towards its pools.
+  float marsh = smoothstep(0.25, 0.60, l.marsh);
+  if (marsh > 0.0) {
+    vec3 tuft = mix(vec3(0.046, 0.062, 0.016), vec3(0.118, 0.128, 0.030), smoothstep(0.35, 0.65, n2 * 0.4 + n3 * 0.6));
+    tuft = mix(tuft, vec3(0.150, 0.118, 0.050), 0.6 * smoothstep(0.55, 0.70, n1 * 0.4 + n4 * 0.6));
+    c = mix(c, mix(vec3(0.036, 0.028, 0.016) * (0.7 + 0.6 * n4), tuft, smoothstep(0.42, 0.56, n3 * 0.6 + n2 * 0.4)), marsh);
+  }
   // Banks: wet sand and stones; the bed is what one sees through the water.
   float wet = l.w[6] + l.w[7];
   float bank = smoothstep(0.17, 0.33, wet + (n3 - 0.5) * 0.1) * (1.0 - water);
-  c = mix(c, mix(vec3(0.17, 0.145, 0.1), vec3(0.26, 0.23, 0.18), n4), bank * 0.75);
+  c = mix(c, mix(vec3(0.17, 0.145, 0.1), vec3(0.26, 0.23, 0.18), n4), bank * 0.75 * (1.0 - marsh));
   float shoal = l.w[7] / max(wet, 1e-4);
   vec3 bed = mix(vec3(0.012, 0.036, 0.046), vec3(0.060, 0.085, 0.070), shoal);
   bed = mix(bed, vec3(0.085, 0.10, 0.075), 0.6 * (1.0 - smoothstep(0.36, 0.62, wet)));
+  // (Peat colours a marsh's water.)
+  bed = mix(bed, mix(vec3(0.024, 0.024, 0.012), vec3(0.066, 0.060, 0.024), n2), marsh);
   c = mix(c, bed * (0.85 + 0.3 * n3), water);
   o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
 }`;

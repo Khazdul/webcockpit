@@ -57,13 +57,14 @@ uniform sampler2D uCells, uSides, uFar;
 ${HEIGHT_GLSL}
 ${NOISE_GLSL}
 // w: field, brush, forest, hills, mountains, town, water, shallow, roofed
-struct Land { float w[9]; float rock; };
+// marsh: of what is wet or low there (lay.ts)
+struct Land { float w[9]; float rock; float marsh; };
 ivec4 cellAt(ivec2 c) { return ivec4(texelFetch(uCells, clamp(c, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5); }
 vec4 bs(float f) { float g = 1.0 - f; return vec4(g*g*g, 3.0*f*f*f - 6.0*f*f + 4.0, 3.0*g*g*g - 6.0*g*g + 4.0, f*f*f) / 6.0; }
 Land landAt(vec2 p) {
   Land l;
   for (int k = 0; k < 9; k++) l.w[k] = 0.0;
-  l.rock = 0.0;
+  l.rock = 0.0; l.marsh = 0.0;
   vec2 warp = vec2(fbm(p * 1.3), fbm(p * 1.3 + 40.0)) - 0.5;
   vec2 u = p - uGrid.xy + warp * 0.85 - 0.5;
   ivec2 c = ivec2(floor(u));
@@ -75,6 +76,7 @@ Land landAt(vec2 p) {
     float w = wx[i] * wy[j];
     if (k.r >= 7 && k.r <= 10 && k.b != 3 && k.b != 5) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
     if (k.b == 3) l.rock += w;
+    if (k.b < 2 && ((k.a >> 4) & 7) == 1) l.marsh += w;
     float s = w * w * w;
     if (k.r == 2) l.w[5] += s;
     else if (k.b == 2) l.w[5] += s * 0.4;
@@ -117,7 +119,16 @@ float wallNear(vec2 p, float wide) {
   if (s.a == 8) d = min(d, f.x);
   return 1.0 - smoothstep(0.0, wide, d);
 }
-float waterAt(Land l, vec2 p) { return smoothstep(0.30, 0.46, l.w[6] + l.w[7] + (noise(p * 5.0) - 0.5) * 0.05); }
+// A marsh is pools and winding channels, with moss and mud between: about half of it.
+float poolsAt(vec2 p) {
+  vec2 q = p + (vec2(noise(p * 2.3), noise(p * 2.3 + 31.0)) - 0.5) * 0.5;
+  float channel = 1.0 - smoothstep(0.05, 0.10, abs(noise(q * 0.9 + 3.0) - 0.5));
+  return max(channel, smoothstep(0.525, 0.575, fbm(q * 1.6 + 17.0)));
+}
+float waterAt(Land l, vec2 p) {
+  float wet = l.w[6] + l.w[7], water = smoothstep(0.30, 0.46, wet + (noise(p * 5.0) - 0.5) * 0.05);
+  return l.marsh > 0.02 && water > 0.0 ? water * mix(1.0, poolsAt(p), smoothstep(0.35, 0.65, l.marsh / max(wet, 0.05))) : water;
+}
 float groundAt(vec2 p, Land l) {
   float d = farAt(p);
   float off = smoothstep(0.2, 5.0, d);
@@ -132,7 +143,7 @@ float groundAt(vec2 p, Land l) {
   if (cellAt(ivec2(floor(p - uGrid.xy))).b != 3) h += 0.3 * smoothstep(0.06, 0.42, l.rock) * (0.8 + 0.5 * noise(p * 3.0)); // earth and rock heaped round a cave
   h += crag * (mtn * 0.5 + hill * 0.2) * (0.45 + 0.9 * noise(p * 6.0));
   float wet = l.w[6] + l.w[7];
-  h -= 0.2 * smoothstep(0.1, 0.42, wet);
+  h -= 0.2 * smoothstep(0.1, 0.42, wet) * (1.0 - 0.6 * min(1.0, l.marsh * 1.5)); // (a marsh is no hollow)
   // Where nobody has been the land goes down under the mist, mountains by their own foot.
   float sink = smoothstep(8.0, 18.5, d + (r - 0.4) * 5.0);
   return mix(h, -0.6, sink * step(3.0, d));
@@ -311,6 +322,7 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
     cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
+    if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
