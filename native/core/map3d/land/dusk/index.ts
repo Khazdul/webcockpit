@@ -13,7 +13,7 @@ import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { spanModel } from './bridges';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
-import { type Glsl, groundFs } from './ground';
+import { type Glsl, Has, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch, valley, tip } from './halls';
 import { type Hole, holeModel } from './hobbits';
 import { homeModel } from './houses';
@@ -106,6 +106,7 @@ export class Dusk {
   readonly ground: Program;
   /** The same without what is only seen near by (px <= 40). */
   readonly plain: Program;
+  private few: Program[][] | null = null;
   private readonly matter: Matter;
   private readonly touch: Touch;
   /** What gives way before the house that is open. */
@@ -118,7 +119,7 @@ export class Dusk {
   bare: ReadonlySet<number> = new Set();
   private placing: Placing | null = null;
 
-  constructor(private readonly gl: GL, glsl: Glsl, landVs: string) {
+  constructor(private readonly gl: GL, private readonly glsl: Glsl, private readonly landVs: string) {
     this.prog = new Program(gl, 'dusk', things(glsl), THINGS_FS(glsl));
     this.dark = new Program(gl, 'dusk shadows', things(glsl), NOTHING);
     this.glow = new Program(gl, 'dusk glow', GLOW_VS(glsl), GLOW_FS(glsl));
@@ -129,6 +130,12 @@ export class Dusk {
     this.sight = new Sight(gl);
   }
 
+  /** For patches with only so much in them, in fair weather (ground.ts `Has`): built when the map is there, not before it; null until then. */
+  some(has: Has.NOTHING | Has.WATER, far: boolean): Program | null {
+    this.few ??= [Has.NOTHING, Has.WATER].map((h) => [false, true].map((far) => new Program(this.gl, `dusk ground, ${h ? 'wet' : 'dry'}`, this.landVs, groundFs(this.glsl, far, h))));
+    const p = this.few[has]![far ? 1 : 0]!;
+    return p.done ? p : null;
+  }
   /** Houses and all, before the land's own things are asked for. */
   *make(o: World, grown: Grown): Slow {
     const { gl } = this;
@@ -265,7 +272,7 @@ export class Dusk {
   }
   dispose(): void {
     this.clear();
-    for (const p of [this.prog, this.dark, this.glow, this.ground, this.plain]) p.dispose();
+    for (const p of [this.prog, this.dark, this.glow, this.ground, this.plain, ...(this.few ?? []).flat()]) p.dispose();
     this.matter.dispose();
     this.touch.dispose();
   }

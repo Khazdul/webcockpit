@@ -149,8 +149,13 @@ export class LightNow {
   private to: Light = lightOf(NOON);
   private fresh = true;
   private left = 0;
+  /** In at a door or out of it the eye is quicker than the sky: so long is left of that. */
+  private quick = 0;
+  private place: PlaceKind | null = null;
   set(s: Readonly<SkyNow>): void {
     this.to = lightOf(s);
+    if (this.place !== null && s.place !== this.place) this.quick = 0.4;
+    this.place = s.place;
     this.now.strikes = this.to.strikes;
     this.left = 1.6;
     if (this.fresh) this.finish();
@@ -184,7 +189,8 @@ export class LightNow {
     if (this.left <= 0) return false;
     this.left -= dt;
     if (this.left <= 0) this.finish();
-    else this.blend(1 - Math.exp(-dt / 0.35));
+    else this.blend(1 - Math.exp(-dt / (this.quick > 0 ? 0.09 : 0.35)));
+    this.quick -= dt;
     return this.left > 0;
   }
 }

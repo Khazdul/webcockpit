@@ -172,3 +172,16 @@ reached 22, both with other builds running. No cost of this track stands out fro
 - Several ways kept by name.
 
 A line in the search field that begins with `#` is a command: Enter shuts the search and runs it.
+
+## After the review of the app (25 December)
+
+- **The search is always seen.** `Cockpit.bring`: where a small window has no room for the map it is a panel over the upper part of the game's text (six lines at least stay free) while one searches,
+  looks at a card or a way that was just chosen (4 s), and `Ctrl+G` shows it for 4 s; Esc takes it away at once. Too small for that, or not read yet: said in words, and nothing opens. A window made
+  small with the search open takes it along.
+- **No key is lost.** The window learns by a round trip that a menu closed or a field got the keys. After a key that may move them (all in a menu, Enter and
+  Escape in a field, Ctrl+F, a line with `#`) it keeps the next ones until the core has answered `settled`, in their order (`main.rs` `settle`,
+  `give_kept`). After Enter in the search the answer waits for what the map's thread finds, 1.5 s at most. Typing to the game never waits.
+  `tools/keys-kept.sh` types it all in one breath.
+- **The map's light** goes by the room at once (0.3 s); the sky behind the text keeps its calm (`weather.ts` `under`, `place-settle.ts`).
+- One word, one answer: `inn` has the inns first, then the rest, typed in the field or after `#map`.
+- Hits of one name say how many steps. The quick choices have the Landscape's signs (`badges.ts` `badgeSvg`).

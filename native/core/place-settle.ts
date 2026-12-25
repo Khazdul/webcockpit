@@ -24,6 +24,10 @@ export class PlaceSettle {
   get(): Look {
     return this.now;
   }
+  /** The last that was said, before it has settled: the map goes by it. */
+  get heard(): Look {
+    return this.raw;
+  }
   /** What the game says now; `weather`: it gives any (null is indoors, or unseen); `blind`: the character sees nothing. */
   say(told: Look, o: { weather: boolean; blind: boolean }, at: number): void {
     if (o.blind) return;
