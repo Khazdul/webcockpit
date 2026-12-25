@@ -90,6 +90,18 @@ vec3 inValley(vec3 c, vec3 p) {
 }
 `;
 
+/**
+ * The glitter of a low light on water: small broken sparks that come and go. `s`: two ripples that go against each other, added
+ * (each .b * 0.7 + .a * 0.3, so 0..2); the ground has looked them up already. Nothing in it has a way it lies: lines that all lie one way are a
+ * comb, not water. much: how many of them shine (0..1).
+ */
+export const GLITTER_GLSL = /* glsl */ `
+float glitter(float s, float much) {
+  float k = clamp((s - 1.485 + 0.32 * much) / 0.28, 0.0, 1.0);
+  return k * k; // (Few are bright, most only show.)
+}
+`;
+
 /** Glints that lie along the water's ripples: thin, soft, still where the water is. Wants TILED. */
 export const GLINT_GLSL = /* glsl */ `
 // to: where the light is (flat, unit): the crests that face it shine, so the lines lie across the way to it. much: how many of them shine (0..1).
@@ -113,7 +125,7 @@ float glints(vec2 p, vec2 to, float t, float much) {
 }
 `;
 
-/** For the water: the moon's road, and stars where it is still. Wants WEATHER_GLSL and GLINT_GLSL; n: the water's slope, still: 0..1. */
+/** For the water: the moon's road, and stars where it is still. Wants WEATHER_GLSL and GLITTER_GLSL; n: the water's slope, still: 0..1 (without white water), calm: 0 a river .. 1 a lake, s: `glitter`'s. */
 export const NIGHT_WATER_GLSL = /* glsl */ `
 uniform vec3 uMoon;
 uniform float uRoad; // the moon's light: 0 when it is down or new
@@ -127,21 +139,21 @@ vec3 starsIn(vec3 p, vec3 n, vec3 v) {
   float star = step(0.82, o.x) * smoothstep(max(0.11, 3.0 * 2.6 / uPx), 0.0, d) * (0.6 + 0.4 * sin(uWeather.w * (1.0 + 2.0 * o.y) + o.x * 40.0));
   return vec3(0.55, 0.62, 0.75) * star * smoothstep(26.0, 44.0, uPx);
 }
-vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
+vec3 nightWater(vec3 p, vec3 n, vec3 v, float still, float calm, float s) {
   if (uWeather.z <= 0.01) return vec3(0.0);
   vec3 c = vec3(0.0);
   if (uRoad > 0.01) {
-    // The moon hangs before the eye (it stands behind it, by the shadows): a road in the water towards it, of thin
-    // glints along the ripples, that thins out to the sides and is narrower from high up. Never a surface of its own.
+    // The moon hangs before the eye (it stands behind it, by the shadows): a road in the water towards it, of
+    // sparks that thin out to the sides, narrower the nearer the moon and from high up. A lake has it narrow, with a gleam in
+    // it; a river breaks it up and strews it wider. Never a surface of its own.
     vec3 h = normalize(uMoon + v);
     vec2 to = normalize(uMoon.xy);
     vec2 off = vec2(dot(h.xy, vec2(to.y, -to.x)), dot(h.xy, to));
-    float wide = mix(0.030, 0.052, smoothstep(10.0, 90.0, uPx));
+    float wide = mix(0.030, 0.052, smoothstep(10.0, 90.0, uPx)) * mix(0.62, 1.25, smoothstep(-0.30, 0.25, off.y)) * mix(1.25, 0.85, calm);
     float in_ = exp(-off.x * off.x / (wide * wide) - off.y * off.y * 9.0);
     if (in_ > 0.01) {
       float near = smoothstep(16.0, 48.0, uPx);
-      float line = near > 0.0 ? glints(p.xy + n.xy * 0.03, to, uWeather.w, in_) : 0.0;
-      c += vec3(0.42, 0.55, 0.80) * uRoad * in_ * mix(0.07, 0.40 * line + 0.03, near);
+      c += vec3(0.42, 0.55, 0.80) * uRoad * in_ * mix(0.07, 1.05 * glitter(s, in_ * mix(1.0, 0.75, calm)) + mix(0.02, 0.07, calm), near);
     }
   }
   if (uPx > 26.0) c += starsIn(p, n, v) * still;
