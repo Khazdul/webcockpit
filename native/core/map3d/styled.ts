@@ -81,6 +81,8 @@ export interface Part { name: string; work: number; at: number }
 const FADE_MS = 320;
 /** So often a map that nobody sees asks whether somebody does, ms. */
 const UNSEEN = 250;
+/** But first so often: a large picture takes the card longer than the wait for the next, and is on the screen a moment after it was due. */
+const SOON = { ms: 12, tries: 16 } as const;
 
 export class StyledRenderer implements Renderer {
   private readonly flat: OverMap;
@@ -514,9 +516,11 @@ export class StyledRenderer implements Renderer {
   }
   /** What moves by itself wants its next picture: only if the last one was seen. */
   private readonly again = (): void => {
-    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, UNSEEN);
+    if (this.h.shown?.() === false) this.timer = setTimeout(this.again, this.waited++ < SOON.tries ? SOON.ms : UNSEEN);
     else this.ask();
   };
+  /** How many times it has looked, since the last picture, whether that is on the screen. */
+  private waited = 0;
   private onMains = true;
   private mainsAt = -Infinity;
   private draw(view: View): void {
@@ -600,6 +604,7 @@ export class StyledRenderer implements Renderer {
     else {
       // (When the hand has rested a moment: the picture with all its dots.)
       const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
+      this.waited = 0;
       if (Number.isFinite(wait)) this.timer = setTimeout(this.again, wait);
     }
   }
