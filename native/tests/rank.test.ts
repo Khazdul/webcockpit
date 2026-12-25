@@ -76,7 +76,7 @@ describe('what a thing is drawn with', () => {
     const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
       const seen = blocks.seen(look(n));
       let t = 0;
-      KINDS.forEach((k, i) => k !== 'slab' && seen.each(start[i]!, STEPS[step[k] ?? 'wall'], 1, (rank, _, m) => (t += (m * of[k][rank].length) / 21)));
+      KINDS.forEach((k, i) => seen.each(start[i]!, STEPS[step[k] ?? 'wall'], 1, (rank, _, m) => (t += (m * of[k][rank].length) / 21)));
       for (const [k, l] of ways) seen.each(l.start, STEPS.inside, 1, (rank, _, m) => (t += (m * way[k][rank].length) / 21));
       return Math.round(t / 1000);
     });

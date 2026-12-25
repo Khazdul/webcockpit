@@ -98,7 +98,8 @@ export class Dusk {
   private readonly matter: Matter;
   private readonly touch: Touch;
   private made: Thing[] = [];
-  /** For live.ts: where smoke rises. */
+  /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
+  mills: Float32Array = new Float32Array(0);
   smoke: Float32Array = new Float32Array(0);
   /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
   bare: ReadonlySet<number> = new Set();
@@ -155,6 +156,7 @@ export class Dusk {
       this.made.push({ key, draw: (rank, first, n) => by[rank]!.draw(first, n), meshes, glow, start, steps: s.steps });
     }
     this.smoke = smoke.data.slice();
+    this.mills = new Float32Array(placing.out.mills);
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {

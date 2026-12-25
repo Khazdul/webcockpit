@@ -121,16 +121,16 @@ const crown = (r: number, z0: number, z1: number, part: number): Float32Array =>
 /** And of a tree with leaves: round, as it was a moment nearer (a tent there made firs of a whole wood in one step of the zoom). */
 const ball = (r: number, z0: number, z1: number): Float32Array => {
   const s = new Shape();
-  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 2 + f) * r * h, Math.sin(i * Math.PI / 2 + f) * r * h, 0];
-  const low = (i: number): V => { const p = ring(i, 0.6, 1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
-  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 4, 0.68); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
+  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 1.5 + f) * r * h, Math.sin(i * Math.PI / 1.5 + f) * r * h, 0];
+  const low = (i: number): V => { const p = ring(i, 0.6, 1.1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
+  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 3, 0.75); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
   const out = (p: V, up: number): V => norm([p[0], p[1], up * r]);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const [a, b, c, d] = [low(i), low(i + 1), high(i), high(i + 1)];
     s.tri(a, b, c, out(a, 0.15), out(b, 0.15), out(c, 0.9), P.LEAF).tri(b, d, c, out(b, 0.15), out(d, 0.9), out(c, 0.9), P.LEAF);
   }
-  const top = [0, 1, 2, 3].map(high) as [V, V, V, V];
-  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF).tri(top[0], top[2], top[3], out(top[0], 0.9), out(top[2], 0.9), out(top[3], 0.9), P.LEAF);
+  const top = [0, 1, 2].map(high) as [V, V, V];
+  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF);
   return s.data;
 };
 /** A wall along x: its two sides and its top, in `n` pieces that follow the ground. */
@@ -189,7 +189,6 @@ export function shapes(): Shapes {
   }
   const door = new Shape().box(-0.5, -0.36, -0.7, 0.7, -0.2, 1.15, P.STONE).box(0.36, 0.5, -0.7, 0.7, -0.2, 1.15, P.STONE)
     .box(-0.36, 0.36, -0.28, 0.28, -0.2, 0.98, P.WOOD).box(-0.52, 0.52, -0.6, 0.6, 1.02, 1.2, P.WOOD).data;
-  const slab = new Shape().box(-0.47, 0.47, -0.47, 0.47, -0.12, 0, P.STONE).data;
 
   // Bridges lie along x, their deck's ends at z = 0 and its middle an arch (1) higher.
   const arc = (x: number): number => 1 - (x / SPAN) ** 2;
@@ -261,12 +260,16 @@ export function shapes(): Shapes {
       q([b, s * v * 0.7, -0.06], [a, s * u * 0.7, -0.06], [a, s * u, rim(a)], [b, s * v, rim(b)]);
       // The rail, and the side from within.
       q([b, s * v, rim(b)], [a, s * u, rim(a)], [a, s * u * 0.82, rim(a)], [b, s * v * 0.82, rim(b)]);
-      q([b, s * v * 0.82, rim(b)], [a, s * u * 0.82, rim(a)], [a, s * u * 0.6, 0.03], [b, s * v * 0.6, 0.03]);
+      q([b, s * v * 0.82, rim(b)], [a, s * u * 0.82, rim(a)], [a, s * u * 0.66, 0.11], [b, s * v * 0.66, 0.11]);
     }
-    boat.quad([a, -u * 0.6, 0.03], [b, -v * 0.6, 0.03], [b, v * 0.6, 0.03], [a, u * 0.6, 0.03], P.BARK);
+    // (Its floor is well over the water: a boat is small.)
+    boat.quad([a, -u * 0.67, 0.11], [b, -v * 0.67, 0.11], [b, v * 0.67, 0.11], [a, u * 0.67, 0.11], P.BARK);
   }
   boat.quad([-0.5, 0.09, -0.06], [-0.5, -0.09, -0.06], [-0.5, -0.09, 0.25], [-0.5, 0.09, 0.25], P.WOOD);
-  for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.11, 0.135, P.WOOD);
+  // The stern from within; a small deck over the bow, and the stem.
+  boat.quad([-0.49, -0.074, 0.11], [-0.49, 0.074, 0.11], [-0.49, 0.074, 0.25], [-0.49, -0.074, 0.25], P.WOOD);
+  boat.flat([0.34, -0.1, 0.2], [0.5, 0, 0.243], [0.34, 0.1, 0.2], P.WOOD).quad([0.34, 0.09, 0.11], [0.34, -0.09, 0.11], [0.34, -0.1, 0.2], [0.34, 0.1, 0.2], P.WOOD).box(0.478, 0.516, -0.014, 0.014, -0.06, 0.262, P.BARK);
+  for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.155, 0.178, P.WOOD);
   // A ferry: a flat deck of boards with rails.
   const ferry = new Shape();
   for (let i = 0; i < 11; i++) ferry.box(-0.5 + i / 11, -0.5 + (i + 0.86) / 11, -0.5, 0.5, -0.2, 0.2, P.WOOD);
@@ -290,6 +293,6 @@ export function shapes(): Shapes {
     oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
-    door: trio(door, door2), slab: trio(slab), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
+    door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
   };
 }

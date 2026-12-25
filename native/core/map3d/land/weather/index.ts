@@ -13,7 +13,7 @@ import { hollowTexture, hollows } from './hollows';
 import { WIND, Weather } from './state';
 import { type Laid, Veil } from './veil';
 
-export { NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
+export { GLINT_GLSL, NIGHT_WATER_GLSL, WEATHER_GLSL } from './glsl';
 export { VEIL_GLSL } from './veil';
 
 /** The texture unit it takes in the land's programs. */
@@ -79,9 +79,13 @@ export class LandWeather {
     // Thick mist lies in the land here (`inValley`), not before the eye; and a rainy day is grey, not dusk, a wet night not a sack.
     const falls = Math.max(this.now.rain.now, this.now.snow.now);
     const lift = 1 + falls * (0.35 + 0.45 * light.night);
+    // (A night with snow is grey more than blue.)
+    const pale = 0.45 * light.night * Math.max(this.now.snow.now, this.now.lying);
+    const grey = (0.3 * light.sky[0] + 0.59 * light.sky[1] + 0.11 * light.sky[2]) * lift;
+    const above = light.sky.map((c, i) => c * lift * (1 - pale) + grey * [0.93, 1.0, 1.16][i]! * pale) as [number, number, number];
     this.light = {
       ...light, haze: light.haze - 2.2 * light.foggy,
-      sky: [light.sky[0] * lift, light.sky[1] * lift, light.sky[2] * lift], ground: [light.ground[0] * lift, light.ground[1] * lift, light.ground[2] * lift],
+      sky: above, ground: [light.ground[0] * lift, light.ground[1] * lift, light.ground[2] * lift],
     };
     const seen = Veil.seen(cam.scale) > 0 && light.outside > 0.5 && (this.now.airy || this.clouds(light) > 0.02);
     this.laid = seen ? this.veil.draw(f, this.light, this.clouds(light), this.now.rain, noise, up, this.seconds, this.flash) : null;
@@ -95,7 +99,7 @@ export class LandWeather {
   dress(p: Program): Program {
     const l = this.light!;
     const drift = this.seconds * DRIFT;
-    this.lay(p).set('uMoon', ...this.moon);
+    this.lay(p).set('uMoon', ...this.moon).set('uRoad', l.moon * l.night * l.fair * l.outside);
     // (No moon in the water while the sun still gives half its light.)
     p.set('uWeather', this.now.wet * l.outside, this.now.lying, ramp(0.55, 0.9, l.night) * l.fair * l.outside, this.seconds % 3600).set('uFlash', ...this.flash);
     return p.set('uValley', this.mist.thick, this.mist.high, (-WIND[0] * drift) % 1, (-WIND[1] * drift) % 1).tex('uHollow', UNIT, this.hollow);

@@ -1,0 +1,81 @@
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { inflateZlib, readMm2 } from '../../src/map/mm2';
+import { DX, DY, campAt } from '../core/map3d/land/crossing';
+import { EACH, Placing } from '../core/map3d/land/dusk/place';
+import { Grown } from '../core/map3d/land/grow';
+import { waterNear } from '../core/map3d/land/shore';
+import { whole } from '../core/map3d/slow';
+import { NEXT, OUTSIDE, SIDE, isWet, worldOf } from '../core/map3d/world';
+
+/** What an eye found wrong once, looked for on the whole of the real map. */
+describe('nothing stands where it cannot', async () => {
+  const map = await readMm2(new Uint8Array(fs.readFileSync('public/map/arda.mm2')), inflateZlib);
+  const o = worldOf(map);
+  const grown = new Grown(o, false);
+  whole(grown.grow());
+  const placing = new Placing(o, grown);
+  whole(placing.all());
+  const over = (r: number): boolean => grown.bridges.has(r) || grown.ferries.has(r);
+  const roomAt = (x: number, y: number): number => o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0] ?? -1;
+  const each = (re: RegExp, go: (x: number, y: number) => void): number => {
+    let n = 0;
+    for (const [key, of] of placing.out.lists) if (re.test(key)) for (const l of of.values()) for (let i = 0; i < l.n; i += EACH, n++) go(l.data[i]!, l.data[i + 1]!);
+    return n;
+  };
+
+  it('no road or room on land lies under the water, nor the way between two', () => {
+    const drowned: string[] = [];
+    let by = 0;
+    for (let r = 0; r < map.roomCount; r++) {
+      if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE || isWet(map.terrain[r]!) || over(r)) continue;
+      const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
+      let most = waterNear(o, x, y, over);
+      for (let d = 0; d < 4; d++) {
+        const to = roomAt(x + DX[d]!, y + DY[d]!);
+        const s = o.side[r * 4 + d]!;
+        if (to < 0 || !(s & NEXT) || (s & 7) === SIDE.WALL || (isWet(map.terrain[to]!) && !over(to))) continue;
+        for (const s_ of [0.25, 0.45]) most = Math.max(most, waterNear(o, x + DX[d]! * s_, y + DY[d]! * s_, over));
+      }
+      if (most > 0.1) by++;
+      if (most > 0.4) drowned.push(`${map.names[r]} ${map.x[r]},${map.y[r]} ${most.toFixed(2)}`);
+    }
+    expect(by).toBeGreaterThan(200);
+    expect(drowned).toEqual([]);
+  });
+  it('the Great Causeway is one bridge, with no gap in the middle', () => {
+    for (const x of [273, 274, 275, 276]) expect(grown.bridges.has(roomAt(x, -170))).toBe(true);
+  });
+  it('no lamp and nothing else of a yard stands in the river', () => {
+    const wet: string[] = [];
+    expect(each(/^yard:(lamp|well|fountain|crates|cart|stall|logs|bales|bench|signpost|statue|flowers)/, (x, y) => void (waterNear(o, x, y, over) > 0.3 && wet.push(`${x},${y}`)))).toBeGreaterThan(300);
+    expect(wet).toEqual([]);
+  });
+  it('every mill has its sails, on a side where nothing is in their way', () => {
+    const { mills } = placing.out;
+    expect(mills.length / 7).toBe(each(/^home:mill/, () => {}));
+    for (let i = 0; i < mills.length; i += 7) {
+      const [x, y, , turn, long] = mills.slice(i, i + 7) as [number, number, number, number, number];
+      const own = roomAt(x, y);
+      // Their round, just before the wall.
+      for (let a = 0; a < 6.28; a += 0.3) for (const r of [0.5, 1]) {
+        const [u, v] = [Math.cos(a) * r * long, -0.5];
+        const to = roomAt(x + Math.cos(turn) * u - Math.sin(turn) * v * 1.04, y + Math.sin(turn) * u + Math.cos(turn) * v * 1.04);
+        expect(to < 0 || to === own || o.inside[to] === OUTSIDE, `${map.names[own]} ${x},${y}`).toBe(true);
+      }
+      // A whole turn, in depth too: no point of a sail within the gallery of any mill, its own not either.
+      for (let a = 0; a < 6.28; a += 0.1) for (const [p, q] of [[1, 0], [0.96, 0.24], [0.6, 0.24], [0.6, 0]] as const) for (let j = 0; j < mills.length; j += 7) {
+        const u = (Math.cos(a) * p - Math.sin(a) * q) * long;
+        const [sx, sy] = [x + Math.cos(turn) * u + Math.sin(turn) * 0.49, y + Math.sin(turn) * u - Math.cos(turn) * 0.49];
+        expect(Math.hypot(sx - mills[j]!, sy - mills[j + 1]!), `${x},${y} at ${mills[j]},${mills[j + 1]}`).toBeGreaterThan(0.485);
+      }
+      for (let j = 0; j < i; j += 7) expect(Math.hypot(mills[j]! - x, mills[j + 1]! - y) < 1.5 && mills[j + 3] === turn && mills[j + 4]! + long > 1.05).toBe(false);
+    }
+  });
+  it('every camp has wood and stones under its fire', () => {
+    let n = 0;
+    for (let r = 0; r < map.roomCount; r++) if (campAt(o, r)) n++;
+    expect(n).toBeGreaterThan(20);
+    expect(each(/^yard:campfire/, () => {})).toBe(n);
+  });
+});

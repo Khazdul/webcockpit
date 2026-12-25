@@ -14,12 +14,12 @@ import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { Guide3d } from './guide';
-import { type Drawing, Labels, type Tag } from './labels';
+import { type Drawing, Labels, type Tag, Taken } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
 import { StairSigns } from './stair-signs';
-import { Symbols } from './symbols';
-import { type World, LAYER_STEP, SIDE, heightAt, roomOn } from './world';
+import { type SignsMore, Symbols } from './symbols';
+import { type World, SIDE, heightAt, roomOn } from './world';
 import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
@@ -27,6 +27,43 @@ const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
 /** The room a token is made for (CSS px) where a room is so large. */
 const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
+/** How much of the land's names and signs is seen from under it or over it. */
+const QUIET = 0.45;
+/** The way over the picture to what lies so far from its middle (unit; down is +y). */
+function toward(cam: Camera, dx: number, dy: number): [number, number] {
+  const [a, b] = [cam.project(cam.x, cam.y, cam.z), cam.project(cam.x + dx * 0.4, cam.y + dy * 0.4, cam.z)];
+  if (!a || !b) return [0, 0];
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return [(b.x - a.x) / l, (b.y - a.y) / l];
+}
+type Seen = { x: number; y: number; d: number } | null;
+/** Tokens on rooms beside each other make way when a room is smaller than they are: a little, and never the player's (`still`). */
+export function apart(all: { p: Seen; still: boolean }[], size: (d: number) => number): Seen[] {
+  const out = all.map(({ p }) => p && { ...p });
+  for (let turn = 0; turn < 4; turn++) {
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const [a, b] = [out[i], out[j]];
+        if (!a || !b) continue;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const l = Math.hypot(dx, dy);
+        const more = (size(a.d) + size(b.d)) * 0.4 - l;
+        if (more <= 0 || l < 1) continue;
+        const [u, v] = [(dx / l) * more, (dy / l) * more];
+        const k = all[i]!.still ? 0 : all[j]!.still ? 1 : 0.5;
+        [a.x, a.y, b.x, b.y] = [a.x - u * k, a.y - v * k, b.x + u * (1 - k), b.y + v * (1 - k)];
+      }
+    }
+  }
+  // (Not further than it is still by its room.)
+  return out.map((q, i) => {
+    const p = all[i]!.p;
+    if (!q || !p) return null;
+    const [dx, dy] = [q.x - p.x, q.y - p.y];
+    const k = Math.min(1, (size(p.d) * 0.7) / (Math.hypot(dx, dy) || 1));
+    return { d: p.d, x: p.x + dx * k, y: p.y + dy * k };
+  });
+}
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
 const WALK_MAX = 7;
@@ -268,7 +305,6 @@ void main() {
     this.rise = style.rise;
     yield* this.symbols.setWorld(o);
     this.world = o;
-    this.step = height ? 0 : LAYER_STEP;
     this.on = height ?? ((x, y) => heightAt(o, x, y));
     this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
@@ -286,13 +322,16 @@ void main() {
   /** `Style.lift` of this frame. */
   private lift = 1;
   private on: (x: number, y: number) => number = () => 0;
-  private step = LAYER_STEP;
+  /** Style.look `plane`. */
+  get plane(): boolean {
+    return !!this.look.plane;
+  }
   private height(room: number, x: number, y: number): number {
-    return this.ownOf ? this.ownOf(room, x, y) : this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step + (this.rise?.(room, x, y) ?? 0));
+    return this.ownOf ? this.ownOf(room, x, y) : this.lift * (this.on(x, y) + (this.rise?.(room, x, y) ?? 0));
   }
   /** The same by layer, in between for a way from one to another. */
   private over(x: number, y: number, z: number): number {
-    return this.ownOf ? this.ownOf(roomOn(this.world!, x, y, Math.round(z)), x, y) : this.on(x, y) + z * this.step + (this.rise && z === 0 ? this.rise(roomOn(this.world!, x, y, 0), x, y) : 0);
+    return this.ownOf ? this.ownOf(roomOn(this.world!, x, y, Math.round(z)), x, y) : this.on(x, y) + (this.rise && z === 0 ? this.rise(roomOn(this.world!, x, y, 0), x, y) : 0);
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
@@ -383,7 +422,7 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, (this.ownOf ? this.ownOf(r, u, v) : this.lift * (this.on(u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * this.step)) + LIFT);
+            pts.push(u, v, (this.ownOf ? this.ownOf(r, u, v) : this.lift * this.on(u, v)) + LIFT);
           }
           from = to;
         }
@@ -411,26 +450,22 @@ void main() {
   /**
    * The ways out of the room one stands in, as arrows round the token, where
    * nothing hides them: gold, a door brown, a hidden one violet; up and down
-   * at the upper and lower right, blue.
+   * blue, between them, on the side where the stairs are (stairs.ts).
    */
   private ways(cam: Camera, room: number, x: number, y: number, r: number, a: number): void {
     const o = this.world!;
-    const mid = cam.project(cam.x, cam.y, cam.z);
-    for (let d = 0; d < 4 && mid; d++) {
+    for (let d = 0; d < 4; d++) {
       const k = o.side[room * 4 + d]! & 7;
       if (k === SIDE.WALL) continue;
       const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][d] as [number, number];
-      const to = cam.project(cam.x + dx * 0.5, cam.y + dy * 0.5, cam.z);
-      if (!to) continue;
-      const l = Math.hypot(to.x - mid.x, to.y - mid.y) || 1;
-      const [u, v] = [(to.x - mid.x) / l, (to.y - mid.y) / l];
+      const [u, v] = toward(cam, dx, dy);
       const c: Rgb = k === SIDE.DOOR ? [0.96, 0.5, 0.18] : k === SIDE.HIDDEN ? [0.82, 0.45, 1] : [1, 0.86, 0.5];
       this.signV.push(x + u * r, y + v * r, 9, 1, ...c, a, Math.atan2(-v, u), 1);
     }
     for (const d of [4, 5]) {
       if (!(o.map.exitFlags[room * DIR_COUNT + d]! & EXIT_FLAG.EXIT)) continue;
-      const v = d === 4 ? -1 : 1;
-      this.signV.push(x + r * 0.95, y + v * r * 0.82, 7.5, 1, 0.55, 0.82, 1, a, (-v * Math.PI) / 2, 1);
+      const [u, v] = toward(cam, d === 4 ? 1 : -1, 1);
+      this.signV.push(x + u * r * 1.06, y + v * r * 1.06, 7.5, 1, 0.55, 0.82, 1, a, d === 4 ? Math.PI / 2 : -Math.PI / 2, 1);
     }
   }
   private square(r: number, c: Rgb, a: number, lift: number): void {
@@ -460,6 +495,9 @@ void main() {
     this.signV.clear();
     const tags: Tag[] = [];
     const quads: TokenQuad[] = [];
+    /** What no name covers. */
+    const busy = new Taken();
+    let own: SignsMore['own'] = null;
     /** Where the tokens are drawn: middle and half the size, with the arrows round the player's own. */
     const taken: { x: number; y: number; r: number }[] = [];
     const rooms = new Map<number, { x: number; y: number; z: number; list: RoomToken[]; names: string[]; color: number; you: boolean }>();
@@ -490,8 +528,10 @@ void main() {
       if (!q.you) q.names.push(m.text);
     }
     const arrows: { x: number; y: number; color: number; a: number }[] = [];
+    const moved = apart([...rooms.values()].map((q) => ({ p: cam.project(q.x, q.y, q.z), still: q.you })), (d) => tokenRoom(cam.scaleAt(d)));
+    let i = 0;
     for (const q of rooms.values()) {
-      const p = cam.project(q.x, q.y, q.z);
+      const p = moved[i++]!;
       if (!p || p.x < 4 || p.y < 4 || p.x > cam.w - 4 || p.y > cam.h - 4) {
         arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
         continue;
@@ -500,6 +540,13 @@ void main() {
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
+      busy.round(p.x, p.y - lift, s * 0.36 + (q.you ? 18 : 0));
+      if (q.you && this.valid(scene.room)) {
+        // Its signs stand between the arrows, at the corners nearer the eye when one looks north.
+        const [x, y, from] = [p.x, p.y - lift, s * 0.36 + 13];
+        const at = [toward(cam, -1, -1), toward(cam, 1, -1)] as const;
+        own = { room: scene.room, at: (k, size) => [x + at[k % 2]![0] * (from + size * 0.6 + (k > 1 ? size * 2 : 0)), y + at[k % 2]![1] * (from + size * 0.6 + (k > 1 ? size * 2 : 0))] };
+      }
       if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
       if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       const over = Math.min(4, q.names.length) * 6.5;
@@ -511,7 +558,7 @@ void main() {
         k.x = p.x + (k.x - 0.5) * s;
         k.y = p.y - lift - (k.y - 0.5) * s;
       }
-      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone' }));
+      q.names.slice(0, 4).forEach((text, i) => tags.push({ x: p.x, y: p.y - lift - s * 0.56 - 8 - i * 13, text, hand: 'someone', r: s * 0.36 }));
     }
     for (const m of scene.marks ?? []) {
       if (m.alpha <= 0.01) continue;
@@ -555,12 +602,13 @@ void main() {
       this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
       this.signs.give(v).draw();
     };
-    this.stairs.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, (w) => this.covers(w));
-    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog);
+    const more: SignsMore = { quiet: this.look.plane && layer !== 0 ? QUIET : 0, own, taken: busy };
+    this.stairs.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, (w) => this.covers(w), more);
+    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog, more);
     draw(this.signV.data);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.guide.top(cam, scene, tokenRoom);
-    const on = this.labels.draw(cam, tags, dt, hush, layer, fog);
+    const on = this.labels.draw(cam, tags, dt, hush, layer, fog, busy, more.quiet);
     if (quads.length) {
       for (const k of quads) {
         if (k.plus > 0) c.plus++;

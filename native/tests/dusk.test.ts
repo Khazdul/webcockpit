@@ -163,7 +163,7 @@ describe('the near view, the film at dusk', () => {
       cam.step(v, 0, true);
       const seen = blocks.seen(cam);
       let [t, h] = [0, 0];
-      for (const { k, start } of land) if (k !== 'slab') seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
+      for (const { k, start } of land) seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
       for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
       return Math.round((t + h) / 1000);
     });
