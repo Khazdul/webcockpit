@@ -3,6 +3,7 @@
 // out where nobody has been, and never over a road, a river or a town. Pure.
 
 import { next } from '../land/crossing';
+import { isFlet } from '../land/dusk/folk';
 import { CAVE, NEXT, SIDE, T, type World, inRock, isWet } from '../world';
 import { landAt } from '../atlas';
 import { stairsOf } from '../stairs';
@@ -46,7 +47,7 @@ const F = [T.FOREST];
 const FAR: readonly Strew[] = [
   { kinds: M, draw: ['peak'], apart: 6.4, size: 13, vary: 0.35, out: 15, gap: 0.05 },
   { kinds: H, draw: ['hill'], apart: 8, size: 8.5, vary: 0.25, out: 11, gap: 0.3 },
-  { kinds: F, draw: ['tree', 'fir'], apart: 3.6, size: 5.6, vary: 0.2, out: 11, gap: 0.12 },
+  { kinds: F, draw: ['tree', 'fir'], apart: 3.2, size: 5.6, vary: 0.2, out: 11, gap: 0.12 },
 ];
 const MID: readonly Strew[] = [
   { kinds: M, draw: ['peak'], apart: 2.9, size: 4.8, vary: 0.4, out: 9, gap: 0.08 },
@@ -273,6 +274,8 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
         if (room < 0 || rock[c]) continue;
         const [x, y] = [o.x0 + i, o.y0 + j];
         const t = o.kind[c]!;
+        // (One stands among the crowns there: no stems on the floor.)
+        if (isFlet(o.map, o, room)) continue;
         if (t === T.FOREST) {
           wood(room, x, y);
         } else if (t === T.MOUNTAINS || t === T.HILLS) heights(room, x, y, t);
