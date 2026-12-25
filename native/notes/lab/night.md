@@ -65,3 +65,4 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 04:30 Watch: seven at work, art-a and art-b wait only for the measuring queue (ten in it, one at a time), 3.8 GB free, on mains. Merged since: cave hues, drips that ask for no pictures, Flat's doors, look.mjs turn. The second round over the Landscape above ground begins, with a reviewer who has not seen it.
 - 04:41 Flat and the app's faults done (5b81070a): search in a small window, letters kept after Esc, #map commands. Below ground costs nothing that shows. A reader of code goes through all the lab changed in the app itself and in src: keys, text, memory.
 - 04:43 Third review of the Landscape, the first five: flaps in the grey land by water (land), names from afar (search), green knolls and clefts' ends (art-b), snow on steep roofs (art-a). Handed out.
+- 04:48 Flaps by the water gone (2f93f2b7: 1160 cuts to 0). The moon's comb on the rivers: sky.
