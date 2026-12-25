@@ -39,7 +39,11 @@ console.log(await page.title(), await page.evaluate(() => window.gpu()));
 fs.mkdirSync(out, { recursive: true });
 for (const { name, ...o } of shots) {
   try {
+    // (`"profile": true`: where the time went, <name>.cpuprofile, for Chromium's own tools or tools/map3d/ready.mjs.)
+    const cdp = o.profile && (await page.context().newCDPSession(page));
+    if (cdp) for (const [m, a] of [['Profiler.enable'], ['Profiler.setSamplingInterval', { interval: 250 }], ['Profiler.start']]) await cdp.send(m, a);
     console.log(name, JSON.stringify(await page.evaluate((v) => window.shot(v), o)));
+    if (cdp) fs.writeFileSync(path.join(out, `${name}.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
     if (o.lands) {
       fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await page.evaluate((v) => window.lands(v), o.sky ?? {})));
       continue;

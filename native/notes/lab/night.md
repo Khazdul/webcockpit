@@ -33,6 +33,10 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - To measure when quiet: the time to get the Landscape ready, 00e271bf against 27f30751 (signs).
 - Landscape: may it show grazing animals that are no mobs? May the Grey Havens have a harbour where the map has no water? (`work/better/list.md` 11 and 21; neither is built.)
 
+- For `main` (0.1.1), a small mend and a release?: with Comm in a window of its own and the cursor in its reply field, going to the main window without a click sends what is typed as a tell (read in the code, not run). A click in the main window avoids it.
+
+- Tell: a pool of water now lies round three ships and ferries where the map has none (Grey Ship 28836, the Anduin ferry 22926, Avallone 18310): goes with the question of Grey Havens' harbour. Private houses changed shape once (now by their place, and stay).
+
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
 - 01:15 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
@@ -63,3 +67,16 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - 04:11 Weather round done (3a4c708c). Landscape near in full screen at full dots 15 to 17 ms dry, 17 to 22 in rain and snow; Board 10 / 14 / 12; Parchment 10 / 12 / 10. All 3D looks' land names fit the pane. A fresh reviewer begins on the weather and sky behind the text.
 - 04:18 Built 9e74fe60: four maps right in the app at 16 s, six scenes ok, installed as the owner's test build. The stripes round the drops are gone (17394669), the drops are cliffs; cave hues held (6c2b1475, not in this build unless merged before it). Parchment's snow and fog mended.
 - 04:30 Watch: seven at work, art-a and art-b wait only for the measuring queue (ten in it, one at a time), 3.8 GB free, on mains. Merged since: cave hues, drips that ask for no pictures, Flat's doors, look.mjs turn. The second round over the Landscape above ground begins, with a reviewer who has not seen it.
+- 04:41 Flat and the app's faults done (5b81070a): search in a small window, letters kept after Esc, #map commands. Below ground costs nothing that shows. A reader of code goes through all the lab changed in the app itself and in src: keys, text, memory.
+- 04:43 Third review of the Landscape, the first five: flaps in the grey land by water (land), names from afar (search), green knolls and clefts' ends (art-b), snow on steep roofs (art-a). Handed out.
+- 04:48 Flaps by the water gone (2f93f2b7: 1160 cuts to 0). The moon's comb on the rivers: sky.
+- 04:57 Code review: three ways a word reaches the wrong place (worst: with the map in its own window, a command typed in the main one goes to the search). All to the search track, before all else. Damaged cache file: place. Knolls and clefts mended (1bdb514a).
+- 04:57 The sky behind the text reviewed: never hard to read; the moon (flat near text, dark in clouds), two lightnings, sunrise out of step with the map, a wedge by long lines, a jump every two hours. All to the sky track; two small matters of taste I decided (the moon keeps its face, dimmer; the hours follow the map's light).
+- 04:57 Code review done: beside the keys and the cache file nothing worse; web client unchanged (6595 tests), nothing new written to the account, no graphics objects leaked over style changes.
+- 05:00 Watch: eight tracks and the Landscape's reviewer at work, land is finished; queue down from ten to five; 3.6 GB free; on mains. Merged since 04:30: flaps by water, knolls, clefts, snow on roofs.
+- 05:00 One track saw the battery 'Discharging': the charger is in (15 V 4.5 A, performance profile, 99 %), the status flips under load. Numbers stand.
+- 05:01 Third review of the Landscape done: ten faults, five already mended or merging; the low falls (art-b), Ost-in-Edhil as an elvish ruin, ravines in snow (art-a), birds' size and small life in towns (land) handed out. Its good list: not to be touched.
+- 05:21 Keys mended (277d53c0) and read again by the one who found the faults, with one unexplained failure to chase. The kept land mended (f42fb658): the Landscape stands after about 1 s at later starts (a hint, not alone on the machine).
+- 05:31 Watch: ten at work. Load was 69 from a stress test of the keys: told to take a turn of measure.sh. /tmp back to 4.2 GB free (my old audit folder moved to disk). Merged since 05:00: keys, cache folder, elves' ruins and about 110 houses to their right folk, snow in chasms, grid lines at dusk, falls.
+- 05:39 The unexplained failure of the keys found and made at will: a map slower than 1.5 s left the search open with the keys in it. Mend decided: it closes, says so, and the kept keys lie unsent in the input line. Parchment finished (9.9 to 11.2 ms full screen, slowest 15.7). Ships, ferries and hives drawn as such. Small life in Bree and Hobbiton on film (land/64-67).
+- 05:40 Ships, ferries, hives, keeps merged (5fec05a3, 545 tests). art-a has no more to do.

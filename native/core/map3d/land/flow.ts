@@ -113,6 +113,17 @@ export function* flowOf(o: World): Slow<Flow> {
   return { data, deep };
 }
 
+/** The water at a fall's foot, for the ground's shader: which cell (-1: no water there), and in the bits where a field has its crop (lay.ts) 4, which way it falls, and 8 for a high one. */
+export function footOf(o: World, f: Fall): readonly (readonly [cell: number, bits: number])[] {
+  const all: [number, number][] = [];
+  for (let i = -f.wide[0]; i <= f.wide[1]; i++) {
+    const [x, y] = [Math.floor(f.x + DX[f.way]! * 0.5 + (f.way < 2 ? i : 0)) - o.x0, Math.floor(f.y + DY[f.way]! * 0.5 + (f.way < 2 ? 0 : i)) - o.y0];
+    const c = y * o.w + x;
+    if (x >= 0 && x < o.w && isWet(o.kind[c] ?? 0)) all.push([c, 4 | f.way | (f.high ? 8 : 0)]);
+  }
+  return all;
+}
+
 /** A room that is the fall itself, which the map has as one under a roof: water, no house. */
 export const plunges = (o: World, r: number): boolean => o.map.z[r] === 0 && o.inside[r] === BUILDING && /^(the |a )?(roaring )?waterfall$/i.test(o.map.names[r]!);
 

@@ -56,6 +56,7 @@ import { lab } from './lab-now';
 import { FogKeeper, theFog } from './fog/keeper';
 import { PlaceWatch } from './place';
 import { NoticeBoard, NoticeWatch, type NoticeWire } from './notices';
+import { openersOf } from './openers';
 import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
@@ -236,7 +237,7 @@ const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars
 const unsaved = new Unsaved({
   say: (text) => queueMicrotask(() => (sys(text), menus.say(text))),
   mark: (why) => queueMicrotask(() => (out(['unsaved', why ?? '']), menus.bar.unsaved(why))),
-  write: (path, text) => host.write(path, text),
+  write: (path, text, soon) => host.write(path, text, soon),
 });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles(unsaved);
 const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
@@ -282,7 +283,7 @@ const exits = new ExitsLine(() => lab.get().text);
 const fog = new FogKeeper({
   bus, lab, now: Date.now,
   read: (path) => host.read(path),
-  write: (path, text) => unsaved.write(path, text),
+  write: (path, text) => unsaved.write(path, text, true),
   runs: () => recorder.getStore(),
   say: (m) => map.toFog(m),
   ready: () => map.ready,
@@ -723,7 +724,10 @@ function tellMacros(): void {
   listKey = list;
   marksKey = map.finder!.marked;
   // (With `!`: what the key does may move the keys elsewhere, so the window lets the next ones wait for it.)
-  const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
+  const { words, says } = openersOf([script.user, script.scripts].flatMap((s) => s.rules('alias')));
+  const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro')).flatMap((r) => { const k = normalizeKey(r.pattern) ?? r.pattern; return says(r.body) ? [k, `${k}!`] : [k]; }),
+    // (And with a space after it, a word that does: openers.ts.)
+    ...words.map((w) => `${w} `)];
   findFree = !names.includes(FIND_KEY);
   if (findFree) names.push(FIND_KEY, `${FIND_KEY}!`);
   homeFree = !names.includes(HOME_KEY);
@@ -928,7 +932,8 @@ Object.assign(globalThis, {
   coreSettled(): void {
     owed = true;
     // (What was found decides where the next keys go; but no answer keeps them for long.)
-    if (map.finder!.hurried) waits = setTimeout(() => settled(true), 1500);
+    clearTimeout(waits);
+    if (map.finder!.hurried) waits = setTimeout(() => (map.finder!.giveUp(), settled(true)), 1500);
     // (Whatever fails in it: without the answer the window would keep every key.)
     try {
       (globalThis as unknown as { coreFlush(): void }).coreFlush();

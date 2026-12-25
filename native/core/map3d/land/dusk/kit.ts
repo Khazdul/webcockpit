@@ -3,7 +3,7 @@
 // normals where they shall be round, and with the shade that lies in every
 // corner worked out for each point. Pure.
 //
-// A corner is CORNER numbers: place, normal, stuff (M), u, v, shade.
+// A corner is CORNER numbers: place, normal, stuff (M; a roof's with what is over it by a chimney), u, v, shade.
 
 export type V = readonly [number, number, number];
 export const CORNER = 10;
@@ -14,8 +14,8 @@ export const M = {
   CLOTH: 12, DARK: 13, EMBER: 14, FLOOR: 15, HAY: 16, IRON: 17, LAMP: 18, BLOOM: 19, WATER: 20, CUT: 21, ROUND: 22, PAGES: 23, FLAME: 24,
   /** Dressed blocks, dark blocks, flags, and rock as it grew: bridges. */
   BLOCK: 25, BASALT: 26, FLAG: 27, ROCK: 28, STEEL: 29,
-  /** Water that falls, its foam, and the wet stone about it. */
-  FALL: 30, FOAM: 31, WET: 32,
+  /** Water that falls, and the wet stone about it. */
+  FALL: 30, WET: 31,
 } as const;
 
 /** A window, a door ajar or a lamp: where, which way it looks, how large. */
@@ -240,7 +240,7 @@ export class Kit {
     });
     const shade = plain ? null : new Shade(tris.map((t) => (under ? (t.p.map((p) => [p[0], p[1], p[2] + under]) as unknown as [V, V, V]) : t.p)));
     const out = new Float32Array(tris.length * 3 * CORNER);
-    const had = new Map<string, number>();
+    const had = new Map<number, Map<number, number>>();
     let k = 0;
     tris.forEach((t, i) => {
       const f = flat[i]!;
@@ -256,12 +256,17 @@ export class Kit {
         }
         let ao = 1;
         if (shade) {
-          const w = `${key(p)}|${Math.round(n[0] * 6)}|${Math.round(n[1] * 6)}|${Math.round(n[2] * 6)}`;
-          const was = had.get(w);
-          if (was === undefined) had.set(w, (ao = shade.at(under ? [p[0], p[1], p[2] + under] : p, n)));
+          const [at, w] = [key(p), ((Math.round(n[0] * 6) + 6) * 13 + Math.round(n[1] * 6) + 6) * 13 + Math.round(n[2] * 6) + 6];
+          let here = had.get(at);
+          if (!here) had.set(at, (here = new Map()));
+          const was = here.get(w);
+          if (was === undefined) here.set(w, (ao = shade.at(under ? [p[0], p[1], p[2] + under] : p, n)));
           else ao = was;
         }
-        out.set([p[0], p[1], p[2], n[0], n[1], n[2], t.part, t.uv[c]![0], t.uv[c]![1], ao], k);
+        // (Snow thaws round a chimney: how near it is, 0..0.4, goes with the roof's stuff.)
+        const { smoke } = this;
+        const warm = smoke && t.part === M.ROOF ? 0.4 * Math.max(0, 1 - Math.hypot(p[0] - smoke[0], p[1] - smoke[1]) / 0.24) : 0;
+        out.set([p[0], p[1], p[2], n[0], n[1], n[2], t.part + warm, t.uv[c]![0], t.uv[c]![1], ao], k);
         k += CORNER;
       });
     });
@@ -281,32 +286,46 @@ const SIDE = 40;
 /** The thing in little cubes, to see from a point how much stands before the sky. */
 class Shade {
   private readonly full = new Uint8Array(SIDE * SIDE * SIDE);
+  // (Plain sums, no small lists: this is some millions of times.)
   constructor(tris: readonly (readonly [V, V, V])[]) {
     for (const [a, b, c] of tris) {
-      const n = Math.max(1, Math.ceil(Math.max(Math.hypot(...sub(b, a)), Math.hypot(...sub(c, a)), Math.hypot(...sub(c, b))) / (CELL * 0.7)));
-      for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
-        const [u, v] = [i / n, j / n];
-        const q = this.cell(a[0] + (b[0] - a[0]) * u + (c[0] - a[0]) * v, a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v, a[2] + (b[2] - a[2]) * u + (c[2] - a[2]) * v);
-        if (q >= 0) this.full[q] = 1;
+      const [ax, ay, az] = a;
+      const [bx, by, bz] = [b[0] - ax, b[1] - ay, b[2] - az];
+      const [cx, cy, cz] = [c[0] - ax, c[1] - ay, c[2] - az];
+      const n = Math.max(1, Math.ceil(Math.max(Math.hypot(bx, by, bz), Math.hypot(cx, cy, cz), Math.hypot(...sub(c, b))) / (CELL * 0.7)));
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const [x, y, z] = [ax + bx * u, ay + by * u, az + bz * u];
+        for (let j = 0; i + j <= n; j++) {
+          const v = j / n;
+          const q = this.cell(x + cx * v, y + cy * v, z + cz * v);
+          if (q >= 0) this.full[q] = 1;
+        }
       }
     }
   }
   private cell(x: number, y: number, z: number): number {
-    const [i, j, k] = [Math.floor(x / CELL + SIDE / 2), Math.floor(y / CELL + SIDE / 2), Math.floor(z / CELL)];
+    const i = Math.floor(x / CELL + SIDE / 2);
+    const j = Math.floor(y / CELL + SIDE / 2);
+    const k = Math.floor(z / CELL);
     return i < 0 || j < 0 || k < 0 || i >= SIDE || j >= SIDE || k >= SIDE ? -1 : (k * SIDE + j) * SIDE + i;
   }
   /** 1: open, less in a corner. */
   at(p: V, n: V): number {
     let shut = 0;
     let all = 0;
-    for (const w of WAYS) {
-      const c = dot(w, n);
+    const [px, py, pz] = p;
+    const [nx, ny, nz] = n;
+    for (let i = 0; i < WAYS.length; i++) {
+      const w = WAYS[i]!;
+      const wx = w[0], wy = w[1], wz = w[2];
+      const c = wx * nx + wy * ny + wz * nz;
       if (c < 0.12) continue;
       all += c;
       for (let s = 1; s <= 5; s++) {
         const r = CELL * (0.7 + s * 1.35);
-        const z = p[2] + n[2] * CELL * 0.9 + w[2] * r;
-        const q = this.cell(p[0] + n[0] * CELL * 0.9 + w[0] * r, p[1] + n[1] * CELL * 0.9 + w[1] * r, z);
+        const z = pz + nz * CELL * 0.9 + wz * r;
+        const q = this.cell(px + nx * CELL * 0.9 + wx * r, py + ny * CELL * 0.9 + wy * r, z);
         if (z < 0 || (q >= 0 && this.full[q])) {
           shut += c * (1.1 - s * 0.14);
           break;

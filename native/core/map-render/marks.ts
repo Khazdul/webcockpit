@@ -282,7 +282,7 @@ export class Marks {
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
     const names = ['uView', 'uGrid', 'uTiles', 'uBox', 'uPx'];
-    return (this.made = { gl, marks: whole(programSteps(gl, VS, FS, names)), rims: whole(programSteps(gl, RIM_VS, RIM_FS, [...names, 'uOff', 'uInk'])), tex, still: mesh(), live: mesh(), ways: mesh(), plates: mesh(PLATE), plate: whole(programSteps(gl, PLATE_VS, PLATE_FS, [...names, 'uOff'])) });
+    return (this.made = { gl, marks: whole(programSteps(gl, VS, FS, names, true)), rims: whole(programSteps(gl, RIM_VS, RIM_FS, [...names, 'uOff', 'uInk'], true)), tex, still: mesh(), live: mesh(), ways: mesh(), plates: mesh(PLATE), plate: whole(programSteps(gl, PLATE_VS, PLATE_FS, [...names, 'uOff'], true)) });
   }
   /** The layer in view, on the card. */
   private lay(gl: GL, z: number): void {

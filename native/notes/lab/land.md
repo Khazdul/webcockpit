@@ -158,3 +158,34 @@ three bushes of uneven size where there were five alike. Walls and fences along 
 - Each land its own air (list, 13): the atlas's light, a third of it, in sky and mist. Tried and left out: before and after could not be told apart.
 - The grey from afar: a sketch for the owner, picture land/63. A as now; B half as grey under 12 px a room; C mountains and woods keep 60 %
   of their colour at every distance. One number chooses; the code is no part of the lab yet (`work/land-grey-afar.patch` beside the pictures).
+
+## Sawn flaps by the water, mended
+
+A shore was read as an open way, so the grey held back there and ended straight at the cell's corner; the cell across the corner did not know of the
+water. Now a shore is -1 in `edgeOf` (no rim, no tongue), the corner has a bit of its own (`CORNER_WET`), and water in the rock has a rim as rock has.
+tests/grey-land.test.ts has `edgeOf` in numbers and goes over every border between two cells on the map: 1160 cuts without the corner's bit, none with it.
+
+## What it costs
+
+A picture at 3456 x 2160, 60 px a room, on mains, the same tree with and without reeds, fields, hedges, banks and the snow's light (measure.sh,
+two rounds, the last cut short): farmland 16.2 -> 17.1 ms, the Redhorn pass 16.2 -> 16.2, Midgewater no difference beyond the noise (15.9-19.4 without,
+16.9-17.3 with). The soils are painted once and were in both, so their share is not measured; they are worked out when the map loads, 100-140 ms in steps of at most 4 ms.
+
+## Birds and the small life of towns (`land/small.ts`, drawn by `live.ts`)
+
+- Birds were all one kind, 0.3 of a room to a wing. Now a bird of prey 0.235,
+  goose 0.21, gull 0.17, crow 0.145, pigeon 0.095: gulls where there is water,
+  a bird of prey alone over mountains, else crows or geese in a wedge. As
+  seldom as before and only where they flew before. Over grey land they are grey.
+- Five things by day in towns: washing that swings on its line (it was still, among
+  the houses' own shapes; now it hangs in men's yards too), weathercocks on one
+  roof in six, pigeons from a roof every 24 s, leaves and dust over paved
+  squares, sparks from the chimney of a smithy or a shop of arms.
+- Left out, tried on paper: signs, shutters and a well's rope are 4 px at the
+  opening zoom.
+- In rain and snow and at night: washing is in (each line at an hour of its own),
+  no pigeons, no leaves. Cocks turn always; smithies work in rain too.
+- None asks for a picture (`asks` in `Life.place`): they go along with the smoke's
+  66 ms, and where nothing else moves they stand still.
+- Towns' streets are paved from side to side; the trodden road there is only a
+  shade now.

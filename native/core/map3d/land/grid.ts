@@ -30,7 +30,9 @@ vec3 gridded(vec3 c, vec2 p, vec2 grain, float lost) {
   vec2 half1 = on.x > on.y ? vec2(0.5, 0.0) : vec2(0.0, 0.5), side = mix(floor(p) + 0.5, to, step(0.25, half1));
   ivec2 a = ivec2(floor(side + half1 - uGrid.xy)), b = ivec2(floor(side - half1 - uGrid.xy)), end = ivec2(uGrid.zw) - 1;
   if (texelFetch(uCells, clamp(a, ivec2(0), end), 0).b + texelFetch(uCells, clamp(b, ivec2(0), end), 0).b < 0.002) return c;
-  return lined(c, k * (0.72 + 0.56 * smoothstep(0.3, 0.7, grain.y)), grain.x);
+  // (At dusk whole stretches of land turn from dark lines to light: by the ground's own noise they were white with black nicks.)
+  float turn = 0.5 + 0.5 * sin(p.x * 0.19 + 1.9 * sin(p.y * 0.13 + 0.7) + 0.8 * sin(p.y * 0.31));
+  return lined(c, k * (0.72 + 0.56 * smoothstep(0.3, 0.7, grain.y)), turn);
 }
 `;
 

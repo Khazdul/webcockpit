@@ -5,10 +5,10 @@
 
 import { type GL, Mesh, Program } from '../../gl';
 import type { Light } from '../../light';
-import type { Slow } from '../../slow';
+import { type Slow, part } from '../../slow';
 import type { World } from '../../world';
-import { type Grown, KINDS, TREES } from '../grow';
-import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
+import { type Grown, KINDS, TREES, chance } from '../grow';
+import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, type Joined, joined, trio } from '../rank';
 import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { spanModel } from './bridges';
@@ -99,6 +99,115 @@ export interface View {
   light: Readonly<Light>;
 }
 
+/** All that stands of houses, as numbers for the card: it hangs on the map alone (../../kept.ts). */
+export interface Housed {
+  list: { key: Key; start: Int32Array; data: Float32Array; steps: Steps; shapes: Joined[]; by: Trio<number>; gleams: Float32Array | null }[];
+  bare: ReadonlySet<number>;
+  smoke: Float32Array;
+  mills: Float32Array;
+  cloths: Float32Array;
+  cocks: Float32Array;
+  /** For touch.ts. */
+  spots: Float32Array;
+}
+/** Where a weathercock stands on a roof: at one end of its ridge, clear of the chimney. */
+export function ridgeOf(m: Model): readonly [number, number, number] | null {
+  const { data, smoke } = m;
+  let best: [number, number, number] | null = null;
+  for (let i = 0; i < data.length; i += CORNER) {
+    const p: [number, number, number] = [data[i]!, data[i + 1]!, data[i + 2]!];
+    if (smoke && Math.hypot(p[0] - smoke[0], p[1] - smoke[1]) < 0.13) continue;
+    if (!best || p[2] > best[2] + 0.012 || (p[2] > best[2] - 0.012 && p[0] + 0.01 * p[1] > best[0] + 0.01 * best[1])) best = p;
+  }
+  // (A little in from the gable.)
+  return best && best[2] > 0.3 ? [best[0] * 0.86, best[1] * 0.86, best[2] - 0.01] : null;
+}
+
+/** Puts them where they stand, and makes their shapes. */
+export class Houses {
+  private readonly placing: Placing;
+  private readonly list: Housed['list'] = [];
+  private readonly cloths: number[] = [];
+  private readonly cocks: number[] = [];
+  constructor(o: World, private readonly grown: Grown) {
+    this.placing = new Placing(o, grown);
+  }
+  /** Before the land's own things are asked for. */
+  *make(): Slow {
+    const { grown, placing } = this;
+    part('placing');
+    yield* placing.all();
+    const chunks = grown.cols * grown.rows;
+    const { spots, smoke, lists } = placing.out;
+    part('shapes of houses');
+    for (const [key, of] of lists) {
+      yield;
+      const s = shapeOf(key);
+      yield;
+      const start = new Int32Array(chunks + 1);
+      let n = 0;
+      for (let c = 0; c < chunks; c++) {
+        start[c] = n;
+        n += (of.get(c)?.n ?? 0) / EACH;
+      }
+      start[chunks] = n;
+      const data = new Float32Array(n * EACH);
+      for (const [c, l] of of) data.set(l.data, start[c]! * EACH);
+      // (It swings in the wind: live.ts has it.)
+      if (key === 'yard:washing') {
+        for (let i = 0; i < data.length; i += EACH) this.cloths.push(...data.subarray(i, i + 4));
+        continue;
+      }
+      this.lights(key, s.shapes[0], data, spots, smoke);
+      const all = [...new Set(s.shapes)];
+      const shapes: Joined[] = [];
+      for (const m of all) {
+        yield;
+        shapes.push(joined(m.data, CORNER));
+      }
+      const g: number[] = [];
+      for (const { at, to, size } of s.shapes[0].gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
+      this.list.push({ key, start, data, steps: s.steps, shapes, by: s.shapes.map((m) => all.indexOf(m)) as unknown as Trio<number>, gleams: g.length ? new Float32Array(g) : null });
+    }
+  }
+  /** The light its windows throw, the shade round it, its smoke. */
+  private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
+    const inner = /^(in|on|rock):/.test(key);
+    if (inner) return;
+    const house = /^(home|hall|hole:(?!garden))/.test(key);
+    const ridge = /^home:(timber|gabled|cottage|shop|barn)/.test(key) ? ridgeOf(m) : null;
+    for (let i = 0; i < data.length; i += EACH) {
+      const [x, y, turn, size, high, , group, seed] = data.subarray(i, i + EACH) as unknown as [number, number, number, number, number, number, number, number];
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const at = (p: readonly number[]): [number, number] => [x + (c * p[0]! - s * p[1]!) * size, y + (s * p[0]! + c * p[1]!) * size];
+      if (house) spots.push(x, y, turn, m.foot[0] * size, m.foot[1] * size, SPOT.BOX, 0.9, 0);
+      if (!key.startsWith('yard')) for (const g of m.gleams) {
+        if (g.at[2] > 0.5) continue;
+        const [gx, gy] = at(g.at);
+        const [tx, ty] = [c * g.to[0] - s * g.to[1], s * g.to[0] + c * g.to[1]];
+        const [long, wide] = [0.34 + g.size * 0.9, 0.13 + g.size * 0.75];
+        spots.push(gx + tx * long, gy + ty * long, Math.atan2(tx, -ty), wide, long, SPOT.POOL, Math.min(1, 0.45 + g.size * 2.2), seed);
+      }
+      if (ridge && chance(Math.floor(x), Math.floor(y), 103) < 0.17) {
+        const [rx, ry] = at(ridge);
+        this.cocks.push(rx, ry, ridge[2] * high, 0.99 * chance(Math.floor(x), Math.floor(y), 104), group);
+      }
+      if (m.smoke) {
+        const [sx, sy] = at(m.smoke);
+        smoke.push(sx, sy, 0, 0, 0, m.smoke[2] * high, 0, group);
+      }
+    }
+  }
+  /** What `grown` made of a kind, for the shade under it. */
+  *shades(kind: (typeof KINDS)[number], data: Float32Array): Slow {
+    if ((TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
+  }
+  done(): Housed {
+    const { bare, out } = this.placing;
+    return { list: this.list, bare, smoke: out.smoke.data.slice(), mills: new Float32Array(out.mills), cloths: new Float32Array(this.cloths), cocks: new Float32Array(this.cocks), spots: out.spots.data.slice() };
+  }
+}
+
 export class Dusk {
   private readonly prog: Program;
   private readonly dark: Program;
@@ -115,9 +224,11 @@ export class Dusk {
   /** For live.ts: mills' sails (`Placed`), and where smoke rises. */
   mills: Float32Array = new Float32Array(0);
   smoke: Float32Array = new Float32Array(0);
+  /** Washing on its lines: x, y, turned, size; weathercocks: x, y, over the ground, seed, house. */
+  cloths: Float32Array = new Float32Array(0);
+  cocks: Float32Array = new Float32Array(0);
   /** Houses (grow.ts `group`) that have no roof: ruins, caves. */
   bare: ReadonlySet<number> = new Set();
-  private placing: Placing | null = null;
 
   constructor(private readonly gl: GL, private readonly glsl: Glsl, private readonly landVs: string) {
     this.prog = new Program(gl, 'dusk', things(glsl), THINGS_FS(glsl));
@@ -136,79 +247,29 @@ export class Dusk {
     const p = this.few[has]![far ? 1 : 0]!;
     return p.done ? p : null;
   }
-  /** Houses and all, before the land's own things are asked for. */
-  *make(o: World, grown: Grown): Slow {
+  /** Houses and all, as `Houses` reckoned them. */
+  *make({ list, bare, smoke, mills, cloths, cocks }: Omit<Housed, 'spots'>): Slow {
     const { gl } = this;
     yield* this.matter.make();
-    const placing = (this.placing = new Placing(o, grown));
-    yield* placing.all();
-    this.bare = placing.bare;
-    const chunks = grown.cols * grown.rows;
-    const { spots, smoke, lists } = placing.out;
-    for (const [key, of] of lists) {
+    this.bare = bare;
+    this.smoke = smoke;
+    this.mills = mills;
+    this.cloths = cloths;
+    this.cocks = cocks;
+    for (const { key, start, data, steps, shapes, by, gleams } of list) {
       yield;
-      const s = shapeOf(key);
-      yield;
-      const start = new Int32Array(chunks + 1);
-      let n = 0;
-      for (let c = 0; c < chunks; c++) {
-        start[c] = n;
-        n += (of.get(c)?.n ?? 0) / EACH;
-      }
-      start[chunks] = n;
-      const data = new Float32Array(n * EACH);
-      for (const [c, l] of of) data.set(l.data, start[c]! * EACH);
-      this.lights(key, s.shapes[0], data, spots, smoke);
       const meshes: Mesh[] = [];
-      for (const m of new Set(s.shapes)) {
-        const { data: at, index } = joined(m.data, CORNER);
-        yield;
+      for (const { data: at, index } of shapes) {
         const q = new Mesh(gl, [[0, 3], [1, 3], [2, 4]], at, index, [[3, 4], [4, 4], [5, 2]]);
         meshes.push(meshes[0] ? q.like(meshes[0]) : q.give(data));
       }
-      const all = [...new Set(s.shapes)];
-      const by = s.shapes.map((m) => meshes[all.indexOf(m)]!);
-      let glow: Mesh | null = null;
-      if (s.shapes[0].gleams.length) {
-        const g: number[] = [];
-        for (const { at, to, size } of s.shapes[0].gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
-        glow = new Mesh(gl, [[0, 3], [1, 4], [2, 1]], new Float32Array(g), null, [[3, 4], [4, 4], [5, 2]]).like(meshes[0]!);
-      }
-      this.made.push({ key, draw: (rank, first, n) => by[rank]!.draw(first, n), meshes, glow, start, steps: s.steps });
-    }
-    this.smoke = smoke.data.slice();
-    this.mills = new Float32Array(placing.out.mills);
-  }
-  /** The light its windows throw, the shade round it, its smoke. */
-  private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = /^(in|on|rock):/.test(key);
-    if (inner) return;
-    const house = /^(home|hall|hole:(?!garden))/.test(key);
-    for (let i = 0; i < data.length; i += EACH) {
-      const [x, y, turn, size, high, , group, seed] = data.subarray(i, i + EACH) as unknown as [number, number, number, number, number, number, number, number];
-      const [c, s] = [Math.cos(turn), Math.sin(turn)];
-      const at = (p: readonly number[]): [number, number] => [x + (c * p[0]! - s * p[1]!) * size, y + (s * p[0]! + c * p[1]!) * size];
-      if (house) spots.push(x, y, turn, m.foot[0] * size, m.foot[1] * size, SPOT.BOX, 0.9, 0);
-      if (!key.startsWith('yard')) for (const g of m.gleams) {
-        if (g.at[2] > 0.5) continue;
-        const [gx, gy] = at(g.at);
-        const [tx, ty] = [c * g.to[0] - s * g.to[1], s * g.to[0] + c * g.to[1]];
-        const [long, wide] = [0.34 + g.size * 0.9, 0.13 + g.size * 0.75];
-        spots.push(gx + tx * long, gy + ty * long, Math.atan2(tx, -ty), wide, long, SPOT.POOL, Math.min(1, 0.45 + g.size * 2.2), seed);
-      }
-      if (m.smoke) {
-        const [sx, sy] = at(m.smoke);
-        smoke.push(sx, sy, 0, 0, 0, m.smoke[2] * high, 0, group);
-      }
+      const glow = gleams && new Mesh(gl, [[0, 3], [1, 4], [2, 1]], gleams, null, [[3, 4], [4, 4], [5, 2]]).like(meshes[0]!);
+      this.made.push({ key, draw: (rank, first, n) => meshes[by[rank]]!.draw(first, n), meshes, glow, start, steps });
     }
   }
-  /** What `grown` made of a kind, for the shade under it. */
-  *shades(kind: (typeof KINDS)[number], data: Float32Array): Slow {
-    if (this.placing && (TREES as readonly string[]).concat('bush', 'rock', 'log').includes(kind)) yield* this.placing.shades(kind, data);
-  }
-  *finish(o: World): Slow {
-    yield* this.touch.make(o, this.placing!.out.spots.data);
-    this.placing = null;
+  /** The light and the shade on the ground, last. */
+  *finish(o: World, spots: Float32Array): Slow {
+    yield* this.touch.make(o, spots);
   }
 
   private each(p: Program, v: View, go: (t: Thing) => void): void {
@@ -223,7 +284,7 @@ export class Dusk {
     }
   }
   shadows(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()), true);
+    const p = this.sight.set(set(this.dark.use()), true).set('uCasts', 1);
     this.each(p, v, (t) => {
       if (!/:(floor|rug|hide|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > FINE_SHADE ? FULL : PLAIN);
     });
@@ -239,7 +300,7 @@ export class Dusk {
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
-    const p = this.sight.set(set(this.dark.use()));
+    const p = this.sight.set(set(this.dark.use())).set('uCasts', 0);
     this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {

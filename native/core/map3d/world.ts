@@ -17,6 +17,7 @@ import { type Atlas, atlasOf, landOf } from './atlas';
 import { earthOver } from './earth';
 import { HALL_HERE, hallsOf } from './halls';
 import { type Slow, whole } from './slow';
+import { type Shelf, kept } from './kept';
 import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, type MapData } from '../../../src/map/model';
 
 /** Terrain ordinals (src/map/model.ts TERRAIN). */
@@ -186,10 +187,13 @@ export function worldOf(map: MapData): World {
   return w;
 }
 /** The same in pieces. */
-export function* worldSlowly(map: MapData): Slow<World> {
+export function* worldSlowly(map: MapData, shelf?: Shelf | null): Slow<World> {
   const had = WORLDS.get(map);
   if (had) return had;
-  const w = yield* slowWorld(map);
+  const w: World = { map, ...(yield* kept(shelf, 'world', function* () {
+    const { map: _, ...rest } = yield* slowWorld(map);
+    return rest;
+  })) };
   WORLDS.set(map, w);
   return w;
 }
@@ -329,6 +333,9 @@ function* islandsOf(map: MapData, inside: Uint8Array, room: Int32Array, x0: numb
 const LAND = [T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as const;
 /** Heights of LAND where no room is. */
 const LAND_Z = [0.3, 0.45, 0.6, 2.1, 6] as const;
+/** Rooms that float; and those of them that lie in wider water. */
+const VESSEL = /\bon the \w+ ship$|\baftdeck\b|^ferry (at|in|on)\b/i;
+const SAILS = /\bship$|\baftdeck\b|\bat\b/i;
 /** A cave so large that there must be a mountain over it (Moria, Goblin-town). */
 const DEEP = 90;
 
@@ -460,6 +467,30 @@ function* spread(o: { map: MapData; room: Int32Array; inside: Uint8Array; earth:
     }
     if (best < 0) kind[c] = T.FIELD;
     wild[c] = z;
+  }
+  // A ship or a ferry that the map has out in no water lies in its own, and that goes on to the river if one is near.
+  for (let r = 0; r < map.roomCount; r++) {
+    if (map.z[r] !== 0 || inside[r] !== BUILDING || !VESSEL.test(map.names[r]!)) continue;
+    const at = room.indexOf(r);
+    if (at < 0) continue;
+    const [x, y] = [at % w, (at / w) | 0];
+    const beside = (n: number): number[] => {
+      const out: number[] = [];
+      for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (x + i >= 0 && x + i < w && y + j >= 0 && y + j < h && Math.hypot(i, j) < n + 0.5) out.push(at + j * w + i);
+      return out;
+    };
+    const river = (c: number): boolean => room[c]! >= 0 && inside[room[c]!] === OUTSIDE && (kind[c] === T.WATER || kind[c] === T.SHALLOW || kind[c] === T.RAPIDS);
+    if ([w, -w, 1, -1].some((d) => river(at + d))) continue;
+    const pour = (c: number): void => { if (room[c]! < 0) { kind[c] = T.WATER; wild[c] = 0; } };
+    beside(SAILS.test(map.names[r]!) ? 2 : 1).forEach(pour);
+    const to = beside(7).filter(river).sort((a, b) => Math.hypot((a % w) - x, ((a / w) | 0) - y) - Math.hypot((b % w) - x, ((b / w) | 0) - y))[0];
+    if (to === undefined) continue;
+    let [i, j] = [x, y];
+    while (i !== to % w || j !== ((to / w) | 0)) {
+      const [dx, dy] = [(to % w) - i, ((to / w) | 0) - j];
+      if (Math.abs(dx) >= Math.abs(dy)) i += Math.sign(dx); else j += Math.sign(dy);
+      pour(j * w + i);
+    }
   }
   return { kind, dist, wild };
 }
