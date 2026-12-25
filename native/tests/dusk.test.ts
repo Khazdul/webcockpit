@@ -15,7 +15,7 @@ import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
-import { Grown, KINDS, TREES } from '../core/map3d/land/grow';
+import { Grown, KINDS, TREES, saysOf } from '../core/map3d/land/grow';
 import { Blocks, STEPS, shareAt } from '../core/map3d/land/rank';
 import { shapes as landShapes } from '../core/map3d/land/shapes';
 import { woodShapes } from '../core/map3d/land/woods';
@@ -281,4 +281,19 @@ describe('the near view, the film at dusk', () => {
     if (process.env['TRIANGLES']) process.stdout.write(`triangles, thousands: ${most.join(' ')}\n`);
     expect(Math.max(...most)).toBeLessThan(1000);
   }, 60000);
+});
+
+describe('the trees a room tells of', () => {
+  const [needles, birch, willow, broad, named] = [1, 2, 4, 16, 64];
+  it('takes the name first, then what is told of the place itself', () => {
+    expect(saysOf('Birchwood', 'Tall pines grow here.', true)).toBe(birch | named);
+    expect(saysOf('A Mixed Birch and Pine Forest', '', true)).toBe(birch | needles | named);
+    expect(saysOf('Willow Grove', '', false)).toBe(willow | named);
+    expect(saysOf('Deep in the Woods', 'Great oaks lift their heads above you.', true)).toBe(broad);
+    expect(saysOf('By the Road', 'Great oaks lift their heads above you.', false)).toBe(0);
+  });
+  it('is not misled by what lies on the ground or grows elsewhere', () => {
+    expect(saysOf('A Path', 'Dead leaves and fir needles cover the ground.', true)).toBe(0);
+    expect(saysOf('A Path', 'To the north, a beech forest is located. Birches stand here.', true)).toBe(birch);
+  });
 });

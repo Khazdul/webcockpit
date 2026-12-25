@@ -62,15 +62,40 @@ const WOODS: readonly (readonly [RegExp, number])[] = [
   [/\b(birch\w*|aspens?|poplars?|willows?|alders?)\b/i, 2],
 ];
 
+/** What a room says itself that grows there: needles, birches, willows, holly, broad leaves (oaks and the like), beeches; a bit each. */
+const OWN = { needles: 1, birch: 2, willow: 4, holly: 8, broad: 16, beech: 32 } as const;
+const OWNS: readonly (readonly [RegExp, number])[] = [
+  [/\b(pines?|firs?|spruces?|larch\w*|conifer\w*|evergreens?)\b(?! needles)/i, OWN.needles], // (needles lie on the ground, too)
+  [/\b(birch\w*|aspens?|poplars?)\b/i, OWN.birch],
+  [/\b(willows?|alders?)\b/i, OWN.willow],
+  [/\b(holly|hollies)\b/i, OWN.holly],
+  [/\b(oaks?|elms?|maples?|chestnuts?|lindens?)\b/i, OWN.broad],
+  [/\bbeech\w*/i, OWN.beech],
+];
+/** (Their own trees are broad-leaved already: only what is another sort altogether is seen among them.) */
+const OTHER = OWN.needles | OWN.birch | OWN.willow | OWN.holly;
+const AWAY = /\b(north|south|east|west)|\bdistan|\bbeyond\b|\bhorizon\b|\bfar (off|away)\b/i;
+const sayings = (words: string): number => OWNS.reduce((all, [re, bit]) => (re.test(words) ? all | bit : all), 0);
+/** A name counts before what is told in a wood, and of that not what is told of another place. NAMED: it is in the name. */
+const NAMED = 64;
+export function saysOf(name: string, desc: string, forest: boolean): number {
+  const named = sayings(name);
+  if (named) return named | NAMED;
+  if (!forest || !sayings(desc)) return 0;
+  return sayings(desc.split(/[.;!?]/).filter((l) => !AWAY.test(l)).join('.'));
+}
+
 /** The wood of each block of 6 x 6 cells, by the rooms' own words, spread to those without. */
-function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
+function* woods(o: World): Slow<{ of: Uint8Array; w: number; own: Uint8Array }> {
   const w = Math.ceil(o.w / 6);
   const h = Math.ceil(o.h / 6);
   const votes = new Float32Array(w * h * 3);
+  const own = new Uint8Array(o.map.roomCount);
   const { map } = o;
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 256 === 0) yield;
     if (map.z[r] !== 0 || o.inside[r] !== OUTSIDE) continue;
+    own[r] = saysOf(map.names[r]!, map.descs[r]!, map.terrain[r] === T.FOREST);
     const b = Math.floor((map.y[r]! - o.y0) / 6) * w + Math.floor((map.x[r]! - o.x0) / 6);
     let wood = WOODS.find(([re]) => re.test(map.names[r]!));
     let much = 4;
@@ -91,7 +116,7 @@ function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
   }
   const of = new Uint8Array(w * h);
   for (let b = 0; b < w * h; b++) for (let k = 1; k < 3; k++) if (votes[b * 3 + k]! > votes[b * 3 + of[b]!]!) of[b] = k;
-  return { of, w };
+  return { of, w, own };
 }
 
 /** Rooms of a house that belong together. */
@@ -169,7 +194,7 @@ export class Grown {
   readonly plunges = new Set<number>();
   readonly piers = new Map<number, Pier>();
   private size: number[] = [];
-  private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
+  private wood: { of: Uint8Array; w: number; own: Uint8Array } = { of: new Uint8Array(0), w: 0, own: new Uint8Array(0) };
   private y = 0;
   /** By cell (lay.ts). */
   lay: Uint8Array = new Uint8Array(0);
@@ -333,6 +358,19 @@ export class Grown {
     const [sx, sy, up] = [s * (0.88 + 0.24 * chance(ix, iy, k + 110)), s * (0.88 + 0.24 * chance(ix, iy, k + 150)), s * (0.86 + 0.34 * chance(ix, iy, k + 190))];
     const put = (kind: Kind, tone: number, wide = 1, tall = 1): void => this.add(kind, x, y, turn, sx * wide, sy * wide, up * tall, tone + v);
     const great = much > 1.4;
+    // What the room itself says comes before its land and its neighbours. (Some others stand among them, more where it is only told of.)
+    const here = o.room[(iy - o.y0) * o.w + ix - o.x0]!;
+    const old = woods === 'golden' || woods === 'dark' || woods === 'ancient' || woods === 'old';
+    const all = here < 0 ? 0 : wood.own[here]!, own = all & (old ? OTHER : 63);
+    if (own && chance(ix, iy, k + 230) < (all & NAMED ? 0.92 : old ? 0.45 : 0.7) * (own === (all & 63) ? 1 : 0.5)) {
+      const kinds = [1, 2, 4, 8, 16, 32].filter((bit) => own & bit);
+      const kind = kinds[Math.floor(chance(ix, iy, k + 250) * kinds.length)]!;
+      if (kind === OWN.needles) return put('pine', p < 0.6 ? TONE.pine : TONE.spruce, 0.92, 1.3);
+      if (kind === OWN.birch) return put('birch', woods === 'golden' ? TONE.gold : woods === 'old' ? TONE.old : TONE.birch, 1, 1.15);
+      if (kind === OWN.willow) return put('willow', TONE.willow, 1.15, 1.1);
+      if (kind === OWN.holly) return put('birch', TONE.holly, 1.1, 0.92);
+      return kind === OWN.beech ? put('oak', TONE.beech, 0.92, 1.35) : put('oak', TONE.oak);
+    }
     if (woods === 'golden') return great || p > 0.9 ? put('mallorn', TONE.gold, great ? 0.86 : 0.95, 1.2) : p < 0.72 ? put('oak', TONE.gold, 0.95, 1.35) : put('birch', TONE.gold, 1.15, 1.12);
     if (grove) return p < 0.55 ? put('birch', TONE.birch, 1, 1.15) : put('oak', p > 0.91 ? TONE.gold : TONE.beech, 1, 1.15);
     if (woods === 'dark') {
@@ -346,8 +384,8 @@ export class Grown {
       return p < 0.66 ? put('gnarl', TONE.old, 1.12, 1.08) : p < 0.9 ? put('oak', TONE.old, 0.95, 1.2) : put('birch', TONE.old, 1.1, 1.2);
     }
     const needle = (): void => put('pine', p < 0.6 ? TONE.pine : TONE.spruce, 0.92, 1.3);
-    if (high || w === 1) return needle();
-    if (w === 2) return p < 0.75 ? put('birch', TONE.birch, 1, 1.15) : put('oak', TONE.beech, 1, 1.15);
+    if (high || (w === 1 && (!own || own & OWN.needles))) return needle();
+    if (w === 2 && (!own || own & (OWN.birch | OWN.willow))) return p < 0.75 ? put('birch', TONE.birch, 1, 1.15) : put('oak', TONE.beech, 1, 1.15);
     if (woods === 'needles' && p < 0.7) return needle();
     if (woods === 'birch' && p < 0.7) return put('birch', TONE.birch, 1, 1.15);
     if (woods === 'beech' && p < 0.7) return put('oak', TONE.beech, 0.92, 1.35);
