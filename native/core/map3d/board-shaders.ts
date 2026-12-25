@@ -338,6 +338,7 @@ layout(location = 5) in vec3 aDisc;
 layout(location = 6) in vec3 aPaint;
 layout(location = 7) in vec3 aAccent;
 uniform vec2 uTurn;
+uniform vec2 uOwn;  // the room one stands in: its signs stand round the token
 uniform vec2 uWide; // CSS px a room, the last kind that matters from afar
 out vec2 vQ;
 out vec3 vP;
@@ -358,7 +359,7 @@ void main() {
   q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
   vP = vec3(aA.xy + (cross_ ? aC.xy : mix(vec2(0.5), aC.xy, near)) + q, aA.z);
   vSeen = vec2(aA.w, cross_ ? a : 1.0);
-  gl_Position = a < 0.01 || replaced(aA.xy) ? NOWHERE : lying(vP);
+  gl_Position = a < 0.01 || replaced(aA.xy) || (!cross_ && aA.xy == uOwn) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 uniform sampler2D uSheet;
 in vec2 vQ;
