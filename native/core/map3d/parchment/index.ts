@@ -475,7 +475,7 @@ void main() {
   // (Half known, or far from any room, it is paler; the body stays whole, or what is behind would shine through.)
   float known = drawn(aMark.xy, late);
   float beyond = step(1.5, abs(aMore.x)) * uGrey;
-  vInk = vec3(aMore.y * known * (1.0 - 0.3 * beyond), mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
+  vInk = vec3(aMore.y * known, mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
   up = up * (2.0 - up);
   float size = aMark.z;
   vec2 cellAt = vec2(mod(aMark.w, ${COLS}.0), floor(aMark.w / ${COLS}.0));
@@ -504,7 +504,9 @@ void main() {
   vec2 d = dFdx(vUv.xy) * vec2(${CELL * COLS}.0, ${CELL * ROWS}.0);
   float far = clamp(log2(max(1.0, length(d))) * 0.5, 0.0, 1.4);
   vec3 k = paper(vP.xy + vec2(0.0, vP.z), u) * 1.07;
-  k *= 1.0 - 0.27 * t.b * vInk.x;
+  // (Where no room is: the outline only, finer and browner, the paper within.)
+  t.r = mix(t.r, clamp((t.r - 0.1) * 1.05, 0.0, 1.0), vInk.z);
+  k *= 1.0 - 0.27 * t.b * vInk.x * (1.0 - 0.72 * vInk.z);
   k = mix(k, vec3(0.47, 0.12, 0.08), t.a * 0.62 * vInk.x);
   if (uSky.x > 0.01) k *= 1.0 - 0.06 * uSky.x;
   if (uSky.y > 0.01) {
@@ -517,7 +519,7 @@ void main() {
   }
   float haze = veil(gl_FragCoord.xy);
   k = veiled(k, haze);
-  k = mix(k, black(mix(vec3(0.13, 0.075, 0.05), vec3(0.36, 0.23, 0.14), vInk.z)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
+  k = mix(k, black(mix(vec3(0.13, 0.075, 0.05), vec3(0.27, 0.165, 0.1), vInk.z)), clamp(t.r * (0.93 + far * 0.9) * (1.0 + 0.2 * uCandle.z), 0.0, 0.97) * vInk.x * (1.0 - 0.2 * haze));
   k *= vInk.y;
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
   k = warm(k, veiled(lamp(gl_FragCoord.xy), haze));
