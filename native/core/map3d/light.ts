@@ -60,6 +60,8 @@ export interface Light {
   foggy: number;
   /** How far the night has gone, 0..1. */
   late: number;
+  /** The moon's light: 0 (down, new, or the sun is up) .. 1. */
+  moon: number;
   /** `SkyNow.strikes`. */
   strikes: number;
   /** Seconds, for what moves. */
@@ -91,15 +93,19 @@ export function lightOf(s: Readonly<SkyNow>): Light {
   const low = up ? 1 - ramp(0.02, 0.2, Math.min(u, 1 - u)) : 0;
 
   const high: V3 = mix3([2.85, 2.5, 2.05], [2.8, 1.3, 0.5], low);
-  const dawn = up ? Math.max(0.35, s.day) : 0;
+  // (It comes and goes with the day's own light: there is none when the night takes over, so nothing jumps.)
+  const dawn = up ? Math.max(0.35, s.day) * ramp(0, 0.24, s.day) : 0;
   const moon = 0.22 + 0.55 * s.moon;
   let sun: V3 = up ? [high[0] * dawn, high[1] * dawn, high[2] * dawn] : [0.55 * moon, 0.74 * moon, 1.15 * moon];
-  const dim = 1 - 0.8 * cloud;
+  // Clouds dim it; in fog it is pale besides, and the shadows are faint: the light comes from all sides.
+  const dim = (1 - 0.8 * cloud) * (1 - 0.62 * fog);
+  const white = 0.3 * sun[0] + 0.59 * sun[1] + 0.11 * sun[2];
+  sun = mix3(sun, [white, white, white * 1.02], up ? 0.75 * fog : 0);
   sun = [sun[0] * dim, sun[1] * dim, sun[2] * dim];
   const day = s.day;
   let sky = mix3([0.085, 0.12, 0.2], mix3([0.24, 0.34, 0.5], [0.34, 0.31, 0.42], low), day);
   let ground = mix3([0.035, 0.042, 0.06], mix3([0.15, 0.135, 0.11], [0.22, 0.14, 0.1], low), day);
-  const grey = 0.45 * cloud * day;
+  const grey = 0.45 * Math.max(cloud, 0.9 * fog) * day;
   sky = mix3(sky, [0.6, 0.64, 0.7], grey);
   ground = mix3(ground, [0.27, 0.27, 0.27], grey);
   let mist = mix3([0.017, 0.022, 0.038], mix3([0.135, 0.165, 0.185], [0.2, 0.15, 0.14], low), day);
@@ -119,6 +125,7 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     wind: fog ? 0.1 : s.weather === '"' ? 1 : s.weather === "'" ? 0.7 : s.weather === '~' ? 0.55 : s.weather === '*' ? 0.4 : 0.3,
     foggy: fog,
     late: s.late ?? 0,
+    moon: up ? 0 : s.moon,
     strikes: s.strikes ?? 0,
     time: 0,
     fog: null,
@@ -132,8 +139,8 @@ export const mistShown = (l: Readonly<Light>): V3 =>
     return Math.min(1, Math.max(0, (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14))) ** (1 / 2.2);
   }) as V3;
 
-const KEYS = ['dir', 'sun', 'sky', 'ground', 'mist'] as const;
-const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern', 'live', 'fair', 'wind', 'foggy', 'late'] as const;
+const KEYS = ['sky', 'ground', 'mist'] as const;
+const NUMS = ['haze', 'night', 'wet', 'snow', 'outside', 'cave', 'lantern', 'live', 'fair', 'wind', 'foggy', 'late', 'moon'] as const;
 
 /** Glides from the light there was to the one there is. */
 export class LightNow {
@@ -153,6 +160,18 @@ export class LightNow {
     this.left = 0;
   }
   private blend(t: number): void {
+    // The sun gives way to the moon, or the moon to the sun: the light from the one goes out before that from the other comes, so that no shadow swings round.
+    const { now, to } = this;
+    const other = now.dir[0] * to.dir[0] + now.dir[1] * to.dir[1] + now.dir[2] * to.dir[2] < 0.9;
+    const lit = Math.max(...now.sun);
+    if (t < 1 && other && lit > 0.02) {
+      now.sun = mix3(now.sun, [0, 0, 0], Math.min(1, t * 1.8));
+      this.left = Math.max(this.left, 1.2);
+    } else {
+      if (other) now.dir = [...to.dir];
+      now.sun = mix3(now.sun, to.sun, t);
+      now.dir = mix3(now.dir, to.dir, t);
+    }
     for (const k of KEYS) this.now[k] = mix3(this.now[k], this.to[k], t);
     const d = this.now.dir;
     const l = Math.hypot(...d) || 1;
