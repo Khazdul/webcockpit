@@ -123,3 +123,18 @@ only while the ground is painted (`dusk/paint.ts`): a frame costs nothing for it
   (the rock at Moria; Dol Guldur 17.0, was 12.0; Mirkwood 16.5, was 10.7), of a road 17.7 (Moria). It does not see lands with fewer than
   three open rooms, nor woods, which their trees tell.
 - Pictures: land/57 (eight lands), land/58 (all, before and after).
+
+## Marshes (list, 5)
+
+`land/lay.ts` tells from a room's words what lies on it beside its terrain; four bits of the cells' fourth byte carry it to the ground's
+painting. A marsh (by name, or shallow water in a land of marshes that does not run) is pools and winding channels over about half
+of it, moss, sedge and black mud between; peat colours the water, never so grey as the greyed land. Reeds are a kind of `grow.ts`: 5 to 8 clumps
+a room at its rim, two along other shores whose text has reeds, none under 24 px a room; they sway. Not made: dead stumps, and more
+valley mist (a marsh is water in every cell, and so has already the most there is). Picture: land/59.
+
+## Tilled land (list, 8)
+
+Also `lay.ts`: a field is tilled only when its words say so (wheat, turnips, pipe-weed, cultivated, vineyard ...) or when it lies within two
+rooms of a farm in a farmed land, and then by blocks; most of the map's "fields" are grass and stay so. Fields that hang together have
+one crop and rows one way (three a room, painted: no cost a picture); vines and fruit trees stand on their rows and keep out of the ways. Corn is
+always gold: the map has no seasons. A scarecrow or shocks now and then. Picture: land/60.

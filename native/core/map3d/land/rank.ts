@@ -37,6 +37,8 @@ export const STEPS = {
   house: { plain: 17, far: 6.5, none: 0 },
   /** Walls, fences, the rock round caves. */
   wall: { plain: 17, far: 7, none: 0 },
+  /** Reeds: only where one sees that they are. */
+  reed: { plain: 50, far: 30, none: 24 },
   /** What stands in a room and is seen only near by. */
   inside: { plain: 30, far: 17, none: 9 },
 } as const satisfies Record<string, Steps>;
