@@ -2,6 +2,7 @@
 // town's stones and the houses' floors left to what is drawn on top.
 
 import { GROUND_GLSL } from '../bake';
+import { ROWS } from '../lay';
 import { SOIL_GLSL } from '../soil';
 
 export const DUSK_PAINT = /* glsl */ `#version 300 es
@@ -56,6 +57,33 @@ void main() {
   paved = mix(paved, vec3(0.175, 0.145, 0.098), 0.55 * smoothstep(0.52, 0.72, n1 * 0.4 + n2 * 0.6));
   c += paved * l.w[5];
   c = mix(c, rock * 0.9, 0.7 * smoothstep(0.9, 1.6, steep) * (1.0 - l.w[4]));
+
+  // Tilled land: furrows, corn, and rows of what grows there; it ends before the room does where the next is another's.
+  {
+    vec2 at = p - uGrid.xy;
+    ivec2 co = ivec2(floor(at));
+    ivec4 here = cellAt(co);
+    int lay = here.b == 1 ? here.a >> 4 : 0, crop = lay & 7;
+    if (crop > 1) {
+      vec2 f = at - vec2(co);
+      float rim = 1.0;
+      for (int i = 0; i < 4; i++) {
+        ivec4 q = cellAt(co + (i == 0 ? ivec2(0, 1) : i == 1 ? ivec2(0, -1) : i == 2 ? ivec2(1, 0) : ivec2(-1, 0)));
+        if (q.b == 1 && (q.a >> 4) == lay) continue;
+        rim = min(rim, i == 0 ? 1.0 - f.y : i == 1 ? f.y : i == 2 ? 1.0 - f.x : f.x);
+      }
+      float in_ = smoothstep(0.05, 0.11, rim + (n3 - 0.5) * 0.06);
+      // 1 on a row, 0 between two (lay.ts ROWS).
+      float row = 0.5 - 0.5 * cos(6.2832 * ${ROWS}.0 * ((lay & 8) != 0 ? at.x : at.y) + (n2 - 0.5) * 0.9);
+      vec3 earth = mix(vec3(0.072, 0.047, 0.027), vec3(0.160, 0.108, 0.062), n3 * 0.5 + n4 * 0.5);
+      vec3 grown = crop == 2 ? mix(vec3(0.050, 0.033, 0.020), vec3(0.190, 0.130, 0.076), smoothstep(0.15, 0.9, row)) * (0.75 + 0.5 * n3)
+        : crop == 3 ? mix(vec3(0.225, 0.165, 0.052), vec3(0.430, 0.325, 0.110), smoothstep(0.0, 0.7, row) * 0.6 + n3 * 0.4) * (0.85 + 0.3 * n4)
+        : crop == 4 ? mix(earth, mix(vec3(0.036, 0.082, 0.020), vec3(0.092, 0.150, 0.034), n3 * 0.5 + n4 * 0.5), smoothstep(0.35, 0.62, row + (n3 - 0.5) * 0.4))
+        : crop == 5 ? mix(earth * 1.25, vec3(0.052, 0.082, 0.024), smoothstep(0.5, 0.8, row + (n3 - 0.5) * 0.3))
+        : c * mix(0.86, 1.14, smoothstep(0.3, 0.7, row));
+      c = mix(c, grown, in_);
+    }
+  }
 
   // Roads and the paths between the rooms: from each room's own middle to its open sides.
   vec2 u = p - uGrid.xy + (vec2(noise(p * 3.1), noise(p * 3.1 + 5.0)) - 0.5) * 0.10;

@@ -12,6 +12,7 @@ import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet }
 import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
+import { LAY, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
@@ -557,6 +558,7 @@ export class Placing {
       return [x + 0.5 + QUARTER[i]![0] * 0.345, y + 0.5 + QUARTER[i]![1] * 0.345, i * (Math.PI / 2)];
     };
     const v = chance(x, y, 150);
+    const lay = grown.lay[(y - o.y0) * o.w + x - o.x0]!;
     const set = (what: Yard, p: [number, number, number] | null, shade = 0.12, sk = skin): void => {
       if (!p) return;
       this.add(`yard:${what}`, p[0], p[1], p[2], 1, 1, sk, 0, seed);
@@ -606,7 +608,9 @@ export class Placing {
       const what: readonly Yard[] = folk === FOLK.ORC ? ['logs'] : folk === FOLK.ELF ? ['flowers', 'bench'] : farm ? ['bales', 'cart', 'crates'] : ['logs', 'flowers', 'crates', 'bench'];
       set(what[Math.floor(chance(x, y, 152) * what.length)]!, corner(4), 0.12);
     } else if (t === T.ROAD && 4 - shut.length >= 3 && v < 0.4) set('signpost', any(5), 0.05);
-    else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12) set('bales', any(6), 0.14);
+    else if (t === T.FIELD && /\b(farm|hay|field)\w*\b/i.test(name) && v < 0.12 && !tilled(lay)) set('bales', any(6), 0.14);
+    else if (tilled(lay) === LAY.WHEAT && v < 0.22) set('bales', any(6), 0.14);
+    else if (tilled(lay) && tilled(lay) !== LAY.ORCHARD && tilled(lay) !== LAY.VINES && v > 0.9) set('scarecrow', any(6), 0.06);
   }
 
   /** A bridge, a pier or a ferry, over the water. */

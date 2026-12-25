@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble'] as const;
 export type Yard = (typeof YARD)[number];
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
@@ -257,6 +257,13 @@ export function yardModel(what: Yard, fine: boolean): Model {
       break;
     case 'logs': for (let i = 0; i < 9; i++) { const row = i < 4 ? 0 : i < 7 ? 1 : 2; const c = (i - [0, 4, 7][row]!) * 0.046 + row * 0.023 - 0.07; k.beam([c, -0.075, 0.022 + row * 0.04], [c, 0.075, 0.022 + row * 0.04], 0.032, M.BARK, 6); } break;
     case 'bales': k.put(0, 0, 0, 0.2, () => { k.lathe(-0.03, 0, [[0.085, -0.02], [0.105, 0.04], [0.095, 0.1], [0.07, 0.15], [0.03, 0.215], [0, 0.23]], 11, M.HAY, 0.2).beam([-0.03, 0, 0.2], [-0.025, 0.004, 0.27], 0.008); k.box(0.085, 0.16, -0.06, 0.05, -0.02, 0.055, M.HAY, 'b'); }); break;
+    case 'scarecrow':
+      k.beam([0, 0, -0.05], [0, 0, 0.3], 0.013).beam([-0.1, 0, 0.215], [0.1, 0.01, 0.225], 0.011);
+      // A coat over the sticks, straw at the cuffs, and a hat.
+      k.lathe(0, 0, [[0.052, 0.09], [0.034, 0.2], [0.012, 0.245]], 7, M.CLOTH, 0.4);
+      for (const s of [-1, 1]) k.box(Math.min(s * 0.02, s * 0.085), Math.max(s * 0.02, s * 0.085), -0.014, 0.02, 0.185, 0.24, M.CLOTH, '').lump([s * 0.1, 0.004, 0.215], [0.02, 0.014, 0.016], 0, 0.3, 5 + s, M.HAY);
+      k.lump([0, 0, 0.278], [0.028, 0.027, 0.032], 1, 0.06, 3, M.HAY).lathe(0, 0, [[0.055, 0.294], [0.026, 0.302], [0.018, 0.34], [0, 0.345]], 9, M.BARK, 0.3);
+      break;
     case 'flowers':
       // A bed with a kerb of stone all round, dark earth, and flowers in rows, each a tuft with its bloom.
       // (Its sides slope, so that the sky reaches them.)
