@@ -821,7 +821,7 @@ class Land implements Style {
     // From further up nobody sees a crown move: before that it moves less and less.
     const sways = Math.min(1, Math.max(0, (cam.scale - 24) / 16));
     // Fewer and larger trees as one rises.
-    const share = shareAt(px);
+    const share = shareAt(px) * this.level.woods;
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const known = f.scene.room !== null && f.scene.room >= 0 && o.map.z[f.scene.room] === 0;
     const open = known ? this.grown!.within(f.scene.room!) : -1;
@@ -856,7 +856,7 @@ class Land implements Style {
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         // (They stand as their trees do in this picture.)
-        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uFull', 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.backs(!OPEN.has(kind));
         // (The finest crowns throw the shadow of their leaves.)
         if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, level.cards * SHADED).loose) {
