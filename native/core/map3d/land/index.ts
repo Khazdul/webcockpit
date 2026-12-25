@@ -103,7 +103,7 @@ layout(location = 2) in float aPart;
 layout(location = 3) in vec4 aI; // x, y, turned, size x
 layout(location = 4) in vec4 aJ; // size y, size z, tone, group
 uniform mat4 uView;
-uniform vec4 uHow; // the group that is open, size, seconds, whether it sways
+uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
 uniform vec2 uYou;
 ${how === 'stand' ? GUST_GLSL + SWAY_GLSL : ''}
 uniform vec4 uCards; // its cards of leaves: the first one's corner, 1 / how many corners, how far along they are, 1 / how long each takes (Things.grow)
@@ -163,7 +163,7 @@ void main() {
   // No tree stands quite straight; the old ones lean.
   int of_ = int(vPart.y);
   if (aJ.w == 0.0) p.xy += (vec2(fract(aI.x * 7.31), fract(aI.y * 9.17)) - 0.5) * q.z * (of_ < 7 || of_ == 26 || of_ == 27 || of_ == 29 || of_ == 33 ? 0.17 : of_ == 28 || of_ == 30 ? 0.42 : 0.0);
-  if (uHow.w > 0.0) p += swayed(aI.xy, aAt, aJ.y * uHow.y * by, of_, card > 0.5 || (aPart > 0.5 && aPart < 1.5), card > 0.5) * vec3(1.0, 1.0, up);
+  if (uHow.w > 0.0) p += swayed(aI.xy, aAt, aJ.y * uHow.y * by, of_, card > 0.5 || (aPart > 0.5 && aPart < 1.5), card > 0.5) * vec3(uHow.w, uHow.w, uHow.w * up);
   // It rides on the water, higher when it blows.
   if (aJ.w > 1e5) p.z += (0.7 + 1.4 * uGust.z + 0.6 * gust(aI.xy)) * (0.011 * sin(uGust.w * 1.7 + aI.x * 5.0) + (0.045 * sin(uGust.w * 1.2 + aI.y * 7.0) * aAt.y + 0.03 * sin(uGust.w * 1.5 + aI.x * 3.0) * aAt.x) * aI.w);
 `}
@@ -815,6 +815,8 @@ class Land implements Style {
     const seen = view.blocks;
     // (Four squares a room only near by: the light is of each dot's own slope, and a triangle of a few dots costs the card as much as one of twenty.)
     const [sheetOf, darkOf] = [this.sheets[px > 60 ? 0 : px > 26 ? 1 : 2]!, this.sheets[px > 60 ? 0 : px > 30 ? 1 : 2]!];
+    // From further up nobody sees a crown move: before that it moves less and less.
+    const sways = Math.min(1, Math.max(0, (cam.scale - 24) / 16));
     // Fewer and larger trees as one rises.
     const share = shareAt(px);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
@@ -831,12 +833,17 @@ class Land implements Style {
     const near = px > 34 || cam.scale > this.level.leafy;
     const what: View = { seen: view, px, css: cam.scale, light };
 
+    const { level } = this;
+    const leafy = cam.scale > level.leafy;
+    // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
+    const leaves = (cam.scale - level.leafy) / (level.leaves - level.leafy);
+    const thins = Math.min(1, Math.max(0, (leaves - 0.2) / 0.8)) * level.cards;
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
     // (Trees sway, and their shadows with them.)
-    const sways = f.light.live > 0 && !f.still && cam.scale > 25 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.treesEvery === 0;
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, sways)) {
+    const swaying = f.light.live > 0 && !f.still && sways > 0 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.treesEvery === 0;
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, swaying)) {
       const all = blocks.within(this.sun.box, cam.scale);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -846,8 +853,18 @@ class Land implements Style {
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         // (They stand as their trees do in this picture.)
-        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.backs(!OPEN.has(kind));
+        // (The finest crowns throw the shadow of their leaves.)
+        if (this.fine && leafy && t.how === 'tree' && t.grow(leaves, level.cards).loose) {
+          const stand = (p: Program): Program => this.dusk.sight.set(setFog(this.wind.give(p.use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], sways).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCards', ...t.along).set('uFull', 1 - thins).tex('uGround', 0, b.ground);
+          stand(this.dark.stand);
+          all.each(t.start, t.steps, share, t.solid);
+          this.backs(false);
+          this.dusk.dress(stand(this.first), light).tex('uSpray', 9, this.spray(kind));
+          all.each(t.start, t.steps, share, t.leafy);
+          continue;
+        }
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
       this.backs(false);
@@ -870,18 +887,13 @@ class Land implements Style {
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
     // Near by how deep it all is goes before its colours (FIRST_FS).
-    const { level } = this;
-    const leafy = cam.scale > level.leafy;
-    // First they come on the heart, which is as large as the crown there was; then it shrinks and gets dark.
-    const leaves = (cam.scale - level.leafy) / (level.leaves - level.leafy);
-    const thins = Math.min(1, Math.max(0, (leaves - 0.2) / 0.8)) * level.cards;
     const deep = (p: Program): Program => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground);
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
         if (this.fine) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-        for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(leaves, level.cards).loose) this.first.set('uCards', ...t.along).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).tex('uSpray', 9, this.spray(kind)), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(leaves, level.cards).loose) this.first.set('uCards', ...t.along).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).tex('uSpray', 9, this.spray(kind)), view.each(t.start, t.steps, share, t.leafy);
         if (this.fine) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       }
       this.dusk.deep(what, deep);
@@ -889,7 +901,7 @@ class Land implements Style {
     }
     const calm = this.weather.none && !this.dusk.sight.any ? (this.calm[leafy ? 1 : 0] ??= new Program(gl, 'things, quiet', quiet(thingVs('stand', false), leafy), quiet(this.fs.replace(CUT, ''), leafy))) : null;
     const things = { ...this.things, stand: calm?.done ? calm : this.things.stand };
-    const ready = (p: Program, kind: Kind, t: Things): void => void this.dusk.sight.set(this.dusk.dress(common(p), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uCards', ...t.along).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
+    const ready = (p: Program, kind: Kind, t: Things): void => void this.dusk.sight.set(this.dusk.dress(common(p), light)).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : sways).set('uCards', ...t.along).set('uDark', thins).set('uFull', leafy ? 1 - thins : 0);
     for (const [kind, t] of this.made) {
       if (this.away(kind, light.cave)) continue;
       ready(pick(things, t), kind, t);
@@ -956,8 +968,7 @@ class Land implements Style {
     const beat = f.light.live ? f.beat : Infinity;
     // (From high up water runs slowly.)
     const water = px > 5 && this.waterIn(box, seen) ? beat * (cam.scale > 13 ? 1 : 2) : Infinity;
-    // (From further up nobody sees a crown move.)
-    const crowns = cam.scale > 25 && light.outside > 0.5 && f.light.live && (grassy || this.woodIn(box)) ? beat : Infinity;
+    const crowns = sways > 0 && light.outside > 0.5 && f.light.live && (grassy || this.woodIn(box)) ? beat : Infinity;
     return this.layer.goes || giving || this.grey !== (f.grey ? 1 : 0) ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);
   }
 
