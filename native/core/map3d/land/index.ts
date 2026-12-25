@@ -713,7 +713,8 @@ class Land implements Style {
     const blocks = this.blocks!;
     const view = blocks.seen(cam);
     const seen = view.blocks;
-    const sheetOf = this.sheets[px > 30 ? 0 : px > 20 ? 1 : 2]!;
+    // (Four squares a room only near by: the light is of each dot's own slope, and a triangle of a few dots costs the card as much as one of twenty.)
+    const [sheetOf, darkOf] = [this.sheets[px > 60 ? 0 : px > 26 ? 1 : 2]!, this.sheets[px > 60 ? 0 : px > 30 ? 1 : 2]!];
     // Fewer and larger trees as one rises.
     const share = shareAt(px);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
@@ -738,7 +739,8 @@ class Land implements Style {
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, blocks.patches(all.blocks, null));
+      // (Never finer than what is drawn, or the land throws shadows on itself.)
+      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), darkOf, blocks.patches(all.blocks, null));
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
         this.dusk.sight.set(setFog(pick(this.dark, t).use(), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);

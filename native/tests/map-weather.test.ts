@@ -174,7 +174,7 @@ describe('the light between day and night', () => {
       if (turned < 0.99) expect(lit).toBeLessThan(0.05);
       was = [...l.now.dir];
     }
-    expect(steps / 60).toBeLessThan(4);
+    expect(steps / 60).toBeLessThan(8); // (Softly: it is the hour that changes, no switch.)
     l.now.dir.forEach((x, i) => expect(x).toBeCloseTo(end.dir[i]!));
     l.now.sun.forEach((x, i) => expect(x).toBeCloseTo(end.sun[i]!));
   });

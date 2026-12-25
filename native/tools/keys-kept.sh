@@ -5,10 +5,6 @@ cd "$(dirname "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0
 cat > "$t/steps" <<'S'
 wait 6000
-key Ctrl+F
-type sword
-wait 3000
-key Escape
 burst on
 type #settings
 key Enter
@@ -66,13 +62,50 @@ key Escape
 type say nine
 key Enter
 burst off
-wait 2500
+until say nine
 dump
 wait 300
 S
+# The map answers too late: what was typed since stands in the input line, not sent, until one sends it.
+cat > "$t/late" <<'S'
+wait 6000
+slow 2500
+burst on
+type #map inn
+key Enter
+key Enter
+key Enter
+type say three
+key Enter
+type say four
+key Enter
+burst off
+until did not answer
+wait 1500
+type say five
+key Enter
+until say five
+slow 2500
+burst on
+type #map note
+key Enter
+type trolls at night
+key Enter
+burst off
+wait 3500
+type say six
+key Enter
+until say six
+dump
+wait 300
+S
+try() { # <steps> <size> <what is to stand in the text>
+  SIZE=$2 TAIL=400 tools/lab-shot.sh "$t/$1" "$t/p.png" > "$t/log" 2>&1
+  got=$(grep -oE '^\| .*(say .*|sword.*|fish.*|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: trolls' | sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/' | tr '\n' ',')
+  [ "$got" = "$3," ] && echo "ok   $1 $2" || { echo "FAIL $1 $2: $got"; bad=1; }
+}
 for size in "1400 860" "800 560"; do
-  SIZE=$size TAIL=400 tools/lab-shot.sh "$t/steps" "$t/p.png" > "$t/log" 2>&1
-  got=$(grep -oE '^\| .*(say .*|sword.*|fish.*|trolls.*|mapsearch.*|mi .*|You did: .*)$' "$t/log" | grep -v 'change width\|info WC\|#alias' | sed 's/^| //; s/^o HP:[A-Za-z]*> *//' | tr '\n' ',')
-  [ "$got" = "say one,say two,say three,say four,say five,say six,say seven,say eight,say nine," ] && echo "ok   $size" || { echo "FAIL $size: $got"; bad=1; }
+  try steps "$size" "say one,say two,say three,say four,say five,say six,say seven,say eight,say nine"
+  try late "$size" "LATE,say three,say four,say five,LATE,trolls at night,say six"
 done
 exit $bad

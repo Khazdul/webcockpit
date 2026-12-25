@@ -99,7 +99,7 @@ type Wire =
   | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
-  | ['settled'] // the answer to coreSettled
+  | ['settled', boolean] // the answer to coreSettled; true: nobody waits for the map any more, and what was typed since is not to be sent
   | ['ready'] // the start page, or the game, is painted with all the app has read
   | ['unsaved', string] // why something is not on the disk; '' when all is
   | RemoteWire
@@ -791,11 +791,11 @@ const ready = (said: string | null): void => {
 /** The window waits for `settled`. */
 let owed = false;
 let waits: ReturnType<typeof setTimeout> | undefined;
-function settled(now = false): void {
-  if (!owed || (map.finder!.hurried && !now)) return;
+function settled(late = false): void {
+  if (!owed || (map.finder!.hurried && !late)) return;
   owed = false;
   clearTimeout(waits);
-  out(['settled']);
+  out(['settled', late]);
 }
 
 Object.assign(globalThis, {

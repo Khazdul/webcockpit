@@ -1,8 +1,12 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `turn x y x y` (the right button's), `menu x y` (a click of it), `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `pull left|right seconds rate [x y dx dy]` (from the middle of the window, round about, or out from a place and back, so many moves a second), `notches n ms` (of the wheel in, and as many out, so far apart; `lag …` of trace.rs is told from either on), `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `until words` (stand in the text), `slow ms` (the map's thread answers nothing for so long), `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `snap picture.ppm`, `shot picture.ppm` (and leave). 30 ms between steps.
 
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 use std::time::{Duration, Instant};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -18,6 +22,8 @@ pub enum Step {
     /// The next keys and mouse go to this window of the menus' ('': the client's).
     To(String),
     Wait(u64),
+    /// Until the text has this, 20 s at most.
+    Until(String),
     /// So long between the steps after it, µs; 0: as usual.
     Pace(u64),
     /// The app has the keys, or another program (a check's window never gets them).
@@ -28,6 +34,8 @@ pub enum Step {
     Dump,
     /// The mouse and keys are in that pane's own window from here on.
     Over(String),
+    /// The map's thread answers nothing for so long, ms.
+    Slow(u64),
     /// The computer has slept, as the app sees it.
     Woke,
     /// The window is asked to close.
@@ -85,6 +93,8 @@ pub fn parse(text: &str) -> Vec<Step> {
             // All that follows in one breath, the core still busy with the first (`off`: a step at a time again).
             "burst" => out.push(Step::Pace(if rest == "off" { 0 } else { 100 })),
             "to" => out.push(Step::To(rest.into())),
+            "until" => out.push(Step::Until(rest.into())),
+            "slow" => out.push(Step::Slow(n[0] as u64)),
             "wait" => out.push(Step::Wait(n[0] as u64)),
             "keys" => out.push(Step::Keys(rest == "on")),
             "over" => out.push(Step::Over(rest.into())),
@@ -120,6 +130,16 @@ fn press(name: &str) -> Step {
     Step::Press { name: name.into(), mods, key }
 }
 
+/// `until`: its words are there.
+pub static FOUND: AtomicBool = AtomicBool::new(false);
+static SLOW: Mutex<Option<Instant>> = Mutex::new(None);
+/// The map's thread waits here before it answers (`slow`, in checks only).
+pub fn hold_answer() {
+    if let Some(end) = *SLOW.lock().unwrap() {
+        std::thread::sleep(end.saturating_duration_since(Instant::now()));
+    }
+}
+
 pub fn run(steps: Vec<Step>, send: impl Fn(Step, Instant) + Send + 'static) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
@@ -128,6 +148,19 @@ pub fn run(steps: Vec<Step>, send: impl Fn(Step, Instant) + Send + 'static) {
             if let Step::Pace(us) = s {
                 (pace, next) = (Duration::from_micros(us), Instant::now());
                 crate::trace::hand(us > 0);
+                continue;
+            }
+            if let Step::Until(_) = s {
+                let end = Instant::now() + Duration::from_secs(20);
+                FOUND.store(false, Relaxed);
+                while !FOUND.load(Relaxed) && Instant::now() < end {
+                    send(s.clone(), Instant::now());
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                continue;
+            }
+            if let Step::Slow(ms) = s {
+                *SLOW.lock().unwrap() = Some(Instant::now() + Duration::from_millis(ms));
                 continue;
             }
             // (A hand does not wait for the app: a step that is late comes with those after it.)

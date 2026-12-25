@@ -112,7 +112,8 @@ pub enum CoreEvent {
     /// The start page, or the game, is painted with all the app has read.
     Ready,
     /// The answer to `UiEvent::Settle`.
-    Settled,
+    /// `true`: too late, and what was typed meanwhile is not to be sent.
+    Settled(bool),
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
     /// Something for the desktop to tell the player (core/notices.ts): a new one with the same key takes the place of the last. `unread`: things they have not seen.
