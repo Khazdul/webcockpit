@@ -25,6 +25,14 @@ function run(b: Beat, hz: number, ms: number, s: number, fps = 60, share = 0.4):
 const gaps = (on: number[]): number[] => [...new Set(on.slice(1).map((v, i) => v - on[i]!))];
 
 describe('the beat of the map', () => {
+  it('says when what is begun now will be seen: by the screen, however uneven the beginnings are', () => {
+    const b = new Beat();
+    b.took = 5;
+    b.screened(1000, 60);
+    const at = [1003, 1019, 1034.5, 1052, 1068].map((t) => b.seen(t));
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeCloseTo(1000 / 60, 3);
+    expect(at[0]!).toBeGreaterThan(1003);
+  });
   it('draws for every picture of the screen where the card has time, and evenly', () => expect(gaps(run(new Beat(), 60, 4, 10))).toEqual([1]));
   it('draws for every other where it has not', () => {
     for (const ms of [9, 14, 24]) expect(gaps(run(new Beat(), 60, ms, 14).slice(60))).toEqual([2]);

@@ -12,6 +12,7 @@ import { MapWorkerCore } from '../../src/map/worker/core';
 import type { Hovered } from './ui/room-box';
 import { roomAt } from '../../src/map/hover';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
+import { Throw } from './map-throw';
 import { litRooms } from './map-layers';
 import { LAB, type MapStyle } from './lab';
 import type { Ties } from './map3d/ties';
@@ -36,6 +37,8 @@ type Fine = { t: 'quality'; quality: Quality; auto: LevelName };
 type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
+  /** The hand is on the map: it lies still; and let go of it, with this speed (map-throw.ts). */
+  | { t: 'hold' } | { t: 'throw'; turns: boolean; vx: number; vy: number }
   /** Where the character has come to, settled (core/weather.ts). */
   | { t: 'under'; kind: PlaceKind; lamp: number };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Fine | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
@@ -47,6 +50,15 @@ declare const mapGl: WebGL2RenderingContext & { screen: number };
 const post = (m: FromMap): void => host.post(host.pack(m));
 
 let last = 0;
+const flung = new Throw();
+/** The map goes on after the hand has let go. */
+const goOn = (): void => {
+  const by = flung.step(styled?.seenAt(last) ?? last, core.view);
+  if (!by) return;
+  if (flung.turns) styled?.turn(...by);
+  else core.handle({ t: 'pan', dx: by[0], dy: by[1] });
+  flung.left(core.view);
+};
 
 const asked = new Map<number, (rows: [number, number][]) => void>();
 let seq = 0;
@@ -108,7 +120,9 @@ const core = new MapWorkerCore({
       styled?.began((last = host.now()));
       const c = (core as unknown as { canvas: OffscreenCanvas | null }).canvas;
       if (c) mapGl.screen = host.glBegin(c.width, c.height);
+      goOn();
       cb();
+      if (flung.on) core.requestRender();
     }, (styled?.next(now) ?? now) - now);
   },
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
@@ -195,8 +209,10 @@ Object.assign(globalThis, {
       [under, lamp] = [m.kind, m.lamp];
       return styled?.setUnder(under, lamp);
     }
+    if (m.t === 'hold') return flung.stop();
+    if (m.t === 'throw') return flung.go(m.turns, m.vx, m.vy, host.now(), core.view) ? core.requestRender() : undefined;
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
-    if (m.t === 'north') return styled?.north();
+    if (m.t === 'north') return flung.stop(), styled?.north();
     if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);
     if (m.t !== 'ids') {
       guide.told(m);

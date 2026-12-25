@@ -103,6 +103,8 @@ export class StyledRenderer implements Renderer {
   private fade: Fade | null = null;
   private fading = -Infinity;
   private stage: Stage | null = null;
+  /** When the last picture was to be seen (Beat.seen). */
+  private seen = -Infinity;
   /** The room the mouse rests on (Frame.over). */
   private over = -1;
   private lit: RoomLayers | null = null;
@@ -368,6 +370,10 @@ export class StyledRenderer implements Renderer {
   setUnder(kind: PlaceKind, lamp: number): void {
     this.flat.setUnder(kind, lamp, () => !this.on && this.h.onChange());
   }
+  /** When a picture begun now is seen. */
+  seenAt(now: number): number {
+    return this.beat.seen(now);
+  }
   turn(dx: number, dy: number): void {
     if (!this.on) return;
     this.touch();
@@ -592,9 +598,13 @@ export class StyledRenderer implements Renderer {
     const dt = now - this.last > 200 ? 1 / 60 : Math.max(0.001, (now - this.last) / 1000);
     this.last = now;
     this.frames++;
+    // (What goes, goes by the screen's clock.)
+    const seen = this.beat.seen(now);
+    const by = now - this.seen > 200 ? dt : Math.min(0.2, Math.max(0, (seen - this.seen) / 1000));
+    this.seen = Math.max(seen, this.seen);
     cam.lift = style.lift?.(cam.scale) ?? 1;
     // (Nor when the view begins to move: at rest the pictures lie further apart than when it goes.)
-    const go = this.moving ? dt : Math.min(dt, Math.max(this.beat.screen, this.beat.took) / 1000);
+    const go = this.moving ? by : Math.min(by, Math.max(this.beat.screen, this.beat.took) / 1000);
     let on = cam.step(view, go, this.still || this.fresh);
     this.fresh = false;
     const held = now - this.hand;

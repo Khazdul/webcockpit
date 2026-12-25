@@ -37,6 +37,11 @@ export class Beat {
     if (at > 0) this.shown = at;
     if (hz > 20) this.screen = 1000 / hz;
   }
+  /** When what is begun now will be seen: what moves is drawn as it is then, for a picture's beginning is not in time to the ms, but the screen is. */
+  seen(now: number): number {
+    if (!this.shown || now - this.shown > 1000) return now + this.screen;
+    return this.shown + Math.ceil((now + this.took + HAND_OVER - this.shown) / this.screen - LATE) * this.screen;
+  }
   began(now: number): void {
     this.begun = now;
   }

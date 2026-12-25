@@ -38,6 +38,7 @@ import { roomBox } from '../ui/room-box';
 import { type OwnNotes, ownRows } from '../own-notes';
 import type { Rect } from '../ui/svg';
 import { MapFinder } from './map-finder';
+import { Hand } from '../map-throw';
 import type { PaneEnv } from './builtin';
 import { HomeButton } from './map-home';
 import type { FieldEvent } from '../../../src/panes/script-pane';
@@ -581,8 +582,16 @@ export class MapView implements Pane {
     if (thread.state !== 'ready' || lab.get().map.style === 'flat') return false;
     this.unhover();
     this.at = this.px(x, y);
+    this.grasp();
     this.pressed = this.at;
     return (this.turning = true);
+  }
+  private readonly hand = new Hand();
+  /** The map lies still under the hand. */
+  private grasp(): void {
+    this.hand.down();
+    this.hand.at(performance.now(), this.at.x, this.at.y);
+    say({ t: 'hold' });
   }
   /** Where the right button went down, until it has moved: let go there it was a click. */
   private pressed: { x: number; y: number } | null = null;
@@ -597,6 +606,7 @@ export class MapView implements Pane {
     let was = this.at;
     this.at = p;
     if (what === 'down') {
+      this.grasp();
       if (this.onCompass(p)) {
         this.unhover();
         say({ t: 'north' });
@@ -609,12 +619,15 @@ export class MapView implements Pane {
     }
     if (what === 'up') {
       const click = this.pressed;
+      const turns = this.turning;
       this.pressed = null;
       this.turning = false;
       if (click) {
         this.onMenu(x, y);
         return true;
       }
+      const [vx, vy] = this.hand.speed(performance.now());
+      if (vx || vy) say({ t: 'throw', turns, vx, vy });
     }
     if (what === 'drag') {
       // (A hand that clicks trembles: nothing turns until it has gone somewhere.)
@@ -623,6 +636,7 @@ export class MapView implements Pane {
         [was, this.pressed] = [this.pressed, null];
         this.finder?.turned();
       }
+      this.hand.at(performance.now(), p.x, p.y);
       if (p.x !== was.x || p.y !== was.y) say(this.turning ? { t: 'turn', dx: p.x - was.x, dy: p.y - was.y } : { t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
       return true;
     }

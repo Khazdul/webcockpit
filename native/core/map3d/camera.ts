@@ -18,7 +18,7 @@ const PITCH_FAR = 58 * DEG;
 export const PITCH_MIN = 24 * DEG;
 export const PITCH_MAX = 89 * DEG;
 /** Seconds it takes to come (nearly) there: a step, the wheel, a turn back to north. */
-const GLIDE = 0.2;
+const GLIDE = 0.18;
 const WHEEL = 0.09;
 const TURN = 0.16;
 /** Further than this many widths of the picture away it is a jump, not a glide. */
@@ -26,23 +26,23 @@ const JUMP = 1.5;
 
 export type Mat4 = Float32Array;
 
-/** A spring without swing: follows `to`, keeping its speed when `to` moves on. */
-/** How long a glide takes while one room comes after another: about as long as they are apart, so that the pace is even and does not pulse with every room. */
+/** How long a glide takes while one room comes after another: a little longer than they are apart, so that the pace is even and does not pulse with every room. (They come unevenly over the net: the mean of the last few.) One for the view and all who walk: what goes by another curve trembles against the land. */
 export class Gait {
   private since = Infinity;
   private apart = 0;
-  /** `room`: another one now. Gives the time for a glide that takes `quick` when it is alone. */
-  step(room: boolean, dt: number, quick: number): number {
+  /** `room`: another one now. Gives the time for a glide. */
+  step(room: boolean, dt: number): number {
     this.since += dt;
     if (room) {
-      this.apart = this.since < 1 ? (this.apart ? (this.apart + this.since) / 2 : this.since) : 0;
+      this.apart = this.since < 1 ? (this.apart ? this.apart + (this.since - this.apart) / 4 : this.since) : 0;
       this.since = 0;
     } else if (this.since > 1) this.apart = 0;
-    return Math.max(quick, Math.min(0.45, this.apart * 0.9));
+    return Math.max(GLIDE, Math.min(0.45, this.apart * 1.1));
   }
 }
 
-class Spring {
+/** A spring without swing: follows `to`, keeping its speed when `to` moves on. */
+export class Spring {
   v = 0;
   constructor(public at: number) {}
   step(to: number, time: number, dt: number): void {
@@ -224,7 +224,7 @@ export class Camera {
   /** On towards `v` for `dt` seconds; true: it is still on its way. `still`: there at once. */
   step(v: View, dt: number, still = false): boolean {
     const { to } = this;
-    const glide = this.gait.step(v.x !== to.x || v.y !== to.y, dt, GLIDE);
+    const glide = this.gait.step(v.x !== to.x || v.y !== to.y, dt);
     [to.x, to.y, to.zoom] = [v.x, v.y, v.zoom];
     const zoom = Math.log2(v.zoom);
     const away = Math.hypot(v.x - this.sx.at, v.y - this.sy.at) * pxPerRoom(Math.min(v.zoom, this.zoom), 0);
