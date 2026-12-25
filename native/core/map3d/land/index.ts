@@ -810,6 +810,7 @@ class Land implements Style {
     this.wind.step(f.time, f.light.wind);
     this.wind.single = this.fine > 0;
     this.clock += Math.min(0.25, f.still ? f.dt : Math.max(0, f.time - this.drawn));
+    const gone = Math.max(0, f.time - this.drawn);
     this.drawn = f.time;
     this.grey = greyNow(this.grey, f);
     const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
@@ -830,7 +831,7 @@ class Land implements Style {
     const share = shareAt(px) * this.level.woods;
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const known = f.scene.room !== null && f.scene.room >= 0 && o.map.z[f.scene.room] === 0;
-    const open = known ? this.grown!.within(f.scene.room!) : -1;
+    const open = this.dusk.sight.settle(known ? this.grown!.within(f.scene.room!) : -1, f.scene.room ?? -1, gone, f.still);
     [this.open, this.dug] = [open, light.cave];
     const giving = this.dusk.sight.step(o, this.grown!, open, cam.eye, f.dt, !known);
     const within = this.dusk.sight.seen;

@@ -140,6 +140,32 @@ export function openCells(o: World, grown: Grown, groups: readonly [number, numb
   return { x: x0 - 1, y: y0 - 1, w, h, data };
 }
 
+/** Steps that come quicker than this are a run (s); then a house opens only when one is still in it after so many times as long. */
+const RUN = 0.32;
+const STAY = 1.4;
+/** Whether one goes into a house or only through it: in a run its roof would come and go with every door. */
+export class Passing {
+  private room = -1;
+  private since = Infinity;
+  private apart = Infinity;
+  private want = -1;
+  private wants = 0;
+  private is: number | null = null;
+  /** The house that is to be open, when one is in `house` (-1: in none). */
+  step(house: number, room: number, dt: number): number {
+    this.since += dt;
+    if (room !== this.room) [this.room, this.apart, this.since] = [room, this.since, 0];
+    this.wants = house === this.want ? this.wants + dt : 0;
+    this.want = house;
+    if (this.is === null || Math.min(this.apart, 9) >= RUN || this.wants >= STAY * this.apart) this.is = house;
+    return this.is;
+  }
+  /** It is not decided yet. */
+  get waits(): boolean {
+    return this.is !== this.want;
+  }
+}
+
 /** Which house is open and which was, and how far (0..1): `share` of what moves, `gone` of what fades. */
 export class Opening {
   now = { id: -1, share: 0, gone: 0 };
@@ -176,6 +202,11 @@ export class Sight {
   private houses = 0;
   constructor(private readonly gl: GL) {}
 
+  private readonly passing = new Passing();
+  /** Which house is open, of the one that one is in. Before `step`. */
+  settle(house: number, room: number, dt: number, still: boolean): number {
+    return this.passing.step(house, room, still ? 9 : dt);
+  }
   /** Each frame; true: it is still on its way. */
   step(o: World, grown: Grown, open: number, eye: { x: number; y: number; z: number }, dt: number, lost = false): boolean {
     this.lost = lost;
@@ -194,7 +225,7 @@ export class Sight {
         this.box = [c.x, c.y, c.w, c.h];
       }
     }
-    return opening.step(Math.min(dt, 0.1));
+    return opening.step(Math.min(dt, 0.1)) || this.passing.waits;
   }
   /** The house whose rooms are seen: it is open, opens or still closes; or -1. */
   get seen(): number {

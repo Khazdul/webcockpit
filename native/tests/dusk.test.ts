@@ -10,7 +10,7 @@ import { FURNISH, INNER, innerModel, instead } from '../core/map3d/land/dusk/ins
 import { CORNER, M, type Model } from '../core/map3d/land/dusk/kit';
 import { SHELLS, shellModel } from '../core/map3d/land/dusk/shells';
 import { DIR_COUNT, MOB_FLAGS } from '../../src/map/model';
-import { Opening, openCells } from '../core/map3d/land/dusk/sight';
+import { Opening, Passing, openCells } from '../core/map3d/land/dusk/sight';
 import { hours, hoursOf } from '../core/map3d/land/dusk/touch';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
@@ -144,6 +144,25 @@ describe('the near view, the film at dusk', () => {
     expect(o.turn(9)).toBe(false);
     for (let i = 0; i < 20 && !o.turn(9); i++) o.step(1 / 60);
     expect([o.now.id, o.was.id]).toEqual([9, 8]);
+  });
+  it('leaves the roof on a house that one only runs through', () => {
+    const p = new Passing();
+    const walk = (rooms: readonly number[], pace: number): number[] => {
+      const out: number[] = [];
+      for (const r of rooms) for (let s = 0; s < pace; s += 1 / 60) out.push(p.step(r % 10 === 5 ? r : -1, r, 1 / 60));
+      return out;
+    };
+    walk([0], 1);
+    // At a walk it is open at once, and closed at once.
+    const slow = walk([5, 1], 0.5);
+    expect([slow[0], slow[slow.length - 1]]).toEqual([5, -1]);
+    walk([2], 0.125);
+    expect(new Set(walk([3, 15, 4, 25, 6, 25, 6], 0.125))).toEqual(new Set([-1]));
+    expect(new Set(walk([3, 15, 4, 25, 6], 0.25))).toEqual(new Set([-1]));
+    // Whoever stays in it sees it.
+    const stays = walk([25], 1);
+    expect(stays.indexOf(25) / 60).toBeLessThan(0.4);
+    expect(p.waits).toBe(false);
   });
   it('has a piece of roof for every way a room can go on', () => {
     for (let k = 1; k < 16; k++) expect(pieceFor([0, 1, 2, 3].map((d) => (k >> d & 1) === 1))).not.toBeNull();

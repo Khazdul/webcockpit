@@ -3,7 +3,8 @@
 - **A roof fades where it stands** (`land/dusk/sight.ts` `FADES` 0.18 s, `Dusk.leaving`): the outside of the house one goes into, and what of the houses
   before it hides its rooms, is drawn after all else as it stood: its depth alone first, then its colours over the picture as one body. What is
   within is drawn the same way under it and is all there after 40 % of the time. Its shadow is of the other of two sheets, crossed over in the
-  same time (`sun.ts` `hurry`). From house to house to house the third waits till the first has its roof again. Trees before the house still bow
+  same time (`sun.ts` `hurry`). In a run (steps under 0.32 s apart, `Passing`) a house opens only when one is still in it 1.4 steps later, so that roofs do not
+  come and go with every door. From house to house to house the third waits till the first has its roof again. Trees before the house still bow
   (0.35 s), and the rock of a cave still opens as it did.
 - **One curve for the view and for all who walk** (`camera.ts` `Gait`, `Spring`; GLIDE 0.18 s): with two the icon ran up to half a room before the
   middle and back. The glide is 1.1 times the mean of the last steps, as they come unevenly over the net.
