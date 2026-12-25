@@ -114,6 +114,16 @@ float glints(vec2 p, vec2 to, float t, float much) {
 export const NIGHT_WATER_GLSL = /* glsl */ `
 uniform vec3 uMoon;
 uniform float uRoad; // the moon's light: 0 when it is down or new
+// The stars hang far under still water: they keep their places as the eye moves, and tremble.
+vec3 starsIn(vec3 p, vec3 n, vec3 v) {
+  vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));
+  vec2 q = (r.xy / max(0.2, r.z) * uEye.w + p.xy * 0.9) * 2.6;
+  vec2 i = floor(q), f = fract(q) - 0.5;
+  vec2 o = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
+  float d = length(f - (o - 0.5) * 0.7);
+  float star = step(0.82, o.x) * smoothstep(max(0.11, 3.0 * 2.6 / uPx), 0.0, d) * (0.6 + 0.4 * sin(uWeather.w * (1.0 + 2.0 * o.y) + o.x * 40.0));
+  return vec3(0.55, 0.62, 0.75) * star * smoothstep(26.0, 44.0, uPx);
+}
 vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
   if (uWeather.z <= 0.01) return vec3(0.0);
   vec3 c = vec3(0.0);
@@ -131,16 +141,7 @@ vec3 nightWater(vec3 p, vec3 n, vec3 v, float still) {
       c += vec3(0.42, 0.55, 0.80) * uRoad * in_ * mix(0.07, 0.40 * line + 0.03, near);
     }
   }
-  if (uPx > 26.0) {
-    // The stars hang far under the water: they keep their places as the eye moves, and tremble.
-    vec3 r = reflect(-v, vec3(n.xy * 0.006, 1.0));
-    vec2 q = (r.xy / max(0.2, r.z) * uEye.w + p.xy * 0.9) * 2.6;
-    vec2 i = floor(q), f = fract(q) - 0.5;
-    vec2 o = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
-    float d = length(f - (o - 0.5) * 0.7);
-    float star = step(0.82, o.x) * smoothstep(max(0.11, 3.0 * 2.6 / uPx), 0.0, d) * (0.6 + 0.4 * sin(uWeather.w * (1.0 + 2.0 * o.y) + o.x * 40.0));
-    c += vec3(0.55, 0.62, 0.75) * star * still * smoothstep(26.0, 44.0, uPx);
-  }
+  if (uPx > 26.0) c += starsIn(p, n, v) * still;
   return c * uWeather.z;
 }
 `;

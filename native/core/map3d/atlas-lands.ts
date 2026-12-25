@@ -17,7 +17,7 @@ export type Walls = 'none' | 'timber' | 'plaster' | 'fieldstone' | 'ashlar' | 'w
 export type Roofs = 'none' | 'thatch' | 'tile' | 'slate' | 'turf' | 'shingle' | 'leaf' | 'hide' | 'rock';
 /** natural: as water left it; hewn: worked by dwarves; dug: scraped out by orcs and trolls; earth: soft, with roots. */
 export type Caves = 'natural' | 'limestone' | 'hewn' | 'dug' | 'earth' | 'ice';
-export type Woods = 'mixed' | 'broadleaf' | 'needles' | 'birch' | 'old' | 'dark' | 'golden' | 'holly' | 'beech' | 'sparse';
+export type Woods = 'mixed' | 'broadleaf' | 'needles' | 'birch' | 'old' | 'dark' | 'ancient' | 'golden' | 'holly' | 'beech' | 'sparse';
 export type Ground = 'meadow' | 'farmland' | 'downs' | 'heath' | 'dry grass' | 'prairie' | 'marsh' | 'stony' | 'moss' | 'needle litter' | 'snow' | 'sand' | 'blighted';
 
 export interface Land {
@@ -150,7 +150,7 @@ export const LANDS: readonly Land[] = [
     places: ['Road to Isengard', 'Nan Curunir', 'Isengard'], heard: ['Nan Curunir', 'Orthanc'] },
   { id: 'rohan', name: 'The plains of Rohan', folk: 'northmen', walls: 'timber', roof: 'thatch', rock: SAND, caves: 'natural', woods: 'sparse', ground: 'prairie', ruin: 0,
     places: ['Westfold', 'Westemnet'], heard: ['Westfold Vale'] },
-  { id: 'fangorn', name: 'Fangorn', folk: 'none', walls: 'living wood', roof: 'leaf', rock: GREY, caves: 'natural', woods: 'old', ground: 'moss', ruin: 0, light: [0.62, 0.8, 0.5, 0.2],
+  { id: 'fangorn', name: 'Fangorn', folk: 'none', walls: 'living wood', roof: 'leaf', rock: GREY, caves: 'natural', woods: 'ancient', ground: 'moss', ruin: 0, light: [0.62, 0.8, 0.5, 0.2],
     places: ['Fangorn', 'Fangorn Forest', 'Entwash', 'River Entwash', 'Wellinghall', 'Derndingle', 'Watchful Forest'], heard: ['Entwash', 'Fangorn Forest'] },
   // ---- the Anduin
   { id: 'lorien', name: 'Lórien', folk: 'galadhrim', walls: 'living wood', roof: 'leaf', rock: PALE, caves: 'natural', woods: 'golden', ground: 'meadow', ruin: 0, light: [1, 0.88, 0.5, 0.3],

@@ -9,7 +9,7 @@ import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
 import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
-import { landOf } from '../../atlas';
+import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
@@ -17,6 +17,7 @@ import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, type Home, folkAt, homeOf, keptUp, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
 import type { Hole } from './hobbits';
+import type { Fall } from '../flow';
 import { FURNISH, type Inner, instead } from './insides';
 import { HIDES, SECRET } from './glsl';
 import { homeModel, shapesOf } from './houses';
@@ -172,6 +173,11 @@ export class Placing {
       if (o.inside[r] === OUTSIDE || grown.over(r)) this.outside(r);
       else if (grown.cave[r]! >= 0) this.rock(r);
     }
+    this.plots();
+    yield;
+    for (const f of grown.falls) this.fall(f);
+    yield;
+    this.lanterns();
   }
   /** What somebody has in a room in the rock, where its name says what it is for: a smithy, a cell, a king's seat. */
   private rock(r: number): void {
@@ -323,6 +329,32 @@ export class Placing {
   }
 
   /** Before a hole that is closed. */
+  /** Close to the hobbits' houses, on the sides where no room is: what is grown, and the washing. */
+  private plots(): void {
+    const { o, grown } = this;
+    const { map } = o;
+    const had = new Set<number>();
+    for (let r = 0; r < map.roomCount; r++) {
+      if (map.z[r] !== 0 || o.inside[r] !== BUILDING || !grown.home(r) || folkAt(o, r) !== FOLK.HOBBIT) continue;
+      for (let d = 0; d < 4; d++) {
+        const [x, y] = [map.x[r]! + DX[d]!, map.y[r]! + DY[d]!];
+        const c = (y - o.y0) * o.w + x - o.x0;
+        if (o.room[c] !== -1 || had.has(c) || chance(x, y, 180) > 0.62 || !grown.dry(x + 0.5, y + 0.5, 0.45)) continue;
+        had.add(c);
+        const seed = Math.floor(chance(x, y, 21) * 250) / 255;
+        const v = chance(x, y, 181);
+        // (Side by side along the wall: what lies further out is not of the game, and grey.)
+        const put = (what: Yard, out: number, along: number, size: number): void => {
+          const [px, py] = [x + 0.5 + DX[d]! * out + (d < 2 ? along : 0), y + 0.5 + DY[d]! * out + (d < 2 ? 0 : along)];
+          this.add(`yard:${what}`, px, py, d < 2 ? 0 : Math.PI / 2, size, size * 0.85, YARDS[FOLK.HOBBIT]!, 0, seed);
+          this.spot(px, py, 0, 0.22, 0.22, SPOT.ROUND, 0.4);
+        };
+        const side = chance(x, y, 182) < 0.5 ? -1 : 1;
+        put('cabbages', -0.36, side * 0.23, 1.3);
+        put(v < 0.4 ? 'beans' : v < 0.85 ? 'washing' : 'wheelbarrow', -0.36, -side * 0.23, 1.3);
+      }
+    }
+  }
   private garden(r: number, face: number, skin: number, id: number, seed: number): void {
     this.add('hole:garden', this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5, FACE[face]!, 1, 1, skin, id, seed);
   }
@@ -462,6 +494,7 @@ export class Placing {
     const { map } = o;
     const [x, y] = [map.x[r]!, map.y[r]!];
     const t = map.terrain[r]!;
+    if (grown.plunges.has(r) || grown.ship.get(r) === 'deck') return;
     if (grown.over(r)) return this.spans(r);
     if (isWet(t)) return this.ford(r);
     const folk = folkAt(o, r);
@@ -525,11 +558,31 @@ export class Placing {
       this.spot(p[0], p[1], 0, shade * 2.1, shade * 2.1, SPOT.ROUND, 0.7);
     };
     if (campAt(o, r)) set('campfire', [x + CAMP_AT[0], y + CAMP_AT[1], seed * 6.28], 0.07);
+    // On the downs the dead lie under long mounds, and stones stand.
+    if (landOf(o.atlas, r).id === 'barrow-downs' && t !== T.ROAD && t !== T.CITY) {
+      const named = /\bbarrows?\b/i.test(name) && !/barrow-downs/i.test(name);
+      const what: Yard | null = named || v < 0.06 ? 'barrowDoor' : v < 0.17 ? 'barrow' : v < 0.27 ? 'stones' : null;
+      if (what) {
+        // (A field of them: in all the corners that nobody needs.)
+        const at = [0, 1, 2, 3].filter((i) => !this.taken(r, i) && dry(i)).slice(0, named ? 3 : 1);
+        at.forEach((i, n) => {
+          const [px, py] = [x + 0.5 + QUARTER[i]![0] * 0.34, y + 0.5 + QUARTER[i]![1] * 0.34];
+          this.add(`yard:${n === 1 ? 'barrow' : what}`, px, py, Math.floor(chance(x, y, 160 + n) * 4) * (Math.PI / 2) + 0.2 * (v - 0.5), 1 - 0.13 * n, 1 - 0.1 * n, skin, 0, seed);
+          this.spot(px, py, 0, 0.23, 0.23, SPOT.ROUND, 0.5);
+        });
+        return;
+      }
+    }
     if (/\b(fountain)\b/i.test(name)) return set('fountain', any(1), 0.2);
     if (/\b(well)\b/i.test(name)) return set('well', any(1), 0.14, folk === FOLK.MEN ? [0, 2, 15][Math.floor(v * 3)]! : skin);
     if (/\b(statue|monument|memorial)\b/i.test(name)) return set('statue', any(1), 0.1);
     if (/\b(market|bazaar|fair)\b/i.test(name) && t === T.CITY) { set('stall', any(1), 0.2, [0, 1, 2, 15][Math.floor(v * 4)]!); return; }
     const nearHouse = [0, 1, 2, 3].some((d) => this.beside(r, d) >= 0 && o.inside[this.beside(r, d)] === BUILDING);
+    if (folk === FOLK.HOBBIT && nearHouse && t !== T.ROAD && v < 0.75) {
+      // What grows and hangs behind a hobbit's house.
+      const what: readonly Yard[] = ['cabbages', 'beans', 'washing', 'wheelbarrow', 'cabbages', 'flowers', 'beans', 'bench'];
+      return set(what[Math.floor(chance(x, y, 153) * what.length)]!, corner(3), 0.13);
+    }
     if (t === T.CITY) {
       if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
         const p = corner(2) ?? any(2);
@@ -559,11 +612,44 @@ export class Placing {
     const skin = YARDS[folkAt(o, r)]!;
     const b = grown.bridges.get(r);
     if (b) return this.add(`span:${b.style}${b.part === 'alone' ? '' : `-${b.part}`}${b.worn && b.style === 'road' ? '-worn' : ''}`, x, y, b.north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, b.at, b.slope);
-    const what = grown.piers.get(r) ?? 'ferry';
+    const ship = grown.ship.get(r);
+    if (ship === 'mid') return this.add('span:ship', x, y, Math.PI / 2, 1, 1, skin, 0, 1, heightAt(o, x, y), 0);
+    const what = ship ? 'mole' : (grown.piers.get(r) ?? 'ferry');
     // (A pier's narrow way is from the land out; its boards lie across.)
     const land = (d: number): boolean => { const to = this.beside(r, d); return to >= 0 && this.side(r, d) !== SIDE.WALL; };
     const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
     this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
+  }
+  /** In Lórien a pale lamp stands by a tree here and there, and its light lies under it. */
+  private lanterns(): void {
+    const { o, grown } = this;
+    const lorien = landNamed('lorien');
+    const lit = new Set<number>();
+    for (const [x, y] of grown.places('oak')) {
+      const [ix, iy] = [Math.floor(x), Math.floor(y)];
+      const c = (iy - o.y0) * o.w + ix - o.x0;
+      if (o.room[c]! < 0 || lit.has(c) || o.atlas.land[o.atlas.near[c]!] !== lorien || chance(ix, iy, 171) > (chance(ix >> 2, iy >> 2, 172) < 0.5 ? 0.3 : 0.08)) continue;
+      lit.add(c);
+      // (On the side of the way, at the crown's rim.)
+      const turn = Math.atan2(iy + 0.5 - y, ix + 0.5 - x);
+      const [lx, ly] = [x + Math.cos(turn) * 0.19, y + Math.sin(turn) * 0.19];
+      this.add('yard:lantern', lx, ly, turn + Math.PI / 2, 1, 1, 6, 0, 1);
+      this.spot(lx, ly, 0, 0.6, 0.6, SPOT.GLOW, 0.5, 1);
+    }
+  }
+  /** A waterfall, from the lower water's height. */
+  private fall(f: Fall): void {
+    const { o } = this;
+    const [x, y] = [f.x + DX[f.way]! * 0.3, f.y + DY[f.way]! * 0.3];
+    const turn = [Math.PI, 0, Math.PI / 2, -Math.PI / 2][f.way]!;
+    const high = heightAt(o, x, y);
+    if (f.high) return this.add('span:fallhigh', f.x, f.y, turn, 1, 1, 13, 0, chance(f.x, f.y, 21), high, 0);
+    const at = (i: number): [number, number] => (f.way < 2 ? [f.x + i, f.y] : [f.x, f.y + i]);
+    for (let i = -f.wide[0]; i <= f.wide[1]; i++) this.add('span:sill', ...at(i), turn, 1, 1, 13, 0, chance(...at(i), 21), high, 0);
+    // (Which end is its left one hangs on which way it looks.)
+    const right = Math.cos(turn) + Math.sin(turn) > 0;
+    this.add(right ? 'span:sillRight' : 'span:sillLeft', ...at(f.wide[1] + 0.5), turn, 1, 1, 13, 0, 0.3, high, 0);
+    this.add(right ? 'span:sillLeft' : 'span:sillRight', ...at(-f.wide[0] - 0.5), turn, 1, 1, 13, 0, 0.7, high, 0);
   }
   /** Stones to step on where a way goes through shallow water. */
   private ford(r: number): void {
@@ -580,7 +666,7 @@ export class Placing {
     for (let i = 0; i < data.length; i += OLD) {
       if (i % (OLD * 2048) === 0) yield;
       const s = data[i + 3]! * wide;
-      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : 0.62);
+      this.spot(data[i]!, data[i + 1]!, 0, s, s, SPOT.ROUND, kind === 'bush' || kind === 'rock' ? 0.85 : kind === 'log' ? 0.6 : kind === 'snag' ? 0.3 : 0.62);
     }
   }
 }

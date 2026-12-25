@@ -19,7 +19,7 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
 5. `goto #16873` on the stand-in: Moria.
 
 **To play by** (the second round)
-- `signs.ts`: 28 signs drawn by the same pen (skull, guilds, bed, shops, quest, claws, key, water, herbs and so on), the most important first and from
+- `signs.ts`: signs drawn by the same pen (skull, guilds, bed, shops, quest, claws, key, water, herbs and so on), the most important first and from
   afar, the rest nearer or under the mouse; never under 17 px, always turned to the eye, light on cave ink. They keep to the fog of war.
 - Names that lie mostly on cave ink are written in light letters (`Look.dark`, `Look.pale`).
 - Exits that lead elsewhere: where they are many (the Old Forest) only those near the character; the whole way, in red, for the room one stands in and
@@ -46,8 +46,25 @@ or a map loads.
 
 **Not done**
 - Peaks and trees stand only on the ground's floor.
-- At a change of scale the drawings sink to a quarter and rise again; somebody who stops just there sees them low.
-- What the signs mean is not told anywhere but in the room's card; a legend may be wanted.
+- The unrolling and the candle have not been looked at as film (the film tool begins at second 60).
+- Trees and houses are the ground floor's only, also when one sees the ground faintly from another.
+
+## After the reviewer (2026-12-25)
+
+Each fault in the reviewer's list was looked up in the code first. What there is now:
+- **Water** runs on under what crosses it (`crossing.ts`, from the Landscape's own `land/crossing.ts`): bridges of stone and of planks, piers, fords of
+  stepping stones, the ferry on its rope. Beside a dry room it keeps to its own cells, and walls and doors lie over it. Four bits in a cell's last number.
+- **Each land its own hand** (`hands.ts`, 28 drawings in rows 9 to 12 of the sheet; which one: `houseOf`, `treeOf`, `hillOf`, from the atlas): hobbit holes,
+  elven halls, ruins, huts, log halls, doors in the rock, tents, keeps, flets; mallorn, twisted trees, birch; barrows. A building has one house, not one a room.
+- **Woods**: trees stand by chance over the rooms' borders, closer in deep wood; never before a wall or under a room's sign.
+- **Land that is no room** is only sketched: a finer, browner outline (`Frame.grey`, the Landscape's switch; from 7 to 14 px a room it comes in).
+- **Danger** is told once for rooms within two of each other up to 40 px a room, from there in each. Scale, 0.36 of a room.
+- **The house one is in** (`enter`: from room to room through what is open) is the only one lit; names over the dark are light by nine points along them.
+- **Scales** change by time (0.3 s, 4 % to and fro) and not by where the zoom stands: whoever stops has whole drawings.
+- **From afar**: caves are hatched hollows under 6 px, roads soft strokes up to 8. Great names stay on the sheet (`Look.within`).
+- **The legend** (`legend.ts`) has the widest empty place there is (`wideEmpty`), whatever the map file.
+- **The map's layers** are washes of ink (`Look.paper`, `uInk` in `map-render/field.ts`): earthier, gathered at their edge. The other styles as before.
+- **Small life**: the ink of a room just entered shines 1.8 s; the seal leaves a faint ring in the room before. Neither with Weather off.
 
 ## Its weather
 
