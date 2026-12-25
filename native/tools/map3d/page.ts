@@ -20,6 +20,7 @@ import { findRooms, placeOf, wayTo } from '../../core/map-find';
 import { PINS, PIN_COLORS } from '../../core/own-notes';
 import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
+import { passes, passesOf } from './passes';
 
 const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 /** The signs of guide.ts, drawn beforehand (a page draws an SVG in its own time). */
@@ -157,6 +158,10 @@ interface Shot {
   layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
+  /** Draws so many frames and says how long the card had each pass of them (./passes.ts). */
+  passes?: number;
+  /** Ways to draw it that take turns meanwhile: `globalThis.TRY` says which. */
+  tries?: string[];
   /** The scale changes too, picture by picture. */
   benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
@@ -465,6 +470,8 @@ Object.assign(window, {
     }
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    let moved = 0; // (Every picture is of another view: one that is as the last is not drawn anew.)
+    const parts = o.passes ? await (o.tries ? passesOf(gl, o.passes, o.tries, () => r.render({ ...view, x: view.x + (moved += 0.01) })) : passes(gl, o.passes, () => r.render({ ...view, x: view.x + (moved += 0.01) }))) : null;
     const lines = o.lines ? contrast(view) : null;
     let rest = {};
     if (o.rest) {
@@ -502,7 +509,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...rest, ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
   /**
    * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.
