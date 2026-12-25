@@ -38,7 +38,7 @@ export interface Level {
   grass: number;
   grassy: number;
   falling: number;
-  /** Places with fireflies, or moths round a lamp, in the picture at once (three each), and whether they throw a little light on the ground. */
+  /** Places with fireflies, or moths round a lamp, in the picture at once; whether fireflies throw a little light on the ground (else they are fewer at each place, too). */
   flies: number;
   pools: boolean;
 }

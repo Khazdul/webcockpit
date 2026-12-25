@@ -178,7 +178,8 @@ Card's ms at 1400 MHz by turns in the same page, native/lab / this, 3456 x 2160,
 
 The owner found what flies at night too large and distinct. It was a soft disc of 0.055 rooms, so it grew with the zoom. Now it is a point of 1.5 CSS px at every zoom
 that drifts slowly and comes and goes in long breaths. Fireflies keep to fields and brush beside a wood or water, low in the land; pale moths keep to lamps on posts.
-A place has three; at most `Level.flies` places are in the picture, always the same ones by lot, and the last of them fade as the view goes. From Medium up (`Level.pools`)
-each firefly throws a faint light on the land under it, wider and fainter the higher it flies, broken by the ripples on water. It is one more puff, no light of its own.
+A lamp has three moths; a place with fireflies has a company (`company`): mostly 5 to 9 (4 to 8 of them lit), often 11 to 16 where water
+meets a wood, seldom one alone, 2 to 4 on Low. They wander about a middle that drifts, each with its own way, height and breath, and some always rest. At most `Level.flies` places are in the picture, always the same ones by lot, and the last of them fade as the view goes. From Medium up (`Level.pools`)
+each firefly throws a faint light on the land under it, wider and fainter the higher it flies, broken by the ripples on water, and each fainter the larger the company is. It is one more puff, no light of its own.
 None in rain, snow or fog, fewer when clouds come.
 The small movements of fire, smoke, water, grass and leaves are as they were: the owner wants a say about them first (the reviewer has the list).

@@ -86,10 +86,16 @@ const enum Puff { SMOKE, FIRE, WORM, LAMP, SHADE, RING, TORCH, SPRAY, EMBER, DRI
 /** What is told of a puff: what it is, and this times its house. */
 const HOUSE = 16;
 const PUFFS = 11;
-/** Fireflies a room, or moths a lamp; each has two puffs. */
-const FLIES = 3;
+/** Fireflies a thing of `Puff.WORM` has at most, each with a second puff for its light on the ground (a company is one thing or more); moths round a lamp. */
+const FLIES = 5;
+const MOTHS = 3;
+/** Over every place's lot, so that none fades where all have room. */
+const ALL = 0.35;
 /** They fly where the land is lower than this: higher up the nights are cold. */
 const MILD = 1.7;
+/** How many fireflies keep together at a spot, by its lot (0..1): mostly 5 to 9 (of which some are dark), by water at a wood's edge often 11 to 16, seldom one alone; `few`: 2 to 4. */
+export const company = (lot: number, good: boolean, few: boolean): number =>
+  few ? 2 + Math.floor(lot * 3) : lot < 0.04 ? 1 : good && lot > 0.45 ? 11 + Math.floor(((lot - 0.45) / 0.55) * 6) : 5 + Math.floor((((lot - 0.04) * 7) % 1) * 5);
 /** Numbers a puff has in `p`. */
 const PUFF = 6;
 const PUFF_VS = /* glsl */ `#version 300 es
@@ -157,21 +163,33 @@ void main() {
       vInk = vec4(mix(vec3(3.4, 1.5, 0.35), vec3(2.2, 0.5, 0.08), age) * smoothstep(0.0, 0.15, age) * (1.0 - age) * aJ.y, 0.0);
     }
   } else if (what == ${Puff.WORM} && n < ${2 * FLIES}.0 - 0.5) {
-    // Fireflies (on the ground: aI.z is 0) and pale moths round a lamp (at its height): points of light, never a shape. The later half is the light
-    // each throws on what is under it.
+    // Fireflies (aI.z: less than 0, how many this thing has, and 16 times how many the company) and pale moths round a lamp (at its height): points of
+    // light, never a shape. The later half is the light each throws on what is under it.
     bool pool = n > ${FLIES}.0 - 0.5, moth = aI.z > 0.0;
     n = mod(n, ${FLIES}.0);
+    float all = floor(-aI.z / 16.0), here = moth ? ${MOTHS}.0 : -aI.z - all * 16.0;
     // (Slow, now a little quicker and now nearly still, in no figure one can follow.)
     float t = uTime * (0.17 + 0.09 * odd(n)) + odd(n + 5.0) * 60.0;
     t += 0.9 * sin(uTime * 0.13 + odd(n + 3.0) * 6.3);
     vec2 way = vec2(sin(t + odd(n) * 6.3) + 0.55 * sin(t * 2.3 + 1.0) + 0.16 * sin(t * 5.1), cos(t * 0.87 + odd(n + 2.0) * 6.3) + 0.55 * cos(t * 1.9) + 0.16 * cos(t * 4.7 + 2.0));
-    p.xy += moth ? way * 0.12 : (vec2(odd(n + 6.0), odd(n + 7.0)) - 0.5) * 0.5 + way * 0.30;
-    p.z = groundOf(p.xy).r + (moth ? aI.z + 0.07 * sin(t * 1.7) : 0.10 + 0.14 * (0.5 + 0.5 * sin(t * 1.3)));
+    if (moth) p.xy += way * 0.12;
+    else {
+      // A company flies about a middle that drifts, each in its own way and as far out as it likes: they never go as one.
+      vec2 lot = fract(aI.xy * vec2(0.377, 0.613)) * 6.3;
+      float d = uTime * 0.045, a = odd(n + 6.0) * 6.3, reach = 0.12 + 0.08 * sqrt(all);
+      p.xy += 0.22 * vec2(sin(d + lot.x) + 0.5 * sin(d * 2.3 + lot.y), cos(d * 0.9 + lot.y) + 0.5 * cos(d * 1.9 + lot.x));
+      p.xy += vec2(cos(a), sin(a)) * reach * sqrt(odd(n + 7.0)) + way * (0.13 + 0.13 * odd(n + 10.0));
+    }
+    p.z = groundOf(p.xy).r + (moth ? aI.z + 0.07 * sin(t * 1.7) : 0.08 + 0.08 * odd(n + 11.0) + 0.14 * (0.5 + 0.5 * sin(t * 1.3)));
     // It turns, and its light goes and comes: long and soft.
     float turns = uTime * (0.42 + 0.25 * odd(n + 8.0)) + odd(n + 1.0) * 6.3;
-    float glow = smoothstep(0.0, 1.0, 0.5 + 0.5 * sin(turns) + 0.35 * sin(turns * 0.37 + 2.0)) * aJ.y;
+    float glow = smoothstep(0.0, 1.0, (moth ? 0.5 : 0.8) + 0.5 * sin(turns) + 0.35 * sin(turns * 0.37 + 2.0)) * aJ.y;
+    // (And each rests now and then: some of a company are always dark.)
+    if (!moth) glow *= smoothstep(-0.95, -0.6, sin(uTime * (0.11 + 0.07 * odd(n + 12.0)) + odd(n + 13.0) * 6.3));
+    if (n > here - 0.5) glow = 0.0;
     vec3 ink = moth ? vec3(1.0, 0.86, 0.60) : mix(vec3(0.85, 1.0, 0.36), vec3(1.0, 0.86, 0.38), odd(n + 9.0));
-    if (!pool) {
+    if (glow <= 0.0) size = 0.0;
+    else if (!pool) {
       size = 1.5 * uDot.x + 0.002;
       vInk = vec4(ink * glow * (moth ? 1.0 : 2.1), 0.0);
     } else if (!moth && uDot.y > 0.5) {
@@ -182,7 +200,8 @@ void main() {
       float high = p.z - groundOf(p.xy).r;
       p.xy += aC.xy * (0.13 + 0.45 * high) * (water ? 0.8 : 1.0);
       p.z = groundOf(p.xy).r + 0.025;
-      vInk = vec4(ink * glow * (water ? 0.19 : 0.115) * (1.25 - 1.6 * high), 0.0);
+      // (Where many lie over each other each is fainter: the ground is no lighter under fifteen than under a few.)
+      vInk = vec4(ink * glow * (water ? 0.19 : 0.115) * (1.25 - 1.6 * high) * min(1.0, 1.9 / sqrt(all)), 0.0);
       glint = water;
     }
   } else if (what == ${Puff.LAMP} && n < 1.5) {
@@ -525,6 +544,8 @@ export class Life {
   private readonly lamps = new Map<number, number[]>();
   /** The land's cells (bake.ts), for what must know where there is water. */
   cells: WebGLTexture | null = null;
+  /** Places with a lot under `last` have their fireflies; when that was so, s. */
+  private lot = { at: -1, last: ALL };
   private seen: number[] = [];
   private pigeons: { turn: number; at: readonly number[] | null } | null = null;
   /** The flock that flies: when it came, where from and whereto. */
@@ -681,7 +702,7 @@ export class Life {
     }
     // (Not in rain, snow or fog, and hardly when it blows.)
     const mild = light.fair * Math.min(1, Math.max(0, (0.65 - light.wind) / 0.25)) * (1 - light.wet) * (1 - light.snow);
-    if (!under && light.night > 0.6 && mild > 0.1 && cam.scale > 20) moves = this.flies(o, box, chunks, Math.min(1, (cam.scale - 20) / 12) * mild * Math.min(1, (light.night - 0.6) * 3), f.level.flies) || moves;
+    if (!under && light.night > 0.6 && mild > 0.1 && cam.scale > 20) moves = this.flies(o, box, chunks, Math.min(1, (cam.scale - 20) / 12) * mild * Math.min(1, (light.night - 0.6) * 3), f.level.flies, !f.level.pools, light.time) || moves;
     // (Only near by, where one's lantern is, and never on the battery: it is always on its way.)
     const dusty = under && known && f.you !== null && cam.scale > 60 && light.live > 0.9;
     if (dusty) this.p.push(f.you![0], f.you![1], 0, Puff.DUST, 0.37, live);
@@ -800,26 +821,35 @@ export class Life {
   }
 
   /** Fireflies at the edge of a wood and by water, low in the land where it is mild, and pale moths round lamps: at most `most` places of them. */
-  private flies(o: World, box: Box, chunks: readonly number[], much: number, most: number): boolean {
-    const at: [rank: number, x: number, y: number, up: number][] = [];
+  private flies(o: World, box: Box, chunks: readonly number[], much: number, most: number, few: boolean, now: number): boolean {
+    const at: [rank: number, x: number, y: number, up: number, many: number][] = [];
     for (let y = Math.max(o.y0 + 1, Math.floor(box.minY)); y < Math.min(o.y0 + o.h - 1, box.maxY); y++) {
       for (let x = Math.max(o.x0 + 1, Math.floor(box.minX)); x < Math.min(o.x0 + o.w - 1, box.maxX); x++) {
         const rank = chance(x, y, 79);
         if (rank > 0.2) continue;
         const c = (y - o.y0) * o.w + x - o.x0;
         const k = o.kind[c]!;
-        if ((k !== T.FIELD && k !== T.BRUSH) || o.corner[(y - o.y0) * (o.w + 1) + x - o.x0]! > MILD || ![c - 1, c + 1, c - o.w, c + o.w].some((q) => o.kind[q] === T.FOREST || isWet(o.kind[q]!))) continue;
-        at.push([rank, x + 0.5, y + 0.5, 0]);
+        if ((k !== T.FIELD && k !== T.BRUSH) || o.corner[(y - o.y0) * (o.w + 1) + x - o.x0]! > MILD ) continue;
+        const by = [c - 1, c + 1, c - o.w, c + o.w];
+        const [wood, water] = [by.some((q) => o.kind[q] === T.FOREST), by.some((q) => isWet(o.kind[q]!))];
+        if (wood || water) at.push([rank, x + 0.5, y + 0.5, 0, company(chance(x, y, 83), wood && water, few)]);
       }
     }
     for (const c of chunks) {
       const l = this.lamps.get(c);
-      for (let i = 0; l && i < l.length; i += 3) if (l[i]! > box.minX && l[i]! < box.maxX && l[i + 1]! > box.minY && l[i + 1]! < box.maxY) at.push([0.24 * chance(l[i]!, l[i + 1]!, 79), l[i]!, l[i + 1]!, l[i + 2]!]);
+      for (let i = 0; l && i < l.length; i += 3) if (l[i]! > box.minX && l[i]! < box.maxX && l[i + 1]! > box.minY && l[i + 1]! < box.maxY) at.push([0.24 * chance(l[i]!, l[i + 1]!, 79), l[i]!, l[i + 1]!, l[i + 2]!, MOTHS]);
     }
-    // (The same ones as the view goes: those that are too many are the last by lot, and fade before they are gone.)
+    // (The same ones as the view goes: those that are too many are the last by lot, and fade before they are gone, in their own time however it is dragged.)
     at.sort((a, b) => a[0] - b[0]);
-    const last = at[most]?.[0] ?? Infinity;
-    for (const [rank, x, y, up] of at.slice(0, most)) this.p.push(x, y, up, Puff.WORM, chance(x, y, 80), much * Math.min(1, (last - rank) / (0.25 * Math.min(last, 1))));
+    const to = Math.min(ALL, at[most]?.[0] ?? ALL), since = now - this.lot.at;
+    const last = since > 0 && since < 1 ? this.lot.last + (to - this.lot.last) * (1 - Math.exp(-2 * since)) : to;
+    this.lot = { at: now, last };
+    for (const [rank, x, y, up, many] of at) {
+      const strong = much * Math.min(1, (last - rank) / (0.25 * last));
+      if (strong <= 0) break;
+      if (up) this.p.push(x, y, up, Puff.WORM, chance(x, y, 80), strong);
+      else for (let i = 0; i < many; i += FLIES) this.p.push(x, y, -Math.min(FLIES, many - i) - 16 * many, Puff.WORM, chance(x, y, 80 + i), strong);
+    }
     return at.length > 0;
   }
 
