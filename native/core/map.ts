@@ -122,7 +122,7 @@ const core = new MapWorkerCore({
       failed: (why) => post({ t: 'fell', why }),
       shelf: () => {
         const map = core.tracker.mapHash.slice(0, 16);
-        return map === '' ? null : { get: (name) => host.kept(`${map}-${name}`), put: (name, v) => host.keep(`${map}-${name}`, v) };
+        return map === '' ? null : { get: (name) => host.kept(`${map}-${name}`), put: (name, v) => host.keep(`${map}-${name}`, v), drop: () => host.unkeep(map) };
       },
       made: (name, parts, longest) => {
         const all = parts.at(-1)!;

@@ -147,6 +147,8 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 
 What a look reckons from the map alone is made without the card and kept on disk (`kept.ts`; in the app `app/src/shelf.rs`: `cache/` in the app's folder, some
 43 MB, by the program's version and script and the map's sum; those of other versions and maps are removed when new ones are written).
+- Each file has the version, its full name, its length and its sum in front. One that is not whole is removed and made again; a look that fails with what was kept
+  is made once more without it (`anew`, styled.ts). Written to a name of its own and moved over; never more than 160 MB. Read on the map's thread, written on another.
 - Kept: the world (`world.ts`), and of the Landscape `reckoned` (what grows, the houses, the trees in order), `cellsOf` and the noise.
 - **What you add to these must be in what they give back**, and be a fact of the map: no hour, no weather, no setting. Else the second start is without it.
 - `part('name')` (`slow.ts`) names what is being made. The app's log says how long each took ("map: land was made in ..."); look.mjs does with `"parts": true`.

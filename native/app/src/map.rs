@@ -4,7 +4,7 @@
 
 use crate::js::*;
 use crate::js_core::CoreIn;
-use crate::shelf::{self, keep, kept};
+use crate::shelf::{self, keep, kept, unkeep};
 use crate::sky::on_mains;
 use glow::HasContext;
 use std::cell::RefCell;
@@ -281,7 +281,7 @@ pub fn run(rx: Receiver<MapIn>, dir: &std::path::Path, core: Sender<CoreIn>, sha
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "kept" kept "keep" keep);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "kept" kept "keep" keep "unkeep" unkeep);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();

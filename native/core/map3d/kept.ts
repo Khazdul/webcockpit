@@ -1,7 +1,8 @@
 // What hangs on the map and the program alone is kept on disk from one start
 // to the next (app/src/map.rs `keep`, `kept`; `cache/` in the app's folder):
 // the land about one then stands in a moment. It is only ever a copy: what is
-// not there, or cannot be read, is made again, and another map or another
+// not there, or is not whole, is made again (styled.ts: so is all of it when a look
+// fails with it), and another map or another
 // version of the app never reads it.
 
 import type { Slow } from './slow';
@@ -10,18 +11,27 @@ import type { Slow } from './slow';
 export interface Shelf {
   get(name: string): unknown;
   put(name: string, v: unknown): void;
+  /** All of it goes: a look could not be made with it. */
+  drop(): void;
 }
 
 /** What `make` gives, or the copy of it. Each large field is by itself, so that no piece of the work is long. */
 export function* kept<T extends object>(shelf: Shelf | null | undefined, name: string, make: () => Slow<T>): Slow<T> {
   if (!shelf) return yield* make();
-  const head = shelf.get(name) as { large: string[]; small: Partial<T> } | undefined;
-  if (head) {
+  const get = (name: string): unknown => {
+    try {
+      return shelf.get(name);
+    } catch {
+      return undefined;
+    }
+  };
+  const head = get(name) as { large: string[]; small: Partial<T> } | undefined;
+  if (Array.isArray(head?.large)) {
     const out: Record<string, unknown> = { ...head.small };
     let whole = true;
     for (const k of head.large) {
       yield;
-      const v = shelf.get(`${name}.${k}`);
+      const v = get(`${name}.${k}`);
       if (v === undefined) {
         whole = false;
         break;
