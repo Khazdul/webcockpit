@@ -9,8 +9,8 @@ const LONG = 15.5;
 const SHORT = 10;
 /** Of the dots across and down, at the least. */
 export const LEAST = 0.5;
-/** So much of a picture's time does not go by its dots. */
-const FIXED = 0.25;
+/** So much of a picture's time does not go by its dots (measured in the Landscape at five places, full screen: 0.34 to 0.62). */
+const FIXED = 0.45;
 /** So long after the hand's last movement the view rests, ms. */
 export const REST = 140;
 
