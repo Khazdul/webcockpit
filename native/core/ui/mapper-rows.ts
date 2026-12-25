@@ -54,11 +54,11 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
 /** How fine Landscape is, and what each asks of the computer (map3d/levels.ts). */
 const FINE: readonly Option<Quality>[] = QUALITIES.map((value) => ({ value, label: titled(value) }));
 const FINE_IS: Readonly<Record<LevelName, string>> = {
-  low: 'Light on the card and the battery',
-  medium: 'Softer on large maps; moves as smoothly',
-  high: 'What Auto begins with',
-  max: 'Wants a strong graphics card',
-  extreme: 'Only for a desktop with a very strong card',
+  low: 'Light on the graphics card and the battery',
+  medium: 'A little softer on a large map. Not calmer on battery',
+  high: 'What Auto begins with. Not calmer on battery',
+  max: 'Wants a strong graphics card. Not calmer on battery',
+  extreme: 'Only for a desktop with a very strong graphics card',
 };
 
 /** What is changed often is on the first page; what one sets once, on the others. */
@@ -117,7 +117,7 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
-  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `As this graphics card bears: ${titled(auto)} now` : FINE_IS[quality] }));
+  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `As this graphics card bears: ${titled(auto)} now. Calmer on battery` : FINE_IS[quality] }));
   pale(p, style !== 'land' && style !== 'parchment', () => {
     const { y } = p;
     p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });

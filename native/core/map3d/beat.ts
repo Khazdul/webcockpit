@@ -6,6 +6,9 @@ const HAND_OVER = 4;
 /** The card's share must be this much under what a quicker pace may take before it is taken up, and for so long, ms. */
 const SURE = 0.82;
 const FOR = 2500;
+/** Pictures that take longer than this, ms, leave the card free the rest of the time: the text and what is typed are drawn by it as well. */
+const LONG = 45;
+const REST = 0.6;
 
 /** A timer is a little late, parts of the screen's picture: that is still the same beat. */
 const LATE = 0.12;
@@ -58,7 +61,7 @@ export class Beat {
     const { screen, took } = this;
     const least = Math.max(1, Math.round(1000 / fps / screen));
     const thirty = Math.max(least, Math.round(1000 / 30 / screen));
-    const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms + HAND_OVER) / screen));
+    const of = (ms: number): number => Math.max(least, Math.min(thirty, Math.ceil(ms / (share * screen))), Math.ceil((ms > LONG ? ms / REST : ms + HAND_OVER) / screen));
     const need = of(took);
     if (need >= this.every || this.every < least) this.low = Infinity;
     if (need > this.every || this.every < least) this.every = need;

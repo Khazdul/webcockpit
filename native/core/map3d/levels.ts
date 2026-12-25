@@ -68,7 +68,7 @@ const PATIENCE = 6000;
 /** Max costs more than twice High. A card that takes so little for a million dots of High bears it on a whole screen as well, ms. */
 const EASY = 1.1;
 /** So long the pictures of a level that was chosen by hand must take before the player is told, ms. */
-export const SLOW = 100;
+export const SLOW = 55;
 
 /** Chooses for `auto`, by what the card takes for a whole picture. Once it has gone down it does not try again: a look that comes and goes is worse than either. */
 export class Auto {

@@ -52,7 +52,7 @@ export interface StyledHost {
   screen?(): readonly [number, number];
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
-  /** `auto` has come to another level; pictures of a level that was chosen take so long, ms (0: no more). */
+  /** `auto` has come to another level; a level that was chosen is too much: a picture comes every so many ms (0: no more). */
   auto?(level: LevelName): void;
   slow?(ms: number): void;
   /** Something of a look went wrong: the flat map shows again. */
@@ -149,7 +149,7 @@ export class StyledRenderer implements Renderer {
   private weigh(now: number): void {
     if (this.on?.name !== 'land' || this.work || this.fading !== -Infinity) return this.auto.anew();
     const { took } = this.beat;
-    if (this.quality !== 'auto') return void (now - this.on.born > 5000 && this.tellSlow(took > SLOW ? Math.ceil(took / 100) * 100 : took < SLOW / 2 ? 0 : this.slow));
+    if (this.quality !== 'auto') return void (now - this.on.born > 5000 && this.tellSlow(took > SLOW ? this.slow || Math.round(this.beat.every * this.beat.screen) : took < SLOW * 0.7 ? 0 : this.slow));
     const dots = this.size.w * this.size.h * this.sharp ** 2;
     if (now - this.on.born > 5000 && this.auto.look(now, took, dots)) {
       this.h.auto?.(LEVEL_NAMES[this.auto.fine]!);
