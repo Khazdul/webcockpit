@@ -538,7 +538,10 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
-    const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
+    const now = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
+    // (From under it or over it the land steps back as it does from a house.)
+    const less = 1 - this.layer.step(f, now);
+    const light = { ...now, outside: now.outside * less };
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
     const box = cam.bounds();
@@ -551,11 +554,13 @@ class Land implements Style {
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const open = f.scene.room !== null && f.scene.room >= 0 && this.grown!.home(f.scene.room) ? this.grown!.group[f.scene.room]! + 1 : -1;
     [this.open, this.dug] = [open, light.cave];
+    const giving = this.dusk.sight.step(o, this.grown!, open, cam.eye, f.dt);
+    const within = this.dusk.sight.seen;
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     const near = px > 34;
-    const what: View = { seen: view, px, css: cam.scale, open, light };
+    const what: View = { seen: view, px, css: cam.scale, light };
 
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
@@ -581,7 +586,7 @@ class Land implements Style {
     const sky = this.life.clouds(f, box);
     const lit = this.sun.for(this.up);
     const common = (p: Program): Program => {
-      p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().set('uCloud', ...sky.cloud).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', within > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
@@ -610,14 +615,15 @@ class Land implements Style {
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
     this.dusk.draw(what, common);
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
-    this.dusk.dress(common(this.stairs.prog), light).set('uOpen', open);
+    this.dusk.dress(common(this.stairs.prog), light).set('uOpen', within);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const ground = px > 40 ? this.dusk.ground : this.dusk.plain;
     setGrid(setLines(this.dusk.dress(common(ground), light), light), f).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
     this.drawGround(ground, sheetOf, seen);
 
-    const lives = this.life.draw(f, box, seen, b.ground, this.noise!, open);
+    const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
+    const lives = this.life.draw(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open);
 
     // (Under what is laid on the ground: a way through the mist is still seen.)
     gl.enable(gl.BLEND);
@@ -629,12 +635,13 @@ class Land implements Style {
     gl.disable(gl.BLEND);
     this.dusk.glows(what, common, cam.right, cam.up, [cam.eye.x, cam.eye.y, cam.eye.z]);
 
-    const goes = this.layer.draw(f, light, common);
+    this.layer.draw(f, common);
     f.cloth();
     this.connections.draw(f);
     f.ground();
     this.airy = this.weather.airy(f);
-    return goes ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    // (A bird's every beat is not worth a picture where the land has stepped back.)
+    return this.layer.goes || giving ? 0 : Math.min(less < 1 ? Math.max(66, lives) : lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
   airy = false;

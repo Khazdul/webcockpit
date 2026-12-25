@@ -48,3 +48,11 @@ or a map loads.
 - Peaks and trees stand only on the ground's floor.
 - At a change of scale the drawings sink to a quarter and rise again; somebody who stops just there sees them low.
 - What the signs mean is not told anywhere but in the room's card; a legend may be wanted.
+
+## Its weather
+
+`parchment/weather.ts`: nothing falls through the air, the sheet itself takes it. What has come of the weather is the Landscape's own `Weather`
+(`land/weather/state.ts`). Rain: drops and what has soaked in are one field, so they run together to patches (hardly near rooms, where signs are read);
+the washes and the lines' edges run a little there, and the paper is lifted so that ink reads as in fair weather. Snow: body colour on roofs, upper
+edges and open ground, none indoors. Fog: thin paper over what is far from the character; ink a fifth weaker there. Storm: the light bows in gusts;
+lightning makes the sheet about 30 % brighter for a moment. Pictures asked for: about 8 a second while it rains, else none more than before.
