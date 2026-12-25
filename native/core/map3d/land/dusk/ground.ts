@@ -341,14 +341,20 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       vec2 way = fl.rg * 2.0 - 1.0;
       float pace = length(way);
       vec2 dir = way * 0.5 + vec2(0.05, 0.03) * runs;
+      // (Water that is no room, waters.ts, is still and muted: it does with two looks at the ripples for ten.)
+      bool scene = k.b == 0 && k.r >= 7 && k.r <= 10;
       float t = uNow.w * 0.35;
       float p1 = fract(t), p2 = fract(t + 0.5), w = abs(p1 * 2.0 - 1.0);
-      vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
-      vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
-      vec4 big = mix(w1, w2, w), fine = mix(r1, r2, w);
+      vec4 big, fine;
+      if (scene) big = tiled(vP.xy * 1.1 - uNow.w * 0.009), fine = tiled(vP.xy * 3.7 + uNow.w * vec2(0.017, -0.012));
+      else {
+        vec4 w1 = tiled((vP.xy - dir * (p1 - 0.5)) * 1.1), w2 = tiled((vP.xy - dir * (p2 - 0.5)) * 1.1 + 0.37);
+        vec4 r1 = tiled((vP.xy - dir * (p1 - 0.5) * 1.4) * 3.7), r2 = tiled((vP.xy - dir * (p2 - 0.5) * 1.4) * 3.7 + 0.71);
+        big = mix(w1, w2, w); fine = mix(r1, r2, w);
+      }
       // A stream's ripples are drawn out along it, and white water lies in long threads.
       float thread = 0.0;
-      if (NEAR && pace > 0.15) {
+      if (NEAR && !scene && pace > 0.15) {
         vec2 l = way / pace, q = vP.xy - dir * (p1 - 0.5), q2 = vP.xy - dir * (p2 - 0.5);
         vec4 s = mix(tiled((q + l * 0.16) * 1.1) + tiled((q - l * 0.16) * 1.1), tiled((q2 + l * 0.16) * 1.1 + 0.37) + tiled((q2 - l * 0.16) * 1.1 + 0.37), w);
         big = mix(big, (big + s) / 3.0, 0.8 * smoothstep(0.15, 0.5, pace));
@@ -365,11 +371,12 @@ ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its bro
       vec3 h = normalize(uSunDir + v);
       // By the hour: a low sun strews its light over all of it.
       float low = 1.0 - smoothstep(0.2, 0.55, uSunDir.z);
-      vec4 ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
+      vec4 ripple = fine, rip2 = big;
+      if (!scene) ripple = tiled(mat2(4.31, 2.17, -2.17, 4.31) * vP.xy + uNow.w * vec2(0.031, -0.023)), rip2 = tiled(mat2(1.93, -3.79, 3.79, 1.93) * vP.xy - uNow.w * vec2(0.037, 0.016));
       // What glitters: the two ripples against each other; in a stream the one goes with it.
       float sparks = mix(rip2.b, fine.b * 0.6 + big.b * 0.4, 0.7 * smoothstep(0.08, 0.4, pace)) * 0.7 + rip2.a * 0.3 + ripple.b * 0.7 + ripple.a * 0.3;
       float glint = 0.0;
-      if (uNow.x < 0.98 && uPx > 18.0) glint = 0.20 * glitter(sparks, 0.70 * big.b + 0.35 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
+      if (!scene && uNow.x < 0.98 && uPx > 18.0) glint = 0.20 * glitter(sparks, 0.70 * big.b + 0.35 * low) * smoothstep(0.34, 0.70, big.b) * smoothstep(18.0, 60.0, uPx) * smoothstep(0.35, 0.9, dot(normalize(vec3((big.rg - 0.5) * 1.4 + (rip2.rg - 0.5) * 0.5, 1.0)), h)) * (1.0 - uNow.x);
       float spec = glint * (0.45 + 0.75 * low) * calm * uGlint + (1.0 - 0.9 * uNow.x) * mix(1.0, 0.7, low) * (pow(max(0.0, dot(wn, h)), 90.0) * (0.35 + 2.2 * smoothstep(0.5, 0.75, ripple.b * 0.6 + fine.b * 0.4)) * 0.6 + pow(max(0.0, dot(wn, h)), 20.0) * 0.14); // (The moon has a road of its own: nightWater.)
       // Far from its shore it is deep: greener, then dark.
       float depth = texture(uFar, uv).g * smoothstep(8.0, 30.0, uPx);

@@ -138,7 +138,7 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
   much *= uGrey;
   // A river's own water keeps its colour where it goes out over its banks. What was poured where the map has none is muted as the land
   // is, or one would swim in it: the colour of steel, for it is still water.
-  if (water > 0.0 && (k.b == 0 || k.r < 7 || k.r > 10)) c = mix(c, dulled(c, 1.0) * vec3(0.90, 1.02, 1.15), 0.84 * much * water * scenery(p - uGrid.xy));
+  if (water > 0.0 && (k.b == 0 || k.r < 7 || k.r > 10)) c = mix(c, dulled(c, 1.0) * vec3(0.90, 1.02, 1.15), 0.84 * much * water * (far > 1.5 && k.b == 0 && k.r >= 7 && k.r <= 10 ? 1.0 : scenery(p - uGrid.xy)));
   if (k.b == 1 && k.a == 0) return c;
   if (far > 1.6) return dulled(c, much * (1.0 - water));
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
