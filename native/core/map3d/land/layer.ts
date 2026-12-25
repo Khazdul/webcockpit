@@ -10,7 +10,7 @@ import type { Frame } from '../style';
 import { T, type World, inRock } from '../world';
 
 /** How much of the land goes: under it, and over it. (By `Light.outside`, in its own shaders: a veil over the picture cost 0.7 ms.) */
-const [UNDER, OVER] = [0.84, 0.56];
+const [UNDER, OVER] = [0.78, 0.5];
 /** Seconds it takes. */
 const SOFT = 0.3;
 /** Numbers a room: x, y, what it is made of (STUFF), its sides (two bits each, N S E W: 0 closed, 1 a way out, 2 on to the next room). */

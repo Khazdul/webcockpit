@@ -127,7 +127,7 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 ## What lies on top
 
 - **Another layer** (`land/layer.ts`; 248 rooms, 246 of them over or under a room of layer 0). The Landscape is one plane:
-  token, ring, way, hits and names stand where the map has the room. The land steps back (`Light.outside`, by 0.84 under it, 0.56 over
+  token, ring, way, hits and names stand where the map has the room. The land steps back (`Light.outside`, by 0.78 under it, 0.5 over
   it, less at night: free; what lives there is dimmed by its light), and the layer's rooms lie in it as pits or as floors, drawn on the
   ground over whatever stands there (depth ALWAYS, written, so the ring and the way lie on them). Layer 0 keeps its names
   and signs at 0.45 (`Look.plane`). The slabs in the air and `STEP` are gone.
