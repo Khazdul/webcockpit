@@ -22,7 +22,7 @@ const TINT: Record<KindName, (c: Rgb) => Rgb> = {
   dug: ([r, g, b]) => [r * 1.2, g * 0.98, b * 0.76],
   limestone: ([r, g, b]) => [r * 1.12, g * 1.08, b],
   hewn: ([r, g, b]) => [r * 0.96, g, b * 1.05],
-  ice: ([r, g, b]) => [0.27 + r * 0.16, 0.35 + g * 0.16, 0.43 + b * 0.16],
+  ice: ([r, g, b]) => [0.24 + r * 0.14, 0.35 + g * 0.16, 0.48 + b * 0.18],
   laid: ([r, g, b]) => [r * 0.96, g * 1.02, b * 0.96],
   sewer: () => [0.36, 0.42, 0.32],
 };
@@ -30,7 +30,10 @@ const TINT: Record<KindName, (c: Rgb) => Rgb> = {
 function shown(c: Rgb): Rgb {
   const grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   const to = 0.215 + (grey * 0.5 - 0.215) * 0.6;
-  return c.map((v) => Math.max(0.03, to * (1 + 1.2 * (v / grey - 1)))) as unknown as Rgb;
+  // (A hue one knows it by, not a flood of it: the strong ones are held most, and blue, which the cold gleam makes bluer.)
+  const far = Math.max(...c.map((v) => Math.abs(v / grey - 1)));
+  const much = (c[2] > c[0] ? 0.62 : 1.15) / (1 + 1.5 * far);
+  return c.map((v) => to * (1 + much * (v / grey - 1))) as unknown as Rgb;
 }
 
 const looks: { kind: number; rock: Rgb }[] = [];
@@ -86,6 +89,8 @@ const n3 = (c: Rgb): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 export const ROCK_GLSL = /* glsl */ `
 const vec3 ROCK[${looks.length}] = vec3[${looks.length}](${looks.map((l) => n3(l.rock)).join(', ')});
 const int CAVE_KIND[${looks.length}] = int[${looks.length}](${looks.map((l) => l.kind).join(', ')});
+// What the lantern shows of a rock: less of its hue, so that its own warm light is what one sees near by.
+vec3 byLantern(vec3 a) { return mix(a, dot(a, vec3(0.3, 0.59, 0.11)) * vec3(1.10, 1.0, 0.84), 0.6); }
 float rockHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 `;
 export const FLOOR_GLSL = /* glsl */ `

@@ -113,7 +113,7 @@ vec3 soiled(vec3 c, Soil s, vec2 p, float n1, float n2, float n3, float n4) {
     vec3 v = mix(vec3(0.074, 0.049, 0.023), vec3(0.150, 0.099, 0.046), n3 * 0.55 + n4 * 0.45);
     sum += s.b.w * mix(v, vec3(0.050, 0.066, 0.026), 0.75 * smoothstep(0.50, 0.64, n2));
   }
-  if (s.c.x > 0.004) sum += s.c.x * mix(vec3(0.60, 0.65, 0.73) * (0.9 + 0.2 * n3), c * 1.1, 0.8 * smoothstep(0.58, 0.68, n2 * 0.6 + n3 * 0.4));
+  if (s.c.x > 0.004) sum += s.c.x * mix(vec3(0.60, 0.65, 0.73) * (0.9 + 0.2 * n3), c * 1.1, 0.6 * smoothstep(0.62, 0.72, n2 * 0.6 + n3 * 0.4));
   // Sand, with stiff grass on its backs.
   if (s.c.y > 0.004) {
     float wave = 0.5 + 0.5 * sin(dot(p, vec2(5.0, 9.0)) + n2 * 9.0);
