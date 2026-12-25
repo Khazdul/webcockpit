@@ -7,6 +7,7 @@ import { DUSK_GLSL } from './glsl';
 import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
+import { PERIL_GLSL, PERIL } from '../peril';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
@@ -28,6 +29,7 @@ ${DUSK_GLSL}
 ${glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
+${PERIL_GLSL}
 ${glsl.LINES}
 ${DUG_AT_GLSL}
 ${GUST_GLSL}
@@ -189,17 +191,21 @@ void main() {
       hole = max(hole, 0.99 * smoothstep(0.36, 0.18, r));
     }
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
-    // Moss and grass have crept over it, as they grow round it.
+    // Of the land's own colour; where that is green a little moss has crept over it.
     vec3 round_ = textureLod(uPaint, uv, 4.0).rgb;
     float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
-    r = mix(r * 1.35, turf, 0.85 * smoothstep(0.42, 0.62, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
-    vec4 crag = texture(uStuff, vec3(vP.xy * 1.3, ${STUFF.RUBBLE}.0));
-    // (A cave's is no wall: only a barrow and what else is built has laid stones.)
-    if (k.r == 14) crag = mix(d3, d2, 0.4);
-    r = mix(r, vec3(0.200, 0.192, 0.172) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
+    vec3 land = round_ * round_;
+    float verdant = smoothstep(0.0, 0.22, (land.g - max(land.r, land.b)) / (land.g + 1e-3));
+    r = r * 1.15 * mix(vec3(1.0), land / max(dot(land, vec3(0.33)), 1e-3), 0.35);
+    r *= 0.72 + 0.56 * smoothstep(0.30, 0.70, d3.b * 0.5 + d2.a * 0.5); // (its lumps and cracks)
+    r = mix(r, turf, 0.42 * verdant * smoothstep(0.50, 0.66, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
+    vec4 crag = mix(d3, d2, 0.4);
+    r = mix(r, vec3(0.180, 0.172, 0.155) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
     r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a) + (lastLight(r, n, g.a) + flashed(r, n, vP)) * (1.0 - 0.7 * hole);
+    // (Bare stone takes little of the night's blue.)
+    low = mix(low, vec3(dot(low, vec3(0.30, 0.45, 0.25))) * vec3(0.98, 1.0, 1.06), 0.7 * uNow.x);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {
@@ -227,6 +233,11 @@ void main() {
       a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
     }
     vec3 l = vec3(0.62, 0.68, 0.80) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) * rim;
+    // Where the floor is gone (peril.ts): lava's light on what is left of it, and the broken edge.
+    int is = 0;
+    float gone_ = dug > 0.01 ? gulf(at + (d2.rg - 0.5) * 0.30, 0.0, is) : 0.0;
+    if (is == ${PERIL.LAVA}) l += vec3(5.0, 1.45, 0.24) * smoothstep(0.0, 0.5, gone_) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
+    if (is != 0) a *= 1.0 - 0.55 * smoothstep(0.36, 0.49, gone_ + (d3.b - 0.5) * 0.10);
     col = mix(low, a * (l + vec3(1.4, 0.6, 0.2) * glow + (k.a >= 64 ? hallGlow(fract(at), k.a, uNow.w) : vec3(0.0)) + lantern(vP, n)), dug);
     if (mere > 0.45) {
       float t = uNow.w;
@@ -240,6 +251,7 @@ void main() {
       w += vec3(0.10, 0.12, 0.14) * smoothstep(0.62, 0.51, mere) * (0.4 + 0.6 * d3.b); // a pale line where it laps
       col = mix(col, w, smoothstep(0.47, 0.53, mere) * dug);
     }
+    if (gone_ > 0.49) col = mix(col, depths(at, -v.xy / max(v.z, 0.2), d2.rg, is, l, vP), smoothstep(0.49, 0.52, gone_) * dug);
   } else {
     vec3 bare = n;
     n = normalize(n + vec3(bump, 0.0) * near * (1.0 - water));

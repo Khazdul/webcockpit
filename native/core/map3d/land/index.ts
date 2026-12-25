@@ -63,7 +63,8 @@ vec3 seaAt(vec3 p) {
 const BEHIND = /* glsl */ `
 vec3 behind(vec3 p, float high) {
   float t = (high - uEye.z) / min(p.z - uEye.z, -0.01);
-  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 0.3, 3.0));
+  // (In a cave and in a house it is as dim as all that is outside: no bright day lies round one there.)
+  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 0.3, 3.0)) * mix(0.07, 1.0, uOutside);
 }
 `;
 /** Fog of war: what stands where nobody has been is not there; where it thins what stands comes up out of it. */
@@ -137,7 +138,7 @@ void main() {
   vec3 w = vec3(p.xy, q.z) * vec3(5.3, 5.3, 9.0);
   vec2 j = vec2(sin(w.x * 1.7 + w.y * 2.3 + w.z), sin(w.y * 1.9 - w.x * 2.7 + w.z * 1.3)) * 0.5 + vec2(sin(w.x * 4.1 - w.y * 3.3), sin(w.x * 3.7 + w.y * 4.3)) * 0.3;
   // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
-  float dressed = step(19.5, aJ.z) * dug;
+  float dressed = step(19.5, aJ.z) * (1.0 - step(35.99, aJ.z) * step(aJ.z, 36.99)) * dug;
   p.xy += j * 0.045 * (1.0 - dressed);
   p.z *= dug;
   p.z -= 0.3 * (1.0 - dug); // (from outside there is no wall: the ground itself is the rock over it)
@@ -251,6 +252,8 @@ ${GREY_GLSL}
 flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
+  bool hot = tone >= 36;
+  if (hot) tone = tone == 36 ? 15 : 20;
   vec3 n = normalize(vN);
   vec3 t = TONE[min(tone, 35)];
   float near = smoothstep(14.0, 50.0, uPx);
@@ -314,6 +317,7 @@ void main() {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
     float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
     vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+    if (hot) cave += a * vec3(6.0, 1.7, 0.30) * (1.0 - 0.75 * smoothstep(0.0, 0.9, vHigh)) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 turf = mix(vec3(0.050, 0.070, 0.022), vec3(0.115, 0.125, 0.044), g2.b);
     vec3 shut = lit(mix(mix(vec3(0.090, 0.084, 0.072), vec3(0.205, 0.188, 0.158), g.b * 0.6 + g2.b * 0.4), turf, 0.8 * smoothstep(0.50, 0.68, g.a * 0.7 + 0.3 * n.z) * smoothstep(0.35, 0.8, n.z)), n, vP, sunAt(vP, n), 0.9);

@@ -12,6 +12,7 @@ import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 import { LAY, REEDS, layOf } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
+import { burning, gapes, perils, stirring } from './peril';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
@@ -26,6 +27,8 @@ export const TONE = {
   oak: 0, beech: 1, pine: 2, spruce: 3, birch: 4, mirk: 5, gold: 6, bush: 7, heather: 8, rock: 9, dark: 10,
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
   murk: 26, lichen: 27, old: 28, holly: 29, dead: 30, log: 31, fern: 32, willow: 33, web: 34, reed: 35,
+  /** Rock and laid stone in the light of lava. */
+  hotRock: 36, hotHewn: 37,
 } as const;
 
 export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'boat', 'hewn', 'pillar', 'murk', 'elder', 'willow', 'mallorn', 'snag', 'log', 'fern', 'web', 'bower', 'reed'] as const;
@@ -251,7 +254,7 @@ export class Grown {
     const c = j * o.w + i;
     const r = o.room[c]!;
     const [x, y] = [o.x0 + i, o.y0 + j];
-    if (isWet(o.kind[c]!) && r >= 0) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
+    if (r >= 0 && (isWet(o.kind[c]!) || stirring(perils(o)[r]!))) this.wet[Math.floor(j / CHUNK) * this.cols + Math.floor(i / CHUNK)] = 1;
     if (r >= 0) this.afloat(r, x, y);
     if (this.over(r)) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
@@ -557,14 +560,19 @@ export class Grown {
       const turn = d < 2 ? 0 : Math.PI / 2;
       const v = chance(x, y, d + 40) * 0.99;
       const h = high * (0.92 + 0.16 * v);
+      const [mine, its] = [perils(o)[r]!, to < 0 ? 0 : perils(o)[to]!];
+      // (The light of lava lies on the walls round it.)
+      const lit = burning(mine) || burning(its) ? (kind === 'hewn' ? TONE.hotHewn : TONE.hotRock) : tone;
       const kindOf = s & 7;
       const open = kindOf !== SIDE.WALL && (s & NEXT || to < 0) ? kindOf : back & NEXT ? back & 7 : SIDE.WALL;
       if (open === SIDE.WALL) {
-        this.add(kind, mx, my, turn, 1 + wide, wide, h, tone + v, group);
+        this.add(kind, mx, my, turn, 1 + wide, wide, h, lit + v, group);
         continue;
       }
+      // (Nothing stands between a bridge and what it goes over.)
+      if (gapes(mine) && gapes(its)) continue;
       // An opening, 0.36 wide, with or without a door.
-      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
+      for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, lit + v, group);
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
   }

@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble'] as const;
 export type Yard = (typeof YARD)[number];
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
@@ -89,6 +89,13 @@ export function yardModel(what: Yard, fine: boolean): Model {
         for (const s of [-1, 1]) k.box(0.165, 0.225, s * 0.055 - 0.017, s * 0.055 + 0.017, -0.06, 0.125, M.ROCK, 'b');
         k.box(0.13, 0.235, -0.088, 0.088, 0.125, 0.158, M.ROCK).quad([0.19, -0.04, -0.02], [0.19, 0.04, -0.02], [0.19, 0.04, 0.126], [0.19, -0.04, 0.126], M.DARK);
       } else k.beam([-0.25, 0.02, -0.05], [-0.262, 0.02, 0.15], 0.05, M.ROCK, 5);
+      break;
+    }
+    case 'rubble': {
+      // The roof has come down: broken rock over all of the floor, beams in it.
+      const n = fine ? 16 : 7;
+      for (let i = 0; i < n; i++) { const [a, q] = [i * 2.4, 0.33 * Math.sqrt((i + 0.5) / n)]; const s = (fine ? 0.07 : 0.1) * (1.3 - q * 1.6) + 0.035 * next(); k.lump([Math.cos(a) * q, Math.sin(a) * q, 0.16 * (1 - q * 2.4) + 0.02], [s * 1.2, s, s * 0.85], 0, 0.24, i * 3 + 1, M.ROCK, 1); }
+      for (const [x, y, u, w, z] of [[-0.32, -0.12, 0.2, 0.1, 0.3], [0.3, -0.24, -0.06, 0.12, 0.26], [-0.1, 0.33, 0.14, -0.05, 0.28]] as const) k.beam([x, y, -0.02], [u, w, z], 0.045, M.BEAM, 4);
       break;
     }
     case 'stones':
