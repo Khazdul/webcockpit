@@ -181,6 +181,8 @@ interface Shot {
   parts?: boolean;
   /** A hand turns the view to and fro for so many seconds: pictures a second, how long each took, the dots there was time for (pace.ts); then how long until all are there. */
   turn?: number;
+  /** The page does not show it meanwhile: laying it out costs the card as well, as the app's window does. */
+  unseen?: boolean;
   /** And the picture kept is one of those from the turning, not one at rest. */
   turned?: boolean;
   /** Draws so many frames and says how long the card had each pass of them (./passes.ts). */
@@ -526,6 +528,7 @@ Object.assign(window, {
         (sun?.has === had ? took : anew).push(ms);
         coarse.push(inner.pace.coarse);
       };
+      if (o.unseen) canvas.style.display = 'none';
       const from = performance.now();
       for (let to = 1; performance.now() - from < o.turn * 1000; to = Math.floor((performance.now() - from) / 500) % 2 ? -1 : 1) {
         r.turn(4 * to, 0);
@@ -533,6 +536,7 @@ Object.assign(window, {
         await new Promise((f) => setTimeout(f, 0));
       }
       const pictures = (took.length + anew.length) / ((performance.now() - from) / 1000);
+      canvas.style.display = '';
       const last = performance.now();
       if (!o.turned) {
         while (inner.moving && performance.now() - last < 3000) (r.render(view), gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), await new Promise((f) => setTimeout(f, 4)));
