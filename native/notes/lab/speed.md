@@ -20,6 +20,24 @@
 - Pace: nearly half of a picture's time does not go by its dots (0.34 to 0.62 measured), not a quarter: it was coarser than it had to be.
 - A turned map moved up to three dots sideways, most at the right and upper edges, when it got its dots back (`Stage.again`).
 
+## Before and after
+
+The card's time for a picture with all its dots, ms (sum of its passes). Before: the state this work began from; after: with all that others added since.
+
+| view (CSS px a room) | before | after | | view | before | after |
+|---|---|---|---|---|---|---|
+| Mirkwood 30 | 22.4 | 15.4 | | Shire 20 | 19.4 | 13.1 (*) |
+| Mirkwood 12 | 21.9 | 14.1 | | Bree 60 | 12.4 | 12.5 (*) |
+| Lorien 18 | 26.3 | 16.4 | | Moria 40 | 15.0 | 15.5 |
+| Bree 25 | 20.4 | 15.1 | | fields 40 | 14.0 | 13.5 |
+| whole land 4 | 19.9 | 17.4 | | | | |
+
+(*) From another run: in the last ones the card's clock was down just there. Night is as day, within the noise.
+
+Turned by a hand, pictures a second (median ms), before and after, both in one turn alone on the card: Mirkwood 30 50 (15.3), 57 (12.6);
+Mirkwood 12 54 (14.2), 60 (12.5); Lorien 18 43 (18.7), 53 (14.3); Bree 60 61, 60; Bree 25 50 (15.5), 54 (14.0); Shire 20 51 (15.5), 60 (12.6).
+In the woods and at Bree 25 that is with half the dots each way, the least there is. Sharp again 0.16 to 0.18 s after the hand rests.
+
 ## What gained nothing
 
 Near ones first; how deep the trees are before their colours; a leaner vertex program; single parts of the fragment sums (0.2 to 0.7 ms each);
