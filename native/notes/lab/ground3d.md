@@ -135,7 +135,7 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
   them, on the sides where the stairs are (up north-east, down north-west). The room's own signs stand at the two other
   corners (`SignsMore.own`); its up and down signs are not drawn there, the arrows say it.
 - **Names** give way (`Taken`): tokens, arrows and signs first, then the frame's own, then the map's by rank. A name has
-  seven places and keeps the one it has as long as that is free by 2 px less than a new one must be; it goes home when its
+  nine places close by and keeps the one it has as long as that is free by 2 px less than a new one must be; it goes home when its
   own place is free by 8 px, and glides. No place: it fades.
 - **Tokens** beside each other make way when rooms are smaller than they are (`apart`): never the player's, never further
   than 0.7 of a token.
