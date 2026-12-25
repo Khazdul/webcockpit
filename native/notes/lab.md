@@ -163,3 +163,8 @@ distance: black, as now.
 
 **The battery, the owner's word, 2026-12-25:** the living sky never stands still by itself, on the battery either. Who wants to save turns the
 weather off. What saves without being seen is welcome.
+
+**The owner on what moves, 2026-12-25 in the evening:** calm first. Shadows of trees and houses stand still and are soft; trees sway so little that one
+hardly notices; fireflies are small dots in small companies with a faint light on the ground. Cloud shadows toned down, the foam at shores a touch,
+rings on the water slower, farther and more subtle. Camp fires, torches, rapids, chimney smoke and flocks of birds stay as they are. Nothing else that
+moves is taken back without asking.
