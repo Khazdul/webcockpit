@@ -3,6 +3,7 @@
 // shapes.ts); the sun, the water, the mist and the player's lantern are made
 // at each frame.
 
+import { groundless } from './rift';
 import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
@@ -15,6 +16,7 @@ import { PIER_UP, SHIP_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
+import { EVEN, FLOOR_GLSL, KIND, ROCKS, ROCK_GLSL } from './rock';
 import { type Shapes, shapes } from './shapes';
 import { nearWoods, woodShapes } from './woods';
 import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
@@ -138,11 +140,15 @@ void main() {
   vec3 w = vec3(p.xy, q.z) * vec3(5.3, 5.3, 9.0);
   vec2 j = vec2(sin(w.x * 1.7 + w.y * 2.3 + w.z), sin(w.y * 1.9 - w.x * 2.7 + w.z * 1.3)) * 0.5 + vec2(sin(w.x * 4.1 - w.y * 3.3), sin(w.x * 3.7 + w.y * 4.3)) * 0.3;
   // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
-  float dressed = step(19.5, aJ.z) * (1.0 - step(35.99, aJ.z) * step(aJ.z, 36.99)) * dug;
-  p.xy += j * 0.045 * (1.0 - dressed);
+  // (+ HOT in the light of lava.)
+  float tone_ = mod(aJ.z, ${ROCKS.HOT}.0);
+  float dressed = (tone_ >= ${ROCKS.HEWN}.0 || tone_ > 19.5 && tone_ < ${ROCKS.ROUGH}.0 ? 1.0 : 0.0) * dug;
+  // (A cave that was cut or laid has even walls.)
+  float even = tone_ >= ${ROCKS.ROUGH}.0 && (${EVEN} >> (int(tone_) & 31) & 1) == 1 ? 0.4 : 1.0;
+  p.xy += j * 0.045 * (1.0 - dressed) * even;
   p.z *= dug;
   p.z -= 0.3 * (1.0 - dug); // (from outside there is no wall: the ground itself is the rock over it)
-  p.z *= dressed + (1.0 - dug) * (1.0 - dressed) + dug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
+  p.z *= dressed + (1.0 - dug) * (1.0 - dressed) + dug * (1.0 - dressed) * (mix(0.92, 0.72, even) + even * 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w < -0.5 ? p.z * dug - 0.3 * (1.0 - dug) : p.z; // a door in the rock' : ''}
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
   float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5) + step(3.5, aPart) * step(aPart, 5.5)) * aJ.y;
@@ -237,6 +243,7 @@ flat in float vDug;
 flat in vec4 vSeed;
 in vec3 vLeaf;
 out vec4 o;
+${ROCK_GLSL}
 const vec3 TONE[36] = vec3[36](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
   vec3(0.034, 0.048, 0.028), vec3(0.400, 0.240, 0.040), vec3(0.058, 0.088, 0.028), vec3(0.120, 0.070, 0.070), vec3(0.150, 0.142, 0.135), vec3(0.09),
@@ -252,8 +259,8 @@ ${GREY_GLSL}
 flat in float vGrey;
 void main() {
   int part = int(vPart.x + 0.5), tone = int(vPart.y + 0.5);
-  bool hot = tone >= 36;
-  if (hot) tone = tone == 36 ? 15 : 20;
+  bool hot = tone >= ${ROCKS.HOT};
+  tone &= ${ROCKS.HOT - 1};
   vec3 n = normalize(vN);
   vec3 t = TONE[min(tone, 35)];
   float near = smoothstep(14.0, 50.0, uPx);
@@ -262,8 +269,13 @@ void main() {
   vec4 g = tiled(vP.xy * 2.3 + vP.z * 1.7), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0);
   vec3 a = t;
   float ao = 1.0, thin = 0.0;
-  bool hewn = tone >= 20 && tone <= 22;
-  bool roofed = tone == 15 || tone == 16 || hewn;
+  // The rock round a cave or a hall (rock.ts): each land's own.
+  bool rough = tone >= ${ROCKS.ROUGH} && tone < ${ROCKS.HEWN}, block = tone >= ${ROCKS.HEWN} && tone < ${ROCKS.PILLAR};
+  int look = tone >= ${ROCKS.ROUGH} ? min(tone & 31, ROCK.length() - 1) : 0;
+  if (tone >= ${ROCKS.ROUGH}) a = ROCK[look];
+  bool hewn = tone == 20 || tone == 22 || tone >= ${ROCKS.HEWN};
+  bool roofed = rough || hewn;
+  if (hewn && tone != 22) a = mix(vec3(dot(a, vec3(0.3, 0.59, 0.11))), a, 0.8) * (tone < ${ROCKS.PILLAR} ? 1.35 : 1.6);
   if (part == 1) {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
     a *= 0.72 + 0.6 * vSeed.x;
@@ -296,15 +308,27 @@ void main() {
     a = mix(a, vec3(0.040, 0.058, 0.018) * (0.5 + 0.9 * g.b), moss);
   }
   else if (part == 2) {
-    if (tone >= 14 && tone <= 16 || tone == 9) {
+    if (tone == 14 || rough || tone == 9) {
       vec3 f = normalize(cross(dFdx(vP), dFdy(vP)));
       n = dot(f, uEye.xyz - vP) < 0.0 ? -f : f;
     }
-    if (tone >= 17 && !hewn) a = vec3(0.22, 0.2, 0.18);
+    if (tone >= 17 && !hewn && !rough) a = vec3(0.22, 0.2, 0.18);
     a *= 0.62 + 0.76 * mix(g.b, g2.b, 0.5 * near) ;
     a = mix(a, vec3(0.1, 0.13, 0.05), 0.5 * smoothstep(0.55, 0.75, g.a) * step(0.4, n.z) * float(!roofed));
     ao = mix(0.6, 1.0, clamp(vHigh, 0.0, 1.0));
-    if (tone == 20) {
+    if (rough && near > 0.0) {
+      // As it was made: cut in rows, laid in courses, gouged, or as it grew.
+      int kind = CAVE_KIND[look];
+      float run = abs(n.x) > abs(n.y) ? vP.y : vP.x, side = near * (1.0 - smoothstep(0.5, 0.8, n.z)), z = vP.z / uLift;
+      if (kind == ${KIND.hewn}) a *= 1.0 - 0.38 * side * smoothstep(0.28, 0.46, abs(fract(run * 9.0 + z * 5.0 + g.b) - 0.5));
+      else if (kind >= ${KIND.laid}) {
+        float row = floor(z * 14.0 + g.a);
+        a *= 1.0 - 0.55 * side * max(smoothstep(0.34, 0.48, abs(fract(z * 14.0 + g.a) - 0.5)), smoothstep(0.40, 0.48, abs(fract(run * 4.0 + 0.5 * mod(row, 2.0) + g2.a * 0.3) - 0.5)));
+      } else if (kind == ${KIND.dug}) a *= 1.0 - 0.5 * side * smoothstep(0.50, 0.62, g2.a);
+      else if (kind == ${KIND.earth}) a = mix(a, vec3(0.30, 0.27, 0.22), 0.6 * side * smoothstep(0.70, 0.78, g2.b));
+      else if (kind == ${KIND.natural} || kind == ${KIND.limestone}) a *= 1.0 - 0.28 * side * smoothstep(0.30, 0.46, abs(fract(z * 8.0 + g.b * 2.5) - 0.5));
+    }
+    if (tone == 20 || block) {
       // Dressed blocks in courses.
       float run = abs(n.x) > abs(n.y) ? vP.y : vP.x, row = floor(vHigh * 4.5);
       a *= 1.0 - 0.45 * near * (1.0 - step(0.5, n.z)) * max(smoothstep(0.44, 0.5, abs(fract(vHigh * 4.5) - 0.5)), smoothstep(0.46, 0.5, abs(fract(run * 5.0 + 0.5 * mod(row, 2.0)) - 0.5)));
@@ -316,7 +340,7 @@ void main() {
   if (roofed) {
     // The rock round a cave: its top in the day's light, its inside in the cave's.
     float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
-    vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
+    vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8)))))) * ao + byLantern(a) * lantern(vP, n) * ao;
     if (hot) cave += a * vec3(3.9, 0.95, 0.15) * (1.0 - 0.75 * smoothstep(0.0, 0.9, vHigh)) * (0.9 + 0.1 * sin(uNow.w * 0.7 + vP.x * 3.0));
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 turf = mix(vec3(0.050, 0.070, 0.022), vec3(0.115, 0.125, 0.044), g2.b);
@@ -512,7 +536,7 @@ class Land implements Style {
     const gl = (this.gl = h.gl);
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
-    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
+    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL + ROCK_GLSL + FLOOR_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs),
@@ -552,7 +576,7 @@ class Land implements Style {
     const o = this.world;
     if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
     if (inRock(o.inside[w.room]!) && !this.grown.hole(w.room)) return this.dug < 0.5 || (this.open > 0 && this.grown.within(w.room) !== this.open);
-    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room);
+    return groundless(o, w.room) || (this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.over(w.room));
   };
   setWorld(o: World): void {
     this.clear();

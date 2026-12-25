@@ -5,8 +5,11 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'bank', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow', 'rubble', 'talan', 'talanRail', 'talanEdge', 'gangway'] as const;
 export type Yard = (typeof YARD)[number];
+/** Half as wide as a floor among the crowns is, and its eight corners. */
+export const TALAN = 0.44;
+const TALAN_AT = (i: number): [number, number] => { const a = (i / 8 + 1 / 16) * 2 * Math.PI, r = TALAN / Math.cos(Math.PI / 8); return [Math.cos(a) * r, Math.sin(a) * r]; };
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
 /** A hedge at each side. */
@@ -160,6 +163,40 @@ export function yardModel(what: Yard, fine: boolean): Model {
       }
       break;
     }
+    // A floor among the crowns (Placing.flet), of eight sides, pale boards; it follows the ground a hand above it.
+    case 'talan': {
+      const n = fine ? 11 : 5, gap = fine ? 0.0045 : 0.007;
+      const reach = (x: number): number => Math.min(TALAN, TALAN * 1.414 - Math.abs(x));
+      // (In lengths, so that it lies on the ground all the way.)
+      const strip = (a: number, b: number, z: number, part: number): void => {
+        for (let q = 0; q < 6; q++) {
+          const at = (x: number, t: number): V => [x, reach(x) * (t / 3 - 1), z];
+          k.quad(at(a, q), at(b, q), at(b, q + 1), at(a, q + 1), part);
+        }
+      };
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [-TALAN + (2 * TALAN * i) / n, -TALAN + (2 * TALAN * (i + 1)) / n];
+        strip(a + gap, b - gap, 0.036 + 0.004 * next(), M.PALE);
+        if (i) strip(a - gap, a + gap, 0.034, M.BEAM);
+        // Where two boards meet end to end.
+        if (fine) { const y = (next() - 0.5) * 0.5; k.quad([a + gap, y - 0.004, 0.0415], [b - gap, y - 0.004, 0.0415], [b - gap, y + 0.004, 0.0415], [a + gap, y + 0.004, 0.0415], M.BEAM); }
+      }
+      for (let i = 0; i < 8; i++) { const [p, q] = [TALAN_AT(i), TALAN_AT(i + 1)]; k.quad([p[0], p[1], -0.05], [q[0], q[1], -0.05], [q[0], q[1], 0.04], [p[0], p[1], 0.04], M.BEAM, { nu: 2 }); }
+      return k.done(true);
+    }
+    // One side of it with its rail, along x; its edge at y = 0.
+    case 'talanRail':
+      for (const x of [-0.5, 0, 0.5]) k.beam([x * TALAN * 0.8284, 0, 0], [x * TALAN * 0.8284, 0.004, 0.128], 0.011, M.PALE);
+      for (const z of [0.082, 0.128]) k.beam([-TALAN * 0.4142, 0, z], [0, 0.002, z + (z > 0.1 ? 0.008 : -0.008)], 0.009, M.PALE).beam([0, 0.002, z + (z > 0.1 ? 0.008 : -0.008)], [TALAN * 0.4142, 0, z], 0.009, M.PALE);
+      break;
+    // Where one walks off it: two posts, a lamp on the one.
+    case 'talanEdge':
+      for (const s of [-1, 1]) k.beam([s * 0.18, 0, 0], [s * 0.18, 0, 0.16], 0.013, M.PALE).lump([s * 0.18, 0, 0.168], [0.016, 0.016, 0.014], 0, 0, 1, M.GOLD);
+      break;
+    // Boards on two ropes, from its edge to the room's side; along y.
+    case 'gangway':
+      for (let i = 0; i < 3; i++) k.quad([-0.115, -0.06 + i * 0.04 + 0.004, 0.028], [0.115, -0.06 + i * 0.04 + 0.004, 0.028], [0.115, -0.06 + (i + 1) * 0.04, 0.028], [-0.115, -0.06 + (i + 1) * 0.04, 0.028], M.PLANK);
+      return k.done(true);
     case 'broken':
       for (let i = 0, z = 0.2; i < 8; i++) { const [a, b] = [-0.5 + i / 8, -0.5 + (i + 1) / 8]; const q = Math.max(0.02, Math.min(0.3, z + (next() - 0.55) * 0.18)); k.quad([a, -0.035, -0.2], [b, -0.035, -0.2], [b, -0.03, q], [a, -0.03, z], M.WALL, { nv: 2 }).quad([b, 0.035, -0.2], [a, 0.035, -0.2], [a, 0.03, z], [b, 0.03, q], M.WALL, { nv: 2 }).quad([a, -0.03, z], [b, -0.03, q], [b, 0.03, q], [a, 0.03, z], M.STONE); z = q; }
       for (let i = 0; i < 6; i++) k.lump([next() - 0.5, (next() - 0.5) * 0.22, 0.008], [0.03, 0.024, 0.024], 0, 0.3, i, M.STONE, 1);
@@ -173,6 +210,8 @@ export function yardModel(what: Yard, fine: boolean): Model {
       for (const z of [0.035, 0.08]) for (let i = 0; i < 3; i++) k.beam([-0.5 + i * 0.333, 0.012, z], [-0.5 + (i + 1) * 0.333, 0.012, z], 0.011, M.PLANK);
       if (fine) for (let i = 0; i < 4; i++) k.lump([-0.38 + i * 0.25 + 0.05 * next(), (i % 2 ? 1 : -1) * 0.045, 0.02], [0.05, 0.03, 0.032], 0, 0.3, i + 5, i % 2 ? M.BLOOM : M.LEAF);
       break;
+    // A bank of turf, thrown up long ago: low, and worn uneven.
+    case 'bank': for (let i = 0; i < 5; i++) k.lump([-0.4 + i * 0.2, 0.018 * Math.sin(i * 2.7), 0], [0.155, 0.075 + 0.012 * Math.sin(i * 4.3), 0.058 + 0.016 * Math.sin(i * 1.9 + 1)], fine ? 1 : 0, 0.1, i + 11, M.TURF, 1); break;
     case 'hedge': for (let i = 0; i < 6; i++) k.lump([-0.42 + i * 0.168, 0.012 * Math.sin(i * 5), 0.055], [0.115, 0.066, 0.085 + 0.02 * Math.sin(i * 3.1)], fine ? 1 : 0, 0.13, i + 2, M.LEAF); break;
     case 'arches':
       for (const x of [-0.5, -0.167, 0.167, 0.5]) pier(k, x, 0, -0.05, 0.17, 0.334, 0.015, fine ? 7 : 5);
