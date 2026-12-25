@@ -189,6 +189,10 @@ export class Sight {
     return group === this.opening.now.id && this.opening.now.share >= 1;
   }
   /** For a program with SIGHT_GLSL; `whole`: nothing gives way, and what one is in is open (the shadows). */
+  /** A house is open, or was a moment ago. */
+  get any(): boolean {
+    return this.tex !== null;
+  }
   set(p: Program, whole = false): Program {
     const { now, was } = this.opening;
     p.set('uOpenBox', ...(whole || !this.tex ? [0, 0, 0, 0] : this.box)).set('uFrom', ...this.eye).set('uLost', this.lost ? 1 : 0);

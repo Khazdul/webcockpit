@@ -9,18 +9,18 @@ import { DUG_AT_GLSL } from './sight';
 import { GUST_GLSL } from '../wind';
 import { GREY_AT, GREY_GLSL, RIM_GLSL } from '../grey';
 import { PERIL_GLSL, PERIL } from '../peril';
+import { fair } from '../weather/glsl';
 import { STUFF } from './matter';
 
 export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; RISEN: string; HALL: string; WEATHER: string; NIGHT_WATER: string; LINES: string }
 
-/** The same with none of it falling, lying, flashing or drifting. */
-const fair = (weather: string): string => weather.replace(/^uniform (vec4 (?:uWeather|uFlash|uValley));/gm, 'const $1 = vec4(0.0);');
-
+/** What a patch of the ground has in it (bake.ts `wildPatches`): neither water nor what one goes or falls into; water; anything. */
+export const enum Has { NOTHING, WATER, ALL }
 /**
- * `easy`: for a block with neither water nor rock to go into, in fair weather. What is left is small enough for the card to work out
- * sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
+ * A program a kind of patch (`has`; all but ALL: in fair weather only). With nothing to go into and no water it is small enough for the
+ * card to work out sixteen dots at once instead of eight (tools/map3d/simd.mjs tells), which is worth more than what is skipped.
  */
-export const groundFs = (glsl: Glsl, far = false, easy = false): string => /* glsl */ `#version 300 es
+export const groundFs = (glsl: Glsl, far = false, has = Has.ALL): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uPaint, uCells, uFar, uFlow, uSides;
 uniform float uPx; // device px a room
@@ -34,7 +34,7 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
-${easy ? fair(glsl.WEATHER) : glsl.WEATHER}
+${has < Has.ALL ? fair(glsl.WEATHER) : glsl.WEATHER}
 ${glsl.NIGHT_WATER}
 ${glsl.HALL}
 ${PERIL_GLSL}
@@ -72,7 +72,8 @@ bool flagged(vec2 uv) {
   return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
 }
 
-const bool WILD = ${easy ? 'false' : 'true'}; // water and rock
+const bool WILD = ${has === Has.ALL}; // rock, chasms
+const bool WATER = ${has > Has.NOTHING};
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
@@ -96,7 +97,7 @@ void main() {
   // (A lake that lies against a cave has its own shore there, not the room's square.)
   if (WILD && k.b == 3 && dug < 0.5 && c.a > 0.26) k = ivec4(0, 0, 1, 0);
   float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
-  float water = WILD ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
+  float water = WATER ? smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a) : 0.0;
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.86 + 0.28 * d2.b, near) * (0.86 + 0.28 * d1.b);
   // What lies on top, near by: stones, grass or earth, each let in where the other is low.
@@ -317,7 +318,7 @@ void main() {
       col += WARM * (lamps * wetness * 0.24 * pow(max(0.0, sheen.z), 4.0));
     }
 ${far ? '' : `    // Where the ground is gone (rift.ts): bare rock along its broken edge, and what one sees down there.
-    if (riftNear(ci) && water < 0.5) {
+    if (WILD && riftNear(ci) && water < 0.5) {
       float g_ = rift(at, 0.0);
       if (g_ > 0.05) g_ += broken(at) + (d3.b - 0.5) * 0.10;
       vec3 rock = mix(vec3(0.115, 0.110, 0.100), vec3(0.245, 0.230, 0.200), d3.b * 0.6 + d2.a * 0.4);

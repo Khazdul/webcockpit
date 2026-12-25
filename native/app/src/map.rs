@@ -4,15 +4,16 @@
 
 use crate::js::*;
 use crate::js_core::CoreIn;
+use crate::shelf::{self, keep, kept};
 use crate::sky::on_mains;
 use glow::HasContext;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -93,11 +94,14 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 struct Builder {
     /// Makes the context, until the first is asked for.
     gl: Option<Box<dyn FnOnce() -> glow::Context + Send>>,
-    to: Option<Sender<(glow::NativeProgram, String, String)>>,
     done: Arc<(Mutex<Built>, Condvar)>,
 }
 #[derive(Default)]
 struct Built {
+    /// Those to be built, the next first.
+    line: VecDeque<(glow::NativeProgram, String, String)>,
+    /// The map has ended.
+    over: bool,
     /// What became of each: empty when it is well, or what the driver says.
     said: HashMap<u32, String>,
     /// Those nobody wants any more.
@@ -105,21 +109,30 @@ struct Built {
 }
 thread_local!(static BUILDER: RefCell<Option<Builder>> = const { RefCell::new(None) });
 
+impl Drop for Builder {
+    fn drop(&mut self) {
+        self.done.0.lock().unwrap().over = true;
+        self.done.1.notify_all();
+    }
+}
 impl Builder {
     fn build(&mut self, p: glow::NativeProgram, vs: String, fs: String) {
         if let Some(gl) = self.gl.take() {
-            let (tx, rx) = channel();
             let done = self.done.clone();
-            std::thread::Builder::new().name("shaders".into()).stack_size(8 << 20).spawn(move || builds(&rx, &done, &gl())).expect("the shaders' thread");
-            self.to = Some(tx);
+            std::thread::Builder::new().name("shaders".into()).stack_size(8 << 20).spawn(move || builds(&done, &gl())).expect("the shaders' thread");
         }
-        _ = self.to.as_ref().expect("the shaders' thread").send((p, vs, fs));
+        self.done.0.lock().unwrap().line.push_back((p, vs, fs));
+        self.done.1.notify_all();
     }
 }
-fn builds(rx: &Receiver<(glow::NativeProgram, String, String)>, done: &(Mutex<Built>, Condvar), gl: &glow::Context) {
+fn builds(done: &(Mutex<Built>, Condvar), gl: &glow::Context) {
     // SAFETY: as below.
     let papers = unsafe { [(0, glow::RGBA8), (4, glow::RGBA8), (0, glow::RGBA16F)].map(|(samples, inks)| paper(gl, samples, inks)) };
-    while let Ok((p, vs, fs)) = rx.recv() {
+    loop {
+        let next = |b: &mut Built| (!b.over).then(|| b.line.pop_front()).flatten();
+        let mut b = done.1.wait_while(done.0.lock().unwrap(), |b| !b.over && b.line.is_empty()).unwrap();
+        let Some((p, vs, fs)) = next(&mut b) else { return };
+        drop(b);
         let gone = |b: &mut Built| b.dropped.remove(&p.0.get());
         // SAFETY: the context is this thread's; nobody uses the program before it is said to be done.
         unsafe {
@@ -221,6 +234,11 @@ fn gl_built(scope: &mut Scope, a: Args, mut r: Ret) {
     let p = a.get(0).uint32_value(scope).unwrap_or(0);
     let done = BUILDER.with_borrow(|b| b.as_ref().expect("the map's thread").done.clone());
     let mut b = done.0.lock().unwrap();
+    // (One that is waited for goes before all the others: the flat map's own, while a look's stand in line.)
+    if a.get(1).is_true() && let Some(i) = b.line.iter().position(|w| w.0.0.get() == p) {
+        let first = b.line.remove(i).expect("it is there");
+        b.line.push_front(first);
+    }
     while a.get(1).is_true() && !b.said.contains_key(&p) {
         b = done.1.wait(b).unwrap();
     }
@@ -243,13 +261,13 @@ fn gl_drop(scope: &mut Scope, a: Args, _: Ret) {
 
 /// Runs the map on this thread until told to stop. `gl` makes the context
 /// current here, `build_gl` another that shares with it; `ready` says that there is a new picture.
-pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
+pub fn run(rx: Receiver<MapIn>, dir: &std::path::Path, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first, _)) = rx.recv() else { return };
     let gl = Rc::new(gl());
     HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
-    BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), to: None, done: Arc::default() }));
+    BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), done: Arc::default() }));
 
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
@@ -263,13 +281,14 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "kept" kept "keep" keep);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
     obj.set(scope, k.into(), funcs.into());
     let k = v8::String::new(scope, "host").unwrap();
     context.global(scope).set(scope, k.into(), obj.into());
+    shelf::open(dir, MAP_JS);
     load(scope, MAP_JS);
     let message = function(scope, "mapMessage");
     let tick = function(scope, "coreTick");

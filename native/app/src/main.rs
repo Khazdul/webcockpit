@@ -25,6 +25,7 @@ mod play;
 mod raw_core;
 mod running;
 mod scene;
+mod shelf;
 mod sky;
 mod store;
 mod system;
@@ -2220,6 +2221,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
+        let map_dir = dir.clone();
         let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
         let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
         map_start = Some(Box::new(move |screen, win| {
@@ -2228,7 +2230,7 @@ fn main() {
                 move || aside.begin().expect("the map's context").gl()
             };
             let (map_gl, build_gl, sky_gl) = (gl(), gl(), gl());
-            let map = move || map::run(map_rx, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let map = move || map::run(map_rx, &map_dir, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
             let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]

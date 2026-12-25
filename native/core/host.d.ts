@@ -47,6 +47,9 @@ interface Host {
   onMains(): boolean;
   /** The map's thread only: its last picture has been on the screen (false: its pane or the window is not seen). */
   mapShown(): boolean;
+  /** What the map has reckoned, from one start to the next (map3d/kept.ts): a copy, or undefined; to keep it. */
+  kept(name: string): unknown;
+  keep(name: string, v: unknown): void;
   /** How far the game's text reaches on each row, logical px: y, x, y, x …; null: as when it was last asked. */
   textReach(): number[] | null;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */

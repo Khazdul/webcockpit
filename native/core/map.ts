@@ -120,6 +120,15 @@ const core = new MapWorkerCore({
       mains: () => host.onMains(),
       shown: () => host.mapShown(),
       failed: (why) => post({ t: 'fell', why }),
+      shelf: () => {
+        const map = core.tracker.mapHash.slice(0, 16);
+        return map === '' ? null : { get: (name) => host.kept(`${map}-${name}`), put: (name, v) => host.keep(`${map}-${name}`, v) };
+      },
+      made: (name, parts, longest) => {
+        const all = parts.at(-1)!;
+        const each = parts.slice(0, -1).map((p, i) => `${p.name} ${Math.round(parts[i + 1]!.work - p.work)}/${Math.round(parts[i + 1]!.at - p.at)}`);
+        console.log(`map: ${name} was made in ${Math.round(all.at)} ms, ${Math.round(all.work)} of them work, the longest piece ${Math.round(longest)}, by ${Math.round(host.now())} (work/time: ${each.join(', ')})`);
+      },
     });
     styled.setSky(sky);
     styled.setGrid(grid);

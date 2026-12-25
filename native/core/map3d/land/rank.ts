@@ -204,17 +204,32 @@ export interface Joined { data: Float32Array; index: Uint16Array }
 const done = new WeakMap<Float32Array, Joined>();
 function join(d: Float32Array, each: number): Joined {
   const bits = new Uint32Array(d.buffer, d.byteOffset, d.length);
-  const seen = new Map<string, number>();
-  const at: number[] = [];
   const index = new Uint16Array(d.length / each);
+  // (A table of our own: a key of text for each corner took a third of all the time a house's shape takes.)
+  let mask = 16;
+  while (mask < index.length * 2) mask *= 2;
+  const table = new Int32Array(mask--).fill(-1);
+  const at: number[] = [];
   for (let i = 0; i < index.length; i++) {
-    const key = bits.subarray(i * each, (i + 1) * each).join();
-    let k = seen.get(key);
-    if (k === undefined) {
-      seen.set(key, (k = seen.size));
-      at.push(i * each);
+    const from = i * each;
+    let h = 0;
+    for (let k = from; k < from + each; k++) h = Math.imul(h ^ bits[k]!, 0x9e3779b1) ^ (h >>> 15);
+    let slot = (h ^ (h >>> 16)) & mask;
+    for (; ; slot = (slot + 1) & mask) {
+      const k = table[slot]!;
+      if (k < 0) {
+        index[i] = table[slot] = at.length;
+        at.push(from);
+        break;
+      }
+      const o = at[k]!;
+      let q = 0;
+      while (q < each && bits[o + q] === bits[from + q]) q++;
+      if (q === each) {
+        index[i] = k;
+        break;
+      }
     }
-    index[i] = k;
   }
   const data = new Float32Array(at.length * each);
   at.forEach((o, i) => data.set(d.subarray(o, o + each), i * each));
