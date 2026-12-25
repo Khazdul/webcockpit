@@ -12,7 +12,7 @@
 ## What was done
 
 - The backs of closed things are not drawn (`OPEN` lists what is open: something new of loose blades or leaves belongs there).
-- The ground is drawn in patches of four rooms, each with the smallest program that does (`Has`: nothing, water, anything). **What few rooms need goes behind `WILD &&`
+- The ground is drawn in patches of four rooms, each with the smallest program that does (`Has`: nothing, water, rock that is shut, anything; and by `Damp`: fair, only wet, any weather). **What few rooms need goes behind `WILD &&` (`OPEN &&`: only in an open cave or a chasm)
   in dusk/ground.ts, and its cells into `wildPatches`**: a chasm for a few rooms had doubled the program of every meadow.
 - What stands has a smaller program while no house is open, no tree has its leaves and the weather is fair (`quiet`).
 - Four squares of ground a room only from 60 dots a room on, two from 26 on. The light is of each dot's own slope, so only the outline changes.
@@ -46,7 +46,7 @@ the shadow sheet (it is drawn anew once or not at all in a turn).
 
 ## Left
 
-- Rain, snow and valley mist use the full programs: nothing of `Has` and `quiet` there.
+- Rain, snow and valley mist: the things that stand have no smaller program there (`quiet`). A ground program for snow alone gained 0.2 ms: not worth two more.
 - A shape of a tree between the full one (110 triangles) and the plain one (26) would take some 2 ms from a wood at 17 to 30 px. It touches the zoom steps.
 - A sharper enlarging of the moving picture than the card's own: not tried; it costs some of the dots it would hide the want of.
 
@@ -54,4 +54,26 @@ the shadow sheet (it is drawn anew once or not at all in a turn).
 
 In a shot of `tools/map3d/look.mjs`: `passes: n` (the card's time by pass), `tries: [...]` with it (ways that take turns, `globalThis.TRY`),
 `coarse: 0.5` (as if turned), `turn: s` (pictures a second, how coarse, how long till sharp), `unseen` (without the page).
-The card's clock moves: the same picture took 16.0 and 20.7 ms a minute apart. Compare only what took turns in one run.
+The card's clock moves: the same picture took 14.4 and 19.6 ms (below). Compare only what took turns in one run, or count cycles: `each: true`
+beside `tools/map3d/clock.mjs`. In `tries` let a way run twice and one stand for nothing (the same program, another name): a program still being
+built is not drawn with, and what is drawn instead is counted as if it were.
+
+## The morning after: Bree at 60
+
+**Why it was uneven (13.0 to 20.4 ms):** the card's clock. In the slow runs it stood at 950 to 1100 MHz instead of 1400 through the whole shot, with no
+reason given for it (`throttle_reason_*` all 0); counted in cycles slow and fast are the same (18 to 20 million). The version before the night does it too. Nothing of
+ours runs some times and not others.
+
+**What the night cost** at 1400 MHz, ms, and after the mend (the clean series' view, 50 pictures):
+
+| Bree 60 | before the night | the night | mended |
+|---|---|---|---|
+| day | 13.1 | 14.4 | 13.7 |
+| night | 13.3 | 14.6 | 14.0 |
+| rain | 15.1 | 17.2 | 15.9 |
+| snow | 13.8 | 16.1 | 15.4 |
+
+It was nearly all in the ground: by day a quarter of Bree's patches had the full program for the rock in them, in rain and snow all of them did, with the caves and
+chasms of the night in it. Shut rock has a program of its own now, the small ones are there in all weathers, and how grey a dot is is worked out before the light, not after.
+What is left is no one thing: in rain and snow taking out any of four (the gust, the soft sun, the grey, the wet's shine) gave the same 0.5, for the program lies at a limit
+of the compiler's. The houses' share is 0.4: there are more of them, with more on them.
