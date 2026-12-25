@@ -155,14 +155,43 @@ void main() {
 const RIM_FS = `${HEAD}
 in vec2 vAt;
 in float vA;
+uniform vec3 uPx;
 uniform vec4 uInk; // the rim's colour; 1: under white lines, 0: under dark ones
 out vec4 o;
 void main() {
   float l = light(vAt);
   if (l < 0.0) discard;
   float a = uInk.a > 0.5 ? smoothstep(0.36, 0.62, l) * 0.5 : (1.0 - smoothstep(0.16, 0.32, l)) * 0.5;
-  o = vec4(uInk.rgb, a * vA);
+  // (Thin lines in a crowd are made thick by it: from afar they go without.)
+  o = vec4(uInk.rgb, a * mix(vA * vA * vA, vA, smoothstep(20.0, 44.0, uPx.z)));
 }`;
+
+/** A plate under a name on light tiles, so that its white letters are read; on dark ones its own faint one is enough. */
+const PLATE_VS = `${HEAD}
+layout(location = 0) in vec3 aAt;
+layout(location = 1) in vec4 aColor;
+layout(location = 2) in vec4 aBox; // device px, y up
+uniform vec3 uPx;
+uniform vec2 uOff; // device px of the canvas
+flat out vec4 vColor;
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  float room = uPx.z * uOff.x / uPx.x;
+  float l = max(light(aAt.xy + vec2(0.0, aBox.y + aBox.w) * 0.5 / room), max(light(aAt.xy + vec2(aBox.x * 0.8, aBox.y + aBox.w) * vec2(1.0, 0.5) / room), light(aAt.xy + vec2(aBox.z * 0.8, aBox.y + aBox.w) * vec2(1.0, 0.5) / room)));
+  float a = aColor.a * smoothstep(0.36, 0.66, l);
+  if (a < 0.01) return;
+  vec4 p = vec4((aAt.xy - uView.xy) * uView.zw, 0.0, 60.0 - 7.0 * aAt.z);
+  // (The letters' place is on a whole pixel: webgl.ts' FONT_VS.)
+  vec2 at = floor((p.xy / p.w * 0.5 + 0.5) * uOff) + mix(aBox.xy, aBox.zw, vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
+  gl_Position = vec4(at / uOff * 2.0 - 1.0, 0.0, 1.0);
+  vColor = vec4(aColor.rgb, a * 0.72);
+}`;
+const PLATE_FS = /* glsl */ `#version 300 es
+precision highp float;
+flat in vec4 vColor;
+out vec4 o;
+void main() { o = vColor; }`;
+const PLATE = [3, 4, 4] as const;
 
 const LAYOUT = [3, 2, 2, 4, 2] as const;
 interface Mesh {
@@ -177,6 +206,8 @@ interface Made {
   tex: WebGLTexture;
   still: Mesh;
   live: Mesh;
+  plates: Mesh;
+  plate: Shader;
 }
 /** One mark of this moment. */
 export type Mark = readonly [x: number, y: number, z: number, inX: number, inY: number, kind: number, turn: number, r: number, g: number, b: number, a: number, from: number, dark: number];
@@ -194,14 +225,15 @@ export class Marks {
   }
   private make(gl: GL): Made {
     if (this.made) return this.made;
-    const mesh = (): Mesh => {
+    const mesh = (layout: readonly number[] = LAYOUT): Mesh => {
+      const each = layout.reduce((a, b) => a + b, 0);
       const m = { vao: gl.createVertexArray()!, vbo: gl.createBuffer()!, n: 0 };
       gl.bindVertexArray(m.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       let at = 0;
-      LAYOUT.forEach((n, i) => {
+      layout.forEach((n, i) => {
         gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(i, n, gl.FLOAT, false, EACH * 4, at * 4);
+        gl.vertexAttribPointer(i, n, gl.FLOAT, false, each * 4, at * 4);
         gl.vertexAttribDivisor(i, 1);
         at += n;
       });
@@ -213,7 +245,7 @@ export class Marks {
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
     const names = ['uView', 'uGrid', 'uTiles', 'uBox', 'uPx'];
-    return (this.made = { gl, marks: whole(programSteps(gl, VS, FS, names)), rims: whole(programSteps(gl, RIM_VS, RIM_FS, [...names, 'uOff', 'uInk'])), tex, still: mesh(), live: mesh() });
+    return (this.made = { gl, marks: whole(programSteps(gl, VS, FS, names)), rims: whole(programSteps(gl, RIM_VS, RIM_FS, [...names, 'uOff', 'uInk'])), tex, still: mesh(), live: mesh(), plates: mesh(PLATE), plate: whole(programSteps(gl, PLATE_VS, PLATE_FS, [...names, 'uOff'])) });
   }
   /** The layer in view, on the card. */
   private lay(gl: GL, z: number): void {
@@ -271,6 +303,22 @@ export class Marks {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, live.n);
     gl.bindVertexArray(null);
   }
+  /** Under the names' letters, where the tiles are light; `list` (names.ts `plates`): null, those of last time. */
+  plates(gl: GL, view: View, w: number, h: number, dpr: number, tiles: WebGLTexture, list: Float32Array | null): void {
+    if (!this.map) return;
+    const { plates: m, plate: p } = this.make(gl);
+    if (list) {
+      this.put(gl, m, list, gl.DYNAMIC_DRAW);
+      m.n = list.length / 11;
+    }
+    if (!m.n) return;
+    this.lay(gl, view.layer);
+    this.use(gl, p, view, (5280 * view.zoom) / w, (5280 * view.zoom) / h, w, h, tiles);
+    gl.uniform2f(p.u.uOff!, w * dpr, h * dpr);
+    gl.bindVertexArray(m.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m.n);
+    gl.bindVertexArray(null);
+  }
   /** The rim of the lines that are drawn after this, where the ground is as light as they are (or as dark). */
   rims(gl: GL, view: View, kx: number, ky: number, w: number, h: number, tiles: WebGLTexture, lines: { vao: WebGLVertexArrayObject; count: number }, darkLines: boolean): void {
     if (!this.map || !lines.count) return;
@@ -287,10 +335,10 @@ export class Marks {
   }
   dispose(): void {
     if (!this.made) return;
-    const { gl, marks, rims, tex, still, live } = this.made;
-    for (const p of [marks, rims]) gl.deleteProgram(p.p);
+    const { gl, marks, rims, tex, still, live, plates, plate } = this.made;
+    for (const p of [marks, rims, plate]) gl.deleteProgram(p.p);
     gl.deleteTexture(tex);
-    for (const m of [still, live]) {
+    for (const m of [still, live, plates]) {
       gl.deleteVertexArray(m.vao);
       gl.deleteBuffer(m.vbo);
     }

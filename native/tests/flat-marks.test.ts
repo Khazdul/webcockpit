@@ -37,6 +37,14 @@ describe('the flat map\'s own marks', () => {
     const pony = map.names.findIndex((n) => n.includes('Prancing Pony'));
     expect(all(pony, map.outTo[map.outStart[pony * DIR_COUNT]!]!).color).toBeUndefined();
   });
+  it('draws no stub of a line that goes to another layer, but the whole of one that is pointed at', () => {
+    const { all, of } = dressed(map);
+    let [a, b] = [-1, -1];
+    for (let r = 0; r < map.roomCount && a < 0; r++) for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[(r + 1) * DIR_COUNT]!; k++) if (map.z[map.outTo[k]!] !== map.z[r]) [a, b] = [r, map.outTo[k]!];
+    expect(all(a, b).alpha).toBe(0);
+    expect(of(() => ({ alpha: 1, middle: 0 }))(a, b).alpha).toBe(0);
+    expect(of(() => ({ alpha: 1, middle: 0.4 }))(a, b)).toMatchObject({ alpha: 1, middle: 0.4 });
+  });
 });
 
 describe('the arrow at the edge', () => {

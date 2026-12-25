@@ -14,7 +14,12 @@ seams it never sets (`WebGLMapRenderer.ways`, `shareOf`, `underLines`).
 - **Hidden ways are violet** (`marks.ts`): door, stairs and line; at six tenths when the door has no name from either side (966 of the map's 2587: the
   shops' of Tharbad). The door's name stands at its door.
 - **Dark rooms** (indoors, tunnel, cavern): pale marks for stairs, doors and walls. The card reads how dark the tile is, so it holds for every tileset.
-- **Lines** have a dark rim over light tiles and a pale one on dark tiles with a light background.
+- **Lines** have a dark rim over light tiles and a pale one on dark tiles with a light background; from afar the thin ones of a maze go without. A
+  connection to another layer is drawn only for the player's room and the pointed one: else its ends lay there like marks of their own.
+- **The group's names and marks' labels** (`group-names.ts`) stand by their own token and give way to tokens, labels and each other; one room's keep
+  together, and where a name stood it stays while it can.
+- **Plates after the ground**: on light tiles the plate under a name is whole (the card reads the tile), on dark ones as MMapper has it.
+- **Hidden doors' names in two steps**: from 18 px a room those about the player (4 rooms) and the mouse, all from 30.
 - **The room under the mouse** has a thin frame. From afar the player has a ring and the group dots of a least size.
 - **What the player's room holds** stands as small signs (the 3D maps' badges) over the token's edge, from 28 px a room.
 - **The arrow at the edge** keeps out of the corners, where the buttons lie.

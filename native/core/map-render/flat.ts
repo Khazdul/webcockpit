@@ -72,6 +72,7 @@ export class FlatMap extends WebGLMapRenderer {
   private dress: ReturnType<typeof dressed> | null = null;
   private readonly says = new Marks();
   /** Called by map-over.ts, under the characters. */
+  protected readonly spot = { over: -1 };
   protected drawLive(gl: GL, view: View, list: readonly Mark[]): void {
     const { size, tiles } = this;
     if (tiles) this.says.live(gl, view, size.w / size.dpr, size.h / size.dpr, tiles.a128, list);
@@ -87,7 +88,10 @@ export class FlatMap extends WebGLMapRenderer {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
-    const { verts, on } = this.names.step(letters, { view, w: size.w / size.dpr, h: size.h / size.dpr, dpr: size.dpr, light: isLightBackground(this.back), tokens: this.people, fog }, dt, this.still);
+    const { verts, on } = this.names.step(letters, { view, w: size.w / size.dpr, h: size.h / size.dpr, dpr: size.dpr, light: isLightBackground(this.back), tokens: this.people, you: this.you ?? -1, over: this.spot.over, fog }, dt, this.still);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const { tiles } = this;
+    if (tiles) this.says.plates(gl, view, size.w / size.dpr, size.h / size.dpr, size.dpr, tiles.a128, verts && this.names.plates());
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawLetters(verts);
     if (on) this.again();

@@ -29,6 +29,9 @@ const CREAM: RGBA = [1, 0.953, 0.855, 1];
 /** As they were: signs and door names begin here (webgl.ts' cutoffs, at 44 px). */
 const SIGNS_FROM = 11;
 const DOORS_FROM = 17.6;
+/** All of them: before, only those about the player and the mouse (rooms). */
+const DOORS_ALL = 30;
+const ABOUT = 4.5;
 
 /** Every name of the map, those that matter most first; the doors' are given, as the map's meshes know them. */
 export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
@@ -64,7 +67,7 @@ export function flatNames(map: MapData, doors: readonly MapText[]): FlatName[] {
     const [i, j] = [at.x - Math.floor(at.x), at.y - Math.floor(at.y)];
     const is = (y: number): boolean => Math.abs(i - 0.6) < 0.01 && Math.abs(j - y) < 0.01;
     const text = is(0.55) ? { ...at, x: at.x + 0.4, y: at.y + 0.13 } : is(0.7) ? { ...at, x: at.x - 0.6, y: at.y - 0.02 } : is(0.35) ? { ...at, x: at.x - 0.1, y: at.y - 0.2 } : at;
-    out.push({ text, kind: 'door', from: DOORS_FROM, to: 1e9, rank: 450 });
+    out.push({ text, kind: 'door', from: DOORS_ALL, to: 1e9, rank: 450 });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }
@@ -131,6 +134,9 @@ export interface Eye {
   light: boolean;
   /** Rooms with a token in them. */
   tokens: readonly number[];
+  /** The player's room and the one under the mouse; -1: none. */
+  you: number;
+  over: number;
   /** How clear it is at a place (0..1), and another number when it has changed; null: no fog. */
   fog: { turn: number; at(x: number, y: number): number } | null;
 }
@@ -177,7 +183,7 @@ export class FlatNames {
     const { view: v } = e;
     const s = pxPerRoom(v.zoom, v.layer);
     const [hw, hh] = [e.w / 2 / s, e.h / 2 / s];
-    const now = `${s}|${v.layer}|${e.dpr}|${e.w}|${e.h}|${e.fog ? e.fog.turn : ''}|${e.tokens.join()}`;
+    const now = `${s}|${v.layer}|${e.dpr}|${e.w}|${e.h}|${e.fog ? e.fog.turn : ''}|${e.tokens.join()}|${s >= DOORS_FROM * 0.97 && s < DOORS_ALL ? `${e.you},${e.over}` : ''}`;
     const { box } = this;
     if (now !== this.laid || v.x - hw < box.l || v.x + hw > box.r || v.y - hh < box.b || v.y + hh > box.t) {
       const [px, py] = [Math.max(2, hw * ROUND * 2), Math.max(2, hh * ROUND * 2)];
@@ -199,6 +205,7 @@ export class FlatNames {
     const drawn = `${this.laid}|${this.box.l}|${this.box.b}`;
     if (!other && drawn === this.drawn) return { verts: null, on: false };
     this.drawn = drawn;
+    this.dpr = e.dpr;
     return { verts: this.gather(fm, e.dpr), on };
   }
 
@@ -216,15 +223,20 @@ export class FlatNames {
     const [names, people] = [new Taken(), new Taken()];
     for (const r of e.tokens) {
       if (r < 0 || r >= map.roomCount || map.z[r] !== layer) continue;
-      people.round((map.x[r]! + 0.5) * s, -(map.y[r]! + 0.5) * s, s * 0.4);
+      // (From afar they are a ring and dots of a least size: map-over.ts.)
+      people.round((map.x[r]! + 0.5) * s, -(map.y[r]! + 0.5) * s, Math.max(s * 0.4, s < 20 ? s / 2 + (r === e.you ? 6 : 3) : 0));
     }
+    const at = (r: number): readonly [number, number, number] | null => (r >= 0 && r < map.roomCount && map.z[r] === layer ? [map.x[r]! + 0.5, map.y[r]! + 0.5, r === e.you ? ABOUT : 1.6] : null);
+    const near = [at(e.you), at(e.over)];
+    const about = (x: number, y: number): boolean => near.some((q) => q && Math.abs(q[0] - x) < q[2] && Math.abs(q[1] - y) < q[2]);
     const gone = new Set(this.seen.keys());
     for (const n of this.names) {
       const { x, y, z } = n.text;
       if (z !== layer || x < box.l || x > box.r || y < box.b || y > box.t) continue;
       const had = this.seen.get(n);
       // (A little slack, so that one that has come stays while the scale trembles.)
-      if (s < n.from * (had?.want ? 0.97 : 1) || s > n.to) continue;
+      const from = n.kind === 'door' && s < DOORS_ALL && about(x, y) ? DOORS_FROM : n.from;
+      if (s < from * (had?.want ? 0.97 : 1) || s > n.to) continue;
       if (e.fog && e.fog.at(x, y) <= 0.55) continue;
       const w = this.of(fm, n);
       const d = e.dpr;
@@ -232,7 +244,7 @@ export class FlatNames {
       const [l, r, t, b] = [X + w.l / d, X + w.r / d, Y - w.t / d, Y - w.b / d];
       const line = b - t + 1;
       const pad = n.kind === 'land' || n.kind === 'realm' ? 7 : 1;
-      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line] : [0, line * 0.5, -line * 0.5, line, -line, line * 1.7, -line * 1.7];
+      const ups = n.text.angle ? [0] : pad > 1 ? [0, line, -line, line * 1.6, -line * 1.6] : [0, line * 0.5, -line * 0.5, line, -line, line * 1.7, -line * 1.7];
       const free = (on: Taken, up: number, air: number): boolean => on.free(l - pad - air, t - up - air, r + pad + air, b - up + air);
       const fits = (up: number, air: number): boolean => free(names, up, air) && free(people, up, air);
       let up: number | undefined;
@@ -250,6 +262,20 @@ export class FlatNames {
     for (const n of gone) this.seen.get(n)!.want = 0;
   }
 
+  /** The plates of the names that are seen: place, colour and strength, box about the place (device px, y up). For the ground they are on: marks.ts. */
+  plates(): Float32Array {
+    const out: number[] = [];
+    for (const [n, q] of this.seen) {
+      const w = this.written.get(n);
+      const { bg, x, y, z, angle } = n.text;
+      if (!w || !bg || angle) continue;
+      const up = Math.round(q.up * this.dpr);
+      out.push(x, y, z, bg[0], bg[1], bg[2], q.a, w.l, w.b + up, w.r, w.t + up);
+    }
+    return new Float32Array(out);
+  }
+
+  private dpr = 1;
   private gather(fm: FontMetrics, dpr: number): Float32Array {
     let n = 0;
     for (const q of this.seen.keys()) n += this.of(fm, q).verts.length;
