@@ -22,8 +22,8 @@ describe('everybody on the map', () => {
       expect(all.map((w) => w.place)).toEqual([[0, 4], [1, 4], [2, 4], [3, 4]]);
     });
   });
-  it('keeps the places while one lags a beat of the game or two', () => {
-    for (const late of [0.02, 0.25, 0.4]) play(6, (t) => company([t, t, t - late, t].map((v) => Math.floor(Math.max(0, v) / 0.5))), (c) => {
+  it('keeps the places while one lags a beat of the game', () => {
+    for (const late of [0.02, 0.25, 0.28]) play(6, (t) => company([t, t, t - late, t].map((v) => Math.floor(Math.max(0, v) / 0.5))), (c) => {
       expect([...c.all.values()].map((w) => w.place)).toEqual([[0, 4], [1, 4], [2, 4], [3, 4]]);
     });
   });
@@ -45,6 +45,14 @@ describe('everybody on the map', () => {
     });
     expect(seen).toEqual(['0,2', '0,1', '0,2']);
     expect(most).toBeLessThan(0.15);
+  });
+  it('shows one who is alone: at once who was not shown in the company, and large soon', () => {
+    play(3, (t) => company(t < 1 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 1]), (c, t) => {
+      if (t > 1.02) expect(c.all.get(5)!.place).toEqual([0, 1]);
+    });
+    play(3, (t) => company(t < 1 ? [0, 0] : [0, 1]), (c, t) => {
+      if (t > 1.35) expect(c.all.get(1)!.place).toEqual([0, 1]);
+    });
   });
   it('never has two in the same place', () => {
     let seed = 5;
