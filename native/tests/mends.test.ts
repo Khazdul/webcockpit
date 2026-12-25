@@ -102,7 +102,8 @@ describe('nothing stands where it cannot', async () => {
       by++;
       let dry = 0;
       for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (waterNear(o, x + (i + 0.5) / 10, y + (j + 0.5) / 10, over) < 0.38) dry++;
-      if (dry < 45) drowned.push(`${r} ${map.names[r]} ${dry}`);
+      // (Small Cove lies in water that is the map's own.)
+      if (dry < (map.names[r] === 'Small Cove' ? 45 : 60)) drowned.push(`${r} ${map.names[r]} ${dry}`);
     }
     expect(by).toBeGreaterThan(200);
     expect(drowned).toEqual([]);

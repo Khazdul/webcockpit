@@ -19,7 +19,7 @@ import { hallCell } from './hall';
 import { lookOf, shineOf } from './rock';
 import { perils, stirring } from './peril';
 import { PATCH } from './rank';
-import { KEEP_GLSL, keptDry } from './shore';
+import { KEEP_GLSL, WHOLE_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
 export const FINE = 4;
@@ -102,6 +102,7 @@ Land landAt(vec2 p) {
       if ((s.g & 64) != 0 && q.y < 0.0) away = min(away, abs(q.x));
       if ((s.b & 64) != 0 && q.x > 0.0) away = min(away, abs(q.y));
       if ((s.a & 64) != 0 && q.x < 0.0) away = min(away, abs(q.y));
+      if ((s.g & 128) != 0) away = min(away, ${WHOLE_GLSL});
       float left = ${KEEP_GLSL};
       l.w[6] *= left; l.w[7] *= left;
     }
@@ -360,11 +361,11 @@ export function* cellsOf(o: World, grown: Grown): Slow<Cells> {
       const s = o.side[r * 4 + d]!;
       const q = c + [o.w, -o.w, 1, -1][d]!;
       const to = o.room[q] ?? -1;
-      // 8: nobody comes through to the room beside. 32: a road goes on. 64: it stays above the water beside; 128: so does the middle.
+      // 8: nobody comes through to the room beside. 32: a road goes on. 64: it stays above the water beside; 128: so does the middle (N), and nearly all of it (S).
       const road = t === T.ROAD && to >= 0 && map.terrain[to] === T.ROAD && (s & 7) !== SIDE.WALL && (s & NEXT) !== 0;
       const flagged = (map.exitFlags[r * DIR_COUNT + d]! & EXIT_FLAG.ROAD) !== 0 && (s & NEXT) !== 0 && to >= 0 && o.inside[to] === OUTSIDE;
       const wall = (s & 7) === SIDE.WALL && to >= 0 && o.inside[to] === OUTSIDE && !(o.side[to * 4 + (d ^ 1)]! & NEXT);
-      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
+      sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0) | (d === 1 && dry & 32 ? 128 : 0);
     }
   }
   markRifts(o, sides);

@@ -117,14 +117,30 @@ vec4 edgeOf(vec2 f, bool room, int corners, ivec2 cell) {
   float l = length(v);
   return vec4(l - R, v / l, shore ? -1.0 : 1.0);
 }
+// Of the water just here, how much of it is of cells that are no rooms (waters.ts): 0..1, soft from cell to cell.
+float scenery(vec2 at) {
+  vec2 q = at - 0.5, f = smoothstep(0.0, 1.0, fract(q));
+  ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
+  vec2 sum = vec2(1e-4, 0.0);
+  for (int j = 0; j < 4; j++) {
+    ivec4 k = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5);
+    if (k.r < 7 || k.r > 10 || k.b > 1) continue;
+    float w = ((j & 1) == 1 ? f.x : 1.0 - f.x) * (j > 1 ? f.y : 1.0 - f.y);
+    sum += w * vec2(1.0, k.b == 0 ? 1.0 : 0.0);
+  }
+  // (None of it at the edge of a room that is water.)
+  return max(0.0, 2.0 * sum.y / sum.x - 1.0);
+}
 // c: the ground as the screen has it; dotIs: how much of a room a dot is, each way; much: 0 where it is hidden, or a lamp shines;
 // grain: noise that lies still on the ground.
 vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float much, vec2 grain, float water) {
-  if (uGrey <= 0.0 || k.b > 1 || (k.b == 1 && k.a == 0)) return c;
+  if (uGrey <= 0.0 || k.b > 1) return c;
   much *= uGrey;
-  // (Water keeps its colour by the rooms, and loses half of it by and by out from them: grey altogether it is a dark hole in the land.)
-  float off = 0.5 * smoothstep(1.4, 5.0, far);
-  if (far > 1.6) return dulled(c, much * mix(1.0, off, water));
+  // A river's own water keeps its colour where it goes out over its banks. What was poured where the map has none is muted as the land
+  // is, or one would swim in it: the colour of steel, for it is still water.
+  if (water > 0.0 && (k.b == 0 || k.r < 7 || k.r > 10)) c = mix(c, dulled(c, 1.0) * vec3(0.90, 1.02, 1.15), 0.84 * much * water * scenery(p - uGrid.xy));
+  if (k.b == 1 && k.a == 0) return c;
+  if (far > 1.6) return dulled(c, much * (1.0 - water));
   vec4 e = edgeOf(fract(p - uGrid.xy), k.b == 1, k.a, cell);
   if (e.x <= 0.0) return c;
   // Where a way goes out the grey holds back a little, as a tongue: it is not shut.
@@ -136,7 +152,7 @@ vec3 greyLand(vec3 c, vec2 p, vec2 dotIs, ivec4 k, ivec2 cell, float far, float 
     ivec3 by = ivec3(vec3(texelFetch(uCells, clamp(cell + ivec2(to.x, 0), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + ivec2(0, to.y), ivec2(0), most), 0).b, texelFetch(uCells, clamp(cell + to, ivec2(0), most), 0).b) * 255.0 + 0.5);
     if (any(greaterThan(by, ivec3(2)))) soft = 1.0;
   }
-  vec3 q = dulled(c, much * soft * max(dry, off));
+  vec3 q = dulled(c, much * soft * dry);
   if (e.x > 0.52) return q;
   // (Worn: the edge is not ruled.)
   float d = max(0.0, e.x + (grain.y - 0.5) * 0.035);
