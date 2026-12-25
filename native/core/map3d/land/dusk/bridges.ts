@@ -137,6 +137,7 @@ export function spanModel(what: string, d: Detail): Model {
   else if (what === 'mole') mole(k, d);
   else if (what === 'stumps') stumps(k, d, next);
   else if (what === 'ferry') ferry(k, d);
+  else if (what === 'ship') ship(k, d);
   else if (what === 'fall' || what === 'fallhigh') fall(k, d, next, what === 'fallhigh');
   else {
     const { style, part, worn } = piece(what);
@@ -411,6 +412,42 @@ function fall(k: Kit, d: Detail, next: () => number, high: boolean): void {
   if (d) return;
   for (const [x, y, q] of [[-0.2, -0.21, 0.05], [0.06, -0.26, 0.04], [0.25, -0.19, 0.055], [-0.03, -0.17, 0.03]] as const) rock(x, y, 0.0, q, q, q * 0.8);
   if (high) for (const [x, y] of [[-0.44, 0.12], [0.42, 0.2]] as const) k.lump([x, y, top * 1.08], [0.08, 0.08, 0.04], 0, 0.25, 7, M.TURF);
+}
+/** The White Ship: three rooms long, its bow to +x, a swan's neck there; three masts with their sails furled. */
+function ship(k: Kit, d: Detail): void {
+  const n = [18, 9, 5][d]!;
+  const L = 1.32;
+  const wide = (t: number): number => 0.3 * (t > 0 ? 1 - t ** 2.6 : 1 - 0.55 * (-t) ** 3.2) ** 0.75;
+  const deck = (t: number): number => 0.115 + 0.09 * Math.abs(t) ** 2.2;
+  const strakes: readonly (readonly [number, number])[] = d > 1 ? [[0.3, -0.24], [1, 1]] : [[0.12, -0.26], [0.68, -0.12], [0.93, 0.3], [1, 1]];
+  // (Heights below 0 as they are, the others in parts of the rail's.)
+  const at = (i: number, j: number, s: number): V => { const t = (2 * i) / n - 1; const [w, z] = strakes[j]!; const rail = deck(t) + 0.055; return [t * L * (1 - (z < 0 ? 0.09 : 0.05 * (1 - z)) * Math.abs(t)), s * wide(t) * w, z < 0 ? z : z * rail]; };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j + 1 < strakes.length; j++) { k.quad(at(i, j, -1), at(i + 1, j, -1), at(i + 1, j + 1, -1), at(i, j + 1, -1), M.PALE, { soft: 0.4 }).quad(at(i + 1, j, 1), at(i, j, 1), at(i, j + 1, 1), at(i + 1, j + 1, 1), M.PALE, { soft: 0.4 }); }
+    const [t, u] = [(2 * i) / n - 1, (2 * (i + 1)) / n - 1];
+    const [a, b] = [wide(t) * 0.94, wide(u) * 0.94];
+    k.quad([t * L, -a, deck(t)], [u * L, -b, deck(u)], [u * L, b, deck(u)], [t * L, a, deck(t)], M.PLANK);
+    if (d < 2) for (const s of sides) k.beam([t * L, s * wide(t), deck(t) + 0.06], [u * L, s * wide(u), deck(u) + 0.06], 0.017, M.GOLD, 4);
+  }
+  // Its stern is cut off square; the bow rises into the swan's neck.
+  k.quad([-L, wide(-1), -0.1], [-L, -wide(-1), -0.1], [-L, -wide(-1), deck(1) + 0.055], [-L, wide(-1), deck(1) + 0.055], M.PALE);
+  const neck: readonly V[] = [[L - 0.12, 0, 0.14], [L + 0.07, 0, 0.26], [L + 0.13, 0, 0.4], [L + 0.07, 0, 0.53], [L + 0.06, 0, 0.63], [L + 0.13, 0, 0.69]];
+  for (let i = 0; i + 1 < neck.length; i++) k.beam(neck[i]!, neck[i + 1]!, 0.1 - 0.012 * i, M.PALE, d ? 5 : 8);
+  k.lump([L + 0.14, 0, 0.695], [0.05, 0.034, 0.034], d ? 0 : 1, 0.05, 2, M.PALE).beam([L + 0.18, 0, 0.685], [L + 0.25, 0, 0.655], 0.026, M.GOLD, 4);
+  for (const [x, h, w] of [[0.66, 1.0, 0.27], [0.02, 1.28, 0.34], [-0.72, 0.82, 0.22]] as const) {
+    const z = deck(x / L);
+    k.beam([x, 0, z - 0.04], [x, 0, h], 0.036, M.PALE, d ? 4 : 7).lathe(x, 0, [[0.022, h], [0.016, h + 0.03], [0, h + 0.07]], d ? 4 : 7, M.GOLD, 0.4);
+    // The yard, and the sail rolled up under it in soft folds.
+    k.beam([x + 0.02, -w, h * 0.8], [x + 0.02, w, h * 0.8], 0.02, M.PALE, 4);
+    const m = d ? 1 : 4;
+    for (let i = 0; i < m; i++) for (const s of sides) k.lump([x + 0.03, s * w * ((i + 0.5) / m) * 0.92, h * 0.8 - 0.033], [0.035, (w / m) * 0.56, 0.032 + 0.006 * (i % 2)], 0, 0.12, i, M.PALE);
+    if (d) continue;
+    for (const s of sides) for (const b of [-0.13, -0.05, 0.05]) k.beam([x, s * 0.01, h * 0.93], [x + b, s * wide((x + b) / L) * 0.97, z + 0.05], 0.006, M.HAY, 3);
+  }
+  if (d > 1) return;
+  // A cabin aft with lit windows, a lamp at the stern and one at the bow.
+  k.box(-1.22, -0.92, -0.14, 0.14, 0.1, 0.3, M.PALE, 'b').quad([-1.26, -0.17, 0.3], [-0.88, -0.17, 0.3], [-0.88, 0, 0.36], [-1.26, 0, 0.36], M.GOLD).quad([-0.88, 0.17, 0.3], [-1.26, 0.17, 0.3], [-1.26, 0, 0.36], [-0.88, 0, 0.36], M.GOLD);
+  for (const [x, z] of [[-L + 0.03, 0.42], [L - 0.2, 0.36]] as const) k.beam([x, 0, 0.18], [x, 0, z], 0.014, M.PALE, 4).lathe(x, 0, [[0.014, z], [0.032, z + 0.03], [0.024, z + 0.07], [0, z + 0.1]], 7, M.LAMP, 0.3).gleam(x, 0, z + 0.05, 0.2);
 }
 /** A broad flat raft with rails and a landing board at each end, and posts for the rope that it goes along. */
 function ferry(k: Kit, d: Detail): void {

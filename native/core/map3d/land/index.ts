@@ -11,7 +11,7 @@ import type { Way } from '../stairs';
 import { T, type World, heightAt, inRock } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
-import { PIER_UP, deckAt } from './crossing';
+import { PIER_UP, SHIP_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
@@ -469,7 +469,9 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
-    if (o && this.grown?.piers.has(room)) return PIER_UP;
+    const ship = this.grown?.ship.get(room);
+    if (ship && ship !== 'quay') return SHIP_UP[ship === 'mid' ? 0 : 1];
+    if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
   };
