@@ -139,7 +139,7 @@ export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: 
   // By day: less of light and dark, and a step darker. At night: darker than any room.
   p.set('uGreyGround', by(0.092, 0), by(0.55, 0.56), by(0.17, 0));
   // What stands there has no black in it, it would look burnt; a dark wood is trees, not a hole.
-  return p.set('uGreyThing', by(0.10, 0), by(1.9, 0.56), by(0.20, 0), by(0.36, 0.56));
+  return p.set('uGreyThing', by(0.055, 0), by(1.2, 0.56), by(0.22, 0), by(0.36, 0.56));
 }
 /** `f.grey`, softly: what it is now after `was`. */
 export function greyNow(was: number, f: Pick<Frame, 'grey' | 'dt' | 'still'>): number {
