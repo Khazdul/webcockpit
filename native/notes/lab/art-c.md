@@ -40,7 +40,7 @@ Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLS
 What is switched by size changes the whole picture at one notch of the wheel; what is mixed by size does not. Check: `node native/tools/map3d/steps.mjs <folder>` (3 to 5 minutes) draws ten places from 210 to 3 px a room and
 back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change stands out from those beside it, or when a place is another when one comes back to it. What it found, and what is there instead:
 
-- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 70 px tufts grow at its edge (`uTufts`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 90. A fir is its three cones with boughs that grow out of them. Of a tree's leaves only the share that size calls for is drawn (`grow`; they lie in no order, so any share is spread over the crown): at 70 px it has hardly more than a plain one. Stem and heart are drawn as what is solid (`Things.solid`: culled, the small program, no depth first); only the cards go the dear way (depth first, `discard`, both sides). Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
+- Leaves came at once at 70 px, and the woods turned another colour. Now the plain crown itself is the leafy tree's heart (`onHeart`, `dusk/trees.ts`): from `LEAFY` 70 px tufts grow at its edge (`uCards`), and the heart shrinks and darkens behind them (`uFull`, `uDark`) until `LEAVES` 90. A fir is its three cones with boughs that grow out of them. Of a tree's leaves only the share that size calls for is drawn (`grow`; they lie in no order, so any share is spread over the crown): at 70 px it has hardly more than a plain one. Stem and heart are drawn as what is solid (`Things.solid`: culled, the small program, no depth first); only the cards go the dear way (depth first, `discard`, both sides). Webs and the leaves on climbing trees begin there too (`STEPS.web`). Never two trees drawn at once: that cost 14 ms.
 - The shadows of the houses' small parts went at 75 px: now at `FINE_SHADE` 40, where nobody sees them go.
 - The clouds' shadows went at 13 px: now less and less from 33 down. The tussocks came at 110 dots: now from 90 to 190.
 - A shadow map made from far away stayed when one came near: it is made anew when it is for more than 1.6 times as wide a picture.
@@ -116,10 +116,24 @@ The hour goes on in steps of 0.004 of the day and the light creeps there with th
 second at the least (one in two on battery). Card's share at rest, Bree 60 px, 3456 x 2160: 40 and 43 % before, 37 and
 39 now; at battery's pace (set by hand, on mains) 34 and 35 before, 34 now.
 
-## Left on native/lab-art-c (25 December, 07:45): the leaves by share, 70 to 90 px
+## The leaves, 70 to 90 px (25 December)
 
-Not merged: `steps.mjs` still fails at Lorien between 80 and 82 px (26 against `BITS` 20; all other places pass), and
-the cost at 70 to 90 px is not measured. With 70 to 82 px it was, ms a picture, native/lab against this, on mains
-(Lorien, Mirkwood, pines): 66 px 14.7/14.7, 13.9/13.9, 14.2/14.1; 71 px 18.3/14.8, 24.5/15.9, 20.4/14.6; 80 px
-17.6/15.4, 23.1/18.0, 19.0/16.4; but there Lorien (39) and the wood (21) showed a step. With 60 to 76 px it cost 1.4 to
-4.8 ms more at 62 and 66 px.
+Stem and heart are drawn solid, the cards of leaves by themselves, and only so many as have come. They come one after the other
+(`Things.grow`), each over 0.6 of the stretch (`EACH_CARD`), in an order that gives every share as much of the crown's top as of the rest:
+before, each kind's trees all got the same handful at one step, and that was what showed in Lorien whatever the curve was. `steps.mjs`: no step at
+any of the ten places, with limits of 2/6/20 instead of 4/9/85. (Its first picture was of another moment of the wind; mended.)
+
+Card's ms at 1400 MHz by turns in the same page, native/lab / this, 3456 x 2160, mains:
+
+| px | Lorien | Mirkwood | pines |
+|---|---|---|---|
+| 45 | 17.7 / 17.8 | 16.5 / 16.3 | 16.9 / 16.9 |
+| 55 | 16.3 / 16.3 | 14.9 / 14.8 | 15.4 / 15.3 |
+| 65 | 15.2 / 15.2 | 13.6 / 13.7 | 14.0 / 14.1 |
+| 72 | 18.7 / 15.3 | 24.1 / 16.3 | 20.1 / 14.6 |
+| 76 | 18.2 / 15.3 | 23.8 / 17.8 | 19.4 / 15.1 |
+| 80 | 17.9 / 15.9 | 23.3 / 18.9 | 19.0 / 16.4 |
+| 84 | 17.1 / 15.7 | 22.9 / 19.1 | 18.4 / 16.8 |
+| 90 | 15.5 / 14.6 | 21.5 / 18.2 | 18.1 / 16.9 |
+
+(Lorien at 76 and the pines at 90: the clock was lower, 1 to 3 pictures counted; in cycles they are 25.0 / 21.2 and 23.8 / 22.0 million.)
