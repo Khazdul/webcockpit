@@ -30,6 +30,7 @@ const dir = process.env.KEPT;
 const shelf = dir ? {
   get: (k: string): unknown => (existsSync(`${dir}/${k}`) ? deserialize(readFileSync(`${dir}/${k}`)) : undefined),
   put: (k: string, v: unknown): void => writeFileSync(`${dir}/${k}`, serialize(v)),
+  drop: (): void => {},
 } : null;
 const name = process.argv[2] as Exclude<keyof typeof STYLES, 'flat'>;
 let [was, at, all] = ['shaders asked for', performance.now(), 0];

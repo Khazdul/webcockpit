@@ -17,6 +17,10 @@ pub fn players_folder() -> PathBuf {
     home().join("Library/Application Support/mumecockpit")
 }
 
+pub fn cache_folder() -> PathBuf {
+    home().join("Library/Caches/mumecockpit")
+}
+
 pub fn make_private(dir: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(dir)
 }

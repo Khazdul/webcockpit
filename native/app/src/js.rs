@@ -91,8 +91,9 @@ pub fn write_packed(scope: &mut Scope, v: v8::Local<v8::Value>) -> Option<Vec<u8
     let context = scope.get_current_context();
     (w.write_value(context, v) == Some(true)).then(|| w.release())
 }
-/// Nothing when it does not read.
+/// Nothing when it does not read: what V8 throws then stays here.
 pub fn read_packed<'s>(scope: &mut Scope<'s, '_>, b: &[u8]) -> Option<v8::Local<'s, v8::Value>> {
+    v8::tc_scope!(let scope, scope);
     let d = v8::ValueDeserializer::new(scope, Box::new(Clone_), b);
     let context = scope.get_current_context();
     if d.read_header(context) != Some(true) {
@@ -112,8 +113,14 @@ pub fn ab(v: v8::Local<v8::Value>) -> Vec<u8> {
 }
 pub fn unpack(scope: &mut Scope, a: Args, mut r: Ret) {
     let b = ab(a.get(0));
-    if let Some(v) = read_packed(scope, &b) {
-        r.set(v);
+    match read_packed(scope, &b) {
+        Some(v) => r.set(v),
+        // (The core has always been told of a record that is spoilt.)
+        None => {
+            let why = v8::String::new(scope, "Unable to deserialize cloned data.").expect("a short text");
+            let e = v8::Exception::error(scope, why);
+            scope.throw_exception(e);
+        }
     }
 }
 
