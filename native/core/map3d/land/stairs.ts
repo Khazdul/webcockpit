@@ -10,7 +10,7 @@ import { folkOf, landOf } from '../atlas';
 import { type GL, Floats, Mesh, Program } from '../gl';
 import { groundless } from './rift';
 import { HALF, MADE, type Stair, type Way, stairsOf } from '../stairs';
-import { BUILDING, type World, inRock } from '../world';
+import { BUILDING, type World, inRock, T, terrainOf } from '../world';
 import { CHUNK } from './grow';
 import { STUFF } from './dusk/matter';
 import { type Rank, STEPS, type Seen, type Trio, joined, trio } from './rank';
@@ -195,6 +195,8 @@ function fair(o: World, r: number): boolean {
   return folk === 'elves' || folk === 'galadhrim' || landOf(o.atlas, r).walls === 'white stone';
 }
 
+/** Is the ground there rock: a knoll in it is of rock too? */
+export const rocky = (o: World, r: number): boolean => !inRock(o.inside[r]!) && terrainOf(o, r) === T.MOUNTAINS;
 /** All ways of a kind, block by block (rank.ts). Not those on other layers or on the water: `skip`; `house`: in the rock, but shown as in a house (a hobbit's hole). */
 export function stairLists(o: World, under: Under, skip: (w: Way) => boolean, house: (w: Way) => boolean = () => false): Map<Stair, { data: Float32Array; start: Int32Array }> {
   const cols = Math.ceil(o.w / CHUNK);
@@ -210,7 +212,7 @@ export function stairLists(o: World, under: Under, skip: (w: Way) => boolean, ho
     let l = of.get(c);
     if (!l) of.set(c, (l = new Floats()));
     const inside = o.inside[w.room]!;
-    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0) + (fair(o, w.room) ? 8 : 0), house(w) ? 1 : inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, w.up ? 0 : 1);
+    l.push(x + w.x, y + w.y, ((x * 7919 + y * 104729) & 255) / 256 + 2 * Math.round(w.size * 100), MADE[w.made] + (w.hidden ? 4 : 0) + (fair(o, w.room) ? 8 : 0), house(w) ? 1 : inRock(inside) ? 2 : inside === BUILDING ? 1 : 0, under(w), w.what === 'tree' ? leaf(o, w.room) : w.sky ? 1 : 0, (w.up ? 0 : 1) + (rocky(o, w.room) ? 2 : 0));
   }
   const out = new Map<Stair, { data: Float32Array; start: Int32Array }>();
   for (const [what, of] of lists) {
@@ -229,7 +231,7 @@ layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
 layout(location = 2) in float aPart;
 layout(location = 3) in vec4 aI; // x, y, seed, made (+ 4: hidden, + 8: pale)
-layout(location = 4) in vec4 aJ; // where, the house it shows in, daylight, goes down
+layout(location = 4) in vec4 aJ; // where, the house it shows in, daylight, goes down (+ 2: on rock)
 uniform mat4 uView;
 uniform float uOpen; // the house one is in, or -1
 ${glsl}
@@ -265,7 +267,8 @@ in vec3 vP;
 in vec3 vL;
 in vec3 vN;
 flat in float vPart;
-flat in vec4 vHow; // made (+ 4: hidden, + 8: pale), seed, daylight, goes down
+uniform sampler2D uPaint;
+flat in vec4 vHow; // made (+ 4: hidden, + 8: pale), seed, daylight, goes down (+ 2: on rock)
 flat in vec4 vAt;
 out vec4 o;
 const vec2 HALF = vec2(${HX}, ${HY});
@@ -284,6 +287,20 @@ vec3 made(int m, vec3 q, vec3 g, inout vec3 n) {
   if (m == 1) return of(${STUFF.ASHLAR}, vHow.x > 7.5 ? vec3(0.50, 0.480, 0.420) : vec3(0.285, 0.268, 0.235), q, n);
   if (m == 2) return of(${STUFF.RUBBLE}, vec3(0.215, 0.200, 0.175), q, n);
   return of(${STUFF.EARTH}, vec3(0.235, 0.185, 0.125), q, n);
+}
+// What a knoll and the tufts on a rock are of: the ground they rise from, as it is painted just there.
+vec3 grown_(bool rocky, vec3 g, inout vec3 n) {
+  float up = n.z;
+  vec3 c = textureLod(uPaint, (vP.xy - uGrid.xy) / uGrid.zw, 1.5).rgb, soil = c * c;
+  if (rocky) {
+    // Bare rock at its sides, a little of the ground's own colour in it; on top what lies on the ground: earth, or snow.
+    float grey = dot(soil, vec3(0.3, 0.59, 0.11));
+    vec3 rock = of(${STUFF.PLASTER}, mix(vec3(0.150, 0.144, 0.136), vec3(0.235, 0.215, 0.185), g.x) * mix(vec3(1.0), soil / max(grey, 1e-3), 0.45), vP, n);
+    return mix(rock, soil * (0.8 + 0.4 * g.x), smoothstep(0.45, 0.8, up + (g.z - 0.5) * 0.3));
+  }
+  // (As the ground itself is told apart: ground.ts.)
+  float ratio = (soil.g - soil.r) / (soil.g + soil.r + 1e-3);
+  return ratio > -0.06 ? of(${STUFF.GRASS}, soil * 1.35, vP, n) : of(${STUFF.EARTH}, soil * 1.35, vP, n);
 }
 // What is seen through a lid at q, along d: a flight that goes down towards -x, or a shaft with a ladder or a rope on its north side.
 vec4 within(vec3 q, vec3 d, bool flight, int m) {
@@ -321,7 +338,7 @@ vec4 within(vec3 q, vec3 d, bool flight, int m) {
 
 void main() {
   int part = int(vPart + 0.5), m = int(vHow.x + 0.5) & 3;
-  bool hidden = (int(vHow.x + 0.5) & 4) != 0, down = vHow.w > 0.5;
+  bool hidden = (int(vHow.x + 0.5) & 4) != 0, down = (int(vHow.w + 0.5) & 1) != 0, rocky = vHow.w > 1.5;
   vec3 n = normalize(vN), v = normalize(uEye.xyz - vP);
   vec4 g1 = tiled(vP.xy * 2.3 + vP.z * 1.7 + vHow.y), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0 + vHow.y);
   vec3 g = vec3(mix(g1.b, g2.b, 0.6), g1.b, g2.a);
@@ -330,7 +347,7 @@ void main() {
   float ao = 1.0, glow = 0.0, deep = 0.0;
   if (part == ${Q.WOOD}) a = made(0, vP, g, n) * 0.85;
   else if (part == ${Q.TURF} && vAt.z > 1.5) a = vec3(0.21, 0.195, 0.17) * (0.6 + 0.7 * g.x); // (no grass grows in the rock)
-  else if (part == ${Q.TURF}) a = of(${STUFF.GRASS}, vec3(0.092, 0.125, 0.038), vP, n);
+  else if (part == ${Q.TURF}) a = grown_(rocky, g, n);
   else if (part == ${Q.BARK}) a = of(${STUFF.BARK}, vec3(0.125, 0.092, 0.062), vP, n);
   else if (part == ${Q.LEAF}) {
     // (Leaves as on the crowns in ./index.ts.)

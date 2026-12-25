@@ -1,6 +1,6 @@
 // Where the ground is gone under the sky: the drops one falls to one's death in,
-// and the clefts under bridges. A cleft is as wide as a stride or two, across the bridge's way, and
-// goes on past the room only where no other room is.
+// and the clefts under bridges. A cleft is as wide as a stride or two, across the bridge's way; it winds, narrows and
+// closes, a little way out in the land where no other room is.
 
 import { LOAD_FLAGS } from '../../../../src/map/model';
 import { OUTSIDE, type World } from '../world';
@@ -57,9 +57,11 @@ float rift(vec2 at, float deep) {
     if (s.a != 0) p = p.yx;
     // (Beside another room it closes before the edge between them.)
     ivec2 on = c + (s.a != 0 ? ivec2(p.y < 0.0 ? -1 : 1, 0) : ivec2(0, p.y < 0.0 ? -1 : 1));
-    float end = texelFetch(uCells, clamp(on, ivec2(0), ivec2(uGrid.zw) - 1), 0).b > 0.001 ? 0.47 : 0.98;
-    float wide = 0.27 * (1.0 - smoothstep(end - 0.30, end, abs(p.y)));
-    float g = wide < 0.02 ? 0.0 : smoothstep(0.10, -0.10, abs(p.x) - wide);
+    float end = texelFetch(uCells, clamp(on, ivec2(0), ivec2(uGrid.zw) - 1), 0).b > 0.001 ? 0.48 : 0.86;
+    // (Its sides lean towards each other: where it is narrow it is shallow too.)
+    float turn = textureLod(uNoise, vec2(p.y * 0.42, 0.13) + vec2(c) * 0.37, 3.5).b - 0.5, torn = textureLod(uNoise, at * 0.71, 4.0).a - 0.5;
+    float wide = 0.29 * sqrt(max(0.0, 1.0 - abs(p.y) / end)) * smoothstep(end, end - 0.22, abs(p.y)) + 0.13 * torn - 0.085 * deep;
+    float g = abs(p.y) > end ? 0.0 : smoothstep(0.13, -0.13, abs(p.x - 0.34 * turn * smoothstep(0.1, 0.5, abs(p.y))) - wide);
     if (s.g != 0 && deep < 0.16) g *= smoothstep(0.10, 0.24, abs(p.y));
     most = max(most, g);
   }
