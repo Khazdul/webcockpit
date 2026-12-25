@@ -3,6 +3,7 @@
 
 import { type GL, Program } from './gl';
 import { LIGHT_GLSL } from './light';
+import { ACROSS, DOWN } from './badges';
 
 const COMMON = /* glsl */ `#version 300 es
 precision highp float;
@@ -141,11 +142,18 @@ void main() {
     if (vB.y > 0.5) { vec4 t = texture(uTrails, vec3(vUv, vB.y), -0.35); a = mix(a, t.rgb, t.a); }
     a = lin(a) * 0.93;
   } else a = KIND[int(vB.w + 0.5)];
-  if (vB.z > 1.5) a *= uTintSun; else if (vB.z > 0.5) a *= uTintDark;
+  int made = int(vB.z + 0.5), tint = made & 3, floor_ = (made >> 2) & 3;
+  if (tint == 2) a *= uTintSun; else if (tint == 1) a *= uTintDark;
+  if (floor_ == 2) a = mix(vec3(dot(a, vec3(0.3, 0.5, 0.2))), a, 0.3) * vec3(0.30, 0.05, 0.045); // where one dies
+  // No two pieces are cut from the same place.
+  float cut = hash(floor(vP.xy) + 0.5), hue = hash(floor(vP.yx) + 31.5) - 0.5;
+  a *= (0.95 + 0.10 * cut) * vec3(1.0 + 0.05 * hue, 1.0, 1.0 - 0.06 * hue);
   // The body of the piece below the tile that is set in it.
   float lip = 0.034;
   float body = smoothstep(lip - 0.004, lip + 0.004, vDown);
-  vec3 core = uCore * (0.8 + 0.4 * noise(vec2((vP.x + vP.y) * 40.0, vP.z * 160.0)));
+  // (High land shows its layers.)
+  float bed = vP.z * 11.0 + 0.7 * noise(vP.xy * 1.7);
+  vec3 core = uCore * (0.8 + 0.4 * noise(vec2((vP.x + vP.y) * 40.0, vP.z * 160.0))) * (0.72 + 0.56 * hash(vec2(floor(bed), 3.0))) * (1.0 - 0.35 * smoothstep(0.12, 0.0, fract(bed)) * smoothstep(20.0, 60.0, uHere.z));
   a = mix(a, core, body);
   float bevel = 1.0 - smoothstep(0.75, 0.98, n.z);
   a = mix(a, a * 0.8 + uEdge * 0.16, bevel * (1.0 - body) * smoothstep(18.0, 46.0, uHere.z));
@@ -157,12 +165,22 @@ void main() {
     float ty = ey / max(1e-3, abs(uSunDir.y)), tx = ex / max(1e-3, abs(uSunDir.x));
     float first = smoothstep(-0.05, 0.05, ty - tx);
     float sx = under(ex, abs(uSunDir.x), uSunDir.x > 0.0 ? h.z : h.w), sy = under(ey, abs(uSunDir.y), uSunDir.y > 0.0 ? h.x : h.y);
-    shade = 1.0 - mix(sy, sx, first);
+    // (What stands on a piece does not shade the side below it.)
+    shade = mix(1.0 - mix(sy, sx, first), 1.0, smoothstep(0.016, 0.03, vDown));
     vec4 near = smoothstep(vec4(0.0), vec4(0.05), h) * exp(-d / 0.09);
     open = 1.0 - 0.5 * min(1.0, near.x + near.y + near.z + near.w);
-    open *= mix(1.0, 0.45, smoothstep(0.02, 0.13, vDown));
+    open *= mix(1.0, 0.62, smoothstep(0.02, 0.13, vDown));
   }
   vec3 c = lit(a, n, vP, shade, open);
+  // At night a lantern hangs at every door, and there is light in inns and shops.
+  float dusk = uNow.x * (1.0 - body);
+  if (dusk > 0.01) {
+    vec4 d = vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x), off = vec4(vUv.x, vUv.x, vUv.y, vUv.y) - 0.5;
+    vec4 pool = exp(-(d * d + off * off) / 0.085) * vec4((made >> 4) & 1, (made >> 5) & 1, (made >> 6) & 1, (made >> 7) & 1);
+    float warm = pool.x + pool.y + pool.z + pool.w;
+    if (floor_ == 1) warm += 0.62 * exp(-dot(vUv - 0.5, vUv - 0.5) / 0.22);
+    c += a * vec3(2.1, 1.02, 0.36) * min(warm, 1.2) * dusk;
+  }
   c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel * smoothstep(20.0, 48.0, uHere.z)); // (under half a dot wide it would flicker)
   if (vB.w > 6.5 && vB.w < 10.5 && n.z > 0.9) {
     // Water: a little of the sky in it.
@@ -232,7 +250,12 @@ void main() {
     more = vec3(0.62, 0.22, 1.5) * glow;
     a = mix(a, vec3(0.42, 0.16, 0.9), glow * 0.8);
   }
-  if (k > 3.5) shine = 0.6;
+  if (k > 3.5) {
+    shine = 0.6;
+    // Its head is a lantern when it is dark.
+    more = vec3(3.2, 1.55, 0.5) * uNow.x * smoothstep(0.62, 0.72, high) * smoothstep(0.98, 0.9, high);
+  }
+  if (k > 1.5 && k < 2.5) more = a * vec3(1.9, 0.95, 0.4) * uNow.x * 0.6;
   // Worn bright along the edge.
   float worn = smoothstep(0.35, 0.65, n.z) * (1.0 - smoothstep(0.75, 0.95, n.z));
   a = mix(a, uEdge, worn * 0.5);
@@ -245,8 +268,6 @@ void main() {
 layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec4 aA;
 layout(location = 2) in vec4 aB;
-layout(location = 3) in vec3 aC;
-uniform vec2 uTurn;
 out vec2 vUv;
 out vec3 vP;
 flat out vec4 vB;
@@ -254,10 +275,7 @@ flat out float vInside;
 void main() {
   vUv = aAt; vB = aB; vInside = aA.w;
   vec2 q = aAt - 0.5;
-  // The signs are read, so they turn with the eye; what points somewhere does not.
-  // (Turned, a square needs more room: it gets smaller, so that it keeps inside its own.)
-  if (aB.x < 83.5) q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y) / mix(1.0, abs(uTurn.x) + abs(uTurn.y), 0.85);
-  vP = vec3(aA.xy + aC.xy + q * aC.z, aA.z);
+  vP = vec3(aA.xy + 0.5 + q, aA.z);
   gl_Position = replaced(aA.xy) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 in vec2 vUv;
@@ -275,6 +293,78 @@ void main() {
   float k = t.a + s * (1.0 - t.a);
   if (k < 0.01) discard;
   o = vec4(shown(seen(c, vInside)) * t.a, k) * (1.0 - unseen(vP.xy));
+}`);
+
+  // The rooms' signs: small enamel plates with a brass rim, let into the tile (badges.ts has their pictures); no riding: a cross cut in it.
+  add('inlay', /* glsl */ `
+layout(location = 0) in vec2 aAt;
+layout(location = 1) in vec4 aA;
+layout(location = 2) in vec4 aB;
+layout(location = 3) in vec3 aC;
+layout(location = 4) in vec2 aPic;
+layout(location = 5) in vec3 aDisc;
+layout(location = 6) in vec3 aPaint;
+layout(location = 7) in vec3 aAccent;
+uniform vec2 uTurn;
+uniform vec2 uWide; // CSS px a room, the last kind that matters from afar
+out vec2 vQ;
+out vec3 vP;
+flat out vec2 vPic;
+flat out vec3 vDisc, vPaint, vAccent;
+flat out vec2 vSeen; // inside, how much
+void main() {
+  vQ = aAt * 2.0 - 1.0;
+  vPic = aPic; vDisc = aDisc; vPaint = aPaint; vAccent = aAccent;
+  float px = uWide.x, near = smoothstep(34.0, 50.0, px);
+  bool cross_ = aB.x < -0.5;
+  float a = cross_ ? smoothstep(26.0, 40.0, px) : aC.z > 0.5 ? near : smoothstep(aB.x <= uWide.y ? 9.0 : 15.0, aB.x <= uWide.y ? 13.0 : 21.0, px);
+  // From afar a room has its first alone, in the middle, a little larger.
+  float r = cross_ ? aB.w : mix(clamp(aB.w * 1.25, 0.25, 0.31) * clamp(24.0 / px, 1.0, 1.3), aB.w, near);
+  vec2 q = vQ * r * 1.12 + (cross_ ? vec2(0.0) : aB.yz * near);
+  q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
+  vP = vec3(aA.xy + (cross_ ? aC.xy : mix(vec2(0.5), aC.xy, near)) + q, aA.z);
+  vSeen = vec2(aA.w, a);
+  gl_Position = a < 0.01 || replaced(aA.xy) ? NOWHERE : lying(vP);
+}`, /* glsl */ `
+uniform sampler2D uSheet;
+in vec2 vQ;
+in vec3 vP;
+flat in vec2 vPic;
+flat in vec3 vDisc, vPaint, vAccent;
+flat in vec2 vSeen;
+out vec4 o;
+void main() {
+  vec2 p = vQ * 1.12;
+  float gone = 1.0 - unseen(vP.xy);
+  if (vPic.x < -0.5) {
+    // Two strokes of a chisel: dark, and light on the edge that is turned to the sun.
+    vec2 q = abs(vec2(p.x + p.y, p.x - p.y)) * 0.7071;
+    float w = fwidth(p.x) * 1.2, d = max(min(q.x, q.y) - 0.17, max(q.x, q.y) - 0.92);
+    vec2 s = p + 0.12;
+    vec2 e = abs(vec2(s.x + s.y, s.x - s.y)) * 0.7071;
+    float cut = smoothstep(w, -w, d), lit_ = smoothstep(w, -w, max(min(e.x, e.y) - 0.17, max(e.x, e.y) - 0.92)) * (1.0 - cut);
+    float a = max(cut * 0.78, lit_ * 0.3) * vSeen.y * gone;
+    o = vec4(shown(seen(vec3(0.02, 0.016, 0.014) * cut + uSunCol * 0.32 * lit_, vSeen.x)) * a, a);
+    return;
+  }
+  float d = length(p), w = fwidth(d);
+  if (d > 1.12) discard;
+  vec2 q = vec2(p.x, -p.y) * 0.62;
+  vec4 t = texture(uSheet, (vPic + clamp(q + 0.5, 0.02, 0.98)) / vec2(${ACROSS}.0, ${DOWN}.0), -0.5) * step(max(abs(q.x), abs(q.y)), 0.48);
+  vec3 enamel = pow(vDisc, vec3(2.2)) * 1.15, brass = uEdge * 1.15;
+  float rim = smoothstep(0.83 - w, 0.83, d);
+  vec3 a = mix(enamel, brass, rim);
+  float paint = max(t.r, t.g) * (1.0 - rim);
+  a = mix(a, pow(mix(vPaint, vAccent, t.g / max(t.r + t.g, 0.01)), vec3(2.2)), paint);
+  // The rim is round, the enamel a little domed; the turn of the plate is the eye's.
+  vec2 out_ = normalize(vP.xy - uEye.xy + 1e-4);
+  vec3 n = normalize(vec3(p.x * -out_.y + p.y * out_.x, p.x * out_.x + p.y * out_.y, 0.0) * vec3(1.0, 1.0, 0.0) * (rim > 0.5 ? (d - 0.915) * 7.0 : 0.16) + vec3(0.0, 0.0, 1.0));
+  // (They are read: a part of their light is their own, at night too.)
+  vec3 c = lit(a, n, vP, 1.0, 1.0) * 0.72 + a * (0.34 + 0.12 * paint) + uSunCol * gloss(n, vP, 60.0) * mix(0.10, 0.35, rim);
+  float body = 1.0 - smoothstep(1.0 - w, 1.0, d);
+  float under = 0.55 * smoothstep(1.12, 0.98, d);
+  float all = max(body, under * (1.0 - body)) * vSeen.y * gone;
+  o = vec4(shown(seen(c, vSeen.x)) * body * vSeen.y * gone, body * vSeen.y * gone + under * (1.0 - body) * vSeen.y * gone);
 }`);
 
   add('bead', /* glsl */ `${SIDE_GLSL}

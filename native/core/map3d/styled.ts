@@ -182,7 +182,7 @@ export class StyledRenderer implements Renderer {
     const { h } = this;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null });
+    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);

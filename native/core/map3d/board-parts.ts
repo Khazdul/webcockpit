@@ -12,11 +12,12 @@
 // shows is asked of the flat map's own `visitRoom`, so that the two tell the
 // same. Pure; numbers for instanced meshes, in chunks for what is in sight.
 
-import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, INFOMARK_SCALE, INFOMARK_TYPE, type MapData, OPPOSITE } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, EXIT_FLAG, INFOMARK_SCALE, INFOMARK_TYPE, type MapData, OPPOSITE, RIDABLE } from '../../../src/map/model';
 import { infomarkColor } from '../../../src/map/render/infomarks';
 import { NAMED_COLORS, NC, WATER } from '../../../src/map/render/palette';
 import { CATEGORIES, type Category, visitRoom } from '../../../src/map/render/rooms';
 import { L128 } from '../../../src/map/render/textures';
+import { type Flag, FLAGS, badgesOf } from './badges';
 import { Floats } from './gl';
 import { type World, OUTSIDE, SIDE, T, isWet, roomOn } from './world';
 
@@ -35,12 +36,14 @@ export const MADE = { WALL: 0, BORDER: 1, DOOR: 2, HIDDEN: 3, POST: 4 } as const
 
 /** The parts and how many numbers one of each has. */
 export const PARTS = {
-  /** x, y, top, inside (+ 2 x the sides N S E W, as bits, with no room beyond) | over N S E W (how much higher what stands there is; -1: open to the room beside) | tile, trail, tint, terrain */
+  /** x, y, top, inside (+ 2 x the sides N S E W, as bits, with no room beyond) | over N S E W (how much higher what stands there is; -1: open to the room beside) | tile, trail, tint + 4 x FLOOR + 16 x the sides with doors (N S E W, as bits), terrain */
   piece: 12,
   /** x, y, side, made of | from, to, thickness, alone | foot, top, inside (+ 2: no room beyond), seed */
   beam: 12,
-  /** x, y, height, inside | tile, r, g, b | its middle in the room, its size (1: the whole tile) */
-  sign: 11,
+  /** x, y, height, inside | tile, r, g, b (what flows; the rooms' signs are inlays) */
+  sign: 8,
+  /** x, y, height, inside | kind (FLAGS; -1: no riding), how far from its middle (as the eye sees it), its half size | that middle | which of the room's it is */
+  inlay: 11,
   /** x, y, height, inside | side, rungs, r, g | b (a row of beads or rungs along a side) */
   bead: 9,
   /** x, y, height, inside | climb, r, g, b (a shaft down) */
@@ -89,6 +92,14 @@ const DX = [0, 0, 1, -1] as const;
 const DY = [1, -1, 0, 0] as const;
 const roofed = (o: World, r: number): boolean => o.inside[r] !== OUTSIDE || o.map.terrain[r] === T.CITY;
 
+/** What is said by a room's floor itself: warm light at night where there is an inn or a shop, and where one dies. */
+export const FLOOR = { PLAIN: 0, WARM: 1, DEATH: 2 } as const;
+const WARM: readonly Flag[] = ['rent', 'shop', 'weapon_shop', 'armour_shop', 'food_shop', 'pet_shop'];
+export function floorOf(map: MapData, r: number): number {
+  const has = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).map((k) => FLAGS[k]!);
+  return has.includes('deathtrap') ? FLOOR.DEATH : has.some((f) => WARM.includes(f)) ? FLOOR.WARM : FLOOR.PLAIN;
+}
+
 /** Where in the room its signs lie, and how large they are: by what goes up and down there. */
 export const signAt = (up: boolean, down: boolean): [number, number, number] => (up && down ? [0.27, 0.71, 0.46] : up ? [0.38, 0.36, 0.62] : down ? [0.61, 0.62, 0.62] : [0.5, 0.52, 0.88]);
 
@@ -125,11 +136,13 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
 
       const over = [0, 0, 0, 0];
       let alone4 = 0;
+      let doors = 0;
       for (let d = 0; d < 4; d++) {
         const s = o.side[r * 4 + d]! & 7;
         const q = roomOn(o, x + DX[d]!, y + DY[d]!, z);
         if (q < 0) alone4 |= 1 << d;
         const back = q < 0 ? SIDE.OPEN : o.side[q * 4 + (d ^ 1)]! & 7;
+        if (s === SIDE.DOOR || (q >= 0 && back === SIDE.DOOR)) doors |= 1 << d;
         const shut = (k: number): boolean => k === SIDE.WALL || k === SIDE.DOOR || k === SIDE.HIDDEN;
         const high = q < 0 ? top : Math.max(top, tops[q]!);
         const tall = roofed(o, r) || (q >= 0 && roofed(o, q)) || s === SIDE.DOOR || s === SIDE.HIDDEN || (q >= 0 && back !== SIDE.WALL && shut(back));
@@ -161,17 +174,21 @@ export function* buildLevel(o: World, z: number, tops: Float32Array): Generator<
       each('terrain', (tex) => (tile = tex));
       each('trails', (tex) => (trail = tex));
       const tint = list.tintDark.length ? 1 : list.tintNoSundeath.length ? 2 : 0;
-      f.piece.push(x, y, top, cover + 2 * alone4, over[0]!, over[1]!, over[2]!, over[3]!, tile, trail, tint, map.terrain[r]!);
+      f.piece.push(x, y, top, cover + 2 * alone4, over[0]!, over[1]!, over[2]!, over[3]!, tile, trail, tint + 4 * floorOf(map, r) + 16 * doors, map.terrain[r]!);
 
       const lie = top + 0.004;
       // A sign keeps inside its room, clear of the walls, and out of the way of stairs (up in the north-east) and shafts (down in the south-west).
       const ways = [false, false];
       each('upDown', (tex) => (ways[tex === L128.exitUp || tex === L128.exitClimbUp ? 0 : 1] = true));
       const at = signAt(ways[0]!, ways[1]!);
-      for (const c of ['streamIns', 'streamOuts'] as const) each(c, (tex) => f.sign.push(x, y, lie, cover, tex, WATER[0], WATER[1], WATER[2], 0.5, 0.5, 1));
-      // The commonest of all goes under the rest.
-      each('overlays', (tex) => tex === L128.noRide && f.sign.push(x, y, lie, cover, tex, 1, 1, 1, ...at));
-      each('overlays', (tex) => tex !== L128.noRide && f.sign.push(x, y, lie, cover, tex, 1, 1, 1, ...at));
+      for (const c of ['streamIns', 'streamOuts'] as const) each(c, (tex) => f.sign.push(x, y, lie, cover, tex, WATER[0], WATER[1], WATER[2]));
+      if (map.ridable[r] === RIDABLE.NOT_RIDABLE) f.inlay.push(x, y, lie, cover, -1, 0, 0, 0.08, 0.83, 0.2, 0);
+      const kinds = badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).slice(0, 3);
+      const half = kinds.length === 1 ? Math.min(0.3, at[2] * 0.46) : Math.min(kinds.length === 2 ? 0.215 : 0.19, at[2] * 0.3);
+      kinds.forEach((kind, k) => {
+        const [u, v] = kinds.length === 1 ? [0, 0] : kinds.length === 2 ? [(k - 0.5) * 2.1, 0] : [[-1.05, 0.9], [1.05, 0.9], [0, -0.92]][k]!;
+        f.inlay.push(x, y, lie + 0.001, cover, kind, u! * half, v! * half, half, at[0], at[1], k);
+      });
       each('dotted', (dir, color) => {
         const c = NAMED_COLORS[color]!;
         f.bead.push(x, y, lie + 0.002, cover, dir, color === NC.WALL_CLIMB ? 1 : 0, c[0], c[1], c[2]);

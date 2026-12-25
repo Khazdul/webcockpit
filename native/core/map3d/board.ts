@@ -15,6 +15,8 @@ import { boardPrograms, clothProgram } from './board-shaders';
 import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf } from './style';
+import { MATTERS } from './badges';
+import { LOOKS, sheetOf } from './symbols';
 import { type World, roomOn } from './world';
 
 /** EXT_texture_filter_anisotropic, which both the browser and the app have. */
@@ -120,6 +122,18 @@ const CORD_STEPS = 18;
 /** Where along a cord its pieces meet: closer at its ends, where it bends. */
 const bend = (t: number): number => t - (0.75 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
 
+/** The inlays with what each kind looks like. */
+function painted(data: Float32Array): Float32Array {
+  const n = data.length / PARTS.inlay;
+  const out = new Float32Array(n * (PARTS.inlay + 11));
+  for (let i = 0; i < n; i++) {
+    const one = data.subarray(i * PARTS.inlay, (i + 1) * PARTS.inlay);
+    out.set(one, i * (PARTS.inlay + 11));
+    out.set(one[4]! < 0 ? [-1, -1] : LOOKS[one[4]!]!, i * (PARTS.inlay + 11) + PARTS.inlay);
+  }
+  return out;
+}
+
 interface Stock {
   level: Level;
   /** Made when they are first drawn; `coarse`: the pieces seen from afar. */
@@ -147,8 +161,10 @@ class Board implements Style {
   private cords: { z: number; all: Cords } | null = null;
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
-  /** The tiles have the rooms' signs on them. */
-  readonly look = { signs: true, stairs: true, plane: true };
+  /** The rooms' signs are let into the pieces; its stairs and shafts are too small to be made out from afar. */
+  readonly look = { signs: true, stairs: 34, plane: true };
+  private sheet: WebGLTexture | null = null;
+  private gone = false;
   top = 1.2;
 
   constructor(h: StyleHost) {
@@ -189,6 +205,10 @@ class Board implements Style {
     }
     this.footMesh = new Mesh(gl, [[0, 3], [1, 3]], new Float32Array(foot), null, [[2, 4], [3, 4]]);
     this.progs = boardPrograms(gl);
+    void sheetOf(gl, () => this.gone).then((t) => {
+      this.sheet = t;
+      if (t) h.changed();
+    });
   }
 
   // ------------------------------------------------------------ the heights
@@ -381,8 +401,12 @@ class Board implements Style {
       use('shaft', seen);
       this.part(here, 'shaft', inView);
       if (tiles) {
-        use('sign', seen).set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uAsIs', tiles.streamsAsIs ? 1 : 0);
+        use('sign', seen).set('uAsIs', tiles.streamsAsIs ? 1 : 0);
         this.part(here, 'sign', inView);
+      }
+      if (this.sheet) {
+        use('inlay', seen).set('uTurn', Math.cos(cam.yaw), Math.sin(cam.yaw)).set('uWide', px / cam.dpr, MATTERS).tex('uSheet', 3, this.sheet);
+        this.part(here, 'inlay', inView);
       }
       use('bead', seen);
       this.part(here, 'bead', inView);
@@ -478,8 +502,8 @@ class Board implements Style {
       case 'piece': return pieceMesh(gl, 4);
       case 'coarse': return pieceMesh(gl, 1);
       case 'beam': return beamMesh(gl);
-      case 'sign': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4], [3, 3]]);
-      case 'shaft': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4]]);
+      case 'inlay': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4], [3, 3], [4, 2], [5, 3], [6, 3], [7, 3]]);
+      case 'sign': case 'shaft': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4]]);
       case 'bead': return new Mesh(gl, [[0, 2]], QUAD, null, [[1, 4], [2, 4], [3, 1]]);
       case 'stair': return box([0, 1, 2, 3].map((i) => [0, i * 0.25, 0, 1, 1, (i + 1) * 0.25]));
       case 'hatch': return box([[0, 0, 0, 1, 1, 1]]);
@@ -490,7 +514,7 @@ class Board implements Style {
     const { data, starts } = level.parts[name];
     if (!data.length) return;
     const shape = coarse ? 'coarse' : name;
-    const m = (meshes[shape] ??= this.shape(shape).give(data));
+    const m = (meshes[shape] ??= this.shape(shape).give(name === 'inlay' ? painted(data) : data));
     let first = 0;
     let n = 0;
     level.chunks.forEach(({ box }, i) => {
@@ -506,6 +530,8 @@ class Board implements Style {
   }
 
   dispose(): void {
+    this.gone = true;
+    if (this.sheet) this.gl.deleteTexture(this.sheet);
     this.drop();
     this.weaving?.return();
     for (const p of this.progs.values()) p.dispose();

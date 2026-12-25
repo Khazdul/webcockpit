@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { whole } from '../core/map3d/slow';
-import { type Level, CORD, END, MADE, PARTS, PART_NAMES, buildLevel, cellsOf, cordsOf, linesOf, signAt, topsOf } from '../core/map3d/board-parts';
+import { type Level, CORD, END, MADE, FLOOR, PARTS, PART_NAMES, buildLevel, cellsOf, cordsOf, floorOf, linesOf, signAt, topsOf } from '../core/map3d/board-parts';
 import { namesOf } from '../core/map3d/labels';
 import { type World, SIDE, T, worldOf } from '../core/map3d/world';
 
@@ -88,6 +88,25 @@ describe('the board', () => {
       if (up) expect(over(box, [0.68, 0.68, 0.89, 0.92])).toBe(false);
       if (down) expect(over(box, [0.1, 0.09, 0.3, 0.31])).toBe(false);
     }
+  });
+  it('has an inlay for all that a room is marked with, up to three, each inside the room', () => {
+    const { data } = ground.parts.inlay;
+    const [n, rooms] = [PARTS.inlay, new Map<string, number>()];
+    for (let i = 0; i < data.length; i += n) {
+      const [x, y, , , kind, u, v, half, cx, cy] = data.subarray(i, i + n);
+      expect(Math.hypot(u!, v!) + half!).toBeLessThan(0.5);
+      for (const [c, d] of [[cx!, u!], [cy!, v!]] as const) {
+        expect(c + d - half!).toBeGreaterThan(-0.02);
+        expect(c + d + half!).toBeLessThan(1.02);
+      }
+      if (kind! >= 0) rooms.set(`${x},${y}`, (rooms.get(`${x},${y}`) ?? 0) + 1);
+    }
+    const marked = [...map.z.keys()].filter((r) => map.z[r] === 0 && (map.mobFlags[r] || map.loadFlags[r]));
+    expect(rooms.size).toBe(marked.length);
+    expect(Math.max(...rooms.values())).toBe(3);
+    const floors = marked.map((r) => floorOf(map, r));
+    expect(floors.filter((f) => f === FLOOR.WARM).length).toBeGreaterThan(20);
+    expect(floors.filter((f) => f === FLOOR.DEATH).length).toBeGreaterThan(20);
   });
   it('ties the rooms that lie apart, and no two that touch', () => {
     const c = cordsOf(o, 0, (r) => tops[r]!);
