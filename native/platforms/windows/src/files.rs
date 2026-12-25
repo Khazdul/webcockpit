@@ -14,6 +14,10 @@ pub fn players_folder() -> PathBuf {
     crate::ending::arrived();
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Roaming")).join("mumecockpit")
 }
+/// (Local: what is in Roaming follows the player from one machine to the next.)
+pub fn cache_folder() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Local")).join("mumecockpit").join("cache")
+}
 /// (What is made under the player's own folder is theirs alone here already.
 /// With `--dir` somewhere else it has that place's rights.)
 pub fn make_private(dir: &Path) -> io::Result<()> {

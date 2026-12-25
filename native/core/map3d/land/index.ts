@@ -610,7 +610,7 @@ class Land implements Style {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
     const ship = this.grown?.ship.get(room);
-    if (ship && ship !== 'quay') return SHIP_UP[ship === 'mid' ? 0 : 1];
+    if (ship && ship !== 'quay') return SHIP_UP[ship === 'deck' ? 1 : 0];
     if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
@@ -671,7 +671,7 @@ class Land implements Style {
     yield* this.dusk.finish(o, land.spots);
     part('weather, life');
     yield* this.weather.setWorld(o);
-    yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
+    yield* this.life.setWorld(o, grown, this.dusk);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     part('cells');
@@ -791,9 +791,9 @@ class Land implements Style {
     }
     this.backs(false);
     if (near) gl.depthFunc(gl.EQUAL), gl.depthMask(false);
-    this.dusk.draw(what, common);
+    this.dusk.draw(what, (p) => common(p).tex('uPaint', 4, b.paint));
     if (near) gl.depthFunc(gl.LEQUAL), gl.depthMask(true);
-    this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within);
+    this.dusk.sight.set(this.dusk.dress(common(this.stairs.prog), light)).set('uOpen', within).tex('uPaint', 4, b.paint);
     this.stairs.draw(view);
     // (Unit 7 is the fog's.)
     const patches = blocks.patches(seen, cam);
@@ -814,7 +814,7 @@ class Land implements Style {
     // What is small and moves is drawn on the land, not with it (`air`): when the land rests that costs a tenth.
     // (Not where the land has stepped back: what one sees through it lies over that.)
     const dim = (c: readonly [number, number, number]): [number, number, number] => [c[0] * less, c[1] * less, c[2] * less];
-    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known);
+    let lives = this.life.place(less < 1 ? { ...f, light: { ...f.light, sun: dim(f.light.sun), sky: dim(f.light.sky), ground: dim(f.light.ground) } } : f, box, seen, b.ground, this.noise!, open, this.wind, this.dusk.sight, known, b.far, this.grey);
     if (less < 1) lives = Math.min(lives, Math.max(66, this.life.draw(f, null)));
 
     // (Under what is laid on the ground: a way through the mist is still seen.)

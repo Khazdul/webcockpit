@@ -72,7 +72,8 @@ interface Side {
 
 /** Ms worked at a time on the next look, and the pause after it, in which the thread draws and hears (the text has a thread of its own). */
 const WORK_MS = 8;
-const PAUSE_MS = 0;
+/** While it waits for something made elsewhere (a shader), it asks so often. */
+const WAIT_MS = 3;
 /** A part of the making began when so much work was done, ms, and at this time since the choice; '': the end. */
 export interface Part { name: string; work: number; at: number }
 /** How long the one goes over into the other, ms. */
@@ -181,23 +182,35 @@ export class StyledRenderer implements Renderer {
     for (const f of this.work?.free ?? []) f();
     this.work = null;
   }
-  private push(): void {
+  private push(pause = 0): void {
     this.pushing = setTimeout(() => {
       const { work } = this;
       if (!work) return;
       const a = (this.begun = performance.now());
       try {
-        if (!some(work.steps, WORK_MS)) this.push();
+        if (!some(work.steps, WORK_MS)) this.push(performance.now() - a < 1 ? WAIT_MS : 0); // (Stopped so soon: it waits for something.)
         else this.h.onChange();
       } catch (e) {
+        if (this.anew(e)) return;
         this.fail(e);
       }
       const ms = performance.now() - a;
       this.held.longest = Math.max(this.held.longest, ms);
       this.held.all += ms;
       this.begun = 0;
-    }, PAUSE_MS);
+    }, pause);
   }
+  /** What was kept of the map may be why a look fails: once it is made without. */
+  private anew(e: unknown): boolean {
+    const shelf = this.dropped ? null : this.h.shelf?.();
+    if (!shelf) return false;
+    this.dropped = true;
+    console.log(`map: ${this.name} is made anew, without what was kept: ${e instanceof Error ? e.message : String(e)}`);
+    shelf.drop();
+    this.begin();
+    return true;
+  }
+  private dropped = false;
   /** A look, in pieces of a ms or so; what has been made of it goes by `free`. */
   private *make(name: Exclude<MapStyle, 'flat'>, map: MapData, free: (() => void)[], done: (s: Side) => void): Slow {
     const { h } = this;

@@ -164,10 +164,23 @@ export const deckAt = (b: Bridge, s: number): number => b.at + b.slope * s + ris
 
 /** A pier or a dock out over the water: of boards, of stone, or what the river has left of one. */
 export type Pier = 'pier' | 'mole' | 'stumps';
-/** The White Ship at its quay: of each of its rooms, what it is there. */
-export function shipOf(o: World): Map<number, 'mid' | 'deck' | 'quay'> {
+/** `fore` and `aft`: of a ship of two rooms, its bow to the north. */
+export type ShipPart = 'mid' | 'deck' | 'quay' | 'fore' | 'aft';
+/** The White Ship at its quay, and others: of each of its rooms, what it is there. */
+export function shipOf(o: World): Map<number, ShipPart> {
+  const is = whiteShip(o);
+  // Any other of two rooms: before the mast, and the deck behind.
   const { map } = o;
-  const is = new Map<number, 'mid' | 'deck' | 'quay'>();
+  for (let r = 0; r < map.roomCount; r++) {
+    if (map.z[r] !== 0 || o.inside[r] !== BUILDING || is.has(r) || !/^on the \w+ ship$/i.test(map.names[r]!)) continue;
+    const to = next(o, r, 1);
+    if (to >= 0 && /deck\b/i.test(map.names[to]!)) is.set(r, 'fore').set(to, 'aft');
+  }
+  return is;
+}
+function whiteShip(o: World): Map<number, ShipPart> {
+  const { map } = o;
+  const is = new Map<number, ShipPart>();
   const mid = map.names.findIndex((n, r) => map.z[r] === 0 && /^(up)?on the white ship$/i.test(n));
   if (mid < 0) return is;
   is.set(mid, 'mid');
@@ -207,7 +220,10 @@ export function fordAt(o: World, r: number): number {
 
 /** A ferry that lies in the river is a room of its own in the map. */
 export const ferryAt = (o: World, r: number): boolean =>
-  o.map.z[r] === 0 && o.inside[r] === BUILDING && /\bferry\b/i.test(o.map.names[r]!) && !/dock|quay|landing|house|inn\b/i.test(o.map.names[r]!) && [0, 1, 2, 3].some((d) => wetRoom(o, next(o, r, d)));
+  o.map.z[r] === 0 && o.inside[r] === BUILDING && /\bferry\b/i.test(o.map.names[r]!) && !/dock|quay|landing|house|inn\b/i.test(o.map.names[r]!) && ([0, 1, 2, 3].some((d) => wetRoom(o, next(o, r, d))) || /\b(vessel|boat)\b/i.test(o.map.descs[r]!));
+/** What it is: a raft that is pushed, one that goes along a rope, a boat with a sail. */
+export const ferryOf = (o: World, r: number): 'ferry' | 'ropeferry' | 'skiff' =>
+  /\bsailing boat\b/i.test(o.map.descs[r]!) ? 'skiff' : /\brope that\b/i.test(o.map.descs[r]!.replace(/\s+/g, ' ')) ? 'ropeferry' : 'ferry';
 
 const BOATS = (1 << (LOAD_FLAGS as readonly string[]).indexOf('boat')) | (1 << (LOAD_FLAGS as readonly string[]).indexOf('ferry'));
 const HARBOUR = /\b(docks?|quays?|pier|jetty|wharf|hythe|boat ?house)\b/i;

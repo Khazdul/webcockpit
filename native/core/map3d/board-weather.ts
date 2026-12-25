@@ -11,7 +11,7 @@ import { Weather } from './land/weather/state';
 
 /** Rings in the pools are drawn so often, ms, and only from near by (CSS px a room): further out they are not seen. */
 const RINGS = 66;
-const NEAR = 22;
+const NEAR = 32;
 
 export class BoardWeather {
   private readonly now = new Weather();
@@ -55,6 +55,7 @@ float drift(vec2 p) {
 }
 // How the water stands about p: how much of a pool it is.
 float pool(vec2 p) {
+  if (plain() < 0.08) return 0.0; // (Nothing would be seen of it from there.)
   // (Its two coarsest noises say already where there can be none.)
   p = p * 0.7 + 3.7;
   const mat2 T = mat2(0.80, 0.60, -0.60, 0.80);
@@ -84,12 +85,13 @@ vec2 rings(vec2 p) {
 // The film of water on what lies flat: it shows the sky, and a low light in it.
 vec3 wetted(vec3 c, vec3 p, float much, float shade) {
   if (uSky.x * much < 0.01) return c;
-  vec2 l = rings(p.xy) * 0.20 + (vec2(noise(p.xy * 3.0), noise(p.xy * 3.0 + 9.0)) - 0.5) * 0.05;
+  vec2 l = rings(p.xy) * 0.20;
+  if (uHere.z > 26.0) l += (vec2(noise(p.xy * 3.0), noise(p.xy * 3.0 + 9.0)) - 0.5) * 0.05 * smoothstep(26.0, 40.0, uHere.z);
   vec3 m = normalize(vec3(l, 1.0)), v = normalize(uEye.xyz - p);
   float f = 0.24 + 0.76 * pow(1.0 - max(0.0, dot(m, v)), 3.0);
   vec3 r = reflect(-v, m);
   float at = max(0.0, dot(r, uSunDir));
-  vec3 sky = uSkyCol * (1.1 + 0.9 * mix(0.5, noise(p.xy * 0.35 + r.xy * 2.2), plain())) + uSunCol * shade * (1.6 * pow(at, 60.0) + 0.10 * pow(at, 5.0));
+  vec3 sky = uSkyCol * (1.1 + 0.9 * (plain() < 0.08 ? 0.5 : mix(0.5, noise(p.xy * 0.35 + r.xy * 2.2), plain()))) + uSunCol * shade * (1.6 * pow(at, 60.0) + 0.10 * pow(at, 5.0));
   vec3 q = uLantern.xyz + vec3(0.0, 0.0, 0.7) - p;
   sky += vec3(2.4, 1.3, 0.55) * uLantern.w * pow(max(0.0, dot(r, normalize(q))), 24.0) * smoothstep(5.0, 0.5, length(q));
   // (A ring has a light side and a dark one.)
@@ -100,7 +102,7 @@ const vec3 SNOW = vec3(0.72, 0.76, 0.82);
 // Mist that lies low on the table, thinner about the player.
 vec3 misted(vec3 c, vec3 p, float much) {
   if (uSky.z * much < 0.01) return c;
-  float n = mix(0.5, smoothstep(0.25, 0.75, drift(p.xy * 0.33 + 5.0)), plain());
+  float n = plain() < 0.08 ? 0.5 : mix(0.5, smoothstep(0.25, 0.75, drift(p.xy * 0.33 + 5.0)), plain());
   float about = uLantern.z < -9.0 ? 1.0 : smoothstep(1.0, 9.0, length(p.xy - uLantern.xy) + 2.5 * (n - 0.5));
   float k = uSky.z * much * (0.3 + 0.7 * about) * exp(-max(0.0, p.z) * 3.2) * (0.38 + 0.42 * n);
   return mix(c, shown(uSkyCol * 0.42 + uGroundCol * 0.2 + uSunCol * 0.06), clamp(k, 0.0, 0.8));

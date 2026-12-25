@@ -33,6 +33,10 @@ pub fn home() -> PathBuf {
 pub fn players_folder() -> PathBuf {
     here::players_folder()
 }
+/// Where copies lie that can be made again: the system may clear it. Not made here.
+pub fn cache_folder() -> PathBuf {
+    here::cache_folder()
+}
 /// Makes a folder and those above it, the new ones for the player's eyes only.
 pub fn make_private(dir: &Path) -> io::Result<()> {
     here::make_private(dir)

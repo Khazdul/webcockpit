@@ -75,7 +75,11 @@ Each fault in the reviewer's list was looked up in the code first. What there is
 - The drawings shrink or grow towards a change of scale (`grown`), so that a wood has nearly the same trees on both sides of 7 px.
 - **Great names** (`Look.fit`): 0.6 of their size in a pane of 550 px, whole from 1100; they slide in from the pane's edge, and wait when their own place is outside.
 - **Cost** (`look.mjs`, by turns, alone, mains, 1000 x 700 at 1.6): a frame 5.3 to 7.2 ms, before the night 3.9 to 7.5. Getting ready 1131 against 1004 (quiet pair).
-- **Left**: walls beside a soft shore stand as steps in the water; names' rims glow in snow; roads end square.
+- **Full screen** (3432 x 2112, by turns, alone, mains, the camera moving; the night's last code twice, the code before the night once): wood 10.0 and 10.1 ms (before 8.6), Bree 9.9 (8.4), snow 11.2 and 11.1
+  (9.5), Moria in the fog 11.2 and 10.9 (8.4), Moria all known 9.9 and 9.8 (8.6). The slowest single frame 15.7. Getting ready 1221 and 1191 against 989. The moment
+  when one scale's drawings give way to the next's (0.3 s, both drawn) is not measured.
+- **Under the fog** a cave's rooms are lit by their own ink only, or their shape is given away.
+- **Left**: walls beside a soft shore stand as steps in the water; towns from afar have three drawings; the marks of a search are the green of all styles; loose lines between near lands.
 - **The map's layers** are washes of ink (`Look.paper`, `uInk` in `map-render/field.ts`): earthier, gathered at their edge. The other styles as before.
 - **Small life**: the ink of a room just entered shines 1.8 s; the seal leaves a faint ring in the room before. Neither with Weather off.
 

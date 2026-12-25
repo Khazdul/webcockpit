@@ -47,6 +47,9 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 - `pool` and `drift` (board-weather.ts) are four noises a dot: never reckon them where the weather does not ask for them; it cost 2 ms on a dry day.
 - The weather (2026-12-25, look.mjs at 3456 x 2160, 44 px a room, the camera moving, two rounds): dry 9.6 to 10.3 ms a picture, rain 14.2, snow 11.5,
   fog 12.5; at rest only rain asks for pictures, 13 a second. Pools and rings are worked out only where they are, which did not show in the rain's time while moving.
+- The same at 1716 x 1056 (two rounds, on mains, medians in ms), Bree at 60 / 30 / 6.8 px a room and Moria at 30: dry 8.3 / 11.0 / 11.6 and 10.9,
+  snow 10.2 / 14.1 / 14.9 and 14.1, rain 11.8 / 16.6 / 16.2 and 17.0. At rest snow asks for no pictures, rain for 13 to 14 a second. After that the rain was made
+  cheaper from far out (no pools, rings or noise where they are not seen: the pictures are the same); not measured since.
 - Getting ready: 0.2 to 1.0 s by the machine's load, mostly 5 ms at a time; the flat map shows meanwhile. The table's shader is compiled in one step that
   cannot be split: 90 to 170 ms in the browser. In the app the longest hold of the map's thread in the first five seconds was 125 ms, whatever caused it.
 
@@ -62,4 +65,4 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 tiles darker, a film that shows the sky and the lantern, pools (`pool`) with rings where drops fall. Snow: in the joints, along the tiles' edges, on
 the walls, as drifts by the pieces' feet. Fog: mist low on the table (`misted`, less with height), thinner about the player; `boardLight` lifts the
 light from above in fog by day, or the shared light would make the board darker. Rooms with a roof, signs and the middle of a tile are left alone.
-Pictures asked for: 15 a second while rain falls and a room is over 22 px, else none.
+Pictures asked for: 15 a second while rain falls and a room is over 32 px, else none.

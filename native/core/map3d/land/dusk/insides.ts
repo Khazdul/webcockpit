@@ -160,9 +160,9 @@ const OTHERS: Partial<Record<number, Partial<Record<Inner, Inner | null>>>> = {
 };
 /** (An elves' room has one or two lamps, not one in every corner: the second time it is flowers.) */
 export function instead(what: Inner, folk: number, had: ReadonlySet<Inner> = new Set()): Inner | null {
-  const it = OTHERS[folk]?.[what];
+  const it = OTHERS[folk === FOLK.FALLEN ? FOLK.RUIN : folk]?.[what];
   const now = it === undefined ? what : it;
   // (What one people has for several things it has once; but each Orc has something to lie on.)
-  if (now && now !== 'pallet' && it !== undefined && had.has(now) && now !== what) return folk === FOLK.ELF ? 'plant' : folk === FOLK.RUIN || folk === FOLK.ORC ? null : what;
+  if (now && now !== 'pallet' && it !== undefined && had.has(now) && now !== what) return folk === FOLK.ELF ? 'plant' : folk === FOLK.RUIN || folk === FOLK.FALLEN || folk === FOLK.ORC ? null : what;
   return now;
 }

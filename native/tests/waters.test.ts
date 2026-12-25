@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
 import { ROCKS, coverOf } from '../core/map3d/land/bake';
-import { fallsOf, flowOf } from '../core/map3d/land/flow';
+import { fallsOf, flowOf, footOf } from '../core/map3d/land/flow';
 import { whole } from '../core/map3d/slow';
 import { inRock, isWet, worldOf } from '../core/map3d/world';
 
@@ -34,6 +34,16 @@ describe('how water goes', async () => {
     expect(all.length).toBeGreaterThan(20);
     expect(new Set(all.map((f) => `${f.x},${f.y}`)).size).toBe(all.length);
     expect(all.some((f) => f.high)).toBe(true);
+  });
+  it('a fall ends in water, on the side it falls to, and says so to the ground', () => {
+    const all = fallsOf(o);
+    for (const f of all) for (const [c, bits] of footOf(o, f)) {
+      const [x, y] = [o.x0 + (c % o.w) + 0.5, o.y0 + Math.floor(c / o.w) + 0.5];
+      expect(isWet(o.kind[c]!)).toBe(true);
+      expect([(y - f.y) * 2, (f.y - y) * 2, (x - f.x) * 2, (f.x - x) * 2][f.way]).toBe(1);
+      expect(bits).toBe(4 + f.way + (f.high ? 8 : 0));
+    }
+    for (const f of all) if (!f.high) expect(footOf(o, f).length).toBe(1 + f.wide[0] + f.wide[1]);
   });
   it('water in the rock is water, also where earth lies over it', () => {
     const rooms = Array.from({ length: map.roomCount }, (_, r) => r).filter((r) => map.z[r] === 0 && inRock(o.inside[r]!) && isWet(map.terrain[r]!));
