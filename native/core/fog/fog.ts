@@ -35,6 +35,8 @@ export interface FogNow {
   lift: number;
   /** How clear it is at a point, 0..1, with `lift`. */
   at(x: number, y: number): number;
+  /** Nothing is told of this room, whatever layer it is on. */
+  hides(room: number): boolean;
   /** Another number whenever it looks otherwise. */
   turn: number;
 }
@@ -266,7 +268,7 @@ export class Fog {
     if (!this.begin(gl, view)) return null;
     const { lift } = this;
     const f = this.field!;
-    return { turn: this.turn, tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, at: (x, y) => Math.max(lift, f.at(x, y)) };
+    return { turn: this.turn, tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, at: (x, y) => Math.max(lift, f.at(x, y)), hides: (room) => this.hides(room) };
   }
   private free(): void {
     if (this.tex) this.gl?.deleteTexture(this.tex);
