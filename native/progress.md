@@ -342,7 +342,7 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   reviewers in turns and mended; `notes/lab/night.md` has the plan, the log and what was left. Nothing on `main`, nothing pushed.
 - Keys: three ways for typed words to end up wrong with the map's search mended (277d53c0, 7f02529d); a reader's yes, and a list of rare
   cases that remain (night.md, 07:14).
-- Full dots at 3456 x 2160, by turns with a12cbb32, ms a picture (Landscape medians of five runs): Bree near 13.0 to 14.4, Mirkwood 25.4 to 18.3,
+- Full dots at 3456 x 2160, by turns with a12cbb32, ms a picture (Landscape medians of five runs): Bree near 13.0 to 16.7 (uneven: 14.4 to 20.4 between runs, why is not known), Mirkwood 25.4 to 18.3,
   Lorien 26.4 to 19.5, whole land 18.0 to 18.4, rain 15.2 to 17.1, snow 13.8 to 16.1; Board 7.6-9.6 to 9.1-10.9, rain 11.9;
   Parchment 7.8-9.3 to 9.5-11.3; Flat about 1 more. The app: first start 4.7 s (was 4.1), later starts 1.8 s.
 - Next: the owner's answers (the page), harbour water and leaves on their branches (`native/lab-sea`, `native/lab-art-c`), the rare keys,
