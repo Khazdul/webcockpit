@@ -21,6 +21,7 @@ import { MOUND } from './earth';
 import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
+import { underSky } from './open-sky';
 import { LightNow, NOON, type SkyNow, mistShown, skyAt } from './light';
 import { Overlay } from './overlay';
 import type { Shelf } from './kept';
@@ -294,11 +295,12 @@ export class StyledRenderer implements Renderer {
   private sky: Readonly<SkyNow> = NOON;
   /** The character is in the rock: the map knows it of a hall that MUME calls a building. */
   private rock = false;
-  /** It stands under the sky as this look has it, on a deck that MUME calls a building. */
-  private deck = false;
+  /** It stands under the open sky in a room that MUME calls a building (open-sky.ts); which room that was asked of. */
+  private open = false;
+  private asked: readonly [World | null, number] = [null, -1];
   setSky(s: Readonly<SkyNow>): void {
     this.sky = s;
-    this.light.set(skyAt(s, this.rock, this.deck));
+    this.light.set(skyAt(s, this.rock, this.open));
     // (The sun creeps on with the land's own pictures, and has one a second when there are none: see `frame`.)
     this.crept = this.h.now();
     this.landAt = Math.min(this.landAt, this.crept + this.light.idle);
@@ -538,10 +540,11 @@ export class StyledRenderer implements Renderer {
     on = this.tie(this.on!.name, dt) || on;
     const at = this.scene.room;
     const rock = at !== null && at >= 0 && inRock(world.inside[at]!) && !(style.holes && world.earth[at] === MOUND);
-    const deck = !rock && at !== null && at >= 0 && !!style.deck?.(at);
-    if (rock !== this.rock || deck !== this.deck) {
-      [this.rock, this.deck] = [rock, deck];
-      light.set(skyAt(this.sky, rock, deck));
+    const open = this.asked[0] === world && this.asked[1] === at ? this.open : at !== null && underSky(world, at);
+    this.asked = [world, at ?? -1];
+    if (rock !== this.rock || open !== this.open) {
+      [this.rock, this.open] = [rock, open];
+      light.set(skyAt(this.sky, rock, open));
     }
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? this.second : (now - born) / 1000;

@@ -211,9 +211,10 @@ The map calls these 33 rooms caverns; the owner wants them as paved halls (2026-
   tell least. Under about 5 px a room there is no rim to see, as before; there colour alone tells.
 - Pictures land/68 (Lothlorien) and 69 (the Shire), before and after at four distances.
 
-## Decks and flets are under the sky (`Style.deck`, `openDeck` in `land/crossing.ts`)
+## Under the open sky though the game says indoors (`open-sky.ts`)
 
-The game calls a ship's deck and a ferry "indoors", so the land went dark round them and had no weather. The Landscape now says which rooms are
-open decks (ships, ferries, flets, boughs, the Swan; never a room below deck, a cabin or a hold), and `skyAt` (`light.ts`) gives those the light
-of outdoors. What the game says stays for all else: the sky behind the text goes on as before. On a flet the land no longer steps back either.
-Board and Parchment have no `deck` and are dim aboard as in a house; each would need only that.
+The game calls a ship's deck, a ferry, a castle's yard or a garden "indoors", so the land went dark round them and had no weather. `underSky` is
+the one rule for the Landscape, Board and Parchment alike: ships and ferries (never below deck, a cabin or a hold), flets, boughs, the Swan, and what
+the map draws in the open (`open.ts`) unless its own words tell of a roof. `styled.ts` asks it once a room and gives the light of outdoors
+(`skyAt` in `light.ts`). What the game says stays for all else: the sky behind the text goes on as before. On a flet the Landscape no longer steps back.
+Two that the map draws in the open stay dim: the covered bridge over Loseithel, and the Flowery Terrace, whose words name the roof beside it.

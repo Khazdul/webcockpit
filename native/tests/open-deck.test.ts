@@ -1,23 +1,45 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
-import { aloftAt } from '../core/map3d/land/dusk/aloft';
-import { ferryAt, openDeck, shipOf } from '../core/map3d/land/crossing';
+import { openDeck, shipOf } from '../core/map3d/land/crossing';
+import { underSky } from '../core/map3d/open-sky';
 import { NOON, lightOf, skyAt } from '../core/map3d/light';
-import { T, type World, worldOf } from '../core/map3d/world';
+import { BUILDING, OUTSIDE, T, type World, inRock, worldOf } from '../core/map3d/world';
 
 let o: World;
 let open: (r: number) => boolean;
 beforeAll(async () => {
   o = worldOf(await readMm2(new Uint8Array(readFileSync('public/map/arda.mm2'))));
-  const ships = shipOf(o);
-  open = (r) => aloftAt(o, r) !== null || openDeck(o, r, ships.get(r), ferryAt(o, r));
+  open = (r) => underSky(o, r);
 });
 const names = (pick: (r: number) => boolean): string[] => [...new Set([...o.map.names.keys()].filter(pick).map((r) => o.map.names[r]!))].sort();
 
+describe('what the game calls indoors and the map draws in the open', () => {
+  const yards = (): number[] => [...o.map.names.keys()].filter((r) => o.map.terrain[r] === T.INDOORS && o.inside[r] === OUTSIDE);
+  it('is under the sky: yards, gardens, terraces, bridges and what one falls to', () => {
+    for (const n of ['Castle Yard', 'The High Garden', 'Broad Stone Terrace', 'On the Gleaming Bridge', 'Canyon', 'Fountain Court', 'Off the Tower-roof']) expect(yards().some((r) => o.map.names[r] === n && open(r)), n).toBe(true);
+    expect(yards().filter(open).length).toBeGreaterThan(40);
+  });
+  it('but not where its own words tell of a roof', () => {
+    expect([...new Set(yards().filter((r) => !open(r)).map((r) => o.map.names[r]!))].sort()).toEqual(['Covered Bridge over Loseithel', 'Flowery Terrace']);
+  });
+  it('and nothing that lies below ground, in a cave or under a roof as the map draws it', () => {
+    for (let r = 0; r < o.map.roomCount; r++) {
+      if (!open(r)) continue;
+      expect(inRock(o.inside[r]!) || o.earth[r] !== 0 || o.map.z[r]! < 0, o.map.names[r]!).toBe(false);
+      // (Houses that are none: decks, ferries, and what is up in a tree.)
+      if (o.inside[r] === BUILDING) expect(o.map.names[r]!).toMatch(/ship|deck|ferry|swan|flet|branches|tree/i);
+    }
+  });
+  it('one rule tells it, and no look has one of its own', () => {
+    const files = ['styled.ts', 'board.ts', 'board-weather.ts', 'parchment/index.ts', 'land/index.ts'].map((f) => [f, readFileSync(`native/core/map3d/${f}`, 'utf8')] as const);
+    expect(files.filter(([, s]) => /underSky|skyAt/.test(s)).map(([f]) => f)).toEqual(['styled.ts']);
+  });
+});
+
 describe('aboard and up on a flet', () => {
-  it('one is under the sky in all of them that the game calls indoors, and in no other room', () => {
-    expect(names((r) => o.map.terrain[r] === T.INDOORS && open(r))).toEqual([
+  it('one is under the sky in all of them that the game calls indoors, and in no house or hall besides', () => {
+    expect(names((r) => o.map.terrain[r] === T.INDOORS && o.inside[r] !== OUTSIDE && open(r))).toEqual([
       'Bucklebury Ferry', 'Ferry at Avallone', 'Ferry in the Anduin', 'On High Branches', 'On a Flet', 'On a White Swan', 'On the Grey Ship',
       'The Aftdeck', 'The Foredeck', 'Up in a Tree', 'Upon the White Ship',
     ]);

@@ -95,8 +95,6 @@ export interface Style {
   readonly look?: Look;
   /** A hobbit's hole is a house here, with the day outside it; else one is in the rock there, as in a cave. */
   readonly holes?: boolean;
-  /** Rooms the game calls indoors that lie under the open sky here (a ship's deck): the land about them keeps its light and its weather. */
-  readonly deck?: (room: number) => boolean;
   /** How many times its height the land stands up at so many CSS px a room (mountains from afar); all that lies on it follows. */
   readonly lift?: (scale: number) => number;
   /** How far it looks down (degrees from the horizon) with all of Middle-earth in view. */
