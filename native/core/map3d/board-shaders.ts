@@ -138,6 +138,9 @@ float under(float at, float slope, float over) {
 }
 void main() {
   vec3 n = normalize(vN);
+  // (The round edges of a joint are under a dot wide from afar: lit by themselves they would crawl as dashes while one turns.)
+  vec4 joint = step(vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x), vec4(0.03)) * step(vOver, vec4(-0.5));
+  if (n.z > 0.3) n = normalize(mix(n, vec3(0.0, 0.0, 1.0), max(max(joint.x, joint.y), max(joint.z, joint.w)) * smoothstep(96.0, 48.0, uHere.z)));
   vec3 a;
   if (uHere.w > 0.5) {
     // (A tile's own border does not run down the side.)
@@ -169,10 +172,12 @@ void main() {
     vec4 to = vec4(1.0 - vUv.y, vUv.y, 1.0 - vUv.x, vUv.x);
     if (water) to += 9.0 * step(vOver, vec4(-0.5)); // (None where water goes on.)
     vec2 e = vec2(min(to.z, to.w), min(to.x, to.y));
+    // (Thin and grey, and none from afar: as a white net it would hide the walls.)
+    float wide = 0.045, afar = smoothstep(28.0, 100.0, uHere.z);
     float n = noise(vP.xy * 7.0) * 0.6 + noise(vP.xy * 23.0) * 0.4;
-    float at = exp(-e.x / 0.075) + exp(-e.y / 0.075) + bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
+    float at = exp(-e.x / wide) + exp(-e.y / wide) + 0.6 * bevel * (water ? step(min(e.x, e.y), 0.08) : 1.0);
     float on = smoothstep(0.42, 0.75, at + 0.75 * (n - 0.5)) * (water ? 0.35 : 1.0);
-    a = mix(a, SNOW, uSky.y * out_ * max(on, water ? 0.0 : 0.16) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
+    a = mix(a, SNOW * 0.8, uSky.y * out_ * max(on * 0.75 * afar, water ? 0.0 : mix(0.24, 0.17, afar)) * mix(1.0, 0.5 * exp(-vDown / 0.03), body)); // (A side has only what hangs over its edge.)
   }
   a *= 1.0 - 0.22 * uSky.x * out_;
   float shade = 1.0, open = 1.0;
@@ -200,7 +205,7 @@ void main() {
     c += a * vec3(2.1, 1.02, 0.36) * min(warm, 1.2) * dusk;
   }
   c += uSunCol * uShine * shade * gloss(n, vP, 40.0) * (0.05 + 0.5 * bevel * smoothstep(20.0, 48.0, uHere.z)); // (under half a dot wide it would flicker)
-  if (uSky.x > 0.01 && n.z > 0.9 && !water) c = wetted(c, vP, out_ * (0.25 + 0.65 * pool(vP.xy)), shade);
+  if (uSky.x > 0.01 && n.z > 0.9 && !water) c = wetted(c, vP, out_ * mix(0.12, 0.08 + 0.36 * pool(vP.xy), plain()), shade);
   if (water && n.z > 0.9) {
     // Water: a little of the sky in it.
     vec2 w = vP.xy * 5.0;
@@ -279,7 +284,7 @@ void main() {
   float worn = smoothstep(0.35, 0.65, n.z) * (1.0 - smoothstep(0.75, 0.95, n.z));
   a = mix(a, uEdge, worn * 0.5);
   float open = mix(0.55, 1.0, high);
-  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 3.5 ? k < 2.5 ? 0.6 : 0.35 : 1.0) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)));
+  if (uSky.y > 0.01) a = mix(a, SNOW, uSky.y * (k > 1.5 && k < 3.5 ? k < 2.5 ? 0.6 : 0.35 : 0.42) * smoothstep(0.25, 0.7, n.z + 0.35 * (noise(vP.xy * 9.0) - 0.5)) * mix(1.0, smoothstep(0.08, 0.3, vOn.y) * smoothstep(0.92, 0.7, vOn.y), near)); // (A dark cap with a little on it: walls are what one steers by.)
   a *= 1.0 - 0.3 * uSky.x;
   shine += 0.5 * uSky.x;
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * shine * gloss(n, vP, 30.0) + more * 0.45;
@@ -338,15 +343,17 @@ flat out vec2 vSeen; // inside, how much
 void main() {
   vQ = aAt * 2.0 - 1.0;
   vPic = aPic; vDisc = aDisc; vPaint = aPaint; vAccent = aAccent;
-  float px = uWide.x, near = smoothstep(34.0, 50.0, px);
-  bool cross_ = aB.x < -0.5;
-  float a = cross_ ? smoothstep(26.0, 40.0, px) : aC.z > 0.5 ? near : smoothstep(aB.x <= uWide.y ? 9.0 : 15.0, aB.x <= uWide.y ? 13.0 : 21.0, px);
+  float px = uWide.x, near = smoothstep(25.5, 28.0, px), which = mod(aC.z, 4.0);
+  bool cross_ = aB.x < -0.5, ways = aC.z > 3.5;
+  // (They come by growing, never half seen: one could not be told from what is under it.)
+  float a = cross_ ? smoothstep(26.0, 40.0, px) : which > 0.5 ? smoothstep(28.0, 30.0, px) : smoothstep(aB.x <= uWide.y ? 9.0 : 15.0, aB.x <= uWide.y ? 11.0 : 18.0, px);
   // From afar a room has its first alone, in the middle, a little larger.
-  float r = cross_ ? aB.w : mix(clamp(aB.w * 1.25, 0.25, 0.31) * clamp(24.0 / px, 1.0, 1.3), aB.w, near);
+  if (ways) near = max(near, smoothstep(16.0, 19.0, px)); // (Beside the marks of its stairs.)
+  float r = cross_ ? aB.w : mix(clamp(aB.w * 1.25, 0.25, 0.31) * clamp(24.0 / px, 1.0, 1.3), aB.w, near) * a;
   vec2 q = vQ * r * 1.12 + (cross_ ? vec2(0.0) : aB.yz * near);
   q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
   vP = vec3(aA.xy + (cross_ ? aC.xy : mix(vec2(0.5), aC.xy, near)) + q, aA.z);
-  vSeen = vec2(aA.w, a);
+  vSeen = vec2(aA.w, cross_ ? a : 1.0);
   gl_Position = a < 0.01 || replaced(aA.xy) ? NOWHERE : lying(vP);
 }`, /* glsl */ `
 uniform sampler2D uSheet;
@@ -492,10 +499,10 @@ flat out float vInside;
 void main() {
   vec3 q, n = aN;
   if (uHatch > 0.5) {
-    // A lid: over the stairs, or raised behind the shaft.
+    // A lid: over the stairs, or raised on the shaft's west side, along the wall, where no sign is behind it.
     if (aB.x > 0.5) q = vec3(vec2(0.55, 0.74) + aAt.xy * vec2(0.34, 0.2), 0.27 + aAt.z * 0.025);
-    else q = vec3(0.1 + aAt.x * 0.34, 0.42 + aAt.z * 0.03 + aAt.y * 0.09, aAt.y * 0.22);
-    if (aB.x < 0.5) n = aN.y != 0.0 ? vec3(0.0, 0.0, aN.y) : aN.z != 0.0 ? vec3(0.0, -aN.z, 0.3) : aN;
+    else q = vec3(0.13 - aAt.z * 0.03 - aAt.y * 0.05, 0.09 + aAt.x * 0.34, aAt.y * 0.17);
+    if (aB.x < 0.5) n = aN.y != 0.0 ? vec3(0.0, 0.0, aN.y) : aN.z != 0.0 ? vec3(-aN.z, 0.0, 0.3) : vec3(0.0, aN.x, 0.0);
   } else if (aB.x > 0.5) q = vec3(vec2(0.6, 0.62) + aAt.xy * vec2(0.24, 0.3), aAt.z * 0.3); // climbing: steep and narrow
   else q = vec3(vec2(0.55, 0.58) + aAt.xy * vec2(0.34, 0.34), aAt.z * 0.24);
   vAt = aAt; vB = aB; vInside = aA.w;
@@ -694,11 +701,11 @@ void main() {
   if (uSky.y > 0.01) {
     // Drifts about the pieces, and thin in the table's grain.
     float g = drift(vP.xy * 0.9 + 5.0);
-    a = mix(a, SNOW * 0.92, uSky.y * on_ * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.45 * (g - 0.5)) + 0.08 + 0.17 * smoothstep(0.36, 0.78, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
+    a = mix(a, SNOW * 0.92, uSky.y * on_ * mix(0.16, 1.0, plain()) * clamp(0.85 * smoothstep(0.25, 0.95, exp(-max(near, 0.0) / 0.16) * smoothstep(0.55, 0.3, near) + 0.45 * (g - 0.5)) + 0.08 + 0.17 * smoothstep(0.36, 0.78, g) * (0.7 + 0.6 * t.g / max(0.05, t2.g)), 0.0, 1.0) * (1.0 - 0.6 * line));
   }
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;
-  if (uSky.x > 0.01) c = wetted(c, vP, on_ * (0.35 + 0.65 * pool(vP.xy)), 1.0 - dark);
+  if (uSky.x > 0.01) c = wetted(c, vP, on_ * mix(0.4, 0.35 + 0.65 * pool(vP.xy), plain()), 1.0 - dark);
   c = mix(c, uMist.rgb * 0.5, smoothstep(2.2, 5.0, far));
   o = vec4(fogged(misted(shown(c), vP, 1.0), vP), 1.0);
 }`);
