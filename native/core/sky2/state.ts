@@ -92,8 +92,8 @@ export class SkyState {
   stars = 1;
   /** The day's sun, or the turn's; mostly outside the window. */
   readonly sun = { x: 0, y: 0, psi: 0, color: [...SUN] as Rgb };
-  /** `show`: how much of it is seen, clouds not counted; `u` 0 rises … 1 sets. */
-  readonly moon = { x: 0, y: 0, r: 40, u: -1, phase: 0.5, show: 0, day: 0 };
+  /** `show`: how much of it is seen, clouds not counted; `veil`: how much a sky covered all over hides of it (rain, snow); `u` 0 rises … 1 sets. */
+  readonly moon = { x: 0, y: 0, r: 40, u: -1, phase: 0.5, show: 0, day: 0, veil: 0 };
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
@@ -111,6 +111,8 @@ export class SkyState {
   coverTo = 0;
   /** Lightning now (passes/storm.ts writes it): where, how bright. */
   readonly flash = { x: 0, y: 0, k: 0 };
+  /** When the game last told of lightning, the clock's ms: the storm's other flashes follow from it (lightning.ts). */
+  told = -Infinity;
   /** What shines in this step: pushed by a pass's `step`, gone at the next. */
   readonly sparks: Spark[] = [];
   /** px a second (to the left: under 0), the gust now (0 to 1), and how far it has blown. */
@@ -134,6 +136,10 @@ export class SkyState {
   quality = 1;
 
   private greyTo = 0;
+  /** How far the day has gone, eased: 0 sunrise … 1 sunset. */
+  get hour(): number {
+    return this.turn ? (this.turn.kind === 'rise' ? 0 : 1) : clamp(this.sunU < 0 ? 0.4 : this.sunU, 0, 1);
+  }
   private sunU = -1;
   private wall = 0;
   private moonIn = 0;
@@ -186,8 +192,8 @@ export class SkyState {
     const d = this.director;
     const s = eventState(name, data);
     if (s) d.set(s);
-    if (name === 'strike' && (data as { storm?: unknown } | undefined)?.storm === true) d.stormFlash(this.now);
-    else if (name === 'storm.off') d.stormOff();
+    if (name === 'strike' && (data as { storm?: unknown } | undefined)?.storm === true) this.told = this.date();
+    else if (name === 'storm.off') this.told = -Infinity;
     if (name === 'sun.rise' || name === 'sun.set') d.turnEvent(name === 'sun.rise' ? 'rise' : 'set', (data as { from?: unknown } | undefined)?.from);
     if (name === 'gust') [this.gustAt, this.gustK] = [this.T, 1];
     if (name === 'moon.rise' && !(this.moon.u >= 0)) this.moonFree = 0;
@@ -335,7 +341,8 @@ export class SkyState {
     [moon.x, moon.y] = [this.two[0]!, this.two[1]!];
     const pal = this.turn ? 1 - 0.7 * this.turn.palette : 1;
     const k = this.out * this.moonIn * moonBandK(moon.x, W) * pal * (1 - 0.7 * this.spell);
-    moon.day = k * this.day * 0.3;
+    moon.veil = sst(0.4, 0.8, this.grey);
+    moon.day = k * this.day * 0.3 * (1 - moon.veil);
     moon.show = k * clamp(this.moonlit + this.dark * 0.65, 0, 1);
   }
 

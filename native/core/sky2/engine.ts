@@ -254,7 +254,6 @@ void main() {
     if (reach) s.reach.rows(reach, s.geom.H);
     s.step(now, dt);
     this.veil = this.gone ? Math.max(0, this.veil - dt / GONE_S) : Math.min(1, this.veil + dt / GONE_S);
-    if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
     this.each('step', (p) => {
       p.step?.(s, dt);
       this.wants.set(p, s.roof === 1 && !p.inside ? 0 : p.wants(s));

@@ -4,6 +4,7 @@
 // (../../light.ts) says what the weather is; this says what has come of it.
 // Pure: the time and the chances are given.
 
+import { boltAfter } from '../../../lightning';
 import type { Light } from '../../light';
 
 /** The way the wind goes: as in the weather behind the text (core/sky2/state.ts), to the left. */
@@ -16,8 +17,7 @@ const DRY = 95;
 const SETTLE = 45;
 const THAW = 80;
 const WASH = 20;
-/** Seconds between the storm's own flashes, and between any two. */
-const FLASHES = [9, 26] as const;
+/** Seconds between any two flashes. */
 const APART = 2.5;
 /** A flash: two beats, then it dies away. Never more, for those whom flicker hurts. */
 const BEATS = [[0, 1, 9], [0.22, 0.75, 6]] as const;
@@ -65,10 +65,13 @@ export class Weather {
   private fresh = true;
   private struck = 0;
   private since = Infinity;
-  private next = 12;
+  /** When the game last told of lightning (the clock's ms), and until when its storm's flashes (lightning.ts) have been seen to. */
+  private told = -Infinity;
+  private seen = 0;
+  private much = 1;
   private drawn = '';
 
-  constructor(private readonly chance: () => number = Math.random) {}
+  constructor(private readonly chance: () => number = Math.random, private readonly clock: () => number = Date.now) {}
 
   /** `still`: as it is when it has been so for long. */
   step(l: Pick<Light, 'wet' | 'snow' | 'outside' | 'strikes'>, dt: number, still = false): void {
@@ -85,18 +88,31 @@ export class Weather {
     if (this.fresh) this.struck = l.strikes;
     this.fresh = false;
     this.since += dt;
-    this.next -= dt;
     const told = l.strikes !== this.struck;
     this.struck = l.strikes;
-    const storm = out && this.rain.now > 0.9;
-    if ((told && out) || (storm && this.next <= 0)) this.strike();
-    else if (!storm) this.next = Math.max(this.next, 4);
-    this.flash = still ? this.flash : flashAt(this.since);
+    this.stormy = out && this.rain.now + this.snow.now > 0.4;
+    if (told) this.told = this.clock();
+    if (told && out) this.strike(1);
+    else if (this.told > 0) {
+      // The storm's own, the same that the sky behind the text has.
+      const now = this.clock();
+      const bolt = this.next;
+      if (bolt && bolt.at <= now) {
+        if (now - bolt.at < 400) this.strike(bolt.k);
+        this.seen = bolt.at;
+      }
+    }
+    this.flash = still ? this.flash : flashAt(this.since) * this.much;
   }
-  private strike(): void {
+  /** The storm's next flash, where one can come now. */
+  private get next(): { at: number; k: number } | null {
+    return this.stormy ? boltAfter(this.told, Math.max(this.seen, this.told)) : null;
+  }
+  private stormy = false;
+  private strike(k: number): void {
     if (this.since < APART) return;
     this.since = 0;
-    this.next = FLASHES[0] + (FLASHES[1] - FLASHES[0]) * this.chance();
+    this.much = k;
     this.spot = [this.chance() * 2 * Math.PI, 0.25 + 0.55 * this.chance()];
   }
   /** Something falls, or is on its way over the picture. */
@@ -106,8 +122,8 @@ export class Weather {
   /** Ms until the land has to be drawn again for this: often in a flash, now and then while it grows wet or white. */
   get wait(): number {
     if (this.since < FLASH) return 33;
-    if (this.rain.now > 0.9) return Math.min(this.settling, Math.max(33, this.next * 1000));
-    return this.settling;
+    const bolt = this.next;
+    return bolt ? Math.min(this.settling, Math.max(33, bolt.at - this.clock())) : this.settling;
   }
   private get settling(): number {
     const now = `${this.wet.toFixed(4)}|${this.lying.toFixed(4)}`;

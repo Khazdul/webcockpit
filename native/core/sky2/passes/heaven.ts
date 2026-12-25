@@ -99,6 +99,7 @@ layout(location=0) in vec4 aStar;   // x, y, size, brightness
 layout(location=1) in vec3 aLife;   // phase, pace, warmth
 out vec2 q; flat out vec4 c; flat out float big;
 uniform float uK;
+uniform vec3 uOver;   // the moon: no star before it
 void main() {
   vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   float r = max(aStar.z * 3.0, 1.6 / uScale);
@@ -113,6 +114,7 @@ void main() {
   big = step(1.0, aStar.z);
   q = k * r / aStar.z;
   vec2 p = aStar.xy + k * r;
+  if (distance(aStar.xy, uOver.xy) < uOver.z) p = vec2(-99.0);
   gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const STAR = `
@@ -143,12 +145,14 @@ vec2 face(vec2 p) {
     float f = 3.2 * pow(1.9, float(i)); vec2 g = m * f + float(i) * 7.3, id = floor(g);
     for (int k = 0; k < 9; k++) {
       vec2 cc = id + vec2(k % 3 - 1, k / 3 - 1), h = hash2(cc + 11.0); float rad = 0.12 + 0.30 * h.x * h.y;
-      vec2 e = g - cc - 0.2 - 0.6 * h; float q = length(e) / rad;
+      // (None is a ring: old ones are worn on one side, and no wall is even.)
+      vec2 e = g - cc - 0.2 - 0.6 * h; float worn = noise(e * 0.55 / f + h * 3.7).r;
+      float q = length(e * vec2(0.86 + 0.28 * h.y, 1.0)) / rad * (0.72 + 0.56 * worn);
       if (q > 1.4 || h.x < 0.45) continue;
       // Down into the bowl, up over the rim and away: the slope there. A crater of a pixel or two has none, only its brightness.
       float big = smoothstep(2.5, 7.0, rad / f * uFace.x), slope = smoothstep(0.35, 0.8, q) * smoothstep(1.02, 0.86, q) - 0.45 * smoothstep(0.96, 1.08, q) * smoothstep(1.4, 1.1, q);
       bump += big * slope * dot(e / rad, to);
-      bright += (0.10 * smoothstep(0.75, 1.0, q) * smoothstep(1.4, 1.0, q) - 0.05 * (1.0 - smoothstep(0.6, 0.9, q))) * mix(0.5, 1.0, big) / (1.0 + float(i));
+      bright += (0.085 * smoothstep(0.42, 0.66, worn) * smoothstep(0.75, 1.0, q) * smoothstep(1.4, 1.0, q) - 0.055 * (1.0 - smoothstep(0.6, 0.9, q))) * mix(0.5, 1.0, big) / (1.0 + float(i));
     }
   }
   float ray = 0.12 * exp(-length(m - vec2(0.18, 0.62)) * 3.0) * (0.6 + 0.8 * noise(m * 0.9).b);
@@ -166,7 +170,7 @@ void main() {
 }`;
 const MOON = `
 uniform vec4 uMoon;   // x, y, r, phase
-uniform vec4 uShow;   // by night, by day, the clouds' share
+uniform vec4 uShow;   // by night, by day, the disc behind the text, the clouds' share
 uniform sampler2D uDisc;
 void main() {
   vec2 p = (P - uMoon.xy) / uMoon.z;
@@ -175,30 +179,39 @@ void main() {
   float full_ = 0.22 + 0.78 * uMoon.w;
   float halo = 0.34 * exp(-max(r - 1.0, 0.0) * 1.7) + 0.13 * exp(-max(r - 1.0, 0.0) * 0.42) + 0.035 * exp(-max(r - 1.0, 0.0) * 0.12);
   float ring = 0.012 * exp(-pow((r - 6.2) / 0.55, 2.0));
-  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x;
+  vec3 rgb = (vec3(0.50, 0.62, 0.95) * halo + vec3(0.75, 0.7, 0.62) * ring) * full_ * uShow.x * mix(1.0, 0.45, uShow.w) * uShow.z * uShow.z;
   float a = luma(rgb) * 0.5;
   float cover = sat((1.0 - r) * uMoon.z * uScale + 0.5);
   if (cover > 0.0) {
     vec2 f = texture(uDisc, (p + 1.04) / 2.08).rg / 0.8;
     vec3 day_ = vec3(0.98, 0.965, 0.92) * f.r;
-    // The dark side has the earth's light.
-    vec3 disc = max(day_, vec3(0.055, 0.066, 0.092) * f.g * (1.3 - uMoon.w));
-    vec4 night = vec4(disc, 1.0) * cover * uShow.x;
-    float pale = f.r * cover * uShow.y;
-    rgb = mix(rgb, night.rgb, cover) + vec3(0.92, 0.95, 1.0) * pale;
-    a = mix(a, night.a, cover) + pale;
+    // What the sun lights hides the sky; the dark side is the sky with its light in the air and a little of the earth's.
+    // Behind the text all of it is dimmer, and keeps its face; behind clouds that cover all there is only a paler place.
+    float there = cover * uShow.x * (1.0 - uShow.w), lit = sat(f.r * 1.6);
+    vec3 disc = max(pow(day_, vec3(mix(2.4, 1.0, uShow.z))) * uShow.z, vec3(0.034, 0.042, 0.060) * f.g * f.g * (1.3 - uMoon.w) * uShow.z);
+    float pale = f.r * cover * uShow.y * uShow.z;
+    // (The glow is the air's before it: less there than about it, so that the dark side is seen, faintly.)
+    rgb *= 1.0 - 0.45 * cover * (1.0 - lit);
+    rgb = rgb * (1.0 - lit * there) + disc * there + vec3(0.92, 0.95, 1.0) * pale;
+    a = a * (1.0 - lit * there) + lit * there + pale;
   }
-  o = dithered(vec4(rgb, a) * uShow.z);
+  o = dithered(vec4(rgb, a));
 }`;
 
 const c3 = (r: number, g: number, b: number): Rgb => [r / 255, g / 255, b / 255];
 /** Overhead, halfway down, where it fades: how it lies on the page is in the shader. */
 const PLAIN = {
   day: { top: c3(46, 104, 178), mid: c3(84, 140, 196), low: c3(70, 104, 146) },
+  // (What the hours make of it: a little gold in the morning, high and clear at noon, a little warmer in the afternoon. Quiet.)
+  morning: { top: c3(58, 104, 162), mid: c3(124, 138, 156), low: c3(186, 134, 68) },
+  noon: { top: c3(36, 98, 182), mid: c3(78, 140, 202), low: c3(72, 112, 158) },
+  late: { top: c3(54, 104, 168), mid: c3(112, 142, 176), low: c3(128, 112, 104) },
   grey: { top: c3(92, 102, 116), mid: c3(108, 117, 130), low: c3(84, 92, 104) },
   moon: { top: c3(10, 17, 36), mid: c3(26, 38, 66), low: c3(18, 26, 46) },
   dark: { top: c3(4, 7, 19), mid: c3(9, 14, 32), low: c3(6, 9, 20) },
 };
+/** How much of a morning, a noon and an afternoon it is when the day has gone so far (0 to 1); together 1 at most. */
+export const hours = (u: number): [number, number, number] => [1 - sst(0.04, 0.24, u), sst(0.26, 0.42, u) * (1 - sst(0.56, 0.72, u)), 0.8 * sst(0.66, 0.94, u)];
 /** The bands through a sunrise and a sunset, by how far it is: at the horizon, over it, the violet, the blue above. */
 type Bands = readonly (readonly [number, readonly [Rgb, Rgb, Rgb, Rgb]])[];
 const DAWN: Bands = [
@@ -221,6 +234,8 @@ const bandsAt = (B: Bands, p: number): Rgb[] => {
 };
 /** The horizon a sun comes up from and goes down behind, a share of the height (beams.ts SUN_TURN_HORIZON). */
 const HORIZON = 0.65;
+/** How light the moon's disc is behind the text: so that what the text can bear (engine.ts `calm`) leaves it its face. */
+const BEHIND = 0.26;
 /** How far down the sky reaches, by night and by day. */
 const DOWN = [0.52, 0.8] as const;
 
@@ -271,7 +286,9 @@ export class Heaven implements Pass {
     const { W, H } = s.geom;
     if (s.out > 0.002) {
       const g = s.grey;
-      const parts: [number, (typeof PLAIN)['day']][] = [[s.day * (1 - 0.85 * g) * s.blue, PLAIN.day], [s.day * 0.85 * g, PLAIN.grey], [s.moonlit * (0.35 + 0.65 * s.moon.phase), PLAIN.moon], [s.dark + s.moonlit * 0.65 * (1 - s.moon.phase), PLAIN.dark]];
+      const blue = s.day * (1 - 0.85 * g) * s.blue;
+      const [early, high, late] = hours(s.hour);
+      const parts: [number, (typeof PLAIN)['day']][] = [[blue * (1 - early - high - late), PLAIN.day], [blue * early, PLAIN.morning], [blue * high, PLAIN.noon], [blue * late, PLAIN.late], [s.day * 0.85 * g, PLAIN.grey], [s.moonlit * (0.35 + 0.65 * s.moon.phase), PLAIN.moon], [s.dark + s.moonlit * 0.65 * (1 - s.moon.phase), PLAIN.dark]];
       const of = (k: 'top' | 'mid' | 'low'): Rgb => parts.reduce<Rgb>((a, [w, c]) => [a[0] + c[k][0] * w, a[1] + c[k][1] * w, a[2] + c[k][2] * w], [0, 0, 0]);
       const t = s.turn;
       // (Under a grey sky a sunrise is only a warmth in the grey.)
@@ -307,7 +324,7 @@ export class Heaven implements Pass {
       d.blend('add');
       this.milkShow.use(d, { uK: k * k * (0.34 * s.dark + 0.05 * s.moonlit) }, [pic.tex]);
       full(to, [W * 0.35, 0, W * 0.65, H * 0.95]);
-      this.star.use(d, { uK: k });
+      this.star.use(d, { uK: k, uOver: [s.moon.x, s.moon.y, s.moon.show > 0.02 ? s.moon.r + 1 : 0] });
       this.stars.draw();
     }
     const m = s.moon;
@@ -325,7 +342,7 @@ export class Heaven implements Pass {
         d.into(to);
       }
       d.blend('over');
-      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, 1, 0] }, [this.face.of.tex]);
+      this.moonP.use(d, { uMoon: [m.x, m.y, m.r, m.phase], uShow: [clamp(m.show, 0, 1), m.day, lerp(1, BEHIND, s.reach.k(m.x - m.r * 0.6, m.y)), m.veil] }, [this.face.of.tex]);
       const r = m.r * 26;
       full(d.to, [m.x - r, m.y - r, 2 * r, 2 * r]);
     }
