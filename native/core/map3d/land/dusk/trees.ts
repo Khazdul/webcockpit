@@ -136,8 +136,8 @@ export function onHeart(leafy: Float32Array, plain: Float32Array, needles = fals
     else hearted = true;
     i = end;
   }
-  if (!hearted) return leafy; // (What is bare, or leaves only.)
-  for (let i = 0; i < plain.length; i += 7) if (plain[i + 6] === P.LEAF) {
+  if (!hearted && body.length) return leafy; // (What is bare.)
+  if (hearted) for (let i = 0; i < plain.length; i += 7) if (plain[i + 6] === P.LEAF) {
     const [x, y, z, a, b, c, part] = plain.subarray(i, i + 7) as unknown as [number, number, number, number, number, number, number];
     body.push(x - a * DEEP, y - b * DEEP, z - c * DEEP, a, b, c, part);
   }

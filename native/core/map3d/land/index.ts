@@ -520,7 +520,7 @@ class Things {
   };
   /** Its cards of leaves, so large a share of them: what is not seen yet is not paid for. */
   grow(share: number): this {
-    this.cards = 6 * Math.ceil(((this.corners - this.body) / 6) * Math.min(1, Math.max(0, this.body ? share : 1)));
+    this.cards = 6 * Math.ceil(((this.corners - this.body) / 6) * Math.min(1, Math.max(0, share)));
     return this;
   }
   private cards = 0;
@@ -800,7 +800,7 @@ class Land implements Style {
       gl.colorMask(false, false, false, false);
       if (leafy) {
         this.dusk.sight.set(this.dusk.dress(this.wind.give(setFog(this.first.use(), light.fog)).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light));
-        for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(leaves).loose) this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
+        for (const [kind, t] of this.made) if (t.how === 'tree' && t.grow(kind === 'fern' ? 1 : leaves).loose) this.first.set('uTufts', kind === 'fern' ? 1 : tufts).set('uFull', 1 - thins).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
       this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uDug', light.cave).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
@@ -814,7 +814,7 @@ class Land implements Style {
       this.backs(!OPEN.has(kind));
       const tree = leafy && t.how === 'tree';
       view.each(t.start, t.steps, t.how === 'tree' ? share : 1, tree ? t.solid : t.draw);
-      if (!tree || !t.grow(leaves).loose) continue;
+      if (!tree || !t.grow(kind === 'fern' ? 1 : leaves).loose) continue;
       ready(this.leaves, kind, t);
       this.backs(false);
       gl.depthFunc(gl.EQUAL), gl.depthMask(false);
@@ -938,8 +938,8 @@ class Land implements Style {
 }
 let made: Shapes | null = null;
 /** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
-const LEAFY = 45;
-const LEAVES = 70;
+const LEAFY = 60;
+const LEAVES = 76;
 /** In how many beats water wants its next picture: there is none, it runs, it only stands. */
 const WATERS = [Infinity, 1, 2.5] as const;
 export const land: MakeStyle = (h) => new Land(h);
