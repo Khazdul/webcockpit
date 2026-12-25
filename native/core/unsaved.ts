@@ -9,7 +9,7 @@ export interface UnsavedHost {
   say(text: string): void;
   /** The mark in the bar and the question at the end; null: all is saved. */
   mark(why: string | null): void;
-  write(path: string, text: string): void;
+  write(path: string, text: string, soon?: boolean): void;
 }
 
 export class Unsaved {
@@ -37,10 +37,10 @@ export class Unsaved {
     setTimeout(() => this.why.size > 0 && Date.now() - this.told >= REMIND_MS && this.tell(), REMIND_MS);
   }
 
-  /** Writes a file of the app's. One that cannot be written now is read from here until it is. */
-  write(path: string, text: string): void {
+  /** Writes a file of the app's (`soon`: without waiting for the disk). One that cannot be written now is read from here until it is. */
+  write(path: string, text: string, soon = false): void {
     try {
-      this.h.write(path, text);
+      this.h.write(path, text, soon);
       this.late.delete(path);
       this.set(path, null);
     } catch (e) {

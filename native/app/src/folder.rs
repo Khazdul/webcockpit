@@ -50,12 +50,22 @@ pub fn replace(path: &Path, text: &str, private: bool) -> io::Result<()> {
     if private { make(dir)? } else { std::fs::create_dir_all(dir)? }
     write(path, text.as_bytes(), private)
 }
+/// What may be lost with the machine's power, and is written while one plays: nobody waits for the disk.
+pub fn replace_soon(path: &Path, text: &str) -> io::Result<()> {
+    make(path.parent().expect("a folder"))?;
+    put(path, text.as_bytes(), true, false)
+}
 /// The same into a folder that is there, which is left as it is.
 pub fn write(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
+    put(path, text, private, true)
+}
+fn put(path: &Path, text: &[u8], private: bool, sync: bool) -> io::Result<()> {
     let tmp = path.with_extension("new~");
     let mut f = if private { private_file(&tmp)? } else { File::create(&tmp)? };
     f.write_all(text)?;
-    f.sync_all()?;
+    if sync {
+        f.sync_all()?;
+    }
     std::fs::rename(tmp, path)
 }
 
