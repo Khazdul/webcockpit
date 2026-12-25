@@ -11,7 +11,7 @@ import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet }
 import { CAMP_AT, DX, DY, PIER_UP, campAt, fordAt } from '../crossing';
 import { landNamed, landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
-import { LAY, tilled } from '../lay';
+import { LAY, edgeOf, tilled } from '../lay';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
 import { doorOf, pillarsOf, torchOn } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
@@ -532,8 +532,9 @@ export class Placing {
       const town = t === T.CITY || b === T.CITY;
       const wood = t === T.FOREST || b === T.FOREST;
       const lane = t === T.ROAD || b === T.ROAD || chance(x >> 3, y >> 3, 7) < 0.4;
-      if (!town && (wood || !lane)) continue;
-      const w = !town && folk !== FOLK.ELF && folk !== FOLK.DWARF && folk !== FOLK.RUIN ? (folk === FOLK.HOBBIT ? 'hedge' : chance(x >> 2, y >> 2, 8) < 0.5 ? 'rail' : 'drystone') : !town && folk === FOLK.ELF ? 'hedge' : folk === FOLK.HOBBIT && chance(x >> 2, y >> 2, 9) < 0.35 ? 'drystone' : WALLS[folk]!;
+      const edge = !town && !wood && !lane ? edgeOf(o, r) : null;
+      if (!town && (wood || !lane) && edge !== 'hedge' && edge !== 'bank') continue;
+      const w = edge === 'hedge' || edge === 'bank' ? edge : !town && folk !== FOLK.ELF && folk !== FOLK.DWARF && folk !== FOLK.RUIN ? (folk === FOLK.HOBBIT ? 'hedge' : chance(x >> 2, y >> 2, 8) < 0.5 ? 'rail' : 'drystone') : !town && folk === FOLK.ELF ? 'hedge' : folk === FOLK.HOBBIT && chance(x >> 2, y >> 2, 9) < 0.35 ? 'drystone' : WALLS[folk]!;
       this.add(`yard:${w}`, mx, my, turn, 1, 1, skin, 0, seed);
       this.spot(mx, my, turn, 0.5, 0.03, SPOT.BOX, 0.62);
     }

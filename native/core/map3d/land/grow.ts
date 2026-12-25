@@ -10,7 +10,7 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
-import { LAY, REEDS, ROWS, layOf, tilled } from './lay';
+import { LAY, REEDS, ROWS, edgeOf, layOf, tilled } from './lay';
 import { type Fall, fallsOf, plunges } from './flow';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
@@ -531,7 +531,17 @@ export class Grown {
       else if (a === T.FOREST || b === T.FOREST) {
         for (let k = 0; k < 3; k++) this.on(d, x, y, k, 3, 'bush', 0.15 + 0.06 * chance(x, y, k + d * 9), TONE.bush);
       } else if (a === T.ROAD || b === T.ROAD || chance(x >> 3, y >> 3, 7) < 0.4) continue;
-      else for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'bush', 0.1 + 0.03 * chance(x, y, k + d * 9), TONE.bush);
+      else {
+        const edge = edgeOf(o, r);
+        const v = chance(x, y, 170 + d);
+        if (edge === 'grass') for (let k = 0; k < 5; k++) this.on(d, x, y, k, 5, 'reed', 0.17 + 0.06 * chance(x, y, k + d * 9), TONE.reed);
+        // Some bushes, each of its own size: no string of beads. (A bank has a gorse here and there, or none.)
+        const [n, large] = edge === 'hedge' ? [0, 0] : edge === 'bank' ? [v < 0.35 ? 0 : v < 0.8 ? 1 : 2, 0.10] : edge === 'grass' ? [1, 0.07] : [v < 0.5 ? 2 : 3, 0.08];
+        for (let k = 0; k < n; k++) {
+          const s = chance(x, y, 180 + k + d * 9);
+          this.on(d, x, y, n === 1 ? Math.floor(v * 40) % 3 : k, Math.max(3, n), 'bush', large + 0.09 * s * s, edge === 'bushes' ? TONE.bush : s < 0.5 ? TONE.heather : TONE.bush);
+        }
+      }
     }
   }
   private on(d: number, x: number, y: number, k: number, n: number, kind: Kind, s: number, tone: number): void {

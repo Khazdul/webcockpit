@@ -5,7 +5,7 @@
 import { arcade, pier } from './houses';
 import { Kit, M, type Model, type V, rand } from './kit';
 
-export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow'] as const;
+export const YARD = ['drystone', 'rail', 'picket', 'hedge', 'bank', 'arches', 'kerb', 'palisade', 'broken', 'gatePale', 'gateBloom', 'gateSlim', 'gateHedge', 'gateWall', 'gateRock', 'gateHewn', 'doorSecret', 'lamp', 'lampElf', 'lampHewn', 'well', 'fountain', 'crates', 'cart', 'stall', 'logs', 'bales', 'scarecrow', 'flowers', 'bench', 'signpost', 'statue', 'campfire', 'stepping', 'lantern', 'barrow', 'barrowDoor', 'stones', 'cabbages', 'beans', 'washing', 'wheelbarrow'] as const;
 export type Yard = (typeof YARD)[number];
 
 // A door out of doors is a gate in a piece of fence, hedge or wall, from side to side of its place: a house's door alone in the grass is a thing on a stage.
@@ -166,6 +166,8 @@ export function yardModel(what: Yard, fine: boolean): Model {
       for (const z of [0.035, 0.08]) for (let i = 0; i < 3; i++) k.beam([-0.5 + i * 0.333, 0.012, z], [-0.5 + (i + 1) * 0.333, 0.012, z], 0.011, M.PLANK);
       if (fine) for (let i = 0; i < 4; i++) k.lump([-0.38 + i * 0.25 + 0.05 * next(), (i % 2 ? 1 : -1) * 0.045, 0.02], [0.05, 0.03, 0.032], 0, 0.3, i + 5, i % 2 ? M.BLOOM : M.LEAF);
       break;
+    // A bank of turf, thrown up long ago: low, and worn uneven.
+    case 'bank': for (let i = 0; i < 5; i++) k.lump([-0.4 + i * 0.2, 0.018 * Math.sin(i * 2.7), 0], [0.155, 0.075 + 0.012 * Math.sin(i * 4.3), 0.058 + 0.016 * Math.sin(i * 1.9 + 1)], fine ? 1 : 0, 0.1, i + 11, M.TURF, 1); break;
     case 'hedge': for (let i = 0; i < 6; i++) k.lump([-0.42 + i * 0.168, 0.012 * Math.sin(i * 5), 0.055], [0.115, 0.066, 0.085 + 0.02 * Math.sin(i * 3.1)], fine ? 1 : 0, 0.13, i + 2, M.LEAF); break;
     case 'arches':
       for (const x of [-0.5, -0.167, 0.167, 0.5]) pier(k, x, 0, -0.05, 0.17, 0.334, 0.015, fine ? 7 : 5);

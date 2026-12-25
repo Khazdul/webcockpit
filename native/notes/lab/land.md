@@ -138,3 +138,9 @@ Also `lay.ts`: a field is tilled only when its words say so (wheat, turnips, pip
 rooms of a farm in a farmed land, and then by blocks; most of the map's "fields" are grass and stay so. Fields that hang together have
 one crop and rows one way (three a room, painted: no cost a picture); vines and fruit trees stand on their rows and keep out of the ways. Corn is
 always gold: the map has no seasons. A scarecrow or shocks now and then. Picture: land/60.
+
+## What parts two rooms (list, 14)
+
+`lay.ts` `edgeOf`: open ground with no way through has an edge as its land makes it: a whole hedge in farmland, a bank of turf on downs, heath and
+stony ground (both dusk/yards.ts, with none, one or two gorse on the bank), tall grass and one bush on prairie and dry grass, else two or
+three bushes of uneven size where there were five alike. Walls and fences along lanes are as they were. Picture: land/61.
