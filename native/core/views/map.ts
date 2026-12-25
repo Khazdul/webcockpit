@@ -516,7 +516,7 @@ export class MapView implements Pane {
     const at = QUALITIES.indexOf(quality);
     if (at < 2) return;
     const lower = QUALITIES[at - 1]!;
-    const says = `${titled(quality)} is too much for this graphics card (${(this.slow / 1000).toFixed(1)} s a picture). `;
+    const says = `${titled(quality)} is too much for this graphics card (${Math.max(1, Math.round(1000 / this.slow))} pictures a second). `;
     const does = `Use ${titled(lower)}`;
     const long = says.length + does.length <= cols - 2;
     const y = rows - 2;

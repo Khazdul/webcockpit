@@ -31,7 +31,8 @@ describe('the beat of the map', () => {
   });
   it('goes on evenly, only slower, on a card that cannot', () => {
     expect(gaps(run(new Beat(), 60, 45, 10).slice(20))).toEqual([3]);
-    expect(gaps(run(new Beat(), 60, 220, 60).slice(20))).toEqual([14]);
+    // (And leaves the card free a good part of the time.)
+    for (const g of gaps(run(new Beat(), 60, 220, 60).slice(20))) expect(Math.abs(g - 22)).toBeLessThan(2);
   });
   it('follows a quicker screen', () => {
     expect(gaps(run(new Beat(), 144, 1.5, 9, 1000, 1).slice(450))).toEqual([1]);
@@ -72,4 +73,13 @@ describe('auto', () => {
   it('goes down at once where pictures take far too long, to Low and no further', () => expect(run(new Auto(), 200, 5)).toBe(0));
   it('goes to Max on a strong card, never to Extreme', () => expect(run(new Auto(), 0.8, 60)).toBe(3));
   it('does not take a small picture for a strong card', () => expect(run(new Auto(), 2.6, 60, 0.83e6)).toBe(2));
+});
+
+it('leaves a weak card time for the text', () => {
+  const b = new Beat();
+  for (let t = 0; t < 20; t++) {
+    b.began(t * 1000);
+    b.ended(t * 1000 + 90);
+  }
+  expect(b.settle(20000, 1000, 1)).toBeGreaterThan(145);
 });
