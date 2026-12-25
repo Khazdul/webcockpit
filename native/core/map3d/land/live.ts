@@ -44,7 +44,7 @@ const BANK = { every: 96, wide: 0.42, speed: 0.75 } as const;
 const FLOCK = { every: 70, speed: 1.5 } as const;
 
 /** Fish that come up, three by turns: one each so many seconds, how long its rings are seen at most, and how far they go, rooms. */
-const FISH = { every: 20, last: 8.5, far: 0.78 } as const;
+const FISH = { every: 14, last: 8.5, far: 0.78 } as const;
 
 /** Drops in a damp cave: every so many seconds and up to so many more, how long one falls, how long its ring is seen. */
 export const DRIP = { every: 5, more: 7, falls: '0.38', ring: '0.95' } as const;

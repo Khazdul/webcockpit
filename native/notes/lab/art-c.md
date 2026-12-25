@@ -183,3 +183,12 @@ meets a wood, seldom one alone, 2 to 4 on Low. They wander about a middle that d
 each firefly throws a faint light on the land under it, wider and fainter the higher it flies, broken by the ripples on water, and each fainter the larger the company is. It is one more puff, no light of its own.
 None in rain, snow or fog, fewer when clouds come.
 The small movements of fire, smoke, water, grass and leaves are as they were: the owner wants a say about them first (the reviewer has the list).
+
+## Clouds' shadows, foam, rings (the owner's answers about what moves)
+
+- Clouds' shadows (`CLOUD_GLSL`): about 20 % darker on the screen where it was 41 %, over a wider rim; same drift. Most in one second: 13 % for 37 %.
+- Foam along shores (dusk/ground.ts, `lace`): it goes to and fro three quarters as far and a little slower, 13 % fainter. Where the water is white nothing is changed.
+- A fish's rings (`Puff.RING`, `rings`, `FISH`): three on one quad, each slower, thinner and fainter the farther out, up to 0.78 rooms in up to 8.5 s, bent and broken by the
+  ripples, none on the shore, taken along by a stream. Where one came up it stays when the view goes. Fish begin only while something else moves the picture (birds, smoke); one
+  that has begun is drawn to its end. Fewer begin than before (three in 14 s, not in 7).
+- Camp fires, torches, rapids, smoke and birds are to stay as they are.
