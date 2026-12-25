@@ -572,6 +572,8 @@ export class WebGLMapRenderer implements Renderer {
     land: 0,
     /** The arrow to one who is outside the picture keeps so far out of its corners, where buttons lie, CSS px. */
     corner: 0,
+    /** Arrows to the characters outside the picture, with their names, are drawn here. */
+    pointers: true,
   };
   /** How much of each connection is drawn; null: all of it. */
   protected shareOf(_map: MapData): ConnectionShare | null {
@@ -855,7 +857,7 @@ export class WebGLMapRenderer implements Renderer {
     }
     if (!this.sceneMeshes || !this.sceneCurrent(view, cssW, cssH)) {
       if (!this.sceneMeshes) this.sceneCurrent(view, cssW, cssH);
-      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner, say: this.sayNames });
+      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner, pointers: this.ways.pointers, say: this.sayNames });
       const old = this.sceneMeshes;
       const dyn = this.gl.DYNAMIC_DRAW;
       this.sceneMeshes = {

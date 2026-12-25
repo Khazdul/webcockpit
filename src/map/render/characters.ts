@@ -171,6 +171,8 @@ export interface SceneContext {
   font: FontMetrics | null;
   /** Screen.corner. */
   corner?: number;
+  /** False: another points to the characters outside the picture, and names them (the desktop app). Marks have their arrows all the same. */
+  pointers?: boolean;
   /** Lays the names and labels out in its own way (the desktop app); without it they stand over their rooms. */
   say?: ((labels: readonly SceneLabel[], out: FontVerts) => void) | null;
 }
@@ -305,7 +307,7 @@ class CharBatch {
   drawPointers(x: number, y: number, z: number, color: RGBA, fill: boolean): void {
     const centre: Vec3 = [x + 0.5, y + 0.5, z];
     const layerDiff = z - this.ctx.view.layer;
-    if (!this.screen.roomVisible(x, y, z, MARGIN / 2)) {
+    if (this.ctx.pointers !== false && !this.screen.roomVisible(x, y, z, MARGIN / 2)) {
       const c = this.screen.centre();
       const deg = (Math.atan2(centre[1] - c[1], centre[0] - c[0]) * 180) / Math.PI;
       this.screenArrow(this.screen.proxy(centre, MARGIN), deg, color, fill);
@@ -375,6 +377,7 @@ class CharBatch {
     let at: [number, number] | null;
     let vOff: number;
     const edge = !this.screen.roomVisible(x, y, z, MARGIN / 2);
+    if (edge && !mark && this.ctx.pointers === false) return;
     if (!edge) {
       at = this.screen.project(centre);
       const top = this.screen.project([centre[0], centre[1] + 0.5, z]);
