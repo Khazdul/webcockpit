@@ -79,7 +79,7 @@ It asks every 5 s whether the computer is on mains. When it is not (the new vers
 |---|---|---|
 | the sky behind the text, most pictures a second | 60 | 24 |
 | its quality (dots and what is drawn), as a share | 1 | 0.6 |
-| Landscape at rest: water, crowns, clouds' shadows | every 100 ms or more seldom | every 200 ms, but 10 a second measured where there is smoke or a mill |
+| Landscape at rest: water, crowns, clouds' shadows, trees' own | 30 or 60 a second, in time with the screen (speed.md, "Smooth, and five levels") | 20 a second with the quality on Auto; a level chosen by hand keeps its pace |
 | rain in the air on Landscape | every 33 ms | every 66 ms |
 | Parchment | drops spread, the flame stirs | the drops stand, the flame half as often |
 | the slow change of the light, all but Flat | every 1 s | every 2 s |

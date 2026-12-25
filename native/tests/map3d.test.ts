@@ -393,12 +393,12 @@ describe('the candle by the parchment', () => {
     for (const k of [FLAME, AWAY, toneOf(1), toneOf(1, 1)]) expect(k[0]! > k[1]! && k[1]! > k[2]!).toBe(true);
     for (let i = 0; i < 3; i++) expect(FLAME[i]).toBeGreaterThan(AWAY[i]!);
   });
-  it('flickers a few times a second at most, less on the battery, and stands with the weather off', () => {
-    expect(at(NIGHT).wait).toBeGreaterThanOrEqual(250);
-    expect(candleOf({ ...lightOf(NIGHT), live: 0.6, time: 0 }).wait).toBeGreaterThanOrEqual(500);
+  it('is drawn softly, less often on the battery, and stands with the weather off', () => {
+    expect(at(NIGHT).wait).toBeGreaterThanOrEqual(60);
+    expect(candleOf({ ...lightOf(NIGHT), live: 0.6, time: 0 }).wait).toBeGreaterThanOrEqual(120);
     for (let t = 0; t < 60; t += 0.7) expect(at({ ...NIGHT, live: false }, t)).toMatchObject({ stir: 0, wait: Infinity });
     // So little from one picture to the next that no step is seen.
-    for (let t = 0; t < 120; t += 0.25) expect(Math.abs(at(NIGHT, t + 0.25).stir - at(NIGHT, t).stir)).toBeLessThan(0.012);
+    for (let t = 0; t < 120; t += 0.066) expect(Math.abs(at(NIGHT, t + 0.066).stir - at(NIGHT, t).stir)).toBeLessThan(0.0035);
   });
   it('comes and goes without a step', () => {
     const l = new LightNow();

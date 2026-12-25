@@ -50,7 +50,7 @@ back, 2.5 % at a time, on 1 and 2 dots a CSS px, and ends with 1 when a change s
 ## A map that is only looked at
 
 - `Life` (`live.ts`: smoke, flames, flags, sails, birds, glow-worms, fish) is drawn as the rain is, on the land that is kept (`Style.air`), 15 pictures a second and 30 with birds. A picture with one sample a dot: cloth and sails have soft edges of their own (`edge()`).
-- What changes the land itself (clouds' shadows, water, crowns) asks at one beat, `BEAT` in `live.ts`; on the battery at half of it. Never a time of one's own.
+- What changes the land itself (clouds' shadows, water, crowns) asks at one beat, `Frame.beat` (`core/map3d/beat.ts`): the screen's own pictures, every one, every second or every third. Never a time of one's own.
 - Crowns ask from 24 px a room, with a wood in the picture, at the level's pace.
 - The clouds' shadows ask when they have gone some 4 CSS px, at most ten times a second and at least four.
 - The card's share of the time at rest, before and now by turns, 3456 x 2160, on mains (25 December, `rest` in `look.mjs`): Bree at 60 px 43 and 25 %, at 15 px 36 and 21, a wood at 45 px 39 and 30, Bree by night 52 and 31.
