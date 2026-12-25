@@ -11,7 +11,6 @@ import type { MapStyle } from '../lab';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
-import { ADVANCE } from '../ui/map-card';
 import { type BoxNow, type Laid, type SpotId, boxFixed, boxGround, boxText, boxThumb, layBox } from '../ui/room-box';
 import type { Rect, Svg } from '../ui/svg';
 
@@ -25,8 +24,11 @@ const FRAME_MS = 16;
 const COPIED_MS = 1400;
 /** After a press beside it the field stays so long: the press may be on the pencil. */
 const BLUR_MS = 150;
-/** px at the usual size of letters: how wide it is, how far from its room, and from the window's edge. */
+/** A cell of the game's text at its usual size, px: the box grows with it. */
+const USUAL = 10.235;
+/** px at that size: how wide it is, how high at the most (then its text rolls), how far from its room, and from the window's edge. */
 const WIDE = 372;
+const MOST = 480;
 const GAP = 14;
 const EDGE = 6;
 /** How much of a small map it may take, when there is no place beside the room. */
@@ -40,8 +42,8 @@ export interface Ground {
   free: Rect;
   /** The map has this window to itself: the box is drawn in its pane. */
   own: boolean;
-  /** The game's text. */
-  game?: Rect;
+  /** What else there is to be seen, and how much it matters: the map is 1. */
+  mind?: readonly (readonly [Rect, number])[];
   cell: { w: number; h: number; dpr: number };
 }
 /** What the cockpit shows over all panes (cockpit.ts `guest`). */
@@ -76,18 +78,20 @@ export type Side = 'right' | 'left' | 'below' | 'above';
 const SIDES: readonly Side[] = ['right', 'left', 'below', 'above'];
 const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`) while there is room, else where it covers what matters least (`cost`); null: nowhere. */
-export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: Side | null, cost: (at: Rect) => number = () => 0): { side: Side; x: number; y: number } | null {
+/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`; `up`: how far its top is over the room's middle) while there is room, else where it covers what matters least (`cost`); null: nowhere. */
+export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: { side: Side | null; up: number } | null, cost: (at: Rect) => number = () => 0): { side: Side; x: number; y: number; up: number } | null {
   if (w > free.w || h > free.h) return null;
   const [right, foot] = [free.x + free.w - w, free.y + free.h - h];
   const across = within(room.x + room.w / 2 - w / 2, free.x, right);
-  const down = within(room.y + room.h / 2 - 0.3 * h, free.y, foot);
+  // (Beside it, it keeps its height when it grows by a row: a button stays under the pointer.)
+  const up = keep?.side ? keep.up : 0.3 * h;
+  const down = within(room.y + room.h / 2 - up, free.y, foot);
   const at = { right: [room.x + room.w + gap, down], left: [room.x - gap - w, down], below: [across, room.y + room.h + gap], above: [across, room.y - gap - h] } as const;
   const fits = SIDES.flatMap((side) => {
     const [x, y] = at[side];
-    return x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y <= foot + 0.5 ? [{ side, x, y }] : [];
+    return x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y <= foot + 0.5 ? [{ side, x, y, up }] : [];
   });
-  return fits.find((p) => p.side === keep) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h }) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
+  return fits.find((p) => p.side === keep?.side) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h }) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
 }
 
 /** So much of `b` lies under `a`, px². */
@@ -107,7 +111,7 @@ export class MapBox {
   /** Asked for: what is done with the room instead of showing it, and whether its note is written at once. */
   private asks: { then?: (a: RoomInfo | null) => void; write: boolean } | null = null;
   private laid: { l: Laid; key: string } | null = null;
-  private at: { x: number; y: number; side: Side | null } | null = null;
+  private at: { x: number; y: number; side: Side | null; up: number } | null = null;
   /** Without a place beside the room the map gives way: it has been told. */
   private gave = false;
   private scroll = 0;
@@ -120,6 +124,7 @@ export class MapBox {
   /** When it began to come, or to go. */
   private from = 0;
   private goes = false;
+  private size = '';
   private ticks: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly env: BoxEnv) {}
@@ -220,6 +225,7 @@ export class MapBox {
     clearTimeout(this.blurs);
     this.info = this.laid = this.at = this.rect = null;
     this.goes = false;
+    this.size = '';
     this.env.guest(null);
     this.env.changed();
   }
@@ -290,21 +296,21 @@ export class MapBox {
   /** Lays it out where it is to be now. */
   private place(g: Ground): void {
     const { map } = g;
-    const k = within((0.88 * g.cell.w) / ADVANCE / 12.5, 0.8, 2.2);
+    const k = within(g.cell.w / USUAL, 0.8, 2.2);
     const free = { x: g.free.x + EDGE, y: g.free.y + EDGE, w: g.free.w - 2 * EDGE, h: g.free.h - 2 * EDGE };
     const room = shift(this.rect!, map.x, map.y);
     if (!this.gave) {
-      const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), 0.9 * free.h, k);
-      // (The player's own token first of all, then the map, then the game's text.)
+      const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), Math.min(MOST * k, 0.9 * free.h), k);
+      // (What the player has to see in a fight first of all: their hits and their own token.)
       const you = this.you && shift(this.you, map.x, map.y);
-      const to = beside(room, l.w, l.h, free, GAP * k, this.at?.side, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.game ? 0.7 * covers(at, g.game) : 0));
+      const to = beside(room, l.w, l.h, free, GAP * k, this.at, (at) => (you ? 40 * covers(at, you) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0));
       if (to) return void (this.at = to);
     }
     // Along the lower edge of the map, which gives way so that the room is seen over it.
     const z = Math.min(k, Math.max(0.78, map.h / 420));
     const l = this.lay(Math.round(Math.min(WIDE * z, map.w - 2 * EDGE)), LOW * map.h, z);
     const y = map.h - EDGE - l.h;
-    this.at = { side: null, x: map.x + Math.min(EDGE, map.w - l.w), y: map.y + y };
+    this.at = { side: null, up: 0, x: map.x + Math.min(EDGE, map.w - l.w), y: map.y + y };
     if (this.gave) return;
     this.gave = true;
     this.env.say({ t: 'boxFree', free: { x: 0, y: 0, w: map.w, h: Math.max(24, y - 4) } });
@@ -320,6 +326,10 @@ export class MapBox {
     if (this.goes && t >= 1) return this.end();
     if (t < 1) this.ticks = setTimeout(() => this.update(), FRAME_MS);
     if (!this.goes && this.rect) {
+      // (The window is larger or smaller: there may be a place beside the room now.)
+      const size = `${Math.round(g.map.w)}x${Math.round(g.map.h)}|${Math.round(g.free.w)}x${Math.round(g.free.h)}`;
+      if (size !== this.size && this.size) [this.at, this.gave] = [null, false];
+      this.size = size;
       const was = this.gave;
       this.place(g);
       // (The map gives way first; then the room has been taken under it by hand.)
@@ -340,9 +350,14 @@ export class MapBox {
     if (!this.info || !this.at || !this.env.ground()?.own) return;
     this.render(s, this.at.x, this.at.y, 'over-');
   }
-  /** The pointer is on it, in the map's own window. */
+  /** Where it lies in the map's own window; null: not there. */
+  get inOwn(): Rect | null {
+    return this.info && this.at && this.laid && this.env.ground()?.own ? { x: this.at.x, y: this.at.y, w: this.laid.l.w, h: this.laid.l.h } : null;
+  }
+  /** The pointer is on it there. */
   has(x: number, y: number): boolean {
-    return !!this.info && !!this.at && !!this.laid && !!this.env.ground()?.own && holds({ ...this.at, w: this.laid.l.w, h: this.laid.l.h }, [x, y]);
+    const r = this.inOwn;
+    return !!r && holds(r, [x, y]);
   }
 
   // -------------------------------------------------------------- drawing

@@ -276,7 +276,7 @@ export class MapGuide {
   // -------------------------------------------------------- the box of a room
 
   /** Whose box is open; on which floor the view was then; where the room was told to be last. */
-  private boxed: { room: number; layer: number; at: string } | null = null;
+  private boxed: { room: number; layer: number; at: string; near: boolean } | null = null;
   /** The view has given way to it. */
   private gave = false;
   /** It is on its way there. */
@@ -290,11 +290,13 @@ export class MapGuide {
       return this.post({ t: 'box', n, info: null, rect: { x: 0, y: 0, w: 0, h: 0 }, moving: false });
     }
     const { room } = under;
-    this.boxed = { room, layer: view.layer, at: '' };
+    // (Of a room that was found, seen from so far that a room is a dot: nearer.)
+    const near = at !== 'here' && 'room' in at && view.zoom < SPOT_ZOOM;
+    this.boxed = { room, layer: view.layer, at: '', near };
     this.lights(room);
     const here = tracker.current.room;
     const you = here !== null && here !== room && map.z[here] === view.layer ? this.rectOf(here) : null;
-    this.post({ t: 'box', n, info: this.info(under), ...(you && this.inPicture(you) ? { you } : {}), rect: this.rectOf(room), moving: !this.inPicture(this.rectOf(room)) || ((at === 'here' || 'room' in at) && (this.onItsWay || map.z[room] !== view.layer)) });
+    this.post({ t: 'box', n, info: this.info(under), ...(you && this.inPicture(you) ? { you } : {}), rect: this.rectOf(room), moving: near || !this.inPicture(this.rectOf(room)) || ((at === 'here' || 'room' in at) && (this.onItsWay || map.z[room] !== view.layer)) });
   }
   /** (The camera of the map in 3D comes a little after.) */
   private get onItsWay(): boolean {
@@ -341,7 +343,8 @@ export class MapGuide {
     this.gave = true;
     this.giving = true;
     b.layer = map.z[b.room]!;
-    this.glide(this.seenIn(centreOn(this.moves?.to ?? this.core.view, map.x[b.room]!, map.y[b.room]!, map.z[b.room]!), free));
+    const v = this.moves?.to ?? this.core.view;
+    this.glide(this.seenIn(centreOn(b.near ? { ...v, zoom: Math.max(SPOT_ZOOM, v.zoom) } : v, map.x[b.room]!, map.y[b.room]!, map.z[b.room]!), free));
   }
   /** The box goes where its room goes. */
   private boxMoves(): void {

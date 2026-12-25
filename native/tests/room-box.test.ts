@@ -62,14 +62,14 @@ const free = { x: 6, y: 6, w: 1388, h: 800 };
 it('stands beside its room and never over it', () => {
   for (let x = 0; x < 1360; x += 40) for (let y = 0; y < 780; y += 40) for (const side of [null, 'left', 'above'] as const) {
     const room = { x, y, w: 40, h: 40 };
-    const at = beside(room, 372, 300, free, 14, side)!;
+    const at = beside(room, 372, 300, free, 14, side && { side, up: 90 })!;
     const over = at.x < x + 40 && at.x + 372 > x && at.y < y + 40 && at.y + 300 > y;
     if (over) throw new Error(`over its room at ${x}, ${y}`);
     expect(at.x >= 6 && at.x + 372 <= 1394 && at.y >= 6 && at.y + 300 <= 806).toBe(true);
   }
   // It stays on the side it is on while there is room.
   expect(beside({ x: 600, y: 300, w: 40, h: 40 }, 372, 300, free, 14)!.side).toBe('right');
-  expect(beside({ x: 600, y: 300, w: 40, h: 40 }, 372, 300, free, 14, 'left')!.side).toBe('left');
+  expect(beside({ x: 600, y: 300, w: 40, h: 40 }, 372, 300, free, 14, { side: 'left', up: 90 })!.side).toBe('left');
   expect(beside({ x: 100, y: 100, w: 40, h: 40 }, 372, 300, { x: 0, y: 0, w: 300, h: 240 }, 14)).toBeNull();
 });
 

@@ -506,15 +506,16 @@ export class MapView implements Pane {
     if (this.slow && thread.state === 'ready' && thread.by === this) this.tooSlow(s, cols, rows, t);
     // (Over the way's card, and not with a card open: they are at the same place.)
     const open = !!this.finder?.listOpen;
-    const legend = this.game || open ? null : this.legend(s, this.finder?.foot ?? 0);
+    const mine = this.box.inOwn;
+    const legend = this.game || open || mine ? null : this.legend(s, this.finder?.foot ?? 0);
     if (thread.state === 'ready' && thread.by === this) {
       const { width: w, height: h } = this.css();
       const place = compassBox(w, h);
-      this.homing.render(s, !open, { w, h, place, compass: this.turned && lab.get().map.style !== 'flat' ? place : null, taken: [this.finder?.wayBox ?? null, legend], key: !!this.env.finder?.homeKey() }, t, this.env.settings.get());
+      this.homing.render(s, !open, { w, h, place, compass: this.turned && lab.get().map.style !== 'flat' ? place : null, taken: [this.finder?.wayBox ?? null, legend, mine], key: !!this.env.finder?.homeKey() }, t, this.env.settings.get());
       const slant = this.turned && lab.get().map.style !== 'flat';
       this.company.render(s, {
         w, h, free: this.finder?.beside ?? { x: 0, y: 0, w, h }, top: s.framed ? 0.6 * s.cell.h : s.titled ? 0 : s.cell.h, key: !!this.env.finder?.homeKey(),
-        taken: [slant ? { x: place.x - place.r, y: place.y - place.r, w: 2 * place.r, h: 2 * place.r } : null, this.finder?.wayBox ?? null, legend],
+        taken: [slant ? { x: place.x - place.r, y: place.y - place.r, w: 2 * place.r, h: 2 * place.r } : null, this.finder?.wayBox ?? null, legend, mine],
       }, t, this.env.settings.get());
       // (Over all of it, in the map's own window; else it lies over the panes.)
       this.box.inPane(s);

@@ -139,6 +139,9 @@ const DOCKED_ROWS = 9;
 /** The guest's name among the panes. */
 const GUEST = '#room' as PaneId;
 
+/** What the guest should rather not cover, against the map's 1: hits and moves stand there. */
+const MINDS: Partial<Record<PaneId, number>> = { character: 6, group: 2 };
+
 const groupKey = (key: string): string => `group:${key}`;
 
 export class Cockpit {
@@ -993,8 +996,9 @@ export class Cockpit {
     const [c, { w, h, W, H }] = [this.contentOf(b), this.view];
     const map = { x: c.x * w, y: c.y * h, w: c.w * w, h: c.h * h };
     const line = this.last!.input.y * h;
-    const g = this.game;
-    return { map, game: { x: g.x * w, y: g.y * h, w: g.w * w, h: g.h * h }, free: { x: 0, y: 0, w: W, h: line >= map.y + map.h - h ? line : H }, own: false, cell: this.view };
+    const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
+    const mind = [[px(this.game), 0.7] as const, ...this.boxes.filter((q) => q !== b).map((q) => [px(q.rect), MINDS[q.id] ?? 1] as const)];
+    return { map, mind, free: { x: 0, y: 0, w: W, h: line >= map.y + map.h - h ? line : H }, own: false, cell: this.view };
   }
   /** Whether a press at a place is on the guest, or on that pane. */
   isAt(id: PaneId, win: string, x: number, y: number): boolean {

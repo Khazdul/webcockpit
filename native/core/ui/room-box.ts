@@ -301,7 +301,8 @@ export function layBox(style: MapStyle, info: RoomInfo, now: BoxNow, w: number, 
   y += bottom;
 
   // More than there is room for: the text rolls.
-  const view = { x: left, y: from, w: inner, h: Math.min(all, Math.max(Math.min(all, 2 * m.h), all - Math.max(0, y - most))) };
+  const seen = Math.max(2 * m.h, all - Math.max(0, y - most));
+  const view = { x: left, y: from, w: inner, h: seen >= all ? all : Math.max(...text.map((l) => l.y + l.h - from).filter((b) => b <= seen + 0.01)) };
   const up = all - view.h;
   if (up > 0) {
     const down = <T extends { y: number }>(l: T[]): void => l.forEach((q) => void (q.y -= q.y >= from + all ? up : 0));
