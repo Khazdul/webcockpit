@@ -79,6 +79,19 @@ There used to be one gust every 21 s for the whole land and stillness between, s
 A spray is 192 x 192, painted in code once: how far a dot is from a leaf's edge, so that it stays sharp near by and thins evenly from afar; its edges are smoothed by the samples of a dot (alpha to coverage).
 Grass keeps nothing for the map: one room's tufts are a mesh, each corner asks the ground's own pictures whether grass grows there (green, not paved, not wet, not on a stair), and is lit there, so that a dot of it costs next to nothing.
 
+Milliseconds a picture, 3456 x 2160, Iris Xe at 1400 MHz, on mains, alone, the wind on (25 December, 7b39b94a; Extreme from four pictures each, the others from about twenty):
+
+| | Mirkwood 30 px | 60 px | 100 px | Lorien 60 px | a meadow 110 px |
+|---|---|---|---|---|---|
+| Low | 10.4 | 8.2 | 7.8 | 9.1 | 7.8 |
+| Medium | 15.7 | 12.4 | 13.6 | 13.0 | 10.9 |
+| High | 18.9 | 14.6 | 17.0 | 15.8 | 13.4 |
+| Max | 25.8 | 50.2 | 40.4 | 42.9 | 27.2 |
+| Extreme | 142.5 | 154.2 | 126.6 | 137.5 | 65.3 |
+
+That only four in ten leaves throw a shadow made Max no cheaper (49.2 to 50.2 at 60 px, in runs of their own). Shapes and sprays take some 3 MB on Extreme by reckoning.
+Zooming (`steps.mjs`, Mirkwood and Lorien, 1 and 2 dots a px): no step on Low to Max. Extreme at 1 dot a px has small changes at 26 to 31 px in Mirkwood (under 1 of 255 in the mean); the cause is not found.
+
 ## How it keeps its price
 
 - What stands is drawn first as depth only, then coloured with `EQUAL`: each dot once, however many leaves lie behind each other. (A wood at 60 px a room: 64 ms before, 28 after, on a busy card.)
