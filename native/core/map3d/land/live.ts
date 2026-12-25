@@ -116,9 +116,11 @@ uniform sampler2D uCells, uFlow;
 ${GUST_GLSL}
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
+uniform vec4 uEye;
 vec4 groundOf(vec2 p) { return texture(uGround, (p - uGrid.xy) / uGrid.zw); }
 ${SIGHT_GLSL}
 ${UNSEEN_GLSL}
+flat out vec4 vPool; // light on the land: its middle, how far it goes (0: not that)
 out vec3 vP;
 out vec2 vC;
 out vec4 vInk;     // colour of its own light, how thick
@@ -133,6 +135,8 @@ void main() {
   if (aI.w > ${HOUSE}.0 - 0.5) { p.z = stand(p, foot, floor((aI.w + 0.5) / ${HOUSE}.0), aI.xy); there = smoothstep(0.45, 0.95, (p.z - foot) / aI.z); }
   float size = 0.0;
   bool glint = false;
+  float nearer = 0.0;
+  vPool = vec4(0.0);
   vInk = vec4(0.0);
   if (what == ${Puff.SMOKE} || (what == ${Puff.FIRE} && n > 5.5)) {
     bool camp = what == ${Puff.FIRE};
@@ -202,8 +206,12 @@ void main() {
       int k = int(texelFetch(uCells, clamp(cell, ivec2(0), ivec2(uGrid.zw) - 1), 0).r * 255.0 + 0.5);
       bool water = k >= ${T.SHALLOW} && k <= ${T.UNDERWATER};
       float high = p.z - groundOf(p.xy).r;
-      p.xy += aC.xy * (0.13 + 0.45 * high) * (water ? 0.8 : 1.0);
-      p.z = groundOf(p.xy).r + 0.025;
+      // (A ball of light about the place under it, and PUFF_FS lights the land that is in it. A square laid flat has the land's own bumps through it:
+      // holes with sharp edges in the light, that look like shadows. So the ball stands before the land, too.)
+      p.z = groundOf(p.xy).r;
+      vPool = vec4(p, (0.13 + 0.45 * high) * (water ? 0.8 : 1.0));
+      size = vPool.w * 1.1;
+      nearer = vPool.w + 0.1;
       // (Where many lie over each other each is fainter: the ground is no lighter under fifteen than under a few.)
       vInk = vec4(ink * glow * (water ? 0.19 : 0.115) * (1.25 - 1.6 * high) * min(1.0, 1.9 / sqrt(all)), 0.0);
       glint = water;
@@ -306,7 +314,7 @@ void main() {
   vS = what == ${Puff.RING} ? vec2(aJ.x, 2.0 + aJ.y) : vec2(aJ.x + n * 0.37, what == ${Puff.DRIP} && n > 0.5 ? 1.0 : glint ? 0.25 : what == ${Puff.SMOKE} ? -odd(100.0) : 0.0);
   p += (uRight * aC.x + uTop * aC.y) * size;
   vP = p;
-  gl_Position = uView * vec4(p, 1.0);
+  gl_Position = uView * vec4(p + normalize(uEye.xyz - p) * nearer, 1.0);
   // (What it comes from is not seen: no smoke from a house nobody has found.)
   if ((vInk.a == 0.0 && vInk.r <= 0.0) || unseen(aI.xy) > 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -314,8 +322,10 @@ const PUFF_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uNoise, uPaint;
 uniform float uTime;
+uniform highp sampler2D uGround;
 uniform vec4 uGrid;
 ${LIGHT_GLSL}
+flat in vec4 vPool;
 in vec3 vP;
 in vec2 vC;
 in vec4 vInk;
@@ -331,7 +341,7 @@ float rings(float age, float far) {
     if (u <= 0.0 || u >= 1.0) continue;
     float at = far * (1.0 - 0.22 * i) * pow(u, 0.8), thin = mix(0.034, 0.018, u), wide = max(thin, 0.9 * dot_);
     float d = (r - at + bent * 0.24 * at) / wide;
-    s += exp(-d * d) * thin / wide * smoothstep(0.0, 0.10, u) * (1.0 - u) * (1.0 - 0.28 * i);
+    s += exp(-d * d) * thin / wide * smoothstep(0.02, 0.34, u) * pow(1.0 - u, 1.4) * (0.62 - 0.17 * i);
   }
   float broken = texture(uNoise, vP.xy * 0.9 + uTime * 0.008).b;
   float water = smoothstep(0.58, 0.82, texture(uPaint, (vP.xy - uGrid.xy) / uGrid.zw).a);
@@ -339,11 +349,27 @@ float rings(float age, float far) {
 }
 void main() {
   float r = dot(vC, vC);
+  vec3 at = vP;
+  if (vPool.w > 0.0) {
+    // Where one sees the land here: the first of it that is met on the way through the ball.
+    vec3 way = normalize(vP - uEye.xyz) * vPool.w * 0.25;
+    float was = 1.0;
+    r = 2.0;
+    for (int i = -5; i < 6; i++) {
+      vec3 q = vP + way * float(i);
+      float over = q.z - texture(uGround, (q.xy - uGrid.xy) / uGrid.zw).r;
+      if (over <= 0.0) {
+        if (i > -5) at = q - way * (over / min(over - was, -1e-5)), r = dot(at - vPool.xyz, at - vPool.xyz) / (vPool.w * vPool.w);
+        break;
+      }
+      was = over;
+    }
+  }
   if (r > 1.0 || hidden()) discard;
   float soft = (1.0 - r) * (1.0 - r);
   if (vS.y > 1.5) soft = rings(vS.y - 2.0, vS.x);
   else if (vS.y > 0.5) soft = smoothstep(0.16, 0.0, abs(sqrt(r) - 0.82));
-  else if (vS.y > 0.1) soft *= 0.5 + 1.8 * smoothstep(0.42, 0.72, texture(uNoise, vP.xy * vec2(0.31, 0.83) + uTime * 0.006).b);
+  else if (vS.y > 0.1) soft *= 0.5 + 1.8 * smoothstep(0.42, 0.72, texture(uNoise, at.xy * vec2(0.31, 0.83) + uTime * 0.006).b);
   float gone = 1.0 - unseen(vP.xy);
   if (vInk.a < 0.0) o = vec4(0.0, 0.0, 0.0, -vInk.a * soft * gone);
   else if (vInk.a > 1.5) o = vec4(shown(misty(vInk.rgb * (uSkyCol + uSunCol * 0.32), vP, 0.0)), 1.0) * (vInk.a - 2.0) * smoothstep(1.0, 0.45, r) * gone;
@@ -727,7 +753,7 @@ export class Life {
     }
     // (Not in rain, snow or fog, and hardly when it blows.)
     const mild = light.fair * Math.min(1, Math.max(0, (0.65 - light.wind) / 0.25)) * (1 - light.wet) * (1 - light.snow);
-    if (!under && light.night > 0.6 && mild > 0.1 && cam.scale > 20) moves = this.flies(o, box, chunks, Math.min(1, (cam.scale - 20) / 12) * mild * Math.min(1, (light.night - 0.6) * 3), f.level.flies, !f.level.pools, light.time) || moves;
+    if (!under && light.night > 0.6 && mild > 0.1 && cam.scale > 20) moves = this.flies(o, box, chunks, Math.min(1, (cam.scale - 20) / 12) * mild * Math.min(1, (light.night - 0.6) * 3), f.level.flies, f.fine === 0, light.time) || moves;
     // (Only near by, where one's lantern is, and never on the battery: it is always on its way.)
     const dusty = under && known && f.you !== null && cam.scale > 60 && light.live > 0.9;
     if (dusty) this.p.push(f.you![0], f.you![1], 0, Puff.DUST, 0.37, live);

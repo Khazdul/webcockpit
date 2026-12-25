@@ -64,7 +64,11 @@ for (const { name, ...o } of shots) {
       continue;
     }
     if (o.save === false) continue;
-    const b = await page.evaluate(() => document.querySelector('canvas').toDataURL('image/png'));
+    const b = await page.evaluate(() => {
+      const { picture } = window;
+      delete window.picture;
+      return picture ?? document.querySelector('canvas').toDataURL('image/png');
+    });
     fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(b.slice(22), 'base64'));
   } catch (e) {
     console.log(name, String(e.message).split('\n').slice(0, 3).join(' | '));

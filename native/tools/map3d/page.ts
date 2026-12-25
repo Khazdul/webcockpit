@@ -1,7 +1,7 @@
 // The map in 3D in a browser, for looking at its styles: tools/map3d/look.mjs
 // opens it and takes pictures. The same code as the app's thread runs, with a
 // canvas for the picture and for the names.
-import { LEVEL_NAMES } from '../../core/map3d/levels';
+import { LEVEL, LEVEL_NAMES } from '../../core/map3d/levels';
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { LAB } from '../../core/lab';
 import { StyledRenderer } from '../../core/map3d/styled';
@@ -127,6 +127,53 @@ function frame(f: Film, i: number): string {
 }
 Object.assign(window, { frame });
 
+/** The same moment with the light under fireflies and without: how many dots are lighter, by how much one is darker, and the sharpest edge the light has on land that is even. */
+function poolsAt(seconds: number[], name: (typeof LEVEL_NAMES)[number], render: () => void): object {
+  const level = LEVEL[name] as { pools: boolean };
+  const [w, h] = [canvas.width, canvas.height];
+  const all = { lighter: 0, darker: 0, edge: 0, at: [0, 0, 0] };
+  const read = (on: boolean): Uint8Array => {
+    level.pools = on;
+    const to = new Uint8Array(w * h * 4);
+    render();
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, to);
+    return to;
+  };
+  for (const s of seconds) {
+    tick = s * 1000;
+    render();
+    const [a, b] = [read(true), read(false)];
+    level.pools = true;
+    const light = new Int16Array(w * h), under = new Int16Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      for (let k = 0; k < 3; k++) {
+        const d = a[i * 4 + k]! - b[i * 4 + k]!;
+        all.darker = Math.max(all.darker, -d);
+        light[i]! += d;
+        under[i]! += b[i * 4 + k]!;
+      }
+      if (light[i]! > 0) all.lighter++;
+    }
+    let worst = 0;
+    // (What stands before the light, a tree or a stone, has an edge of its own: only where the land is even is an edge the light's.)
+    for (let i = 3 * w; i < w * (h - 3); i++) for (const to of [1, w]) {
+      const leap = Math.abs(light[i]! - light[i + to]!);
+      if (leap <= worst) continue;
+      let even = true;
+      for (let q = -2; q < 3; q++) if (Math.abs(under[i + q * to]! - under[i + (q + 1) * to]!) > 14) even = false;
+      if (even) worst = leap;
+      if (even && leap > all.edge) [all.edge, all.at] = [leap, [s, i % w, h - 1 - Math.floor(i / w)]];
+    }
+    if (all.at[0] !== s && s !== seconds[0]) continue;
+    const show = Object.assign(document.createElement('canvas'), { width: w, height: h }), c = show.getContext('2d')!, d = c.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) d.data[(y * w + x) * 4 + k] = k === 3 ? 255 : 6 * (a[((h - 1 - y) * w + x) * 4 + k]! - b[((h - 1 - y) * w + x) * 4 + k]!);
+    c.putImageData(d, 0, 0);
+    Object.assign(window, { picture: show.toDataURL('image/png') });
+  }
+  tick = 0;
+  return all;
+}
+
 interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
@@ -206,6 +253,8 @@ interface Shot {
   sways?: boolean;
   /** Which of LEVEL_NAMES (core/map3d/levels.ts); 2, High, when nothing is said. */
   fine?: number;
+  /** At each of these seconds: what the light under fireflies does to the picture (pools.mjs), and in place of the picture that light, six times over. */
+  pools?: number[];
 }
 
 const canvas = document.querySelector('canvas')!;
@@ -516,6 +565,7 @@ Object.assign(window, {
     const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
     let moved = 0; // (Every picture is of another view: one that is as the last is not drawn anew.)
+    const pools = o.pools ? poolsAt(o.pools, LEVEL_NAMES[o.fine ?? 2]!, () => r.render(view)) : undefined;
     const draw = (): void => {
       if (o.coarse) (r as unknown as { pace: { coarse: number } }).pace.coarse = Number((globalThis as { TRY?: string }).TRY) || o.coarse, r.still = false, r.turn((moved * 100) % 40 < 20 ? 4 : -4, 0);
       r.render({ ...view, x: view.x + (moved += 0.01) });
@@ -597,7 +647,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, ...rest, ...(o.turn ? { turning } : {}), ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first, ...(o.each ? { each } : {}) } : {}), ...(errors.length ? { errors } : {}) };
+    return { ...(pools ? { pools } : {}), made: Math.round(made), prepares: n, asked, ...rest, ...(o.turn ? { turning } : {}), ...(parts ? { passes: parts } : {}), ...(lines ? { lines } : {}), ...(longest ? { longest: longest.toFixed(1), work: Math.round(all), ...(o.parts ? { parts: parted } : {}) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first, ...(o.each ? { each } : {}) } : {}), ...(errors.length ? { errors } : {}) };
   },
   /**
    * One place at many zooms, one after the other: how far each picture is from the one before, where both see the same land.
