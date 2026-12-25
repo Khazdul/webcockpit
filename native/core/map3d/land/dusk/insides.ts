@@ -4,10 +4,11 @@
 
 import { FOLK, type Use } from './folk';
 import { Kit, M, type Model, type V } from './kit';
+import { DEEPS, type Deep, deepModel } from './deep';
 import { WARES, type Ware, wareModel } from './wares';
 
 const OWN = ['floor', 'wallIn', 'wallGap', 'doorIn', 'table', 'round', 'bed', 'hearth', 'barrels', 'shelf', 'books', 'counter', 'rug', 'hay', 'anvil', 'pillar', 'chair', 'chest', 'plant'] as const;
-export const INNER = [...OWN, ...WARES] as const;
+export const INNER = [...OWN, ...WARES, ...DEEPS] as const;
 export type Inner = (typeof INNER)[number];
 const HIGH = 0.25;
 
@@ -30,6 +31,7 @@ const barrel = (k: Kit, x: number, y: number, r: number, h: number): Kit => k.la
 
 /** Those against a wall have it behind them, at +y; those of a corner have the corner at (+x, +y) of their middle. */
 export function innerModel(what: Inner): Model {
+  if ((DEEPS as readonly string[]).includes(what)) return deepModel(what as Deep);
   if ((WARES as readonly string[]).includes(what)) return wareModel(what as Ware).done(what === 'hide');
   const k = new Kit();
   k.foot = [0, 0];

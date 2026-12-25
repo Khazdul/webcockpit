@@ -29,7 +29,7 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^yard:stepping$|^rock:(rug|hide)$|^(in|on):(floor|wallIn|wallGap|rug|hide|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^yard:stepping$|^rock:(rug|hide|rails)$|^(in|on):(floor|wallIn|wallGap|rug|hide|dug:\w+|shell:\w+)$|^(hall|porch|inn|stack|fill|valley|tip)On:|^hole:garden$|^yard:(talan|gangway|gate(?!Rock)\w+|drystone|rail|picket|hedge|broken|palisade)$/;
 /** It has a height of its own (things in glsl.ts). */
 const SPANS = /^span:/;
 /** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */

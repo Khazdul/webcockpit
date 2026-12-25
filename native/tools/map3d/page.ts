@@ -37,6 +37,11 @@ const drawing: Drawing = (svg, w, h) => {
   const sign = signs.get(svg);
   if (sign) pad.drawImage(sign, 0, 0, w, h);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  for (const t of doc.querySelectorAll('rect')) {
+    const [x, y, u, v] = ['x', 'y', 'width', 'height'].map((n) => Number(t.getAttribute(n))) as [number, number, number, number];
+    pad.fillStyle = t.getAttribute('fill')!;
+    pad.fillRect(x, y, u, v);
+  }
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
     pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
@@ -73,6 +78,10 @@ interface Film {
   sky?: [number, Partial<typeof NOON>][];
   walk?: { to: string; pace: number };
   px?: [number, number];
+  /** Turned so far (radians) from its start to its end, evenly. */
+  turn?: number;
+  /** The parchment is unrolled at its start. */
+  unroll?: boolean;
 }
 let last: { view: { x: number; y: number; zoom: number; layer: number }; scene: Scene } | null = null;
 let reel: { rooms: number[]; from: number } | null = null;
@@ -83,6 +92,15 @@ function frame(f: Film, i: number): string {
   const t = i / (f.fps ?? 30);
   tick = reel.from + (f.from ?? 60) * 1000 + t * 1000;
   r.still = false;
+  if (f.unroll && i === 0) {
+    const { style } = (r as unknown as { on: { style: { began?: number; draw(q: { time: number }): number } } }).on;
+    const { draw } = style;
+    style.draw = (q) => {
+      style.began = q.time;
+      style.draw = draw;
+      return style.draw(q);
+    };
+  }
   if (f.sky) {
     const k = Math.max(0, f.sky.findLastIndex(([at]) => at <= t));
     const [a, b] = [f.sky[k]!, f.sky[k + 1] ?? f.sky[k]!];
@@ -95,6 +113,7 @@ function frame(f: Film, i: number): string {
     r.setSky(now as unknown as typeof NOON);
   }
   const zoom = f.px ? (f.px[0] * (f.px[1] / f.px[0]) ** Math.min(1, t / f.seconds)) / pxPerRoom(1, 0) : view.zoom;
+  if (f.turn && i > 0) r.cam.turn(-f.turn / (f.seconds * (f.fps ?? 30)) / 0.0065, 0);
   if (f.walk) {
     const at = Math.min(reel.rooms.length - 1, Math.max(0, Math.floor(((t - 1.5) * 1000) / f.walk.pace)));
     const room = reel.rooms[at]!;

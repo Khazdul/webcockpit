@@ -8,7 +8,7 @@
 import type { Kind, Wood } from './grow';
 import { type Trio, trio } from './rank';
 
-export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3 } as const;
+export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3, BLADE: 4, HEAD: 5 } as const;
 export type V = readonly [number, number, number];
 
 const rand = (seed: number): (() => number) => {
@@ -225,12 +225,35 @@ export function shapes(): Common {
       rock3.quad([a, p[0], p[1]], [b, p[0], p[1]], [b, q[0], q[1]], [a, q[0], q[1]], P.STONE);
     }
   }
+  // Reeds: blades that lean out and end in a point, some with a brown head.
+  const reeds = (n: number, heads: number, wide: number): Float32Array => {
+    const s = new Shape();
+    const next = rand(41);
+    const up: V = [0, 0, 1];
+    for (let i = 0; i < n; i++) {
+      const [t, out] = [(i / n) * 2 * Math.PI + next(), 0.1 + 0.34 * next()];
+      const [x, y, h] = [Math.cos(t) * out, Math.sin(t) * out, 0.72 + 0.3 * next()];
+      const lean = i < heads ? 0.1 : 0.55;
+      const [a, w] = [next() * Math.PI, (i < heads ? 0.6 : 1) * wide];
+      const [u, v] = [Math.cos(a) * w, Math.sin(a) * w];
+      const [mx, my] = [x * (1 + 0.35 * lean), y * (1 + 0.35 * lean)];
+      const tip: V = [x * (1 + 1.6 * lean), y * (1 + 1.6 * lean), h];
+      s.tri([x - u, y - v, -0.1], [x + u, y + v, -0.1], [mx + u, my + v, h * 0.6], up, up, up, P.BLADE).tri([x - u, y - v, -0.1], [mx + u, my + v, h * 0.6], [mx - u, my - v, h * 0.6], up, up, up, P.BLADE);
+      s.tri([mx - u, my - v, h * 0.6], [mx + u, my + v, h * 0.6], tip, up, up, up, P.BLADE);
+      if (i < heads) for (const k of [0, 1]) {
+        const [p, q] = k ? [0.034, 0] : [0, 0.034];
+        s.quad([tip[0] - p, tip[1] - q, h - 0.05], [tip[0] + p, tip[1] + q, h - 0.05], [tip[0] + p, tip[1] + q, h + 0.17], [tip[0] - p, tip[1] - q, h + 0.17], P.HEAD);
+      }
+    }
+    return s.data;
+  };
   const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
   return {
     boat: trio(boat.data),
     oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
+    reed: trio(reeds(10, 2, 0.030), reeds(6, 0, 0.055)),
     door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
   };
 }

@@ -251,6 +251,8 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
   }
   yield;
   let n = 0;
+  /** The names of doors there are, by the name: a door that both its rooms name, or two side by side, has it once. */
+  const named = new Map<string, Name[]>();
   const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
   for (const [slot, text] of map.doorNames) {
     if (++n % 1000 === 0) yield;
@@ -259,7 +261,18 @@ export function* namesOf(o: World, height: (x: number, y: number, floor: number)
     if (d > 5) continue;
     const hidden = d < 4 ? (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN : (map.doorFlags[slot]! & 1) !== 0;
     const at = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1], map.z[r]!);
-    out.push({ ...at, z: at.z + 0.25, text: text + lockOf(map.doorFlags[slot]!), hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
+    const full = text + lockOf(map.doorFlags[slot]!);
+    const same = named.get(text) ?? [];
+    const near = same.find((q) => q.floor === at.floor && Math.hypot(q.x - at.x, q.y - at.y) < 1.1);
+    if (near) {
+      // (What either side knows is said.)
+      if (hidden) near.hand = 'hidden';
+      if (full.length > near.text.length) near.text = full;
+      continue;
+    }
+    const name: Name = { ...at, z: at.z + 0.25, text: full, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 };
+    out.push(name);
+    named.set(text, [...same, name]);
   }
   yield;
   return out.sort((a, b) => a.rank - b.rank);
@@ -271,6 +284,9 @@ const NEW = 5;
 
 /** `at`, moved so that what goes `half` to each side of it is between the two (in the middle when it is wider). */
 export const inside = (at: number, half: number, from: number, to: number): number => (to - from < 2 * Math.abs(half) ? (from + to) / 2 : Math.min(to - Math.abs(half), Math.max(from + Math.abs(half), at)));
+
+/** How large the great names are in a pane so wide (CSS px): 0.6 in the side column, whole from 1100. In steps, so that they are not all written again for each px. */
+export const fitting = (w: number): number => Math.round(Math.min(1, Math.max(0.5, 0.6 + (w - 550) * 0.00073)) * 10) / 10;
 
 export class Labels {
   private readonly sheet: Sheet;
@@ -288,6 +304,8 @@ export class Labels {
   private pale: Record<HandName, Hand> = HANDS;
   private dark: Look['dark'];
   private within: Look['within'];
+  private clear: Look['clear'];
+  private fit = false;
   private tone: Look['tone'];
   private firm: Look['firm'];
 
@@ -322,6 +340,8 @@ void main() {
     this.pale = { ...this.hands, ...look.pale };
     this.dark = look.dark;
     this.within = look.within;
+    this.clear = look.clear;
+    this.fit = look.fit ?? false;
     this.tone = look.tone;
     this.firm = look.firm;
     this.seen.clear();
@@ -336,6 +356,7 @@ void main() {
   draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0, fog: { at(x: number, y: number): number } | null = null, busy = new Taken(), quiet = 0): boolean {
     const { gl, sheet } = this;
     const { dpr } = cam;
+    const fit = this.fit ? fitting(cam.w) : 1;
     let on = false;
     let made = 0;
     const turned = sheet.turned;
@@ -350,8 +371,9 @@ void main() {
       to.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
     const write = (text: string, hand: HandName, pale = false): Written | null => {
-      const h = (pale ? this.pale : this.hands)[hand];
-      const key = `${hand}|${h.ink}|${dpr}|${text}`;
+      const own = (pale ? this.pale : this.hands)[hand];
+      const h = fit < 1 && (hand === 'land' || hand === 'realm') ? { ...own, size: own.size * fit, rim: own.rim * (0.4 + 0.6 * fit) } : own;
+      const key = `${hand}|${h.ink}|${h.size}|${dpr}|${text}`;
       if (!sheet.has(key) && ++made > NEW) {
         on = true;
         return null;
@@ -378,6 +400,11 @@ void main() {
     const s = cam.scale;
     const box = cam.bounds(1200);
     const edge = this.within?.();
+    const kept = this.clear?.();
+    if (kept) {
+      const at = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => cam.project(kept[i!]!, kept[j!]!, 0.1));
+      if (at.every((q) => q)) busy.add(Math.min(...at.map((q) => q!.x)), Math.min(...at.map((q) => q!.y)), Math.max(...at.map((q) => q!.x)), Math.max(...at.map((q) => q!.y)));
+    }
     for (const n of this.names) {
       const had = this.seen.get(n);
       let a = had?.a ?? 0;
@@ -392,7 +419,7 @@ void main() {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           const great = n.hand === 'land' || n.hand === 'realm';
-          const half = (n.text.length * this.hands[n.hand].size * (great ? 0.5 : 0.28)) / cam.scaleAt(p.d);
+          const half = (n.text.length * this.hands[n.hand].size * (great ? 0.5 * fit : 0.28)) / cam.scaleAt(p.d);
           const [rx, ry] = [cam.right[0]! * half, cam.right[1]! * half];
           let [x0, y0] = [n.x, n.y];
           if (edge && great) {
@@ -404,11 +431,14 @@ void main() {
           w = write(n.text, n.hand, pale);
           // (The other letters are not written yet: those there are, meanwhile.)
           if (!w && had && was !== pale) w = write(n.text, n.hand, (pale = was));
-          if (w) {
+          // (One whose own place is outside waits.)
+          const here = !great || !this.fit || (p.x > 0 && p.x < cam.w && p.y > 0 && p.y < cam.h);
+          if (w && here) {
             const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             const [up, side] = [w.h / dpr + 1, hw + 14];
             const places = [[0, 0], [0, -up], [0, up], [side, 0], [-side, 0], [side, up / 2], [-side, up / 2], [side, -up / 2], [-side, -up / 2]] as const;
+            if (great && this.fit) p = { ...p, x: inside(p.x, hw - 4, 0, cam.w), y: inside(p.y, hh, 0, cam.h) };
             const { x, y } = p;
             const k0 = 1 / cam.scaleAt(p.d);
             const onIt = (i: number): boolean => {
@@ -416,7 +446,8 @@ void main() {
               const [u, v] = [x0 + cam.right[0]! * places[i]![0] * k0, y0 + cam.right[1]! * places[i]![0] * k0];
               return Math.abs(inside(u, rx, edge[0], edge[2]) - u) < 0.01 && Math.abs(inside(v, ry, edge[1], edge[3]) - v) < 0.01;
             };
-            const free = (i: number, air: number): boolean => onIt(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
+            const whole = (i: number): boolean => !great || !this.fit || (Math.abs(x + places[i]![0] - cam.w / 2) <= cam.w / 2 - hw + 5 && Math.abs(y + places[i]![1] - cam.h / 2) <= cam.h / 2 - hh + 1);
+            const free = (i: number, air: number): boolean => onIt(i) && whole(i) && busy.free(x + places[i]![0] - hw - air, y + places[i]![1] - hh - air, x + places[i]![0] + hw + air, y + places[i]![1] + hh + air);
             // (Where it stood it stays as long as it can: nothing jumps about as one turns.)
             const at = free(0, 8) ? 0 : had && free(k, -2) ? k : places.findIndex((_, i) => free(i, had ? 2 : 1));
             if (at >= 0) {

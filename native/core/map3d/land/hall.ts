@@ -7,6 +7,7 @@ import { DIR_COUNT } from '../../../../src/map/model';
 import { MOUND, isSmial } from '../earth';
 import { HALL, OUTSIDE, SIDE, T, type World } from '../world';
 import { DX, DY, burns } from './crossing';
+import { FIRE_AT } from './rock';
 
 /** What a hall is laid with. */
 export const FLOOR = { GREY: 0, DARK: 1, PALE: 2, BOARDS: 3 } as const;
@@ -83,8 +84,8 @@ export function torchOn(o: World, r: number, luck: number): number {
 export const torchAlong = (o: World, r: number): number => (pillarsOf(o, r, 0).length === 2 ? ALONG : 0);
 const ALONG = 0.24;
 
-/** What the ground's shader is told of a cell: 64, the floor, 4 for a great one, 8 x the torch's side + 1, 128 when it hangs beside the middle. */
-export const hallCell = (o: World, r: number, luck: number): number => (o.inside[r] === HALL ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((torchOn(o, r, luck) + 1) << 3) | (torchAlong(o, r) ? 128 : 0) : 0);
+/** What the ground's shader is told of a cell: 64, the floor, 4 for a great one, 8 x the torch's side + 1 (5: a fire), 128 when it hangs beside the middle. */
+export const hallCell = (o: World, r: number, luck: number): number => (o.inside[r] === HALL ? 64 | floorOf(o, r) | (great(o, r) ? 4 : 0) | ((burns(o.map, r) === 'fire' ? 5 : torchOn(o, r, luck) + 1) << 3) | (torchAlong(o, r) ? 128 : 0) : 0);
 
 /** Where the pillars of a hall stand: x, y, how wide; from the room's south-west corner. */
 export function pillarsOf(o: World, r: number, luck: number): [number, number, number][] {
@@ -157,6 +158,10 @@ vec3 hewnFloor(vec2 at, vec2 f, int k, vec2 g, float fine, inout vec3 n) {
 vec3 hallGlow(vec2 f, int k, float t) {
   int s = (k >> 3) & 7;
   if (s == 0) return vec3(0.0);
+  if (s == 5) { // a fire on its floor
+    float r = length(f - vec2(${FIRE_AT.join(', ')}));
+    return vec3(2.3, 1.05, 0.36) * (1.0 / (0.55 + 7.0 * r * r) - 0.16) * smoothstep(1.0, 0.5, r) * (0.94 + 0.06 * sin(t * 7.3));
+  }
   vec2 d = f - 0.5 - 0.36 * (s == 1 ? vec2(0.0, 1.0) : s == 2 ? vec2(0.0, -1.0) : s == 3 ? vec2(1.0, 0.0) : vec2(-1.0, 0.0));
   if (k >= 128) d -= s <= 2 ? vec2(${ALONG}, 0.0) : vec2(0.0, ${ALONG});
   float r = length(d);

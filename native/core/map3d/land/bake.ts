@@ -4,6 +4,7 @@
 // roots, alpha: water; 2 x FINE a room, with mipmaps). In tiles, so that the
 // text's own picture never waits long for the card.
 
+import { markRifts } from './rift';
 import { DIR_COUNT, EXIT_FLAG } from '../../../../src/map/model';
 import { type GL, Program, texture } from '../gl';
 import { HEIGHT_GLSL } from '../light';
@@ -14,6 +15,8 @@ import { type Slow, until } from '../slow';
 import { flowOf } from './flow';
 import { type Grown, chance } from './grow';
 import { hallCell } from './hall';
+import { lookOf, shineOf } from './rock';
+import { perils, stirring } from './peril';
 import { KEEP_GLSL, keptDry } from './shore';
 import { CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
 
@@ -57,13 +60,14 @@ uniform sampler2D uCells, uSides, uFar;
 ${HEIGHT_GLSL}
 ${NOISE_GLSL}
 // w: field, brush, forest, hills, mountains, town, water, shallow, roofed
-struct Land { float w[9]; float rock; };
+// marsh: of what is wet or low there (lay.ts)
+struct Land { float w[9]; float rock; float marsh; };
 ivec4 cellAt(ivec2 c) { return ivec4(texelFetch(uCells, clamp(c, ivec2(0), ivec2(uGrid.zw) - 1), 0) * 255.0 + 0.5); }
 vec4 bs(float f) { float g = 1.0 - f; return vec4(g*g*g, 3.0*f*f*f - 6.0*f*f + 4.0, 3.0*g*g*g - 6.0*g*g + 4.0, f*f*f) / 6.0; }
 Land landAt(vec2 p) {
   Land l;
   for (int k = 0; k < 9; k++) l.w[k] = 0.0;
-  l.rock = 0.0;
+  l.rock = 0.0; l.marsh = 0.0;
   vec2 warp = vec2(fbm(p * 1.3), fbm(p * 1.3 + 40.0)) - 0.5;
   vec2 u = p - uGrid.xy + warp * 0.85 - 0.5;
   ivec2 c = ivec2(floor(u));
@@ -75,10 +79,11 @@ Land landAt(vec2 p) {
     float w = wx[i] * wy[j];
     if (k.r >= 7 && k.r <= 10 && k.b != 3 && k.b != 5) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
     if (k.b == 3) l.rock += w;
+    if (k.b < 2 && ((k.a >> 4) & 7) == 1) l.marsh += w;
     float s = w * w * w;
     if (k.r == 2) l.w[5] += s;
     else if (k.b == 2) l.w[5] += s * 0.4;
-    else l.w[k.g] += s;
+    else l.w[k.g & 7] += s;
   }
   float sum = 0.0;
   for (int k = 0; k < 6; k++) sum += l.w[k];
@@ -108,7 +113,7 @@ float wallNear(vec2 p, float wide) {
   ivec2 c = ivec2(floor(u));
   ivec4 k = cellAt(c);
   if (k.b != 1) return 0.0;
-  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 63;
+  ivec4 s = ivec4(texelFetch(uSides, c, 0) * 255.0 + 0.5) & 47;
   vec2 f = u - vec2(c);
   float d = 9.0;
   if (s.r == 8) d = min(d, 1.0 - f.y);
@@ -117,7 +122,16 @@ float wallNear(vec2 p, float wide) {
   if (s.a == 8) d = min(d, f.x);
   return 1.0 - smoothstep(0.0, wide, d);
 }
-float waterAt(Land l, vec2 p) { return smoothstep(0.30, 0.46, l.w[6] + l.w[7] + (noise(p * 5.0) - 0.5) * 0.05); }
+// A marsh is pools and winding channels, with moss and mud between: about half of it.
+float poolsAt(vec2 p) {
+  vec2 q = p + (vec2(noise(p * 2.3), noise(p * 2.3 + 31.0)) - 0.5) * 0.5;
+  float channel = 1.0 - smoothstep(0.05, 0.10, abs(noise(q * 0.9 + 3.0) - 0.5));
+  return max(channel, smoothstep(0.525, 0.575, fbm(q * 1.6 + 17.0)));
+}
+float waterAt(Land l, vec2 p) {
+  float wet = l.w[6] + l.w[7], water = smoothstep(0.30, 0.46, wet + (noise(p * 5.0) - 0.5) * 0.05);
+  return l.marsh > 0.02 && water > 0.0 ? water * mix(1.0, poolsAt(p), smoothstep(0.35, 0.65, l.marsh / max(wet, 0.05))) : water;
+}
 float groundAt(vec2 p, Land l) {
   float d = farAt(p);
   float off = smoothstep(0.2, 5.0, d);
@@ -132,7 +146,7 @@ float groundAt(vec2 p, Land l) {
   if (cellAt(ivec2(floor(p - uGrid.xy))).b != 3) h += 0.3 * smoothstep(0.06, 0.42, l.rock) * (0.8 + 0.5 * noise(p * 3.0)); // earth and rock heaped round a cave
   h += crag * (mtn * 0.5 + hill * 0.2) * (0.45 + 0.9 * noise(p * 6.0));
   float wet = l.w[6] + l.w[7];
-  h -= 0.2 * smoothstep(0.1, 0.42, wet);
+  h -= 0.2 * smoothstep(0.1, 0.42, wet) * (1.0 - 0.6 * min(1.0, l.marsh * 1.5)); // (a marsh is no hollow)
   // Where nobody has been the land goes down under the mist, mountains by their own foot.
   float sink = smoothstep(8.0, 18.5, d + (r - 0.4) * 5.0);
   return mix(h, -0.6, sink * step(3.0, d));
@@ -271,6 +285,10 @@ void main() {
   o = vec4(sqrt(clamp(c, 0.0, 1.0)), water);
 }`;
 
+/** What lies over a room, as the cells' blue has it: 1: the sky, 2: a house, 3: the rock (a cave, a hall), 5: the rock, and earth on that. */
+export const coverOf = (o: World, r: number): number => (o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!));
+/** Those that are in the rock. */
+export const ROCKS = [3, 5] as const;
 /** What of each cell the shaders look up. */
 function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTexture; sides: WebGLTexture; far: WebGLTexture; flow: WebGLTexture; soil: WebGLTexture[]; waters: Uint8Array }> {
   const n = o.w * o.h;
@@ -304,13 +322,14 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
     // (The river goes on under a bridge, a pier and a ferry.)
     const over = grown.over(r);
     cells[c * 4] = over ? T.WATER : t;
-    cells[c * 4 + 1] = g;
+    cells[c * 4 + 1] = r >= 0 && !over && inRock(o.inside[r]!) ? g | (lookOf(o, r) << 3) : g; // in the rock: which (rock.ts)
     // 0: no room, 1: under the sky, 2: a house, 3: a cave or a hall, 5: one that earth lies over.
     // (A hobbit's hole made as a house is one.)
     const hole = r >= 0 && grown.hole(r);
-    cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : o.earth[r] ? 5 : 1 + Math.min(CAVE, o.inside[r]!);
+    cells[c * 4 + 2] = hole ? 2 : r < 0 ? 0 : over ? 1 : coverOf(o, r);
     // (Under the sky and where no room is: the corners of the grey land's edge, grey.ts.)
-    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : grown.small(r) ? 1 : 0; // a small house, a hall
+    cells[c * 4 + 3] = hole ? 1 : r < 0 || (o.inside[r] === OUTSIDE && !over) ? corners[c]! : over ? 0 : perils(o)[r]! || (o.inside[r] === HALL ? hallCell(o, r, chance(map.x[r]!, map.y[r]!, 78)) : o.inside[r] === CAVE ? shineOf(o, r) : grown.small(r) ? 1 : 0); // what kills (peril.ts), a hall, a small house
+    if (cells[c * 4 + 2]! < 2) cells[c * 4 + 3]! |= grown.lay[c]! << 4;
     far[c] = Math.min(255, o.dist[c]! * 8);
     if (r < 0) continue;
     if (over) continue;
@@ -326,10 +345,12 @@ function* cellTextures(gl: GL, o: World, grown: Grown): Slow<{ cells: WebGLTextu
       sides[c * 4 + d] = (s & 7) | (wall ? 8 : 0) | (road || flagged ? 32 : 0) | (dry >> d & 1 ? 64 : 0) | (d === 0 && dry ? 128 : 0);
     }
   }
+  markRifts(o, sides);
   const { sheets } = yield* soilOf(o);
   const { data: fl, deep } = yield* flowOf(o);
   const wide = new Uint8Array(n * 2);
-  const waters = Uint8Array.from(o.kind, (k, c) => (!isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
+  // (Lava goes slowly, as what stands does.)
+  const waters = Uint8Array.from(o.kind, (k, c) => (o.room[c]! >= 0 && stirring(perils(o)[o.room[c]!]!) ? 2 : !isWet(k) ? 0 : fl[c * 4 + 3]! > 110 ? 2 : 1));
   for (let c = 0; c < n; c++) { wide[c * 2] = far[c]!; wide[c * 2 + 1] = deep[c]!; }
   const size = { w: o.w, h: o.h, type: gl.UNSIGNED_BYTE };
   yield;

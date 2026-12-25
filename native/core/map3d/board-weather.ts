@@ -45,6 +45,8 @@ export class BoardWeather {
 export const BOARD_WEATHER_GLSL = /* glsl */ `
 uniform vec4 uSky;   // wet, snow that lies, mist, lightning
 uniform vec3 uFalls; // how much falls, seconds, how plain its rings are
+// From afar the empty table is one quiet colour: blotches would be as loud as the land.
+float plain() { return smoothstep(26.0, 66.0, uHere.z); }
 // Soft clouds without the grid showing: each finer one is turned.
 float drift(vec2 p) {
   float s = 0.0, a = 0.5;
@@ -75,7 +77,7 @@ vec3 wetted(vec3 c, vec3 p, float much, float shade) {
   float f = 0.24 + 0.76 * pow(1.0 - max(0.0, dot(m, v)), 3.0);
   vec3 r = reflect(-v, m);
   float at = max(0.0, dot(r, uSunDir));
-  vec3 sky = uSkyCol * (1.1 + 0.9 * noise(p.xy * 0.35 + r.xy * 2.2)) + uSunCol * shade * (1.6 * pow(at, 60.0) + 0.10 * pow(at, 5.0));
+  vec3 sky = uSkyCol * (1.1 + 0.9 * mix(0.5, noise(p.xy * 0.35 + r.xy * 2.2), plain())) + uSunCol * shade * (1.6 * pow(at, 60.0) + 0.10 * pow(at, 5.0));
   vec3 q = uLantern.xyz + vec3(0.0, 0.0, 0.7) - p;
   sky += vec3(2.4, 1.3, 0.55) * uLantern.w * pow(max(0.0, dot(r, normalize(q))), 24.0) * smoothstep(5.0, 0.5, length(q));
   // (A ring has a light side and a dark one.)
@@ -86,7 +88,7 @@ const vec3 SNOW = vec3(0.72, 0.76, 0.82);
 // Mist that lies low on the table, thinner about the player.
 vec3 misted(vec3 c, vec3 p, float much) {
   if (uSky.z * much < 0.01) return c;
-  float n = smoothstep(0.25, 0.75, drift(p.xy * 0.33 + 5.0));
+  float n = mix(0.5, smoothstep(0.25, 0.75, drift(p.xy * 0.33 + 5.0)), plain());
   float about = uLantern.z < -9.0 ? 1.0 : smoothstep(1.0, 9.0, length(p.xy - uLantern.xy) + 2.5 * (n - 0.5));
   float k = uSky.z * much * (0.3 + 0.7 * about) * exp(-max(0.0, p.z) * 3.2) * (0.38 + 0.42 * n);
   return mix(c, shown(uSkyCol * 0.42 + uGroundCol * 0.2 + uSunCol * 0.06), clamp(k, 0.0, 0.8));

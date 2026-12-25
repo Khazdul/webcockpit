@@ -10,6 +10,8 @@ import { DIR_COUNT } from '../../../../src/map/model';
 import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import type { Hand, HandName } from '../labels';
+import { tokenRoom, toward } from '../overlay';
+import type { Camera } from '../camera';
 import { HEIGHT_GLSL } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { BUILDING, NEXT, SIDE, T, type World, heightAt, inRock, isWet } from '../world';
@@ -18,7 +20,9 @@ import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
 import { LEGEND, legendSigns, legendSvg } from './legend';
 import { greyNow } from '../land/grey';
-import { crossingsOf } from './crossing';
+import { OVER, crossingsOf } from './crossing';
+import { isFlet } from '../land/dusk/folk';
+import { MARK as GULF, PERIL, perils } from '../land/peril';
 import { SheetWeather, WEATHER_GLSL } from './weather';
 import { CELL, COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT, draw as drawAll } from './pen';
 
@@ -94,6 +98,18 @@ float here(vec2 c) {
   vec2 k = (c + 0.5 - uHereAt.xy) / max(uHereAt.zw, vec2(1.0));
   return uHereAt.z == 0.0 || k.x < 0.0 || k.y < 0.0 || k.x > 1.0 || k.y > 1.0 ? 0.0 : texture(uHere, k).r;
 }`;
+/** How large a sign is, CSS px, where a room is so large (as in the signs' own shader). */
+const signPx = (cell: number, scale: number): number => (cell >= WAYS_AT ? Math.min(34, Math.max(11, scale * 0.31)) : cell === SIGN_AT.claws ? Math.min(38, Math.max(11, scale * 0.36)) : Math.min(38, Math.max(17, scale * 0.4)));
+
+/** The ink of a room one has come into is wet so long, s. */
+const DRIES = 1.8;
+/** What a room is besides its ground, in the cells' third number over the road's four bits. */
+const IS = { drop: 1, lava: 2, flet: 3 } as const;
+/** The drawings grow a little towards the change of scale, so that those that take their place are of nearly one size. */
+const grown = (level: number, s: number): number => {
+  const from = (a: number, b: number): number => Math.min(1, Math.max(0, (s - a) / (b - a)));
+  return level === 0 ? 1 - 0.28 * from(4.2, 7) : level === 1 ? 1 + 0.22 * (1 - from(7, 10)) - 0.2 * from(13, 16) : 1;
+};
 /** How long one scale's drawings take to give way to the next one's, s. */
 const TURN = 0.3;
 
@@ -107,7 +123,7 @@ interface Floor {
 }
 
 class Parchment implements Style {
-  readonly look: Look = { ...LOOK, dark: (...at) => this.darkAt(...at), within: () => { const o = this.world; return o ? [o.x0 + 20, o.y0 + 20, o.x0 + o.w - 20, o.y0 + o.h - 20] : null; }, tone: () => this.tone };
+  readonly look: Look = { ...LOOK, fit: true, signsAt: (cam, fog) => this.signsAt(cam, fog), dark: (...at) => this.darkAt(...at), within: () => { const o = this.world; return o ? [o.x0 + 20, o.y0 + 20, o.x0 + o.w - 20, o.y0 + o.h - 20] : null; }, clear: () => { const q = this.free, tall = LEGEND.h / LEGEND.w; return q && [q.x - q.w, q.y - q.w * tall, q.x + q.w, q.y + q.w * tall]; }, tone: () => this.tone };
   /** The way and the ring in ink that is as much darker than the sheet as by day (on cave ink they are the light ones, and stay). */
   private inks(cave: number): void {
     const by = (c: readonly number[]): [number, number, number] => [0, 1, 2].map((i) => c[i]! * (1 + (0.72 * this.tone[i]! - 1) * (this.tone[0] < 1 ? 1 - cave : 0))) as [number, number, number];
@@ -134,6 +150,19 @@ class Parchment implements Style {
   /** The house one is in: its rooms, and where they lie. */
   private here: { layer: number; rooms: Set<number>; tex: WebGLTexture; at: [number, number, number, number] } | null = null;
   private outside = 1;
+  /** The scale of the last picture, CSS px a room. */
+  private afar = 40;
+  /** The floor that is drawn, the one before it, and how far that has given way (0..1). */
+  private onto = { now: 0, was: 0, much: 1 };
+  /** The signs of the room one is in, those that matter most first, and where they stand in the picture. */
+  private mine: { room: number; layer: number; signs: Float32Array; at: [number, number, number][] } | null = null;
+  private readonly minePart: Mesh;
+  /** Doors in rooms that have a house: drawn once more, over it. */
+  private readonly doorPart: Mesh;
+  private doors = 0;
+  private readonly door: Program;
+  /** The room one is in, since when, and the one before with what the seal left there. */
+  private step = { x: 1e9, y: 0, wx: 0, wy: 0, wax: 0, age: 9 };
   /** How far the land without rooms is only sketched (Frame.grey). */
   private grey = 1;
   private readonly page: Mesh;
@@ -182,7 +211,8 @@ precision highp float;
 uniform highp sampler2D uCells;
 uniform sampler2D uField, uWash;
 uniform vec4 uGrid, uPaper, uFold;
-uniform float uDpr, uLines;
+uniform float uDpr, uLines, uMid, uAlpha;   // -, the grid, CSS px a room in the middle of the picture (roads are one kind in all of it), how much of it is seen
+uniform vec3 uStep, uWas;                   // the room just entered and how wet its ink is; the one before, and how much wax is left there
 ${PAPER_GLSL}
 ${UNSEEN_GLSL}
 ${HERE_GLSL}
@@ -332,8 +362,8 @@ void main() {
       if ((way & 4u) != 0u) r = min(r, seg(m, vec2(0.6, 0.0)));
       if ((way & 8u) != 0u) r = min(r, seg(m, vec2(-0.6, 0.0)));
       if (way == 0u) r = length(m);
-      float two = smoothstep(11.0, 17.0, scale) * float(over == 0u);
-      red = max(red, (1.0 - smoothstep(11.0, 17.0, scale)) * smoothstep(6.0, 8.0, scale) * LINE(r, max(0.06, u * 0.75)));
+      float two = smoothstep(13.0, 14.0, uMid) * float(over == 0u);
+      red = max(red, (1.0 - smoothstep(13.0, 14.0, uMid)) * smoothstep(7.0, 8.0, uMid) * LINE(r, max(0.06, u * 0.75)));
       // (A lighter and broken line, or the sides would be walls.)
       ink = max(ink, two * 0.62 * LINE(r - 0.17, max(0.009, u * 0.4)) * smoothstep(0.22, 0.4, texture(uNoise, q * 0.9).a));
       sheet *= mix(vec3(1.0), vec3(1.16, 1.12, 1.02), two * (1.0 - smoothstep(0.13, 0.18, r)));
@@ -359,14 +389,14 @@ void main() {
   if (below) { ink *= 0.3; wall *= 0.3; red *= 0.3; }
   // Roads from afar run smoothly.
   float road = wsh.b;
-  if (road > 0.05 && scale < 8.0) {
+  if (road > 0.05 && uMid < 8.0) {
     float gr = max(1e-5, length(vec2(dFdx(road), dFdy(road))) / uDpr);
-    red = max(red, (1.0 - smoothstep(6.0, 8.0, scale)) * smoothstep(-0.7, 0.5, (road - mix(0.4, 0.585, smoothstep(2.5, 6.0, scale))) / gr) * press);
+    red = max(red, (1.0 - smoothstep(7.0, 8.0, uMid)) * smoothstep(-0.7, 0.5, (road - mix(0.4, 0.585, smoothstep(2.5, 6.0, uMid))) / gr) * press);
   }
 
   if (uSky.y > 0.0) {
     bool in1 = room && ((t.r >> 5) & 3u) != 0u;
-    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, n3.a, near), mix(n1.a, n2.a, 0.35));
+    sheet = snowed(sheet, p, in1 ? 0.0 : (room ? 0.62 : 0.8 + 0.5 * max(wsh.r, wsh.g)) * (1.0 - smoothstep(0.2, 0.3, fld.r)) * (0.62 + 0.38 * wsh.a), mix(0.5, n3.a, near), 0.5 * texture(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.0231 + 0.31).a + 0.5 * texture(uNoise, mat2(0.28, 0.96, -0.96, 0.28) * p * 0.0379 + 0.77).a);
   }
   // Shores: a firm line, a finer one within, and strokes on the water.
   // (Beside a room that is dry it keeps to the water's own cells, and walls and doors lie over it.)
@@ -380,10 +410,46 @@ void main() {
     float in1 = smoothstep(-0.5, 0.5, sd);
     sheet *= mix(vec3(1.0), vec3(0.78, 0.87, 0.93), uSky.x * (1.0 - in1) * smoothstep(0.03, 0.3, wet + 0.2 * (n2.a - 0.5)));
     sheet = mix(sheet, sheet * vec3(0.5, 0.68, 0.84), in1 * (0.7 + 0.35 * n1.a) * smoothstep(-0.5, 6.0, sd + 2.5));
-    dark = mix(dark, dark * vec3(0.55, 0.75, 1.0), in1);
+    dark = mix(dark, vec3(0.105, 0.165, 0.205) * (0.8 + 0.5 * n1.a), in1);
     float wy = q.y * 4.0 + 0.32 * sin(q.x * 7.0) + n2.r;
     float wave = LINE((fract(wy) - 0.5) / 4.0, max(0.01, u * 0.4)) * step(0.62, texture(uNoise, vec2(q.x * 0.05, floor(wy) * 0.137)).r + 0.12) * smoothstep(0.42, 0.55, wet) * near * 0.6;
     ink = max(ink * (1.0 - 0.7 * in1), max(shore, max(inner, wave)));
+  }
+  // The floor is gone there: a ragged lip, and strokes that go down into the black, or lava's crust with its cracks.
+  vec3 glow = vec3(0.0);
+  float gone = 0.0;
+  uint is = room && !below ? (t.b >> 4) & 7u : 0u;
+  if (is == ${IS.drop}u || is == ${IS.lava}u) {
+    vec4 d = vec4(1.0 - f.y, f.y, 1.0 - f.x, f.x);
+    float g = 9.0, along = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec2 to = i < 2 ? vec2(0.0, i == 0 ? 1.0 : -1.0) : vec2(i == 2 ? 1.0 : -1.0, 0.0);
+      if (((cell(c + to).b >> 4) & 7u) == is || d[i] > g) continue;
+      g = d[i];
+      along = i < 2 ? q.x : q.y;
+    }
+    float lip = 0.1 + 0.1 * (n3.r - 0.5) + 0.05 * texture(uNoise, q * 1.1).g;
+    gone = smoothstep(-aa, aa, g - lip) * mid;
+    float edge = LINE(g - lip, max(0.016, u * 0.6)) * mid;
+    if (is == ${IS.drop}u) {
+      float down = g - lip, len = 0.1 + 0.22 * texture(uNoise, vec2(floor(along * 11.0) * 0.137, 0.3)).a;
+      float strokes = near * LINE((fract(along * 11.0) - 0.5) / 11.0, max(0.007, u * 0.4)) * step(0.0, down) * (1.0 - smoothstep(len * 0.5, len, down));
+      sheet = mix(sheet, sheet * mix(vec3(0.62, 0.56, 0.5), vec3(0.16, 0.13, 0.11), smoothstep(0.0, 0.3, down)), gone);
+      dark *= 1.0 - 0.72 * gone;
+      ink = max(ink * (1.0 - 0.8 * gone), max(edge, strokes * 0.85));
+    } else {
+      float r1 = abs(texture(uNoise, q * 0.31).r - 0.5), r2 = abs(texture(uNoise, q.yx * 0.47 + 0.4).g - 0.5);
+      float crack = max(1.0 - smoothstep(0.008, 0.03 + u * 0.12, r1), 0.8 * (1.0 - smoothstep(0.006, 0.024 + u * 0.12, r2)));
+      glow = mix(vec3(0.2, 0.055, 0.03) * (0.8 + 0.5 * n3.a), vec3(0.93, 0.4, 0.12), crack * (0.7 + 0.5 * n2.a));
+      ink = max(ink * (1.0 - gone), edge);
+    }
+  } else if (is == ${IS.flet}u) {
+    // A round floor of planks, high up: its rail, and its shadow on what is below.
+    float e = length(f - 0.5) - 0.43, there = smoothstep(9.0, 14.0, scale), on = there * (1.0 - smoothstep(-aa, aa, e));
+    sheet *= 1.0 - 0.34 * there * smoothstep(0.1, 0.0, length(f - vec2(0.54, 0.45)) - 0.43) * (1.0 - on);
+    sheet = mix(sheet, land * vec3(1.06, 1.0, 0.92), on);
+    float s = f.x * 8.0 + 0.1 * n3.r;
+    ink = max(ink * (1.0 - on), there * max(on * 0.5 * LINE((fract(s) - 0.5) / 8.0, max(0.006, u * 0.35)), max(LINE(e, max(0.018, u * 0.6)) * press, 0.7 * LINE(e + 0.065, max(0.008, u * 0.4)))));
   }
   if (room && t.a > 15u && !below) {
     // What crosses the water: along x, across y.
@@ -411,9 +477,16 @@ void main() {
     }
     float on = there * (1.0 - smoothstep(-aa, aa, e));
     sheet = mix(sheet, uSky.y > 0.0 ? mix(land, vec3(0.8, 0.79, 0.76), 0.6 * uSky.y) : land, on);
+    if (is > 0u) dark = mix(dark, vec3(0.27, 0.205, 0.15), on), glow *= 1.0 - on;
     ink = max(ink * (1.0 - on), there * max(more * on, LINE(e, max(over == 1u ? 0.013 : 0.02, u * 0.6)) * press));
   }
   ink = max(ink, wall);
+  // Where one stood last the seal has left a little of its wax.
+  if (uWas.z > 0.0) {
+    float r = length(p - uWas.xy - 0.5);
+    red = max(red, uWas.z * near * LINE(r - 0.33 - 0.03 * n2.r, 0.022 + 0.03 * n3.g) * smoothstep(0.42, 0.62, n3.a + 0.35 * n3.r));
+  }
+  float wetInk = uStep.z > 0.0 && c == uStep.xy ? uStep.z * near * max(ink, red) : 0.0;
 
   // Fog of war: what nobody has seen is not drawn yet; the ink runs out over the fibres as one comes there.
   float known = drawn(p + hand, 0.5 * n2.a + 0.5 * n3.a);
@@ -443,12 +516,15 @@ void main() {
   float bend = 1.0 + 0.055 * (2.0 * step(0.5, fract(pf.x * 0.5)) - 1.0) + 0.04 * (2.0 * step(0.5, fract(pf.y * 0.5)) - 1.0);
   vec2 cut = (1.0 - smoothstep(vec2(0.0), max(vec2(0.1), vec2(u)), abs(away + side * 0.0))) * real;
 
-  vec3 k = mix(sheet, dark, cave);
+  vec3 k = mix(sheet, mix(dark, sheet * 0.42, far * 0.55), cave);
+  if (glow.r > 0.0) k = mix(k, glow, gone * known);
   ink *= 1.0 - 0.2 * far;
   k = mix(k, black(INK), inked(ink) * (0.9 + 0.06 * uCandle.z) * (1.0 - cave));
   k = mix(k, RED * (1.0 - 0.2 * uCandle.z), inked(red) * 0.88 * (1.0 - cave));
   k = mix(k, vec3(0.82, 0.66, 0.46), clamp(ink, 0.0, 1.0) * 0.78 * cave);
   k = mix(k, vec3(0.78, 0.36, 0.2), clamp(red, 0.0, 1.0) * 0.85 * cave);
+  // It shines before it has dried.
+  k = mix(k, vec3(0.86, 0.72, 0.52), wetInk * known * 0.75 * smoothstep(0.48, 0.66, 0.6 * n3.r + 0.4 * texture(uNoise, p * 0.9 + 0.3).g + 0.12 * uStep.z));
   k *= shade * bend;
   k = mix(k, k * 1.16 + 0.018, worn * 0.6);
   k *= 1.0 - 0.3 * max(cut.x, cut.y);
@@ -457,7 +533,7 @@ void main() {
   // Inside the rock or a house the rest of the sheet goes into the dark, but for the house one is in.
   k *= mix(uAir.y, 1.0, max(cave, room && !below ? here(c) : 0.0));
   k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.86, 0.95, 1.1), uAir.x);
-  o = vec4(warm(k, veiled(l, far * (1.0 - cave)), 1.0 - cave), 1.0);
+  o = vec4(warm(k, veiled(l, far * (1.0 - cave)), 1.0 - cave), 1.0) * uAlpha;
 }`);
 
     const markIn = /* glsl */ `#version 300 es
@@ -466,6 +542,7 @@ layout(location = 0) in vec2 aCorner;       // -1..1, 0..1
 layout(location = 1) in vec4 aMark;         // x, y, size, drawing
 layout(location = 2) in vec2 aMore;         // turned over, strength
 uniform mat4 uView;
+uniform float uGrow;
 uniform vec4 uRight, uUp;                   // the picture's directions; how far it has risen
 uniform vec4 uClock;                        // since it was unrolled, size of what is seen (rooms), x, y of its middle
 uniform float uDim;                         // how light the sheet is
@@ -486,7 +563,7 @@ void main() {
   float beyond = step(1.5, abs(aMore.x)) * uGrey;
   vInk = vec3(aMore.y * known, mix(uDim, 1.0, here(floor(aMark.xy))), beyond);
   up = up * (2.0 - up);
-  float size = aMark.z;
+  float size = aMark.z * uGrow;
   vec2 cellAt = vec2(mod(aMark.w, ${COLS}.0), floor(aMark.w / ${COLS}.0));
   vec2 uv = vec2(aCorner.x * sign(aMore.x) * 0.5 + 0.5, 1.0 - aCorner.y);
   vUv = vec4((cellAt + mix(vec2(0.012), vec2(0.988), uv)) / vec2(${COLS}.0, ${ROWS}.0), aCorner.y, uMuch * smoothstep(0.0, 0.25, up) * smoothstep(0.0, 0.3, known));
@@ -566,7 +643,7 @@ void main() {
 }`, /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
-uniform float uText;                        // 0: a drawing; 1: letters; 2: letters in a frame; 3: a drawing in red
+uniform float uText;                        // 0: a drawing; 1: letters; 2: letters in a frame, with lines in their own colours; from 3: a drawing in the ink TONE says
 ${PAPER_GLSL}
 in vec2 vUv;
 out vec4 o;
@@ -580,7 +657,9 @@ void main() {
     ink = max(ink, max(1.0 - smoothstep(0.004, 0.004 + l, abs(d - 0.008)), 0.8 * (1.0 - smoothstep(0.0015, 0.0015 + l, abs(d - 0.024)))));
   }
   float a = max(ink, t.a) * 0.82 * uAir.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
-  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), letters ? 1.0 : uText > 2.5 ? 0.0 : clamp(ink * 1.2, 0.0, 1.0));
+  vec3 k = mix(vec3(0.47, 0.085, 0.055), vec3(0.13, 0.075, 0.05), letters || uText > 2.5 ? 1.0 : clamp(ink * 1.2, 0.0, 1.0));
+  if (uText > 3.5) k = uText < 4.5 ? vec3(0.47, 0.085, 0.055) : uText < 5.5 ? vec3(0.09, 0.24, 0.34) : uText < 6.5 ? vec3(0.15, 0.27, 0.08) : vec3(0.34, 0.12, 0.47);
+  else if (uText > 1.5 && letters && t.a > 0.02) k = mix(k, t.rgb / t.a, step(0.12, distance(t.rgb / t.a, vec3(1.0))));
   o = vec4(warm(k, lamp(gl_FragCoord.xy)) * a, a);
 }`);
     // The signs: turned to the eye, never smaller than one can read.
@@ -590,7 +669,9 @@ layout(location = 0) in vec2 aCorner;       // -1..1, 0..1
 layout(location = 1) in vec4 aSign;         // x, y, drawing, from which scale
 layout(location = 2) in vec2 aMore;         // colour, on cave ink
 uniform mat4 uView;
-uniform vec4 uSee;                          // CSS px a room at a distance of 1, half the picture in CSS px, -
+uniform vec4 uSee;                          // CSS px a room at a distance of 1, half the picture in CSS px, CSS px a room in its middle
+uniform vec4 uTurn;                         // to the right as the eye sees it; 1: x and y are CSS px of the picture; how much is seen
+uniform vec2 uOwn;                          // the room one stands in: its signs stand round the seal
 uniform vec2 uOver;                         // the room under the mouse
 uniform float uDim;                         // how light the sheet is
 ${SHEET_GLSL}
@@ -600,16 +681,20 @@ out vec3 vUv;
 flat out float vLit;
 flat out vec2 vMore;
 void main() {
-  vec4 at = uView * vec4(aSign.xy, sheetAt(aSign.xy) + 0.03, 1.0);
-  float scale = uSee.x / at.w;
+  // Their place in the room is as the eye sees it, however the sheet is turned.
+  vec2 home = floor(aSign.xy) + 0.5, off = aSign.xy - home;
+  vec2 q = uTurn.z > 0.5 ? aSign.xy : home + off.x * uTurn.xy + off.y * vec2(-uTurn.y, uTurn.x);
+  vec4 at = uTurn.z > 0.5 ? vec4(q.x / uSee.y - 1.0, 1.0 - q.y / uSee.z, 0.0, 1.0) : uView * vec4(q, sheetAt(q) + 0.03, 1.0);
+  float scale = uTurn.z > 0.5 ? uSee.w : uSee.x / at.w;
   float over = all(equal(floor(aSign.xy), uOver)) ? 1.0 : 0.0;
   float from = mix(aSign.w, min(aSign.w, 20.0), over);
-  float seen = smoothstep(from * 0.94, from * 1.04, scale) * drawn(aSign.xy, 0.5);
+  // (One scale for the whole picture: what is told of a room below is told of one above.)
+  float seen = smoothstep(from * 0.985, from, uSee.w) * (uTurn.z > 0.5 ? 1.0 : drawn(aSign.xy, 0.5) * (floor(aSign.xy) == uOwn ? 0.0 : 1.0)) * uTurn.w;
   // (The ways up and down are smaller: they stand in most rooms of a tower, and say one thing.)
   float px = (aSign.z >= ${WAYS_AT}.0 ? clamp(scale * 0.31, 11.0, 34.0) : aSign.z == ${SIGN_AT.claws}.0 ? clamp(scale * 0.36, 11.0, 38.0) : clamp(scale * 0.4, 17.0, 38.0)) * (1.0 + 0.18 * over);
   vUv = vec3((vec2(mod(aSign.z, ${COLS}.0), floor(aSign.z / ${COLS}.0)) + mix(vec2(0.012), vec2(0.988), vec2(aCorner.x * 0.5 + 0.5, 1.0 - aCorner.y))) / vec2(${COLS}.0, ${ROWS}.0), seen);
   vMore = aMore;
-  vLit = mix(uDim, 1.0, max(aMore.y, here(floor(aSign.xy))));
+  vLit = uTurn.z > 0.5 ? 1.0 : mix(uDim, 1.0, max(aMore.y, here(floor(aSign.xy))));
   at.xy += vec2(aCorner.x * 0.5, aCorner.y - 0.5) * px / uSee.yz * at.w;
   gl_Position = seen > 0.0 ? at : vec4(2.0, 2.0, 2.0, 1.0);
 }`, /* glsl */ `#version 300 es
@@ -637,6 +722,49 @@ void main() {
     });
     this.quads = [0, 1].map(() => ({ mesh: new Mesh(gl, [[0, 2]], new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]), null, [[1, 4], [2, 2]]), count: 0, gathered: '' }));
     this.signs = new Mesh(gl, [[0, 2]], new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]), null, [[1, 4], [2, 2]]);
+    this.minePart = new Mesh(gl, [[0, 2]], new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]), null, [[1, 4], [2, 2]]);
+    this.doorPart = new Mesh(gl, [[0, 2]], new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), null, [[1, 4]]);
+    this.door = new Program(gl, 'parchment doors', /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 aDoor;         // the middle of its wall, 1: the wall goes north, 1: hidden
+uniform mat4 uView;
+uniform float uDim, uMuch;
+${SHEET_GLSL}
+${UNSEEN_GLSL}
+${HERE_GLSL}
+out vec2 vAt;
+flat out vec2 vHow;
+void main() {
+  vAt = aCorner * vec2(0.34, 0.12);
+  vec2 p = aDoor.xy + (aDoor.z > 0.5 ? vAt.yx : vAt), room = floor(aDoor.xy - (aDoor.z > 0.5 ? vec2(0.5, 0.0) : vec2(0.0, 0.5)));
+  vHow = vec2(aDoor.w, uMuch * drawn(aDoor.xy, 0.5) * mix(uDim, 1.0, max(here(room), here(room + (aDoor.z > 0.5 ? vec2(1.0, 0.0) : vec2(0.0, 1.0))))));
+  gl_Position = uView * vec4(p, sheetAt(p) + 0.03, 1.0);
+}`, /* glsl */ `#version 300 es
+precision highp float;
+${PAPER_GLSL}
+in vec2 vAt;
+flat in vec2 vHow;
+out vec4 o;
+void main() {
+  float u = 0.7 * length(vec2(length(dFdx(vAt)), length(dFdy(vAt))));
+  float body, line;
+  if (vHow.x < 0.5) {
+    vec2 b = abs(vAt) - vec2(0.17, 0.075);
+    float x = max(b.x, b.y);
+    float w = max(0.018, u * 0.4);
+    body = 1.0 - smoothstep(-0.5 * u, 0.5 * u, x);
+    line = 1.0 - smoothstep(w - 0.4 * u, w + 0.4 * u, abs(x));
+  } else {
+    float x = max(abs(vAt.x) - 0.3, abs(vAt.y) - 0.05);
+    body = 0.0;
+    line = (1.0 - smoothstep(0.03, 0.03 + u, abs(vAt.y))) * step(abs(vAt.x), 0.3) * step(0.38, fract(vAt.x * 9.0 + 0.2));
+  }
+  float a = max(body, line) * vHow.y * clamp(uAir.w * 1.5 - 0.6, 0.0, 1.0);
+  // (Paper in it, as those on the sheet have.)
+  vec3 k = mix(vec3(0.7, 0.42, 0.29), vec3(0.5, 0.12, 0.08), line);
+  o = vec4(warm(k, lamp(gl_FragCoord.xy)) * a, a);
+}`);
     const p = sheet(16);
     this.page = new Mesh(gl, [[0, 2]], p.data.map((v) => v * 2 - 1), p.index);
   }
@@ -651,6 +779,8 @@ void main() {
     this.floors.clear();
     this.leave();
     this.signed = null;
+    this.mine = null;
+    this.doors = 0;
   }
   /** Whether most of a name lies on cave ink, or on a sheet gone dark round the house one is in. (`was`: it keeps what it has at the border.) */
   private darkAt(x: number, y: number, dx = 2, dy = 0, floor = 0, was = false): boolean {
@@ -658,6 +788,8 @@ void main() {
     const { rock, room } = this.floors.get(floor) ?? this.floors.get(0)!;
     const N = 9;
     let n = 0;
+    // (From afar the caves are hatched paper: dark ink reads there.)
+    const caves = this.afar > (was ? 5.2 : 5.8);
     for (let i = 0; i < N; i++) {
       const t = (i / (N - 1)) * 2 - 1;
       const [cx, cy] = [Math.floor(x + dx * t) - o.x0, Math.floor(y + dy * t) - o.y0];
@@ -668,9 +800,9 @@ void main() {
       }
       const c = cy * o.w + cx;
       // (The ink runs out a room past the rock.)
-      if (rock[c] || rock[c - 1] || rock[c + 1] || rock[c - o.w] || rock[c + o.w] || (this.outside < 0.6 && !this.here?.rooms.has(room[c]!))) n++;
+      if ((caves && (rock[c] || rock[c - 1] || rock[c + 1] || rock[c - o.w] || rock[c + o.w])) || (this.outside < 0.6 && !this.here?.rooms.has(room[c]!))) n++;
     }
-    return n > N * (was ? 0.2 : 0.34);
+    return n > N * (was ? 0.34 : 0.5);
   }
   /** The house one stands in: from room to room through what is open between them. */
   private enter(o: World, floor: Floor, layer: number, x: number, y: number): void {
@@ -750,6 +882,9 @@ void main() {
     this.connections.make(o);
     yield;
     this.marks = yield* strew(o, this.floors.get(0)!.rock, over);
+    const doors = doorsOf(o, this.marks[2]!.housed ?? new Set());
+    this.doorPart.give(new Float32Array(doors));
+    this.doors = doors.length / 4;
     this.spots = yield* empties(o, 22);
     const [rose, title] = this.spots;
     this.free = yield* wideEmpty(o, 24, LEGEND.h / LEGEND.w, rose && title ? [{ ...rose, w: Math.min(62, rose.r * 1.05), h: Math.min(62, rose.r * 1.05) }, { ...title, w: Math.min(70, title.r * 1.5), h: 14 }] : []);
@@ -783,14 +918,20 @@ void main() {
     yield;
     const wash = new Uint8Array(size * 4);
     yield;
+    const falls = perils(o);
+    yield;
     const plan = (c: number): void => {
       let r = room[c]!;
       const k = r < 0 ? o.kind[c]! : map.terrain[r]!;
       const thin = Math.max(0, 1 - o.dist[c]! / 11);
       cells[c * 4] = k;
-      const cross = z === 0 && r >= 0 ? (over.get(r) ?? 0) : 0;
+      // A drop or lava in the rock, and what goes over it (the Landscape's own words for them).
+      const gulf = r >= 0 && falls[r]! >= GULF ? falls[r]! : 0;
+      const deep = gulf & 3;
+      const span = gulf && gulf & 12 ? OVER.stone | (gulf & 8 && !(gulf & 4) ? OVER.north : 0) : 0;
+      const cross = span || (z === 0 && r >= 0 ? (over.get(r) ?? 0) : 0);
       // (The river goes on under what crosses it.)
-      const wet = r >= 0 && (cross > 0 || isWet(k));
+      const wet = r >= 0 && !span && (cross > 0 || isWet(k) || (gulf > 0 && deep === PERIL.WATER));
       field[c * 4] = wet ? 255 : 0;
       field[c * 4 + 1] = rock[c] ? 255 : 0;
       field[c * 4 + 2] = r >= 0 && !wet ? 255 : 0;
@@ -825,7 +966,7 @@ void main() {
       }
       cells[c * 4] = (room[c]! < 0 ? 16 : 0) | k | 128 | (cross ? 0 : (o.earth[r] ? BUILDING : o.inside[r]!) << 5);
       cells[c * 4 + 1] = sides;
-      cells[c * 4 + 2] = way;
+      cells[c * 4 + 2] = way | ((gulf && deep === PERIL.DEPTH ? IS.drop : gulf && deep === PERIL.LAVA ? IS.lava : isFlet(map, o, r) ? IS.flet : 0) << 4);
       cells[c * 4 + 3] = open | (cross << 4);
     };
     yield* parts(size, plan, 2048);
@@ -893,13 +1034,36 @@ void main() {
       .set('uLamp', ...lampAt).set('uCandle', seen.x * ratio, f.h - seen.y * ratio, candle.much, candle.stir).set('uAir', 0.12 * light.snow + 0.07 * light.wet + 0.1 * light.foggy, 0.38 + 0.62 * light.outside, light.night, age).set('uDpr', ratio)
       .tex('uCorner', 0, this.corner).tex('uNoise', 1, this.noise).tex('uHere', 6, here?.tex ?? null).set('uHereAt', ...(here?.at ?? ([0, 0, 0, 0] as const)));
 
+    const step = this.step;
+    if (f.you) {
+      const [x, y] = [Math.floor(f.you[0]), Math.floor(f.you[1])];
+      if (x !== step.x || y !== step.y) this.step = step.x < 1e8 ? { x, y, wx: step.x, wy: step.y, wax: light.live > 0 ? 0.42 : 0, age: 0 } : { ...step, x, y };
+      else step.age += f.dt;
+    }
+    const wetness = f.still || light.live === 0 ? 0 : Math.max(0, 1 - this.step.age / DRIES);
+
+    this.afar = cam.scale;
+    // Another floor comes as its ink does, over the one before.
+    const onto = this.onto;
+    if (onto.now !== f.layer) this.onto = { was: onto.now, now: f.layer, much: f.still || age < 0.1 ? 1 : 0 };
+    else onto.much = f.still ? 1 : Math.min(1, onto.much + f.dt / TURN);
+    const come = this.onto.much * this.onto.much * (3 - 2 * this.onto.much);
+    const before = come < 1 ? this.floors.get(this.onto.was) : undefined;
+
     const at: number[] = [];
     for (let y = o.y0 - TABLE; y < o.y0 + o.h + TABLE; y += CHUNK) for (let x = o.x0 - TABLE; x < o.x0 + o.w + TABLE; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
-    common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0);
-    this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at)).draw();
-
+    const sheet = this.sheets[cam.scale > 40 ? 0 : cam.scale > 16 ? 1 : cam.scale > 6 ? 2 : 3]!.give(new Float32Array(at));
+    const ground = (floor: Floor, much: number): void => void common(this.ground).tex('uCells', 2, floor.cells).tex('uField', 3, floor.field).tex('uWash', 4, floor.wash).set('uStep', this.step.x, this.step.y, wetness).set('uWas', this.step.wx, this.step.wy, this.step.wax).set('uLines', f.grid ? Math.min(1, Math.max(0, (cam.scale - 8) / 6)) : 0).set('uMid', cam.scale).set('uAlpha', much);
+    ground(before ?? floor, 1);
+    sheet.draw();
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (before) {
+      gl.disable(gl.DEPTH_TEST);
+      ground(floor, come);
+      sheet.draw();
+      gl.enable(gl.DEPTH_TEST);
+    }
     gl.depthMask(false);
     this.lying(common, b, cam.scale);
     // The drawings, those at the back first; one scale dries as the next is drawn, in a moment: whoever
@@ -915,29 +1079,37 @@ void main() {
       }
     }
     this.turned = f.still ? 1 : Math.min(1, this.turned + f.dt / TURN);
-    if (f.layer === 0) {
+    const stands = f.layer === 0 ? come : before && this.onto.was === 0 ? 1 - come : 0;
+    if (stands > 0) {
       const lean = 0.62;
       const up = [0, 1, 2].map((i) => cam.up[i]! * lean + (i === 2 ? 1 - lean : 0));
       const l = Math.hypot(...up);
       const span = Math.max(cam.w, cam.h) / s / 2;
-      const on = (p: Program, much: number): Program => common(p).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uGrey', this.grey * Math.min(1, Math.max(0, (s - 7) / 7))).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
+      const on = (p: Program, much: number, level: number): Program => common(p).set('uGrow', grown(level, s)).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', much).set('uGrey', this.grey * Math.min(1, Math.max(0, (s - 7) / 7))).set('uRight', ...cam.right, 0).set('uUp', up[0]! / l, up[1]! / l, up[2]! / l, 0.55 + 0.45 * light.outside).set('uClock', age, span, cam.x, cam.y).tex('uAtlas', 5, this.atlas);
       const [now, old] = this.quads as [typeof this.quads[0], typeof this.quads[0]];
       this.gather(now, this.level, f, b);
       // (The old ones last until the new ones stand.)
-      const [more, less] = [Math.min(1, this.turned * 1.6), Math.min(1, (1 - this.turned) * 1.6)];
+      const [more, less] = [Math.min(1, this.turned * 1.6) * stands, Math.min(1, (1 - this.turned) * 1.6) * stands];
       if (this.turned < 1 && this.was >= 0) {
         this.gather(old, this.was, f, b);
-        on(this.shade, less);
+        on(this.shade, less, this.was);
         old.mesh.draw(0, old.count);
-        on(this.mark, less);
+        on(this.mark, less, this.was);
         old.mesh.draw(0, old.count);
       }
-      on(this.shade, more);
+      on(this.shade, more, this.level);
       now.mesh.draw(0, now.count);
       gl.depthMask(true);
-      on(this.mark, more);
+      on(this.mark, more, this.level);
       now.mesh.draw(0, now.count);
+      if (this.level === 2 && this.doors) {
+        gl.disable(gl.DEPTH_TEST);
+        common(this.door).set('uDim', 0.38 + 0.62 * light.outside).set('uMuch', more * Math.min(1, Math.max(0, (s - 15) / 5)));
+        this.doorPart.draw(0, this.doors);
+        gl.enable(gl.DEPTH_TEST);
+      }
     }
+    this.own(f, floor);
     if (s > 11) {
       if (this.signed !== f.layer) {
         this.signed = f.layer;
@@ -946,8 +1118,16 @@ void main() {
       const over = f.over >= 0 && o.map.z[f.over] === f.layer ? [o.map.x[f.over]!, o.map.y[f.over]!] as const : ([1e6, 1e6] as const);
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
-      common(this.sign).set('uSee', s * cam.distance, cam.w / 2, cam.h / 2, 0).set('uDim', 0.38 + 0.62 * light.outside).set('uOver', ...over).tex('uAtlas', 5, this.atlas);
+      const mine = this.mine;
+      const l = Math.hypot(cam.right[0]!, cam.right[1]!) || 1;
+      const sign = (own: number): Program => common(this.sign).set('uSee', s * cam.distance, cam.w / 2, cam.h / 2, s).set('uTurn', cam.right[0]! / l, cam.right[1]! / l, own, come).set('uOwn', ...(mine ? [o.map.x[mine.room]!, o.map.y[mine.room]!] as const : ([1e6, 1e6] as const)))
+        .set('uDim', 0.38 + 0.62 * light.outside).set('uOver', ...over).tex('uAtlas', 5, this.atlas);
+      sign(0);
       this.signs.draw(0, floor.signs.length / SIGN);
+      if (mine?.at.length) {
+        sign(1);
+        this.minePart.draw(0, mine.at.length);
+      }
       gl.enable(gl.DEPTH_TEST);
     }
     gl.depthMask(true);
@@ -955,7 +1135,61 @@ void main() {
     f.cloth();
     this.connections.draw(f);
     f.ground();
-    return age < 1.9 || this.turned < 1 || this.grey !== greyTo ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
+    return come < 1 || age < 1.9 || this.turned < 1 || this.grey !== greyTo || wetness > 0 ? 0 : dusk.gliding ? 33 : Math.min(candle.wait, this.weather.wait(light.live));
+  }
+  /** The signs of the room one stands in, between the arrows round the seal: the lower corners first. */
+  private own(f: Frame, floor: Floor): void {
+    const o = this.world!;
+    const { cam, you } = f;
+    const c = you ? (Math.floor(you[1]) - o.y0) * o.w + Math.floor(you[0]) - o.x0 : -1;
+    const room = floor.room[c] ?? -1;
+    if (!you || room < 0) return void (this.mine = null);
+    if (this.mine?.room !== room || this.mine.layer !== f.layer) {
+      const all: number[][] = [];
+      const [x, y] = [o.map.x[room]!, o.map.y[room]!];
+      for (let k = 0; k < floor.signs.length; k += SIGN) if (Math.floor(floor.signs[k]!) === x && Math.floor(floor.signs[k + 1]!) === y) all.unshift([...floor.signs.subarray(k, k + SIGN)]);
+      this.mine = { room, layer: f.layer, signs: new Float32Array(all.flat()), at: [] };
+    }
+    const { mine } = this;
+    mine.at = [];
+    const p = cam.project(...you);
+    if (!p) return;
+    const s = tokenRoom(cam.scaleAt(p.d));
+    const ways = [toward(cam, -1, -1), toward(cam, 1, -1), toward(cam, -1, 1), toward(cam, 1, 1)] as const;
+    const px: number[] = [];
+    for (let k = 0; k < mine.signs.length; k += SIGN) {
+      const [, , cell, from] = mine.signs.subarray(k, k + 4) as unknown as [number, number, number, number];
+      if (cam.scale < from) continue;
+      const n = mine.at.length;
+      const size = signPx(cell, cam.scale);
+      const far = s * 0.64 + size * 0.52 + (n > 3 ? size * 1.1 : 0);
+      const [u, v] = ways[n % 4]!;
+      mine.at.push([p.x + u * far, p.y - s * 0.4 + v * far, size * 0.5]);
+      px.push(p.x + u * far, p.y - s * 0.4 + v * far, cell, from, mine.signs[k + 4]!, mine.signs[k + 5]!);
+    }
+    if (px.length) this.minePart.give(new Float32Array(px));
+  }
+  /** Where the signs are in the last picture (CSS px). */
+  private *signsAt(cam: Camera, fog: { at(x: number, y: number): number } | null): Generator<readonly [number, number, number]> {
+    const floor = this.floors.get(this.onto.now) ?? this.floors.get(0);
+    const o = this.world;
+    if (!floor || !o || cam.scale <= 11) return;
+    const { mine } = this;
+    if (mine) yield* mine.at;
+    const [mx, my] = mine ? [o.map.x[mine.room]!, o.map.y[mine.room]!] : [1e9, 0];
+    const b = cam.bounds();
+    const l = Math.hypot(cam.right[0]!, cam.right[1]!) || 1;
+    const [ux, uy] = [cam.right[0]! / l, cam.right[1]! / l];
+    const all = floor.signs;
+    for (let k = 0; k < all.length; k += SIGN) {
+      const [x, y] = [all[k]!, all[k + 1]!];
+      if (cam.scale < all[k + 3]! || x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
+      const [i, j] = [Math.floor(x), Math.floor(y)];
+      if ((i === mx && j === my) || (fog && fog.at(i, j) < 0.5)) continue;
+      const [u, v] = [x - i - 0.5, y - j - 0.5];
+      const p = cam.project(i + 0.5 + u * ux - v * uy, j + 0.5 + u * uy + v * ux, 0.1);
+      if (p && p.x > 0 && p.y > 0 && p.x < cam.w && p.y < cam.h) yield [p.x, p.y, signPx(all[k + 2]!, cam.scaleAt(p.d)) * 0.4];
+    }
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }, scale: number): void {
     const [one, two] = this.spots;
@@ -985,7 +1219,7 @@ void main() {
     if (scale * a < 120) return;
     const p = common(this.flat).tex('uTex', 5, this.atlas);
     for (const s of legendSigns) {
-      p.set('uAt', three.x + (s.x * 2 - 1) * a, three.y - (s.y * 2 - 1) * c, s.w * 2 * a, s.h * 2 * c).set('uUvAt', (s.cell % COLS) / COLS, Math.floor(s.cell / COLS) / ROWS, 1 / COLS, 1 / ROWS).set('uText', s.red ? 3 : 0);
+      p.set('uAt', three.x + (s.x * 2 - 1) * a, three.y - (s.y * 2 - 1) * c, s.w * 2 * a, s.h * 2 * c).set('uUvAt', (s.cell % COLS) / COLS, Math.floor(s.cell / COLS) / ROWS, 1 / COLS, 1 / ROWS).set('uText', 3 + s.tone);
       this.page.draw();
     }
   }
@@ -1027,12 +1261,27 @@ void main() {
   dispose(): void {
     const { gl } = this;
     this.work = null;
-    for (const p of [this.ground, this.mark, this.shade, this.flat, this.sign]) p.dispose();
+    for (const p of [this.ground, this.mark, this.shade, this.flat, this.sign, this.door]) p.dispose();
     this.connections.dispose();
-    for (const m of [...this.sheets, ...this.quads.map((q) => q.mesh), this.page, this.signs]) m.dispose();
+    for (const m of [...this.sheets, ...this.quads.map((q) => q.mesh), this.page, this.signs, this.minePart, this.doorPart]) m.dispose();
     this.empty();
     for (const t of [this.noise, this.atlas, this.title?.tex, this.legend]) if (t) gl.deleteTexture(t);
   }
+}
+
+/** The doors round those rooms: x, y (the middle of the wall), 1 when the wall goes north, 1 when hidden. */
+export function doorsOf(o: World, rooms: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  const had = new Set<string>();
+  for (const r of rooms) for (let d = 0; d < 4; d++) {
+    const s = o.side[r * 4 + d]! & 7;
+    if (s !== SIDE.DOOR && s !== SIDE.HIDDEN) continue;
+    const at = [o.map.x[r]! + [0.5, 0.5, 1, 0][d]!, o.map.y[r]! + [1, 0, 0.5, 0.5][d]!, d > 1 ? 1 : 0, s === SIDE.HIDDEN ? 1 : 0];
+    const key = at.join();
+    if (!had.has(key)) out.push(...at);
+    had.add(key);
+  }
+  return out;
 }
 
 /** Two slow waves (how the hand shakes), the paper's fibres, and its clouds. It goes on where it ends. */
