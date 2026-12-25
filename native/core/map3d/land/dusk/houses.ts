@@ -319,20 +319,26 @@ function lancet(k: Kit, x: number, z: number, half: number, h: number, frame: nu
 }
 /** A slender column with a foot and a leaf-like head. */
 export function column(k: Kit, x: number, y: number, z0: number, z1: number, r: number, part: number = M.PALE, sides = 7): void {
-  k.lathe(x, y, [[r * 1.9, z0], [r * 1.9, z0 + 0.018], [r * 1.05, z0 + 0.034], [r * 0.85, (z0 + z1) / 2], [r, z1 - 0.055], [r * 2, z1 - 0.012], [r * 2, z1]], sides, part, 0.55);
+  k.lathe(x, y, [[r * 1.9, z0], [r * 1.9, z0 + 0.018], [r * 1.05, z0 + 0.034], [r * 0.85, (z0 + z1) / 2], [r, z1 - 0.055], [r * 2, z1 - 0.012], [r * 2, z1], [0, z1 + 0.002]], sides, part, 0.55);
+}
+
+/** One that bears an arcade: its capital is where the arches spring, and over it goes a pier up between them. */
+export function pier(k: Kit, x: number, y: number, z0: number, spring: number, top: number, r: number, sides = 7, thick = 0.013): void {
+  column(k, x, y, z0, spring + 0.012, r, M.PALE, sides);
+  k.box(x - 0.014, x + 0.014, y - thick, y + thick, spring, top, M.PALE, 'bt');
 }
 
 /** The Elves': slender, pale and open, under a roof like folded wings. */
 function elven(fine: boolean, seed: number): Kit {
   const k = new Kit();
   const [w, d] = [0.375, 0.285];
-  const [floor, head, eave, ridge] = [0.05, 0.40, 0.43, 0.9];
+  const [floor, eave, ridge] = [0.05, 0.43, 0.9];
   k.box(-w - 0.075, w + 0.075, -d - 0.075, d + 0.075, DEEP, 0.024, M.PALE, 'b').box(-w - 0.04, w + 0.04, -d - 0.04, d + 0.04, 0, floor, M.PALE, 'b');
   k.box(-w + 0.075, w - 0.075, -d + 0.085, d - 0.085, floor, eave, M.WALL, 'bt', fine ? 3 : 1);
   if (fine) {
     const xs = [-w, -w / 3, w / 3, w];
-    for (const s of [-1, 1]) for (const x of xs) column(k, x, s * d, floor, head, 0.0155);
-    for (const s of [-1, 1]) column(k, s * w, 0, floor, head, 0.0155);
+    for (const s of [-1, 1]) for (const x of xs) pier(k, x, s * d, floor, 0.25, eave, 0.0155);
+    for (const s of [-1, 1]) pier(k, s * w, 0, floor, 0.25, eave, 0.0155);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.put(0, s * d, 0, 0, () => arcade(k, (xs[i]! + xs[i + 1]!) / 2, w / 3 - 0.012, 0.25, 0.375, eave, M.PALE, 0.011, 4));
     for (const s of ['e', 'w'] as const) side(k, s, w, () => { for (const x of [-d / 2, d / 2]) arcade(k, x, d / 2 - 0.012, 0.25, 0.375, eave, M.PALE, 0.011, 4); });
     side(k, 's', d - 0.085, () => { lancet(k, -0.17, 0.1, 0.045, 0.24); lancet(k, 0.17, 0.1, 0.045, 0.24); lancet(k, 0, floor, 0.06, 0.29, M.GOLD); k.quad([-0.052, -0.022, floor], [0.052, -0.022, floor], [0.052, -0.022, 0.2], [-0.052, -0.022, 0.2], M.DOOR); });
@@ -722,7 +728,14 @@ function hovel(fine: boolean, seed: number): Kit {
     k.quad(foot(i), foot(i + 1), mid(i + 1), mid(i), p, { nv: 2 }).tri(mid(i), mid(i + 1), tip, next() < 0.6 ? M.CLOTH : M.ROOF);
   }
   k.tri(mid(n - 1), mid(0), tip, M.CLOTH);
-  k.quad([-0.16, -0.27, -0.1], [0.12, -0.27, -0.1], [0.1, -0.2, 0.22], [-0.12, -0.2, 0.22], M.EMBER);
+  // Its opening: dark, with a hide drawn aside, and embers on the floor far in.
+  const [l, r] = [foot(n - 1), foot(0)];
+  const [lt, rt] = [mid(n - 1), mid(0)];
+  const in_ = (p: V, z = p[2]): V => [p[0] * 0.55, p[1] * 0.35, z];
+  k.quad(in_(l), in_(r), in_(rt), in_(lt), M.DARK).quad(l, in_(l), in_(lt), lt, M.DARK).quad(in_(r), r, rt, in_(rt), M.DARK).quad([l[0], l[1], 0.012], [r[0], r[1], 0.012], in_(r, 0.012), in_(l, 0.012), M.DARK);
+  k.lump([0.0, -0.17, 0.015], [0.05, 0.035, 0.022], 0, 0.25, seed, M.EMBER);
+  const fold = (t: number, out: number, z: number): V => [r[0] + (rt[0] - r[0]) * z - t, r[1] + (rt[1] - r[1]) * z - out, r[2] + (rt[2] - r[2]) * z];
+  k.quad(fold(0.05, 0.035, 0.36), fold(-0.01, 0.02, 0.3), fold(-0.01, 0.012, 1.02), fold(0.14, 0.016, 1.02), M.CLOTH, { nv: 2 }).quad(fold(-0.01, 0.018, 0.3), fold(0.05, 0.033, 0.36), fold(0.14, 0.014, 1.02), fold(-0.01, 0.01, 1.02), M.CLOTH, { nv: 2 });
   k.gleam(-0.02, -0.34, 0.12, 0.2);
   if (fine) {
     for (let i = 0; i < n; i++) { const f = foot(i); k.beam([f[0] * 1.08, f[1] * 1.08, -0.1], [f[0] * 0.2 + 0.04 + 0.1 * (next() - 0.5), f[1] * 0.2 + 0.04, 0.66 + 0.16 * next()], 0.018, M.BARK); }
@@ -736,7 +749,7 @@ function hovel(fine: boolean, seed: number): Kit {
   k.foot = [0.4, 0.4];
   return k;
 }
-/** A mill of boards on a foot of stone; its sails (live.ts) turn before its south side. */
+/** A mill of boards on a foot of stone; its sails and their axle are live.ts's, on the side place.ts finds. */
 function mill(fine: boolean): Kit {
   const k = new Kit();
   const n = 8;
@@ -745,7 +758,6 @@ function mill(fine: boolean): Kit {
   k.lathe(0, 0.05, [[0.42, 0.25], [0.42, 0.275], [0.36, 0.28]], n, M.BEAM, 1, a0);
   k.lathe(0, 0.05, [[0.345, 0.28], [0.29, 0.5], [0.235, 0.74]], n, M.PLANK, 1, a0);
   k.lathe(0, 0.05, [[0.285, 0.72], [0.285, 0.76], [0.21, 0.88], [0.09, 0.97], [0, 1.0]], fine ? 16 : 8, M.ROOF, 0.4, a0);
-  k.beam([0, -0.15, 0.76], [0, -0.47, 0.72], 0.05, M.BEAM, 6);
   if (fine) {
     for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 2 * Math.PI; k.beam([Math.cos(a) * 0.35, 0.05 + Math.sin(a) * 0.35, 0.28], [Math.cos(a) * 0.238, 0.05 + Math.sin(a) * 0.238, 0.74], 0.022); const b = a + (2 * Math.PI) / n; k.beam([Math.cos(a) * 0.42, 0.05 + Math.sin(a) * 0.42, 0.34], [Math.cos(b) * 0.42, 0.05 + Math.sin(b) * 0.42, 0.34], 0.011).beam([Math.cos(a) * 0.415, 0.05 + Math.sin(a) * 0.415, 0.27], [Math.cos(a) * 0.415, 0.05 + Math.sin(a) * 0.415, 0.345], 0.012); }
     side(k, 's', 0.312, () => { gate(k, 0, 0.13, 0.19, { frame: M.BEAM, lamp: true }); });

@@ -114,7 +114,7 @@ float softSun(vec3 p, vec3 n) {
 `;
 
 /** `aloft`: nothing here is. Two ways to stand: as one piece on the ground at its anchor, or every point on the ground under it (uDrape). */
-export const things = (glsl: { GRID: string }): string => /* glsl */ `#version 300 es
+export const things = (glsl: { GRID: string; RISEN: string }): string => /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aN;
@@ -127,6 +127,7 @@ uniform float uDrape;
 uniform float uIndoors;
 ${glsl.GRID}
 ${SIGHT_GLSL}
+${glsl.RISEN}
 out vec3 vP;
 out vec3 vN;
 out vec2 vUv;
@@ -151,6 +152,8 @@ void main() {
   vec3 m = aN / vec3(aI.w, aI.w, max(aJ.x, 1e-3));
   vN = normalize(vec3(c * m.x - s * m.y, s * m.x + c * m.y, m.z));
   vUv = aM.yz * aI.w;
+  float up = risen(aI.xy);
+  p.z *= up;
   float foot = mix(groundOf(aK).r - 0.01, groundOf(p.xy).r, uDrape);
   p.z += foot;
   int k = int(aM.x + 0.5), skin = int(aJ.y + 0.5);
@@ -170,7 +173,7 @@ void main() {
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
   vBase = vec4(col, moss);
   // (The hill round an open hole is out of doors.)
-  vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? 1 : 0);
+  vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof)
   vSeed = vec3(seed, s2, s3);
   vAo = vec3(aM.w, q.z, st.a);
   // (Lit as if it stood there whole: it is still in its own shadow's place.)
@@ -178,7 +181,7 @@ void main() {
   p.z = stand(p, foot, aJ.z, aI.xy);
   gl_Position = uView * vec4(p, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
-  if (!shown(aJ.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (!shown(aJ.z) || up <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
@@ -269,7 +272,7 @@ void main() {
     }
     if (k == ${M.PALE} || k == ${M.WALL}) a *= mix(vec3(0.80, 0.76, 0.70), vec3(1.0), ao);
 
-    float out_ = float(1 - vWhat.z);
+    float out_ = vWhat.z == 1 ? 0.0 : 1.0;
     float wet = uWeather.x * (1.0 - uWeather.y) * out_;
     a = whitened(soaked(a, 0.85 * out_), flat_, big.b * 0.5 + m.b * 0.3 + 0.2, 0.95 * out_);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);

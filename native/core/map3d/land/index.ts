@@ -3,6 +3,7 @@
 // shapes.ts); the sun, the water, the mist and the player's lantern are made
 // at each frame.
 
+import { UNSEEN_GLSL, setFog } from '../../fog/unseen';
 import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
@@ -26,7 +27,7 @@ import { Dusk, type View } from './dusk';
 import { DUSK_GLSL, FILM_GLSL } from './dusk/glsl';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
-import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
+import { GLINT_GLSL, LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 
 const TILED = /* glsl */ `
 uniform sampler2D uNoise; // slopes of a noise (rg), the noise, another
@@ -58,8 +59,13 @@ vec3 seaAt(vec3 p) {
 const BEHIND = /* glsl */ `
 vec3 behind(vec3 p, float high) {
   float t = (high - uEye.z) / min(p.z - uEye.z, -0.01);
-  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 1.0, 3.0));
+  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 0.3, 3.0));
 }
+`;
+/** Fog of war: what stands where nobody has been is not there; where it thins what stands comes up out of it. */
+const RISEN = /* glsl */ `
+${UNSEEN_GLSL}
+float risen(vec2 p) { return 1.0 - smoothstep(0.04, 0.30, unseen(p)); }
 `;
 
 const LAND_VS = /* glsl */ `#version 300 es
@@ -87,6 +93,7 @@ uniform vec4 uHow; // the group that is open, size, seconds, how much it sways
 uniform vec2 uYou;
 uniform float uDug; // how high the walls of caves are
 ${GRID}
+${RISEN}
 out vec3 vP;
 out vec3 vN;
 out float vHigh;
@@ -97,7 +104,9 @@ invariant gl_Position; // (drawn twice near by: FIRST_FS)
 void main() {
   // Low where the character stands: nobody is lost in the wood.
   float by = ${how === 'stand' ? 'abs(aJ.w) > 0.5 ? 1.0 : mix(0.42, 1.0, smoothstep(0.45, 1.7, distance(aI.xy, uYou)))' : '1.0'};
+  float up = risen(aI.xy);
   vec3 q = aAt * vec3(aI.w, aJ.xy) * uHow.y * by;
+  q.z *= up;
   float c = cos(aI.z), s = sin(aI.z);
   vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
   vec3 m = aN / max(vec3(aI.w, aJ.xy), vec3(1e-3));
@@ -126,7 +135,7 @@ void main() {
   if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
 `}
   vP = p;
-  gl_Position = uView * vec4(p, 1.0);
+  gl_Position = up <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uView * vec4(p, 1.0);
 }`;
 
 /** The shape of a tuft of leaves or a bough of needles, cut out of its card; `leaf`: how light it is there. */
@@ -252,7 +261,7 @@ void main() {
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
     float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
-    a = mix(a, vec3(0.6, 0.64, 0.71), smoothstep(4.2, 5.2, vP.z) * smoothstep(0.3, 0.75, n.z));
+    a = mix(a, vec3(0.6, 0.64, 0.71), smoothstep(4.2, 5.2, vP.z / uLift) * smoothstep(0.3, 0.75, n.z));
     a = whitened(soaked(a, 0.85), n, g.b * 0.5 + g2.b * 0.3 + 0.2, 0.95);
     col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao) + lastLight(a, n, ao) + flashed(a, n, vP) * mix(0.5, 1.0, ao);
     // Wet rock has the sky in it.
@@ -265,7 +274,7 @@ void main() {
 }`;
 /** What else stands in the land in a file of its own (stairs.ts) is lit, and lost in the mist, like the rest. */
 const STANDS = {
-  vs: GRID,
+  vs: GRID + RISEN,
   fs: /* glsl */ `
 uniform float uPx;
 uniform sampler2D uFar;
@@ -315,7 +324,8 @@ void main() {
   float gone = smoothstep(3.0, 12.0, far + (puff - 0.5) * 15.0) * smoothstep(1.0, 5.0, far);
   float deep = out_.x + out_.y > 0.0 ? 9.0 : vP.z - texture(uGround, uv).r * uLift;
   float thick = smoothstep(-0.2, 1.1 * max(1.0, uLift * 0.7), deep + (puff - 0.5) * 1.6 * uLift);
-  float k = gone * thick * 0.97;
+  // (Thin where it meets the ground: it has no edge.)
+  float k = gone * thick * smoothstep(0.0, 0.75 * uLift, deep) * 0.97;
   o = vec4(veiled(film(col)) * k, k);
 }`;
 const NOTHING = `#version 300 es
@@ -434,7 +444,7 @@ class Land implements Style {
     const gl = (this.gl = h.gl);
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
-    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
+    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, RISEN, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: GLINT_GLSL + NIGHT_WATER_GLSL, LINES: LINE_GLSL + GRID_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
@@ -507,7 +517,7 @@ class Land implements Style {
     yield;
     yield* this.dusk.finish(o);
     yield* this.weather.setWorld(o);
-    yield* this.life.setWorld(o, grown, this.dusk.smoke);
+    yield* this.life.setWorld(o, grown, this.dusk.smoke, this.dusk.mills);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
     this.baked = new Baked(gl, o, this.painters);
@@ -552,19 +562,19 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time)) {
       const all = blocks.within(this.sun.box, cam.scale);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all.blocks);
+      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 40 ? 0 : px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave)) continue;
-        pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        setFog(pick(this.dark, t).use(), light.fog).mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
-      this.dusk.shadows({ ...what, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
-      this.stairs.dark.use().mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+      this.dusk.shadows({ ...what, seen: all }, (p) => setFog(p, light.fog).mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
+      setFog(this.stairs.dark.use(), light.fog).mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
       this.stairs.draw(all, PLAIN);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
@@ -585,10 +595,10 @@ class Land implements Style {
     if (near) {
       gl.colorMask(false, false, false, false);
       if (leafy) {
-        this.dusk.dress(this.first.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
+        this.dusk.dress(setFog(this.first.use(), light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
         for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
-      this.dusk.deep(what, (p) => p.mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
+      this.dusk.deep(what, (p) => setFog(p, light.fog).mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
     }
     for (const [kind, t] of this.made) {

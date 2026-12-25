@@ -8,7 +8,7 @@ import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
 import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
-import { DX, DY } from '../crossing';
+import { CAMP_AT, DX, DY, campAt } from '../crossing';
 import { landOf } from '../../atlas';
 import type { Roofs } from '../../atlas-lands';
 import { HALF, type Stairs, onStairs, stairsOf } from '../../stairs';
@@ -90,10 +90,12 @@ export interface Placed {
   spots: Floats;
   /** For live.ts, as a house of nothing: its smoke comes out where it is. */
   smoke: Floats;
+  /** For live.ts, seven a mill: x, y of its middle, its axle's height over the ground, turned, the sails' length, seed (below 0: they stand still), group. */
+  mills: number[];
 }
 
 export class Placing {
-  readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats() };
+  readonly out: Placed = { lists: new Map(), spots: new Floats(), smoke: new Floats(), mills: [] };
   /** Houses that have no roof. */
   readonly bare = new Set<number>();
   private readonly stairs: Stairs;
@@ -186,6 +188,7 @@ export class Placing {
     // Dug into a hill, whose turf stands round it when it is open.
     let dug = hole;
     let shell: Shell | null = null;
+    let sails: { face: number; high: number } | null = null;
     const [cx, cy] = [l.reduce((a, r) => a + map.x[r]!, 0) / l.length + 0.5, l.reduce((a, r) => a + map.y[r]!, 0) / l.length + 0.5];
     if (l.length === 1) {
       const r = l[0]!;
@@ -205,6 +208,7 @@ export class Placing {
       const s = Math.min(0.98 + 0.08 * chance(x, y, 6), close && home !== 'flet' ? Math.max(0.88, 0.497 / reachOf(home, other)) : 9);
       const [fx, fy] = footOf(home);
       const front = this.secrets(r, face, [fx * s, fy * s], id, seed) ? skin + HIDES : skin;
+      if (home === 'mill') sails = { face, high: s * (0.94 + 0.16 * v) };
       if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, front, id, seed);
       else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * (close ? 0 : 0.12)), s, s * (0.94 + 0.16 * v), front, id, seed);
     } else {
@@ -253,7 +257,27 @@ export class Placing {
         });
       }
     }
+    if (sails) this.sails(l[0]!, sails, id, seed);
     for (const r of l) this.inside(r, dug ? FOLK.HOBBIT : folk, skin, roofed ? -id : 0, seed, dug, shell);
+  }
+  /** A mill's sails: where nothing stands in their way, sooner into the wind (it comes from the east: live.ts) than not, and rather not before its door. */
+  private sails(r: number, { face, high }: { face: number; high: number }, id: number, seed: number): void {
+    const { o } = this;
+    const { mills } = this.out;
+    const [x, y] = [o.map.x[r]!, o.map.y[r]!];
+    const built = (i: number, j: number): boolean => { const q = o.room[(y + j - o.y0) * o.w + x + i - o.x0] ?? -1; return q >= 0 && (o.inside[q] !== OUTSIDE || this.grown.bridges.has(q)); };
+    let [best, most, long] = [face, -Infinity, 0.5];
+    for (const [i, d] of [2, 1, 0, 3].entries()) {
+      const [dx, dy] = [DX[d]!, DY[d]!];
+      // (Beside it or before its neighbours there is room for shorter ones only; another's before the same side would meet them.)
+      const tight = built(dy, dx) || built(-dy, -dx) || built(dx + dy, dy + dx) || built(dx - dy, dy - dx);
+      let met = false;
+      for (let m = 0; m < mills.length; m += 7) if (Math.hypot(mills[m]! - x - 0.5, mills[m + 1]! - y - 0.5) < 1.5 && mills[m + 3] === FACE[d]) met = true;
+      const rises = heightAt(o, x + 0.5 + dx * 0.6, y + 0.5 + dy * 0.6) - heightAt(o, x + 0.5, y + 0.5) > 0.12;
+      const good = -(built(dx, dy) ? 100 : 0) - (met ? 20 : 0) - (rises ? 6 : 0) - (d === face ? 3 : 0) - (tight ? 2 : 0) - i;
+      if (good > most) [best, most, long] = [d, good, tight ? 0.47 : 0.6];
+    }
+    mills.push(x + 0.5, y + 0.5, 0.76 * high, FACE[best]!, long, /\b(ruin(s|ed)?|broken|burned)\b/i.test(o.map.names[r]!) ? -0.1 - 0.5 * seed : 0.01 + seed * 0.98, id);
   }
   /** A closed house's hidden doors in other walls than its front; true: its front's is one. `foot`: how far out its walls are, as its front is turned. */
   private secrets(r: number, face: number, foot: readonly [number, number], id: number, seed: number, in_?: ReadonlySet<number>): boolean {
@@ -434,14 +458,16 @@ export class Placing {
     }
 
     // The small things, in the corners between closed sides: nobody walks there.
+    const dry = (i: number): boolean => grown.dry(x + 0.5 + QUARTER[i]![0] * 0.4, y + 0.5 + QUARTER[i]![1] * 0.4, 0.2);
     const corner = (k: number): [number, number, number] | null => {
-      const q = QUARTER.map((_, i) => i).filter((i) => !this.taken(r, i) && shut.includes(QUARTER[i]![0] > 0 ? 2 : 3) && shut.includes(QUARTER[i]![1] > 0 ? 0 : 1));
+      const q = QUARTER.map((_, i) => i).filter((i) => !this.taken(r, i) && shut.includes(QUARTER[i]![0] > 0 ? 2 : 3) && shut.includes(QUARTER[i]![1] > 0 ? 0 : 1) && dry(i));
       if (!q.length) return null;
       const i = q[Math.floor(chance(x, y, 130 + k) * q.length)]!;
       return [x + 0.5 + QUARTER[i]![0] * 0.33, y + 0.5 + QUARTER[i]![1] * 0.33, i * (Math.PI / 2)];
     };
-    const any = (k: number): [number, number, number] => {
-      const q = [0, 1, 2, 3].filter((i) => !this.taken(r, i));
+    const any = (k: number): [number, number, number] | null => {
+      const q = [0, 1, 2, 3].filter((i) => !this.taken(r, i) && dry(i));
+      if (!q.length) return null;
       const i = q[Math.floor(chance(x, y, 140 + k) * q.length)]!;
       return [x + 0.5 + QUARTER[i]![0] * 0.345, y + 0.5 + QUARTER[i]![1] * 0.345, i * (Math.PI / 2)];
     };
@@ -451,6 +477,7 @@ export class Placing {
       this.add(`yard:${what}`, p[0], p[1], p[2], 1, 1, sk, 0, seed);
       this.spot(p[0], p[1], 0, shade * 2.1, shade * 2.1, SPOT.ROUND, 0.7);
     };
+    if (campAt(o, r)) set('campfire', [x + CAMP_AT[0], y + CAMP_AT[1], seed * 6.28], 0.07);
     if (/\b(fountain)\b/i.test(name)) return set('fountain', any(1), 0.2);
     if (/\b(well)\b/i.test(name)) return set('well', any(1), 0.14, folk === FOLK.MEN ? [0, 2, 15][Math.floor(v * 3)]! : skin);
     if (/\b(statue|monument|memorial)\b/i.test(name)) return set('statue', any(1), 0.1);
@@ -459,6 +486,7 @@ export class Placing {
     if (t === T.CITY) {
       if (v < 0.24 && folk !== FOLK.RUIN && folk !== FOLK.ORC && folk !== FOLK.HOBBIT) {
         const p = corner(2) ?? any(2);
+        if (!p) return;
         const q = QUARTER[Math.round(p[2] / (Math.PI / 2))]!;
         const [lx, ly] = [x + 0.5 + q[0] * 0.42, y + 0.5 + q[1] * 0.42];
         const elf = folk === FOLK.ELF;

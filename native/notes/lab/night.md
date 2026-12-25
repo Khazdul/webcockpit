@@ -20,16 +20,19 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - A reviewer has built nothing of what it reviews and mends nothing.
 
 ## Decided by the owner before the night ("all sounds good, go hard")
-- Greyed land: I choose the best sketch and build it; they see all sketches in the morning and may change; the switch is there.
+- Greyed land: D1+6, greyer with a rim round the rooms (the owner, 01:25).
 - Flat keeps its look: only clearer and with what it lacks; the web client is not changed.
 - Trees in step were an example of what to look for, not something they know to be so.
 - Cost: at least 60 pictures a second in full screen when turning; at rest no more than today.
 
 ## For the owner in the morning
 (filled in during the night)
-- Greyed land: D1+4, greyer and a little lowered, soft edge. Chosen by me; the sketches are land/41 to 52. The builder itself would have taken D3+4 (drawn in ink and lowered): show both.
+- Greyed land: the owner chose D1+6 themselves before going to bed (greyer, a rim round the rooms).
 
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
-- 01:35 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
-- 01:50 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.
+- 01:15 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
+- 01:22 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.
+- 01:26 The owner chose D1+6 for the greyed land; the builder is told.
+- 01:30 Watch: all eleven at work, power on, /tmp 3.9 GB free. Merged: what lies on top, signs, mills and bridges. Parchment's review is written.
+- 01:34 Merged: weather and light (28e4169b), mills and bridges. Handed out: Parchment's list (track parchment), its and Board's weather (sky), bridges of every folk (art-b).
