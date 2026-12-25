@@ -101,6 +101,8 @@ greyed land. Decided: greyed (D), soft edge, a switch that is on from the start;
 
 The Landscape's room signs are to be made easier to tell apart, the shops' above all (brown on brown in the small pane; track `parchment`).
 
+Land that is no room, decided: D1+6, greyer than the first sketch, with a rim round the rooms; soft towards the edge, a switch, on from the start.
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,

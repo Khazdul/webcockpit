@@ -19,7 +19,18 @@ function; watch that nothing costs the computer too much; keep only what truly n
 - `/tmp` is small: pictures and work go to `~/.cache/webcockpit-lab-pictures/work/`.
 - A reviewer has built nothing of what it reviews and mends nothing.
 
+## Decided by the owner before the night ("all sounds good, go hard")
+- Greyed land: D1+6, greyer with a rim round the rooms (the owner, about 02:00).
+- Flat keeps its look: only clearer and with what it lacks; the web client is not changed.
+- Trees in step were an example of what to look for, not something they know to be so.
+- Cost: at least 60 pictures a second in full screen when turning; at rest no more than today.
+
 ## For the owner in the morning
 (filled in during the night)
+- Greyed land: the owner chose D1+6 themselves before going to bed (greyer, a rim round the rooms).
 
 ## Log
+- 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
+- 01:35 Greyed land: sketches looked at, D1+4 chosen and handed out to be built.
+- 01:50 The owner still awake: all ten sketches of greyed land are on the question page (`r2-gra-mark`); D1+4 is built meanwhile. Merged: what lies on top (cb4d67ed). Signs, weather and mills are on picture and good, merges to come.
+- 02:00 The owner chose D1+6 for the greyed land; the builder is told.

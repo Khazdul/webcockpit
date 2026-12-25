@@ -174,7 +174,6 @@ export function shapes(): Shapes {
   }
   const door = new Shape().box(-0.5, -0.36, -0.7, 0.7, -0.2, 1.15, P.STONE).box(0.36, 0.5, -0.7, 0.7, -0.2, 1.15, P.STONE)
     .box(-0.36, 0.36, -0.28, 0.28, -0.2, 0.98, P.WOOD).box(-0.52, 0.52, -0.6, 0.6, 1.02, 1.2, P.WOOD).data;
-  const slab = new Shape().box(-0.47, 0.47, -0.47, 0.47, -0.12, 0, P.STONE).data;
 
   // Bridges lie along x, their deck's ends at z = 0 and its middle an arch (1) higher.
   const arc = (x: number): number => 1 - (x / SPAN) ** 2;
@@ -279,6 +278,6 @@ export function shapes(): Shapes {
     oak: trio(oak, oak2, crown(0.44, 0.24, 0.98, P.LEAF)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, crown(0.26, 0.2, 1.02, P.LEAF)), gnarl: trio(gnarl, gnarl2, crown(0.52, 0.32, 0.94, P.LEAF)),
     bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
     crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
-    door: trio(door, door2), slab: trio(slab), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
+    door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
   };
 }

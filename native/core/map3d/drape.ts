@@ -13,7 +13,7 @@ import type { Camera } from './camera';
 import { type GL, Mesh, Program } from './gl';
 import { HEIGHT_GLSL } from './light';
 import { cornerTexture, gridOf, sheet } from './style';
-import { LAYER_STEP, type World } from './world';
+import type { World } from './world';
 
 const CHUNK = 16;
 /** Behind something: so much of it is seen. */
@@ -131,8 +131,7 @@ export class Drape {
     const at: number[] = [];
     for (let y = box.y; y < box.y + box.h; y += CHUNK) for (let x = box.x; x < box.x + box.w; x += CHUNK) if (x < b.maxX && x + CHUNK > b.minX && y < b.maxY && y + CHUNK > b.minY) at.push(x, y);
     const mesh = this.sheets[cam.scale * cam.dpr > 14 ? 0 : 1]!.give(new Float32Array(at));
-    // (On a style's own ground all layers lie in one plane.)
-    const up = this.own ? 0 : field.floor * LAYER_STEP;
+    const up = 0; // (all layers lie in one plane)
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.enable(gl.BLEND);

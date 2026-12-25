@@ -6,6 +6,7 @@ import type { AssetResolver } from '../../../src/map/assets';
 import { bitmapsInTurn } from '../../../src/map/render/webgl';
 import { LOAD_FILES, MOB_FILES } from '../../../src/map/render/textures';
 import type { Camera } from './camera';
+import type { Taken } from './labels';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';
 import { type World } from './world';
@@ -70,6 +71,9 @@ function cut(im: ImageBitmap): Uint8Array | null {
   }
   return out;
 }
+
+/** `quiet`: how much of the land's signs is seen from another layer; `own`: the player's room, and where its signs stand, k by k, half their size; `taken`: told where they are. */
+export interface SignsMore { quiet?: number; own?: { room: number; at(k: number, s: number): [number, number] } | null; taken?: Taken }
 
 export class Symbols {
   private readonly prog: Program;
@@ -178,7 +182,7 @@ void main() {
   /** Not where a look has its own (style.ts `Look.signs`). */
   shown = true;
 
-  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null = null): void {
+  draw(cam: Camera, o: World, layer: number, height: (room: number, x: number, y: number) => number, fog: { at(x: number, y: number): number } | null = null, more: SignsMore = {}): void {
     if (!this.shown || !this.tex || cam.scale < FROM) return;
     const { map } = o;
     const { rooms, v } = this;
@@ -189,7 +193,8 @@ void main() {
     const [dx, dy] = [Math.sin(cam.yaw) * 0.33, -Math.cos(cam.yaw) * 0.33];
     for (let i = 0; i < rooms.length; i += 4) {
       const r = rooms[i]!;
-      if (map.z[r] !== layer) continue;
+      const much = map.z[r] === layer ? 1 : map.z[r] === 0 ? more.quiet ?? 0 : 0;
+      if (much <= 0) continue;
       const [x, y] = [map.x[r]! + 0.5, map.y[r]! + 0.5];
       if (x < b.minX - 1 || x > b.maxX + 1 || y < b.minY - 1 || y > b.maxY + 1) continue;
       const p = cam.project(x + dx, y + dy, height(r, x + dx, y + dy));
@@ -201,7 +206,11 @@ void main() {
       const n = !all || rooms[i + 2]! < 0 ? 1 : rooms[i + 3]! < 0 ? 2 : 3;
       for (let k = 0; k < n; k++) {
         const q = rooms[i + 1 + k]! * 3;
-        if (this.box[q + 2]) v.push(p.x + (k - (n - 1) / 2) * s * 1.85, p.y - s * 0.6, s, seen, this.box[q]!, this.box[q + 1]!, this.box[q + 2]!, ...groundOf(NAMES[q / 3]!));
+        if (!this.box[q + 2]) continue;
+        // (Where the player stands: between the arrows round the token.)
+        const [u, w] = r === more.own?.room ? more.own.at(k, s) : [p.x + (k - (n - 1) / 2) * s * 1.85, p.y - s * 0.6];
+        more.taken?.round(u, w, s * 0.95);
+        v.push(u, w, s, seen * much, this.box[q]!, this.box[q + 1]!, this.box[q + 2]!, ...groundOf(NAMES[q / 3]!));
       }
     }
     if (!v.n) return;

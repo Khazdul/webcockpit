@@ -25,7 +25,7 @@ export const TONE = {
   plaster: 11, timber: 12, stone: 13, dry: 14, cave: 15, tunnel: 16, wood: 17, secret: 18, white: 19, hewn: 20, pillar: 21, clay: 22, turf: 23, door: 24, blue: 25,
 } as const;
 
-export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'slab', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar'] as const;
+export const KINDS = ['oak', 'pine', 'birch', 'gnarl', 'bush', 'rock', 'crag', 'door', 'bridge', 'arches', 'planks', 'boat', 'ferry', 'hewn', 'pillar'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const mix32 = (a: number): number => {
@@ -180,7 +180,6 @@ export class Grown {
     if (this.y < o.h) return false;
     if (this.y === o.h) {
       this.y++;
-      for (let r = 0; r < o.map.roomCount; r++) if (o.map.z[r] !== 0) this.aloft(r);
     }
     return true;
   }
@@ -384,12 +383,6 @@ export class Grown {
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
     }
   }
-  /** A room of another layer: a floor in the air. */
-  private aloft(r: number): void {
-    const { map } = this.o;
-    this.add('slab', map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 1, 1, 1, TONE.stone + 0.5, this.o.floor[r]!);
-  }
-
   /** All of a kind, chunk by chunk, and where each begins. */
   of(kind: Kind): { data: Float32Array; start: Int32Array } {
     return whole(this.slowly(kind));
