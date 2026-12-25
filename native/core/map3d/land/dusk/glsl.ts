@@ -322,6 +322,9 @@ void main() {
       // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
       col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
+      // (By night nothing is as bright as the fire: pale stone near it is held.)
+      float bright = max(dot(col, vec3(0.3, 0.6, 0.1)), 1e-3), over = max(0.0, bright - 0.26);
+      col *= mix(1.0, (bright - over + over / (1.0 + 2.0 * over)) / bright, uLamp);
     }
     if (k == ${M.EMBER}) {
       float g = 0.6 + 0.4 * m.b;
