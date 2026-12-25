@@ -119,7 +119,7 @@ in a slanting picture what is far off is plainer. Blocks out of the picture are 
 - The ground is one sheet for the whole picture (its heights are finer than a room: two sheets side by side would gape): whole-room pieces under 20 device px a room.
 - Measured with it (full screen, card free, pictures a second while turning): 64 to 67 near and at 10, 13, 16 and 20 notches out, over 10 s too, 11 to 16 ms behind; the wheel 56 to 64. Before: 53 to 59 at 16
   notches, the wheel 40 to 45.
-- Who measures makes `/tmp/webcockpit-lab-measuring` and takes it away again, within ten minutes; nobody else draws meanwhile, `look.mjs` too.
+- Who measures does it through `native/tools/measure.sh <who> <command>`: it waits its turn, holds the mark and takes away only its own; `look.mjs` and `lab-shot.sh` wait for it by themselves.
 - A far shape keeps what is seen from there: a roof's two slopes and colour, a light in a window at night, a crown's round light. No ends, undersides, frames, beams, stems.
 
 **Rules of the house**: nothing on the GPU longer than some ms at a time (the text shares it); a picture where nothing moves asks for no frames.
