@@ -62,6 +62,8 @@ const PLACES = [[0.27, 0.23, 0], [0.75, 0.23, 38], [0.51, 0.23, 62], [0.12, 0.62
 /** How the ways up and down are drawn (../stairs.ts), and from how many CSS px a room. */
 const WAYS: Readonly<Record<Stair, SignName>> = { stair: 'stair', bank: 'stair', ladder: 'ladder', cliff: 'ladder', tree: 'perch', well: 'flight', steps: 'flight', pit: 'flight', trail: 'flight', hatch: 'shaft', drop: 'shaft', mouth: 'mouth' };
 export const WAYS_FROM = 23;
+/** From here each room says that it is dangerous; further out one does for those round it. */
+const EACH = 40;
 
 /** The signs of one room. */
 export function kindsOf(map: MapData, room: number): SignName[] {
@@ -82,6 +84,14 @@ export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<v
   const { map } = o;
   const out: [number, number[]][] = [];
   const ways = stairsOf(o);
+  /** Where danger is marked from afar: once for rooms close to each other. */
+  const told = new Set<number>();
+  const dangerFrom = (r: number): number => {
+    const [x, y] = [map.x[r]!, map.y[r]!];
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) if (told.has((y + v) * 4096 + x + u)) return EACH;
+    told.add(y * 4096 + x);
+    return 0;
+  };
   for (let r = 0; r < map.roomCount; r++) {
     if (map.z[r] === layer) {
       const dark = (inRock(o.inside[r]!) && !o.earth[r]) || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
@@ -89,7 +99,7 @@ export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<v
         const [x, y, from] = PLACES[i]!;
         // (The upper corners are where the ways up and down are.)
         if (i > 2 && ways.at(r, i === 3 ? 1 : 0)) return;
-        out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from), k.tone, dark]]);
+        out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from, k.sign === 'claws' ? dangerFrom(r) : 0), k.tone, dark]]);
       });
       for (const down of [0, 1] as const) {
         const w = ways.at(r, down);

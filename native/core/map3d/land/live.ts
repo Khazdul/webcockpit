@@ -216,6 +216,8 @@ void main() {
     float t = uTime * 1.1 + aJ.y * 9.0;
     float beat = smoothstep(-0.2, 0.3, sin(t * 0.9 + aJ.y * 20.0));
     float w = abs(q.x);
+    // (One that flies by close to the eye would hide the room one is in.)
+    q *= smoothstep(1.5, 4.0, distance(aI.xyz, uFrom));
     q.z += w * (0.16 + beat * 0.62 * sin(uTime * 11.0 + aJ.y * 30.0 - w * 1.1));
   } else if (uWhat == ${Thing.FLAG}) {
     float along = q.x;

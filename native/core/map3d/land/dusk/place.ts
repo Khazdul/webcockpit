@@ -57,6 +57,8 @@ const FLAGS = 8;
 /** What stands with its back to a side, or a hill outside it: its +y goes out there. */
 const AWAY = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
 /** Half as wide as a thing along a wall. */
+/** What throws light in a room, and how much: a hearth 1. */
+const SHINES: Partial<Record<Inner, number>> = { hearth: 1.15, forge: 1.15, longfire: 1.3, spit: 1.1, altar: 0.6, lantern: 0.75, desk: 0.6, counter: 0.6, table: 0.6, brazier: 0.95, round: 0.65, cauldron: 0.7 };
 const WIDE: Partial<Record<Inner, number>> = {
   hearth: 0.15, counter: 0.19, shelf: 0.16, books: 0.16, table: 0.2, kegs: 0.15, arms: 0.19, loaves: 0.19, dresser: 0.17, cages: 0.18, bolts: 0.18, herbs: 0.18, forge: 0.2, stall: 0.18, altar: 0.19, maps: 0.14, antlers: 0.13, letters: 0.16, chains: 0.13, throne: 0.19, banner: 0.09, desk: 0.14, bench: 0.17, longfire: 0.19, spit: 0.17, bow: 0.17, lantern: 0.09,
 };
@@ -371,6 +373,7 @@ export class Placing {
     const use = useOf(this.o.map.names[r]!, mobs);
     if (folk === FOLK.RUIN && keptUp(mobs)) folk = FOLK.MEN;
     const had = new Set<Inner>();
+    const hung = new Set<number>();
     // (What says what the room is comes first, and to the north, where it is best seen: they are taken from the end.)
     const late = (north: boolean, k: number): number => chance(x, y, k) + (north ? 1 : 0);
     const corners = (pillars ? [] : [0, 1, 2, 3]).sort((a, b) => late(a < 2, 100 + a) - late(b < 2, 100 + b));
@@ -392,6 +395,12 @@ export class Placing {
         let d = -1;
         while (!at_ && walls.length) {
           d = walls.pop()!;
+          // (From the south one sees the back of what hangs on that wall.)
+          if (d === 1 && (what === 'banner' || what === 'antlers' || what === 'maps')) {
+            walls.unshift(d);
+            if (walls.length === 1) break;
+            continue;
+          }
           for (const off of [0, -0.09, 0.09, -0.16, 0.16]) {
             const [u, w] = [0.5 + DX[d]! * (0.405 - thick) + Math.abs(DY[d]!) * off, 0.5 + DY[d]! * (0.405 - thick) + Math.abs(DX[d]!) * off];
             if (Math.abs(off) + wide > 0.43 - thick || !clear(u, w, d < 2 ? wide : 0.06, d < 2 ? 0.06 : wide)) continue;
@@ -399,10 +408,20 @@ export class Placing {
             break;
           }
         }
+        // (A cell with a door in every wall: beside one of them.)
+        if (!at_ && what === 'chains') for (const [e, off] of [[0, -0.34], [2, -0.34], [3, 0.34], [0, 0.34]] as const) {
+          const [u, w] = [0.5 + DX[e]! * (0.405 - thick) + Math.abs(DY[e]!) * off, 0.5 + DY[e]! * (0.405 - thick) + Math.abs(DX[e]!) * off];
+          const s = this.side(r, e);
+          if (hung.has(e * 2 + (off > 0 ? 1 : 0)) || (s !== SIDE.WALL && s !== SIDE.DOOR && s !== SIDE.HIDDEN) || !clear(u, w, 0.1)) continue;
+          hung.add(e * 2 + (off > 0 ? 1 : 0));
+          [d, at_] = [e, [u, w]];
+          break;
+        }
         if (!at_) continue;
         const [px, py] = [x + at_[0], y + at_[1]];
         put(what, px, py, AWAY[d]!);
-        if (!rock && (what === 'hearth' || what === 'forge' || what === 'longfire' || what === 'spit')) this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+        const shines = SHINES[what];
+        if (!rock && shines) this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42 * shines, 0.42 * shines, SPOT.GLOW, Math.min(1, shines), 1);
       } else {
         const wide = what === 'bed' ? 0.13 : 0.09;
         let q = corners.pop();
@@ -410,6 +429,8 @@ export class Placing {
         if (q === undefined) continue;
         const [qx, qy] = QUARTER[q]!;
         const out = (what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325) - thick;
+        const shines = SHINES[what];
+        if (!rock && shines) this.spot(x + 0.5 + qx * 0.28, y + 0.5 + qy * 0.28, 0, 0.42 * shines, 0.42 * shines, SPOT.GLOW, shines, 1);
         put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 - thick : out)), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 - thick : out)), q * (Math.PI / 2) + (what === 'round' ? i : 0));
       }
     }

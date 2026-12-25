@@ -10,10 +10,13 @@ import { LightNow, NOON, lightOf } from '../core/map3d/light';
 import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
-import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
+import { MARK, empties, wideEmpty, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { AWAY, Dusk, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
-import { DRAWN, SIGN_AT, WAYS_AT } from '../core/map3d/parchment/pen';
-import { kindsOf } from '../core/map3d/parchment/signs';
+import { COLS, DRAWN, ROWS, SIGN_AT, WAYS_AT } from '../core/map3d/parchment/pen';
+import { SIGN, kindsOf, signsOf } from '../core/map3d/parchment/signs';
+import { houseOf, treeOf } from '../core/map3d/parchment/hands';
+import { landOf } from '../core/map3d/atlas';
+import { OVER, crossingsOf } from '../core/map3d/parchment/crossing';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -235,6 +238,8 @@ describe('the way over the ground', () => {
   });
 });
 
+const BUILT = (['house', 'town', 'hole', 'hall', 'ruin', 'hut', 'logs', 'hold', 'den', 'keep', 'flet'] as const).map((k) => DRAWN[k]);
+const built = (drawing: number): boolean => BUILT.some(([a, n]) => drawing >= a && drawing < a + n);
 describe('the parchment', () => {
   const run = <T>(g: Generator<void, T>): T => {
     for (;;) {
@@ -253,12 +258,24 @@ describe('the parchment', () => {
           n++;
           const c = (Math.floor(t[k + 1]!) - o.y0) * o.w + Math.floor(t[k]!) - o.x0;
           const drawing = t[k + 3]!;
-          if (drawing >= DRAWN.house[0] && drawing < DRAWN.reed[0]) continue;
+          if (built(drawing)) continue;
           expect(o.room[c]! >= 0 && (o.kind[c] === T.ROAD || isWet(o.kind[c]!)) && !rock[c], `${level} ${c}`).toBe(false);
           if (level === 2) expect(rock[c]).toBe(0);
         }
       }
       expect(n).toBeGreaterThan(500);
+    }
+  });
+  it('keeps its drawings inside the frame, and draws no house where the signs fill the room', () => {
+    for (const [level, m] of run(strew(o, run(rockOf(o)))).entries()) {
+      for (const t of m.tiles) {
+        for (let k = 0; k < t.length; k += MARK) {
+          const [x, y, drawing] = [t[k]!, t[k + 1]!, t[k + 3]!];
+          expect(x > o.x0 + 19 && x < o.x0 + o.w - 19 && y > o.y0 + 19 && y < o.y0 + o.h - 19).toBe(true);
+          const r = o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0]!;
+          if (level === 2 && r >= 0 && built(drawing) && map.terrain[r] === T.INDOORS) expect(kindsOf(map, r).length, map.names[r]).toBeLessThan(2);
+        }
+      }
     }
   });
   it('says what is in a room with signs, the most important first', () => {
@@ -267,14 +284,48 @@ describe('the parchment', () => {
     expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).filter((k) => SIGN_AT[k as keyof typeof SIGN_AT] < WAYS_AT).sort());
     for (let r = 0; r < map.roomCount; r++) if (map.loadFlags[r]! & (1 << 24)) expect(kindsOf(map, r)[0]).toBe('skull');
   });
+  it('lets the river run on under what crosses it', () => {
+    const over = run(crossingsOf(o));
+    const is = (n: string): number => over.get(map.names.findIndex((x, r) => x === n && map.z[r] === 0)) ?? 0;
+    expect(is('Brandywine Bridge')).toBe(OVER.stone);
+    expect(is('Bridge across Stockbrook')).toBe(OVER.stone | OVER.north);
+    expect(is('Bucklebury Ferry') & 7).toBe(OVER.ferry);
+    expect(is('Budge Ford') & 7).toBe(OVER.ford);
+    for (const r of over.keys()) expect(map.z[r]).toBe(0);
+  });
+  it('tells of danger once for rooms close to each other from afar, and in each when near', () => {
+    const all = run(signsOf(o, 0, run(rockOf(o))));
+    let [near, far] = [0, 0];
+    for (let k = 0; k < all.length; k += SIGN) if (all[k + 2] === SIGN_AT.claws) all[k + 3]! > 30 ? near++ : far++;
+    expect(far).toBeGreaterThan(50);
+    expect(near).toBeGreaterThan(far);
+  });
+  it('draws what the folk of a land build, and the trees that grow there', () => {
+    const room = (name: string): number => map.names.findIndex((n, r) => n === name && map.z[r] === 0);
+    const cell = (r: number): number => (map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0;
+    const kinds = new Set<string>();
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && map.terrain[r] === T.INDOORS) kinds.add(houseOf(o, r, 0.5));
+    expect(kinds.size).toBeGreaterThan(7);
+    expect(houseOf(o, room('Bag End') >= 0 ? room('Bag End') : room('Hobbit Hole'), 0.5)).toBe('hole');
+    const near = map.names.findIndex((_, r) => map.z[r] === 0 && map.terrain[r] === T.FOREST && landOf(o.atlas, r).id === 'lorien');
+    expect(treeOf(o, cell(near), 0.5, 0.2, 0.5)).toBe('mallorn');
+    const all = Object.values(DRAWN).flatMap(([a, n]) => Array.from({ length: n }, (_, i) => a + i));
+    expect(new Set([...all, ...Object.values(SIGN_AT)]).size).toBe(all.length + Object.keys(SIGN_AT).length);
+    expect(Math.max(...all)).toBeLessThan(COLS * ROWS);
+  });
   it('knows the rock of every floor', () => {
     for (const z of map.layers.keys()) {
       const rock = run(rockOf(o, floorOf(o, z)));
       for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE && !o.earth[r]) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
     }
   });
-  it('has room for a rose and a title where nothing is mapped', () => {
-    for (const e of run(empties(o, 22))) expect(e.r).toBeGreaterThan(20);
+  it('has room for a rose, a title and a legend where nothing is mapped', () => {
+    const all = run(empties(o, 22));
+    expect(all).toHaveLength(2);
+    const at = run(wideEmpty(o, 24, 0.57, all.map((e) => ({ ...e, w: e.r, h: e.r }))))!;
+    expect(at.w).toBeGreaterThan(24);
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0) expect(Math.abs(map.x[r]! - at.x) < at.w && Math.abs(map.y[r]! - at.y) < at.w * 0.57).toBe(false);
+    for (const e of all) expect(e.r).toBeGreaterThan(20);
   });
 });
 

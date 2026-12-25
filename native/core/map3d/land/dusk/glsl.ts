@@ -175,6 +175,14 @@ void main() {
   else if (k == ${M.FLOOR}) { col = FLOORS[skin] * (0.9 + 0.2 * s2); layer = OF[skin].y == ${S.SCALE} || OF[skin].x == ${S.ASHLAR} ? ${S.FLAG} : OF[skin].x == ${S.RUBBLE} || OF[skin].x == ${S.CLOTH} ? ${S.EARTH} : ${S.PLANK}; }
   else if (k == ${M.STONE} || k == ${M.TURF} || k == ${M.BLOCK} || k == ${M.FLAG} || k == ${M.ROCK}) moss = 0.5;
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
+  // Within, each people has its own wood and stone: the Elves' are pale, the Dwarves' dark and grey, the Orcs' black with soot.
+  if (uIndoors > 0.5 && !hides) {
+    bool elf = OF[skin].y == ${S.SCALE}, dwarf = OF[skin].x == ${S.ASHLAR}, orc = OF[skin].y == ${S.CLOTH} && OF[skin].x == ${S.PLANK};
+    if (k == ${M.BEAM}) col = elf ? vec3(0.330, 0.300, 0.235) : dwarf ? vec3(0.082, 0.080, 0.086) : orc ? vec3(0.048, 0.036, 0.028) : col;
+    else if (k == ${M.PLANK}) col = elf ? vec3(0.345, 0.275, 0.175) : dwarf ? vec3(0.135, 0.086, 0.052) : orc ? vec3(0.110, 0.078, 0.052) : col;
+    else if (k == ${M.STONE}) { col = elf ? vec3(0.430, 0.420, 0.385) : dwarf ? vec3(0.130, 0.132, 0.145) : orc ? vec3(0.090, 0.084, 0.078) : col; moss = 0.0; }
+    else if (k == ${M.FLOOR} && orc) col *= 0.55;
+  }
   vBase = vec4(col, moss);
   // (The hill round an open hole is out of doors.)
   vWhat = ivec3(k, layer, (uIndoors > 0.5 || aJ.z < -0.5) && k != ${M.TURF} && k != ${M.BLOOM} ? (uIndoors > 1.5 ? 3 : abs(aJ.z) < 0.5 ? 2 : 1) : 0); // (2: a ruin has no roof; 3: the rock)
@@ -311,9 +319,9 @@ void main() {
       col = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
       if (k == ${M.GOLD} || k == ${M.STEEL}) col += a * lantern(vP, n) * pow(max(0.0, dot(reflect(-v, n), normalize(uLantern.xyz + vec3(0.0, 0.0, 0.55) - vP))), 8.0) * 2.0;
     } else if (vWhat.z > 0) {
-      // In a house: lamps, and the hearth's glow in the room.
+      // In a house: some light that is everywhere, or a room without a fire could not be read; and what the hearth and the candles throw. (The light in the windows falls out, not in.)
       float hearth = t.g;
-      col = col * 0.62 + a * WARM * ((0.34 + 0.55 * uLamp) * open + hearth * (1.5 + 0.8 * uLamp));
+      col = (col - a * WARM * up * 1.8 * uLamp) * 0.62 + a * WARM * ((0.34 + 0.20 * uLamp) * open + hearth * (1.5 + 0.5 * uLamp));
     }
     if (k == ${M.EMBER}) {
       float g = 0.6 + 0.4 * m.b;

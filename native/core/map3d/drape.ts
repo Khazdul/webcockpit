@@ -58,9 +58,10 @@ uniform highp sampler2DArray uRooms;
 uniform float uAt;
 uniform vec4 uBox;
 uniform float uShare;
+uniform float uInk;
 ${UNSEEN_GLSL}
 out vec4 o;
-void main() { o = vec4(vec3(0.012, 0.014, 0.02), uShare * (1.0 - unseen(vAt)) * smoothstep(0.0, 1.0, texture(uRooms, vec3((vAt - uBox.xy) / uBox.zw, uAt)).r)); }`;
+void main() { o = vec4(mix(vec3(0.012, 0.014, 0.02), vec3(0.09, 0.055, 0.03), uInk), uShare * (1.0 - unseen(vAt)) * smoothstep(0.0, 1.0, texture(uRooms, vec3((vAt - uBox.xy) / uBox.zw, uAt)).r)); }`;
 
 export class Drape {
   private readonly field: LitField;
@@ -75,7 +76,7 @@ export class Drape {
 
   /** `ready`: there is something new to draw. */
   constructor(private readonly gl: GL, ready: () => void) {
-    this.field = new LitField(gl, VS, ['uView', 'uGrid', 'uCorner', 'uUp', 'uOwn'], ready, true);
+    this.field = new LitField(gl, VS, ['uView', 'uGrid', 'uCorner', 'uUp', 'uOwn', 'uInk'], ready, true);
     this.veil = new Program(gl, 'layers', VS, VEIL);
     this.sheets = [48, 16].map((n) => {
       const s = sheet(n);
@@ -119,7 +120,8 @@ export class Drape {
     return this.field.waits;
   }
 
-  draw(cam: Camera, layer: number, fog: FogNow | null = null): void {
+  /** `ink`: as washes on paper. */
+  draw(cam: Camera, layer: number, fog: FogNow | null = null, ink = false): void {
     const { gl, field, veil } = this;
     const o = this.world;
     if (!o || !field.want(layer)) return;
@@ -139,7 +141,7 @@ export class Drape {
     gl.depthFunc(gl.LEQUAL);
     if (field.layers) {
       veil.use().mat4('uView', view).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own);
-      veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, field.texture, gl.TEXTURE_2D_ARRAY).set('uAt', field.roomsAt).set('uShare', 0.42 + 0.08 * near);
+      veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, field.texture, gl.TEXTURE_2D_ARRAY).set('uAt', field.roomsAt).set('uShare', ink ? 0.06 + 0.26 * near : 0.42 + 0.08 * near).set('uInk', ink ? 1 : 0);
       // (A look may have hillocks and houses of its own on the ground: they step back too. Walls and doors on steps stay clear.)
       veil.set('uOver', cam.eye.x, cam.eye.y, cam.eye.z / cam.lift, this.own === 2 ? 0 : 9);
       setFog(veil, fog);
@@ -161,6 +163,7 @@ export class Drape {
     gl.uniform1f(u.uFogLift!, fog?.lift ?? 1);
     gl.uniform1f(u.uUp!, up);
     gl.uniform1f(u.uOwn!, this.own);
+    gl.uniform1f(u.uInk!, ink ? 1 : 0);
     const both = (level: number, share: number): void => {
       if (share <= 0) return;
       gl.depthFunc(gl.GREATER);
