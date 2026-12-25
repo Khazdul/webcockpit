@@ -26,6 +26,6 @@ float drawn(vec2 p, float n) {
 `;
 
 /** Gives a program the fog (null: none). Always, or two kinds of picture may meet in one unit, which is a fault. */
-export function setFog(p: Program, fog: FogNow | null): void {
-  p.tex('uFog', FOG_UNIT, fog?.tex ?? null).set('uFogGrid', ...(fog?.grid ?? ([0, 0, 0, 0] as const))).set('uFogLift', fog?.lift ?? 1);
+export function setFog(p: Program, fog: FogNow | null): Program {
+  return p.tex('uFog', FOG_UNIT, fog?.tex ?? null).set('uFogGrid', ...(fog?.grid ?? ([0, 0, 0, 0] as const))).set('uFogLift', fog?.lift ?? 1);
 }

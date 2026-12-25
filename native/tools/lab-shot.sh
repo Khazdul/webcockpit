@@ -5,6 +5,7 @@
 # TAIL=200: so many lines of the app's own words. DIR=folder: the app's folder, kept (else a new one each time).
 # Several pictures: each `snap name` in the steps is kept as name.png beside <out.png>.
 cd "$(dirname "$0")/.." || exit 1
+tools/measure.sh wait
 steps=$1 out=$(realpath -m "$2"); shift 2
 t=$(mktemp -d); trap 'kill $srv 2>/dev/null; rm -rf "$t"' EXIT
 port=$((20000 + RANDOM % 20000)); dir=${DIR:-$t/app}; mkdir -p "$dir"

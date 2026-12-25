@@ -4,6 +4,7 @@
 // the land's own shaders). Only near by and in the picture; where it stands
 // still for a while it says when it wants to be drawn next.
 
+import { UNSEEN_GLSL } from '../../fog/unseen';
 import { MOB_FLAGS } from '../../../../src/map/model';
 import { type GL, Floats, Mesh, Program } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
@@ -58,6 +59,7 @@ uniform vec3 uWind; // its way, its strength
 uniform float uTime;
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
+${UNSEEN_GLSL}
 out vec3 vP;
 out vec2 vC;
 out vec4 vInk;     // colour of its own light, how thick
@@ -138,7 +140,8 @@ void main() {
   p += (uRight * aC.x + uTop * aC.y) * size;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
-  if (vInk.a == 0.0 && vInk.r <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  // (What it comes from is not seen: no smoke from a house nobody has found.)
+  if ((vInk.a == 0.0 && vInk.r <= 0.0) || unseen(aI.xy) > 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 const PUFF_FS = /* glsl */ `#version 300 es
 precision highp float;

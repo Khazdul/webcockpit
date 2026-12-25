@@ -243,11 +243,12 @@ void main() {
   vPart = aPart;
   vHow = vec4(aI.w, fract(aI.z), aJ.z, aJ.w);
   vAt = vec4(aI.xy, aJ.x, 0.0);
-  vec3 p = vec3(aI.xy + aAt.xy * size, aAt.z * size);
+  vec3 p = vec3(aI.xy + aAt.xy * size, aAt.z * size * risen(aI.xy));
   // In the rock it is there when one is; under a roof only when one is under it.
   if (aJ.x > 1.5) p.z = p.z * uDug - 0.4 * (1.0 - uDug);
   p.z += groundOf(p.xy).r;
   if (aJ.y > 0.5 && abs(aJ.y - uOpen) > 0.5) p.z = -99.0;
+  if (risen(aI.xy) <= 0.0) p.z = -99.0;
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
 }`;

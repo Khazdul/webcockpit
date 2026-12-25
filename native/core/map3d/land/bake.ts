@@ -256,7 +256,6 @@ void main() {
     c *= smoothstep(0.0, 0.1, abs(fract(q.x * 6.0) - 0.5) - 0.0) * 0.35 + 0.65;
   } else if (k.b == 3) {
     c = (k.r == 13 ? vec3(0.27, 0.22, 0.17) : vec3(0.22, 0.215, 0.235)) * (0.55 + 0.9 * n3) * (0.8 + 0.4 * n4);
-    if (k.r >= 7 && k.r <= 10) { c = vec3(0.03, 0.08, 0.1); water = 1.0; }
   }
   // Banks: wet sand and stones; the bed is what one sees through the water.
   float wet = l.w[6] + l.w[7];
