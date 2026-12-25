@@ -195,6 +195,8 @@ interface Shot {
   benchZoom?: boolean;
   /** Stands so many seconds as the app would, a picture whenever it asks for one: how many, and how long they kept the card in a second. */
   rest?: number;
+  /** While it rests the hour goes on: so far of the day (`sun`) every so many seconds. */
+  hours?: [number, number];
   /** As on the battery. */
   battery?: boolean;
 }
@@ -550,8 +552,9 @@ Object.assign(window, {
       r.still = false;
       battery = !!o.battery; (r as unknown as { mainsAt: number }).mainsAt = -Infinity;
       const took: number[] = [];
-      let due = 1;
+      let due = 1, told = 0;
       for (const from = performance.now(); performance.now() - from < o.rest * 1000 + 1000; ) {
+        if (o.hours && performance.now() - from > (told + 0.4) * o.hours[1] * 1000) r.setSky({ ...NOON, ...o.sky, sun: (o.sky?.sun ?? NOON.sun) + ++told * o.hours[0] });
         due = asks;
         asks = 0;
         if (due) {
@@ -566,7 +569,7 @@ Object.assign(window, {
       r.still = true;
       battery = false;
       took.sort((a, b) => a - b);
-      rest = { pictures: (took.length / o.rest).toFixed(0), busy: `${(took.reduce((a, b) => a + b, 0) / o.rest / 10).toFixed(0)} %`, small: took[took.length >> 2]?.toFixed(1), large: took[Math.floor(took.length * 0.95)]?.toFixed(1) };
+      rest = { pictures: (took.length / o.rest).toFixed(1), busy: `${(took.reduce((a, b) => a + b, 0) / o.rest / 10).toFixed(0)} %`, small: took[took.length >> 2]?.toFixed(1), large: took[Math.floor(took.length * 0.95)]?.toFixed(1) };
     }
     // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
     asks = 0;

@@ -148,6 +148,8 @@ const angle = (a: V3, b: V3): number => Math.acos(Math.min(1, Math.max(-1, a[0] 
 const TURN = (5 * Math.PI) / 180, TURN_S = 8;
 /** The sun's light changes by no more than this in a second: with the hour, and with the weather or the place. */
 const BRIGHTEN = 1.1, CLOUDED = 4;
+/** So far (radians) the sun may creep, as part of the pictures there are, and does not ask for its own. */
+const CREEPS = (6 * Math.PI) / 180;
 /** In so many seconds (e-fold) the light of the sun gives way to the moon's, and the other way. */
 const CROSS = 0.8;
 
@@ -169,6 +171,9 @@ export class LightNow {
   private anew = false;
   /** How fast it turns, radians a second. */
   private pace = TURN;
+  /** Only the hour has gone on, a little: so many seconds are left to creep there (`creep`). */
+  private spare = 0;
+  private day = 0;
   /** The one has gone out and the other comes. */
   private comes = false;
   set(s: Readonly<SkyNow>): void {
@@ -179,12 +184,18 @@ export class LightNow {
     if (none && !this.up && !this.fresh) this.to.dir = [...this.now.dir];
     this.anew = !this.toUp && !this.up && !none && (this.anew || (this.now.moon < 0.02 && angle(this.now.dir, this.to.dir) > 0.6));
     this.pace = Math.max(TURN, angle(this.now.dir, this.to.dir) / TURN_S);
+    const news = s.place !== this.place || `${s.weather}${s.fog}` !== this.weather;
     if (this.place !== null && s.place !== this.place) this.quick = 0.4;
     this.place = s.place;
     const weather = `${s.weather}${s.fog}`;
     this.clouded = weather !== this.weather || (this.clouded && this.left > 0);
     this.weather = weather;
     this.now.strikes = this.to.strikes;
+    // (map-light.ts looks every 5 s: it is there just after the next look.)
+    const little = !this.fresh && !news && this.left <= 0 && this.up === this.toUp && !this.anew && Math.abs(s.day - this.day) < 0.12 && angle(this.now.dir, this.to.dir) < CREEPS;
+    this.day = s.day;
+    this.spare = little ? 5.5 : 0;
+    if (little) return;
     this.left = 1.6;
     if (this.fresh) this.finish();
     this.fresh = false;
@@ -195,7 +206,7 @@ export class LightNow {
     this.now.dir = [...this.to.dir];
     this.now.sun = [...this.to.sun];
     this.blend(1);
-    this.left = 0;
+    this.left = this.spare = 0;
   }
   /** The light from the sun or the moon. Between two of the same it turns; from the one to the other the one goes out before the other comes, so that no shadow swings round. */
   private shine(dt: number, t: number): void {
@@ -226,6 +237,29 @@ export class LightNow {
   private blend(t: number): void {
     for (const k of KEYS) this.now[k] = mix3(this.now[k], this.to[k], t);
     for (const k of NUMS) this.now[k] = mix(this.now[k], this.to[k], t);
+  }
+  /** The hour goes on: `dt` seconds since the land was drawn last, which it now is. Nobody sees it move, and it asks for no picture of its own but every `idle` ms. */
+  creep(dt: number): void {
+    if (this.spare <= 0) return;
+    const t = Math.min(1, dt / this.spare);
+    this.spare -= dt;
+    const d = mix3(this.now.dir, this.to.dir, t);
+    const l = Math.hypot(...d) || 1;
+    this.now.dir = [d[0] / l, d[1] / l, d[2] / l];
+    this.now.sun = mix3(this.now.sun, this.to.sun, t);
+    // (How much lives is not the hour's: on the battery styled.ts holds it down.)
+    const { live } = this.now;
+    this.blend(t);
+    this.now.live = live;
+  }
+  /** On the battery (`yes`) what lives is calmer; and as it was when that is over. */
+  calm(yes: boolean): void {
+    if (yes) this.now.live = Math.min(this.now.live, 0.6);
+    else if (this.left <= 0) this.now.live = this.to.live;
+  }
+  get idle(): number {
+    if (this.spare <= 0) return Infinity;
+    return this.now.outside < 0.5 ? 5000 : Math.abs(this.now.night - this.to.night) > 0.004 ? 250 : 1000;
   }
   /** On for `dt` seconds; true: it is still changing. */
   step(dt: number): boolean {
