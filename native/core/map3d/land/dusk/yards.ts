@@ -69,8 +69,8 @@ export function yardModel(what: Yard, fine: boolean): Model {
   const next = rand(YARD.indexOf(what) + 3);
   switch (what) {
     case 'lantern':
-      // On a thin arm out from the stem.
-      k.beam([0.02, 0, 0.36], [0.11, 0, 0.425], 0.01, M.PALE, 4).beam([0.11, 0, 0.425], [0.15, 0, 0.4], 0.008, M.PALE, 4);
+      // On a slender stem, bent over like a snowdrop's.
+      for (const [a, b, w] of [[[0.02, -0.06], [0.03, 0.2], 0.014], [[0.03, 0.2], [0.055, 0.36], 0.012], [[0.055, 0.36], [0.1, 0.43], 0.01], [[0.1, 0.43], [0.15, 0.405], 0.008]] as const) k.beam([a[0], 0, a[1]], [b[0], 0, b[1]], w, M.PALE, 4);
       k.lathe(0.15, 0, [[0.006, 0.31], [0.026, 0.335], [0.022, 0.37], [0, 0.4]], fine ? 7 : 5, M.LAMP, 0.3).lathe(0.15, 0, [[0.024, 0.37], [0.008, 0.392], [0, 0.41]], fine ? 6 : 4, M.GOLD, 0.4);
       k.gleam(0.15, 0, 0.35, 0.2);
       break;
@@ -80,18 +80,18 @@ export function yardModel(what: Yard, fine: boolean): Model {
       const [n, m] = fine ? [12, 5] : [7, 3];
       const at = (i: number, j: number): V => {
         const [a, q] = [(i / n) * 2 * Math.PI, 1 - j / m];
-        const x = Math.cos(a) * 0.2 * (1 + 0.05 * Math.sin(a * 3)) * q;
-        return [x, Math.sin(a) * 0.125 * q, j ? (0.13 + 0.12 * x) * Math.cos((q * Math.PI) / 2) ** 0.8 : -0.06];
+        const x = Math.cos(a) * 0.23 * (1 + 0.05 * Math.sin(a * 3)) * q;
+        return [x, Math.sin(a) * 0.155 * q, j ? (0.185 + 0.16 * x) * Math.cos((q * Math.PI) / 2) ** 0.8 : -0.06];
       };
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j + 1 < m) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), M.TURF, { soft: 0.3 }); else k.tri(at(i, j), at(i + 1, j), at(i, m), M.TURF, undefined, 0.3); }
       if (what === 'barrowDoor') {
-        for (const s of [-1, 1]) k.box(0.155, 0.2, s * 0.045 - 0.014, s * 0.045 + 0.014, -0.06, 0.095, M.ROCK, 'b');
-        k.box(0.15, 0.208, -0.07, 0.07, 0.095, 0.122, M.ROCK).quad([0.176, -0.034, -0.02], [0.176, 0.034, -0.02], [0.176, 0.034, 0.096], [0.176, -0.034, 0.096], M.DARK);
-      } else k.beam([-0.215, 0.02, -0.05], [-0.225, 0.02, 0.1], 0.04, M.ROCK, 5);
+        for (const s of [-1, 1]) k.box(0.165, 0.225, s * 0.055 - 0.017, s * 0.055 + 0.017, -0.06, 0.125, M.ROCK, 'b');
+        k.box(0.13, 0.235, -0.088, 0.088, 0.125, 0.158, M.ROCK).quad([0.19, -0.04, -0.02], [0.19, 0.04, -0.02], [0.19, 0.04, 0.126], [0.19, -0.04, 0.126], M.DARK);
+      } else k.beam([-0.25, 0.02, -0.05], [-0.262, 0.02, 0.15], 0.05, M.ROCK, 5);
       break;
     }
     case 'stones':
-      for (const [x, y, h, w] of [[0, 0, 0.27, 0.05], [0.12, 0.05, 0.17, 0.04], [-0.1, 0.07, 0.12, 0.045]] as const) k.lump([x, y, h * 0.42], [w, w * 0.62, h * 0.6], fine ? 1 : 0, 0.14, Math.round(h * 100), M.ROCK, 0.9);
+      for (const [x, y, h, w] of [[0, 0, 0.38, 0.06], [0.14, 0.05, 0.25, 0.05], [-0.12, 0.08, 0.17, 0.055]] as const) k.lump([x, y, h * 0.42], [w, w * 0.62, h * 0.6], fine ? 1 : 0, 0.14, Math.round(h * 100), M.ROCK, 0.9);
       break;
     case 'cabbages':
       k.box(-0.15, 0.15, -0.1, 0.1, -0.04, 0.012, M.BARK, 'b');

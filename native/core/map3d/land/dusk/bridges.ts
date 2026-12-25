@@ -430,7 +430,7 @@ function ship(k: Kit, d: Detail): void {
     if (d < 2) for (const s of sides) k.beam([t * L, s * wide(t), deck(t) + 0.06], [u * L, s * wide(u), deck(u) + 0.06], 0.017, M.GOLD, 4);
   }
   // Its stern is cut off square; the bow rises into the swan's neck.
-  k.quad([-L, wide(-1), -0.1], [-L, -wide(-1), -0.1], [-L, -wide(-1), deck(1) + 0.055], [-L, wide(-1), deck(1) + 0.055], M.PALE);
+  for (let j = 0; j + 1 < strakes.length; j++) k.quad(at(0, j, 1), at(0, j, -1), at(0, j + 1, -1), at(0, j + 1, 1), M.PALE);
   const neck: readonly V[] = [[L - 0.12, 0, 0.14], [L + 0.07, 0, 0.26], [L + 0.13, 0, 0.4], [L + 0.07, 0, 0.53], [L + 0.06, 0, 0.63], [L + 0.13, 0, 0.69]];
   for (let i = 0; i + 1 < neck.length; i++) k.beam(neck[i]!, neck[i + 1]!, 0.1 - 0.012 * i, M.PALE, d ? 5 : 8);
   k.lump([L + 0.14, 0, 0.695], [0.05, 0.034, 0.034], d ? 0 : 1, 0.05, 2, M.PALE).beam([L + 0.18, 0, 0.685], [L + 0.25, 0, 0.655], 0.026, M.GOLD, 4);

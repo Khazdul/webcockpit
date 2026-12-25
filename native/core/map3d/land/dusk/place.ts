@@ -213,6 +213,7 @@ export class Placing {
       const [fx, fy] = footOf(home);
       const front = this.secrets(r, face, [fx * s, fy * s], id, seed) ? skin + HIDES : skin;
       if (home === 'mill') sails = { face, high: s * (0.94 + 0.16 * v) };
+      if (home === 'smial' || home === 'burrowed') this.plots(r, face, skin, seed);
       if (home === 'smial') this.garden(r, face, skin, id, seed), this.add(`hole:${chance(x, y, 12) < 0.5 ? 'hill' : 'tall'}`, x + 0.5, y + 0.5, FACE[face]!, 1, 0.94 + 0.1 * v, front, id, seed);
       else this.add(`home:${home}${other ? `:${other + 1}` : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * (close ? 0 : 0.12)), s, s * (0.94 + 0.16 * v), front, id, seed);
     } else {
@@ -309,6 +310,20 @@ export class Placing {
   }
 
   /** Before a hole that is closed. */
+  /** Behind a hobbit's house, in the corners that it leaves: what is grown, and the washing. */
+  private plots(r: number, face: number, skin: number, seed: number): void {
+    const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
+    const what: readonly Yard[] = ['cabbages', 'beans', 'washing', 'wheelbarrow', 'cabbages', 'beans'];
+    const [fx, fy] = [DX[face]!, DY[face]!];
+    for (const s of [-1, 1]) {
+      const v = chance(x, y, 180 + s);
+      if (v > 0.8) continue;
+      const [px, py] = [x + 0.5 - fx * 0.4 + fy * s * 0.4, y + 0.5 - fy * 0.4 + fx * s * 0.4];
+      if (!this.grown.dry(px, py, 0.2)) continue;
+      this.add(`yard:${what[Math.floor((v / 0.8) * what.length)]!}`, px, py, Math.atan2(fy, fx) - (s * Math.PI) / 4, 0.95, 1, skin, 0, seed);
+      this.spot(px, py, 0, 0.2, 0.2, SPOT.ROUND, 0.5);
+    }
+  }
   private garden(r: number, face: number, skin: number, id: number, seed: number): void {
     this.add('hole:garden', this.o.map.x[r]! + 0.5, this.o.map.y[r]! + 0.5, FACE[face]!, 1, 1, skin, id, seed);
   }
@@ -487,13 +502,15 @@ export class Placing {
     // On the downs the dead lie under long mounds, and stones stand.
     if (landOf(o.atlas, r).id === 'barrow-downs' && t !== T.ROAD && t !== T.CITY) {
       const named = /\bbarrows?\b/i.test(name) && !/barrow-downs/i.test(name);
-      const p = named || v < 0.17 ? any(7) : v < 0.27 ? any(8) : null;
-      if (p) {
-        const door = named || v < 0.06;
-        // (Its long side along the room's, its end to the middle of it.)
-        const what: Yard = named || v < 0.17 ? (door ? 'barrowDoor' : 'barrow') : 'stones';
-        this.add(`yard:${what}`, p[0], p[1], p[2] + (chance(x, y, 9) < 0.5 ? Math.PI / 2 : 0), 1, 1, skin, 0, seed);
-        this.spot(p[0], p[1], 0, 0.2, 0.2, SPOT.ROUND, 0.5);
+      const what: Yard | null = named || v < 0.06 ? 'barrowDoor' : v < 0.17 ? 'barrow' : v < 0.27 ? 'stones' : null;
+      if (what) {
+        // (A field of them: in all the corners that nobody needs.)
+        const at = [0, 1, 2, 3].filter((i) => !this.taken(r, i) && dry(i)).slice(0, named ? 3 : 1);
+        at.forEach((i, n) => {
+          const [px, py] = [x + 0.5 + QUARTER[i]![0] * 0.34, y + 0.5 + QUARTER[i]![1] * 0.34];
+          this.add(`yard:${n === 1 ? 'barrow' : what}`, px, py, Math.floor(chance(x, y, 160 + n) * 4) * (Math.PI / 2) + 0.2 * (v - 0.5), 1 - 0.13 * n, 1 - 0.1 * n, skin, 0, seed);
+          this.spot(px, py, 0, 0.23, 0.23, SPOT.ROUND, 0.5);
+        });
         return;
       }
     }
@@ -544,7 +561,7 @@ export class Placing {
     const north = (Number(land(0)) + Number(land(1))) > (Number(land(2)) + Number(land(3)));
     this.add(`span:${what}`, x, y, north ? Math.PI / 2 : 0, 1, 1, skin, 0, seed, heightAt(o, x, y) + (what === 'ferry' ? 0 : what === 'stumps' ? -0.02 : PIER_UP), 0);
   }
-  /** In Lórien a pale lamp hangs in a tree here and there, and its light lies under it. */
+  /** In Lórien a pale lamp stands by a tree here and there, and its light lies under it. */
   private lanterns(): void {
     const { o, grown } = this;
     const lorien = landNamed('lorien');
@@ -560,7 +577,7 @@ export class Placing {
       const turn = Math.atan2(iy + 0.5 - y, ix + 0.5 - x);
       const [lx, ly] = [x + Math.cos(turn) * 0.15, y + Math.sin(turn) * 0.15];
       this.add('yard:lantern', x, y, turn, 1, 1, 6, 0, 1);
-      this.spot(lx, ly, 0, 0.75, 0.75, SPOT.GLOW, 0.6, 1);
+      this.spot(lx, ly, 0, 0.6, 0.6, SPOT.GLOW, 0.5, 1);
     }
   }
   /** A waterfall, from the lower water's height. */

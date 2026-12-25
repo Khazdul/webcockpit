@@ -281,7 +281,7 @@ void main() {
         if (fl.b > 0.02) {
           // (The two turns are farther apart where it is swift.)
           vec2 side = vec2(-l.y, l.x);
-          float much = 0.25 + 0.5 * fl.b;
+          float much = 0.35 + 0.6 * fl.b;
           thread = mix(glints(vP.xy - l * (p1 - 0.5) * 1.5, side, uNow.w, much), glints(vP.xy - l * (p2 - 0.5) * 1.5 + 0.41, side, uNow.w, much), w);
         }
       }
