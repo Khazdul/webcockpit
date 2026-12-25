@@ -152,3 +152,9 @@ three bushes of uneven size where there were five alike. Walls and fences along 
 - dusk/paint.ts: rock breaks through the high snow in layers and where it is steep; red rock is no longer orange.
 - grow.ts: in the mountains four stones of three sizes lie in a heap where a cell is steep, one where it slopes, hardly any where it is
   smooth. About as many as before. Picture: land/62.
+
+## Left out, and waiting
+
+- Each land its own air (list, 13): the atlas's light, a third of it, in sky and mist. Tried and left out: before and after could not be told apart.
+- The grey from afar: a sketch for the owner, picture land/63. A as now; B half as grey under 12 px a room; C mountains and woods keep 60 %
+  of their colour at every distance. One number chooses; the code is no part of the lab yet (`work/land-grey-afar.patch` beside the pictures).
