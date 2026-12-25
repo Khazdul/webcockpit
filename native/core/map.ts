@@ -38,7 +38,7 @@ type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
   /** The hand is on the map: it lies still; and let go of it, with this speed (map-throw.ts). */
-  | { t: 'hold' } | { t: 'throw'; turns: boolean; vx: number; vy: number }
+  | { t: 'hold' } | { t: 'throw'; turns: boolean; vx: number; vy: number; ago: number }
   /** Where the character has come to, settled (core/weather.ts). */
   | { t: 'under'; kind: PlaceKind; lamp: number };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Fine | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
@@ -53,7 +53,8 @@ let last = 0;
 const flung = new Throw();
 /** The map goes on after the hand has let go. */
 const goOn = (): void => {
-  const by = flung.step(styled?.seenAt(last) ?? last, core.view);
+  const seen = styled?.seenAt(last) ?? last;
+  const by = flung.step(seen, core.view, seen - last);
   if (!by) return;
   if (flung.turns) styled?.turn(...by);
   else core.handle({ t: 'pan', dx: by[0], dy: by[1] });
@@ -210,7 +211,7 @@ Object.assign(globalThis, {
       return styled?.setUnder(under, lamp);
     }
     if (m.t === 'hold') return flung.stop();
-    if (m.t === 'throw') return flung.go(m.turns, m.vx, m.vy, host.now(), core.view) ? core.requestRender() : undefined;
+    if (m.t === 'throw') return flung.go(m.turns, m.vx, m.vy, host.now() - m.ago, core.view) ? core.requestRender() : undefined;
     if (m.t === 'turn') return styled?.turn(m.dx, m.dy);
     if (m.t === 'north') return flung.stop(), styled?.north();
     if (m.t === 'fog' || m.t === 'fogWho' || m.t === 'fogRun' || m.t === 'fogKnown') return fog.take(m);

@@ -626,8 +626,9 @@ export class MapView implements Pane {
         this.onMenu(x, y);
         return true;
       }
-      const [vx, vy] = this.hand.speed(performance.now());
-      if (vx || vy) say({ t: 'throw', turns, vx, vy });
+      const now = performance.now();
+      const [vx, vy] = this.hand.speed(now);
+      if (vx || vy) say({ t: 'throw', turns, vx, vy, ago: this.hand.ago(now) });
     }
     if (what === 'drag') {
       // (A hand that clicks trembles: nothing turns until it has gone somewhere.)
