@@ -2,6 +2,7 @@
 // the Settings popup's Mapper tab and the popup of the Map pane's Gear. In
 // pages, none higher than the popup's other tabs are.
 
+import { type LevelName, QUALITIES, type Quality, titled } from '../map3d/levels';
 import type { Ties } from '../map3d/ties';
 import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';
 import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
@@ -50,6 +51,16 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
   { value: 'hp', label: 'With HP arc' },
 ];
 
+/** How fine Landscape is, and what each asks of the computer (map3d/levels.ts). */
+const FINE: readonly Option<Quality>[] = QUALITIES.map((value) => ({ value, label: titled(value) }));
+const FINE_IS: Readonly<Record<LevelName, string>> = {
+  low: 'Light on the card and the battery',
+  medium: 'Softer on large maps; moves as smoothly',
+  high: 'What Auto begins with',
+  max: 'Wants a strong graphics card',
+  extreme: 'Only for a desktop with a very strong card',
+};
+
 /** What is changed often is on the first page; what one sets once, on the others. */
 export const MAP_PAGES = ['map', 'layers', 'tiles'] as const;
 export type MapPage = (typeof MAP_PAGES)[number];
@@ -97,7 +108,7 @@ const THREE = [0, 0.3, 0.7, 1];
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
-  const { style, search, pins, grid, grey, connections } = lab.get().map;
+  const { style, search, pins, grid, grey, connections, quality, auto } = lab.get().map;
   const left = at.x + e(1.077);
   cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
     const { value, label } = STYLES[i]!;
@@ -106,6 +117,7 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
   p.y += e(1.5);
   fogRows(p);
+  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `As this graphics card bears: ${titled(auto)} now` : FINE_IS[quality] }));
   pale(p, style !== 'land' && style !== 'parchment', () => {
     const { y } = p;
     p.setting('Room grid', (x, v) => p.toggle('map-grid', x, v, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed())), { from: at.x, wide: at.w * 0.4 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Beat } from '../core/map3d/beat';
+import { Auto } from '../core/map3d/levels';
 
 /** Draws for `s` seconds on a screen of `hz`, each picture `ms` long; which of the screen's pictures ours came on. */
 function run(b: Beat, hz: number, ms: number, s: number, fps = 60, share = 0.4): number[] {
@@ -15,7 +16,7 @@ function run(b: Beat, hz: number, ms: number, s: number, fps = 60, share = 0.4):
     b.screened(n * T, hz);
     b.settle(now, fps, share);
     // It asks when it is due and the last one has been seen; else at the next.
-    let at = b.next(Math.max(ready, b.due));
+    let at = Math.max(ready, b.due(b.every * b.screen));
     while (at < n * T) at = b.next(at + 0.5 * T);
     now = at;
   }
@@ -53,4 +54,22 @@ describe('the beat of the map', () => {
     b.began(400);
     expect(b.next(5000)).toBe(5000);
   });
+});
+
+describe('auto', () => {
+  const run = (a: Auto, ms: number, s: number, dots = 4.4e6, from = 0): number => {
+    for (let t = from; t < from + s * 1000; t += 33) a.look(t, ms, dots);
+    return a.fine;
+  };
+  it('stays where the card manages', () => {
+    for (const ms of [6, 13, 25]) expect(run(new Auto(), ms, 60)).toBe(2);
+  });
+  it('goes down on a weak card, and does not come back up', () => {
+    const a = new Auto();
+    expect(run(a, 40, 9)).toBe(1);
+    expect(run(a, 1, 60, 4.4e6, 1e5)).toBe(1);
+  });
+  it('goes down at once where pictures take far too long, to Low and no further', () => expect(run(new Auto(), 200, 5)).toBe(0));
+  it('goes to Max on a strong card, never to Extreme', () => expect(run(new Auto(), 0.8, 60)).toBe(3));
+  it('does not take a small picture for a strong card', () => expect(run(new Auto(), 2.6, 60, 0.83e6)).toBe(2));
 });

@@ -20,10 +20,11 @@ import { HALL_GLSL } from './hall';
 import { EVEN, FLOOR_GLSL, KIND, ROCKS, ROCK_GLSL } from './rock';
 import { type Shapes, shapes } from './shapes';
 import { nearWoods, woodShapes } from './woods';
+import { type Level, levelAt } from '../levels';
 import { GREY_AT, GREY_GLSL, greyNow, setGrey } from './grey';
 import { LINE_GLSL, setLines } from './line';
 import { CLOUD_GLSL, Life } from './live';
-import { GUST_GLSL, Wind } from './wind';
+import { GUST_GLSL, SWAY_GLSL, Wind } from './wind';
 import { Blocks, FULL, PATCH, PLAIN, STEPS, type Rank, type Steps, type Trio, joined, shareAt, turnedOut } from './rank';
 import { Connections } from '../connections';
 import { OtherLayer } from './layer';
@@ -102,7 +103,7 @@ layout(location = 4) in vec4 aJ; // size y, size z, tone, group
 uniform mat4 uView;
 uniform vec4 uHow; // the group that is open, size, seconds, whether it sways
 uniform vec2 uYou;
-${how === 'stand' ? GUST_GLSL : ''}
+${how === 'stand' ? GUST_GLSL + SWAY_GLSL : ''}
 uniform vec4 uCards; // its cards of leaves: the first one's corner, 1 / how many corners, how far along they are, 1 / how long each takes (Things.grow)
 uniform float uFull; // how much of a crown's heart is as large as the whole crown (dusk/trees.ts)
 ${GRID}
@@ -157,20 +158,12 @@ void main() {
   p.z *= dressed + (1.0 - dug) * (1.0 - dressed) + dug * (1.0 - dressed) * (mix(0.92, 0.72, even) + even * 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w < -0.5 ? p.z * dug - 0.3 * (1.0 - dug) : p.z; // a door in the rock' : ''}
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
-  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5) + step(3.5, aPart) * step(aPart, 5.5)) * aJ.y;
   // No tree stands quite straight; the old ones lean.
   int of_ = int(vPart.y);
   if (aJ.w == 0.0) p.xy += (vec2(fract(aI.x * 7.31), fract(aI.y * 9.17)) - 0.5) * q.z * (of_ < 7 || of_ == 26 || of_ == 27 || of_ == 29 || of_ == 33 ? 0.17 : of_ == 28 || of_ == 30 ? 0.42 : 0.0);
-  if (sway > 0.0 && uGust.x > 0.0) {
-    // Each at a pace and from a moment of its own, the large ones slower; it leans with the gust that goes by, and little across it.
-    float odd = fract(sin(dot(aI.xy, vec2(12.9898, 78.233))) * 43758.5);
-    float blows = gust(aI.xy);
-    float t = uHow.z * (0.75 + 0.5 * odd) * clamp(1.2 - 0.35 * aJ.y, 0.6, 1.3) + 6.2832 * odd;
-    p.xy += sway * blows * (WAY * (0.040 + 0.042 * sin(t * 1.9)) + vec2(-WAY.y, WAY.x) * 0.020 * sin(t * 1.37 + 2.0 * odd));
-    // And the leaves tremble.
-    if (card > 0.5) p.xyz += blows * 0.007 * sin(uHow.z * (5.0 + 2.0 * odd) + dot(aAt, vec3(37.0, 23.0, 29.0)) + vec3(0.0, 2.1, 4.2));
-  }
-  if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
+  if (uHow.w > 0.0) p += swayed(aI.xy, aAt, aJ.y * uHow.y * by, of_, card > 0.5 || (aPart > 0.5 && aPart < 1.5), card > 0.5) * vec3(1.0, 1.0, up);
+  // It rides on the water, higher when it blows.
+  if (aJ.w > 1e5) p.z += (0.7 + 1.4 * uGust.z + 0.6 * gust(aI.xy)) * (0.011 * sin(uGust.w * 1.7 + aI.x * 5.0) + (0.045 * sin(uGust.w * 1.2 + aI.y * 7.0) * aAt.y + 0.03 * sin(uGust.w * 1.5 + aI.x * 3.0) * aAt.x) * aI.w);
 `}
   vP = p;
   gl_Position = up <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uView * vec4(p, 1.0);
@@ -583,6 +576,7 @@ class Land implements Style {
   readonly look: Look = { plane: true, fit: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
   private readonly shelf: Shelf | null;
+  private readonly level: Readonly<Level>;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
   private readonly first: Program;
@@ -618,6 +612,8 @@ class Land implements Style {
 
   constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
+    const level = (this.level = levelAt(h.fine ?? 2));
+    Program.words.TAPS = `${level.taps}`;
     this.shelf = h.shelf ?? null;
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
@@ -641,7 +637,7 @@ class Land implements Style {
     this.layer = new OtherLayer(gl, GRID, `${LIGHT_GLSL}${TILED}`);
     this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
-    this.sun = new Sun(gl);
+    this.sun = new Sun(gl, level.sheet);
     this.life = new Life(gl);
     this.weather = new LandWeather(gl);
   }
@@ -743,7 +739,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     // (Not `dt`: between two pictures of the land there may be some of the air.)
-    this.wind.step(f.time, f.light.wind, f.light.live <= 0.9);
+    this.wind.step(f.time, f.light.wind);
     this.clock += Math.min(0.25, f.still ? f.dt : Math.max(0, f.time - this.drawn));
     this.drawn = f.time;
     this.grey = greyNow(this.grey, f);
@@ -755,7 +751,7 @@ class Land implements Style {
     this.up = cam.lift;
     const box = cam.bounds();
     const blocks = this.blocks!;
-    const view = blocks.seen(cam);
+    const view = blocks.seen(cam, this.level.far);
     const seen = view.blocks;
     // (Four squares a room only near by: the light is of each dot's own slope, and a triangle of a few dots costs the card as much as one of twenty.)
     const [sheetOf, darkOf] = [this.sheets[px > 60 ? 0 : px > 26 ? 1 : 2]!, this.sheets[px > 60 ? 0 : px > 30 ? 1 : 2]!];
@@ -779,9 +775,9 @@ class Land implements Style {
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
     // (Trees sway, and their shadows with them.)
-    const sways = f.light.live > 0 && !f.still && cam.scale > 25 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.treesEvery === 0;
+    const sways = f.light.live > 0 && !f.still && cam.scale > 25 && light.outside > 0.5 && Math.max(...light.sun) > 0.05 && this.woodIn(box) && ++this.turn % f.level.sheetEvery === 0;
     if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${cam.scale > FINE_SHADE}|${open}|${light.cave.toFixed(1)}|${light.fog?.turn}`, this.up, f.moving, f.time, sways)) {
-      const all = blocks.within(this.sun.box, cam.scale);
+      const all = blocks.within(this.sun.box, cam.scale * this.level.far);
       // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
@@ -789,7 +785,8 @@ class Land implements Style {
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), darkOf, blocks.patches(all.blocks, null));
       for (const [kind, t] of this.made) {
         if (this.away(kind, light.cave) || kind === 'fern' || t.steps === STEPS.web) continue;
-        this.dusk.sight.set(setFog(pick(this.dark, t).use(), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        // (They stand as their trees do in this picture.)
+        this.dusk.sight.set(setFog(this.wind.give(pick(this.dark, t).use()), light.fog), true).mat4('uView', this.sun.matrix).set('uHow', how[0], sized(kind, t), how[2], kind === 'rock' ? 0 : 1).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.backs(!OPEN.has(kind));
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
@@ -895,7 +892,7 @@ class Land implements Style {
     // (From high up water runs slowly.)
     const water = px > 5 && this.waterIn(box, seen) ? beat * (cam.scale > 13 ? 1 : 2) : Infinity;
     // (From further up nobody sees a crown move.)
-    const crowns = cam.scale > 25 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
+    const crowns = cam.scale > 25 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? beat : Infinity;
     return this.layer.goes || giving || this.grey !== (f.grey ? 1 : 0) ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);
   }
 
@@ -903,7 +900,7 @@ class Land implements Style {
   /** The land has stepped back for the rooms under it or over it. */
   private within = false;
   air(f: Frame, depth: WebGLTexture | null): number {
-    this.wind.step(f.time, f.light.wind, f.light.live <= 0.9);
+    this.wind.step(f.time, f.light.wind);
     const lives = this.within ? Infinity : this.life.draw(f, depth);
     return Math.min(lives, this.weather.airy(f) ? this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up }) : Infinity);
   }

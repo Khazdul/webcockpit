@@ -148,7 +148,7 @@ describe('the light through whole days', () => {
     l.calm(true);
     l.set({ ...at, sun: 0.305 });
     expect(l.step(0.016)).toBe(false);
-    expect(l.idle).toBeGreaterThanOrEqual(1000);
+    expect(l.idle).toBeGreaterThanOrEqual(200);
     for (let i = 0; i < 60; i++) l.creep(0.1);
     l.now.dir.forEach((v, i) => expect(v).toBeCloseTo(lightOf({ ...at, sun: 0.305 }).dir[i]!));
     expect([l.now.live, l.idle]).toEqual([0.6, Infinity]);

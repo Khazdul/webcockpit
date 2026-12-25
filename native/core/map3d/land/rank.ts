@@ -153,8 +153,8 @@ export class Blocks {
     }
     return out;
   }
-  /** Those in the picture. */
-  seen(cam: Camera): Seen {
+  /** Those in the picture. `far`: small things are seen from so many times as far (levels.ts). */
+  seen(cam: Camera, far = 1): Seen {
     const { o, cols } = this;
     const m = cam.matrix;
     const blocks: number[] = [];
@@ -166,7 +166,7 @@ export class Blocks {
       const [p, q, z] = [x + CHUNK / 2, y + CHUNK / 2, (lo + hi) / 2];
       const w = m[3]! * p + m[7]! * q + m[11]! * z + m[15]!;
       blocks.push(c);
-      px.push(cam.scaleAt(Math.max(w, cam.distance * 0.6)));
+      px.push(far * cam.scaleAt(Math.max(w, cam.distance * 0.6)));
     }
     return new Seen(blocks, px);
   }

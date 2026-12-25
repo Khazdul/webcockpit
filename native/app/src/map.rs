@@ -42,7 +42,9 @@ static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
 pub static SCREEN: AtomicU32 = AtomicU32::new(0);
 /// It is on the screen now.
 pub fn shown() {
-    SHOWN_AT.store(clock().0.elapsed().as_micros() as u64, Relaxed);
+    let now = clock().0.elapsed().as_micros() as u64;
+    let last = SHOWN_AT.swap(now, Relaxed);
+    crate::trace::lasted("mapGap", Duration::from_micros(now - last)); // (How evenly they come.)
     SHOWN.store(true, Relaxed);
 }
 
@@ -86,6 +88,7 @@ struct Host {
     /// The slot being drawn in, and the last one that was.
     at: usize,
     heard: Option<Instant>,
+    begun: Instant,
     shared: Shared<Picture>,
     core: Sender<CoreIn>,
     assets: PathBuf,
@@ -273,7 +276,7 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first, _)) = rx.recv() else { return };
     let gl = Rc::new(gl());
-    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
+    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, begun: Instant::now(), shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
     BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), done: Arc::default() }));
 
@@ -413,6 +416,7 @@ fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
     let w = a.get(0).int32_value(scope).unwrap_or(1).max(1);
     let h = a.get(1).int32_value(scope).unwrap_or(1).max(1);
     host(|o| unsafe {
+        o.begun = Instant::now();
         let gl = &o.gl;
         while o.slots.len() < 4 {
             let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0, of: None };
@@ -441,6 +445,7 @@ fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
 fn present(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
         unsafe { h.gl.finish() };
+        crate::trace::lasted("mapPicture", h.begun.elapsed());
         SHOWN.store(false, Relaxed);
         h.shared.lock().unwrap().give(h.slots[h.at].pic);
         (h.ready)();
@@ -532,6 +537,8 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             enable |g, a, _, _| g.enable(a.u(0));
             enableVertexAttribArray |g, a, _, _| g.enable_vertex_attrib_array(a.u(0));
             finish |g, _, _, _| g.finish();
+            // (Whole numbers only.)
+            getParameter |g, a, _, r| r.set_int32(g.get_parameter_i32(a.u(0)));
             framebufferRenderbuffer |g, a, _, _| g.framebuffer_renderbuffer(a.u(0), a.u(1), a.u(2), a.id(3).map(Rbo));
             framebufferTexture2D |g, a, _, _| g.framebuffer_texture_2d(a.u(0), a.u(1), a.u(2), a.id(3).map(Tex), a.i(4));
             framebufferTextureLayer |g, a, _, _| g.framebuffer_texture_layer(a.u(0), a.u(1), a.id(2).map(Tex), a.i(3), a.i(4));

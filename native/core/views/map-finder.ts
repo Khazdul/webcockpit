@@ -10,6 +10,7 @@ import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
 import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../map-find';
 import type { About, FromGuide, ToGuide } from '../map-guide';
 import { lab } from '../lab-now';
+import { QUALITIES, titled } from '../map3d/levels';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
@@ -555,6 +556,13 @@ export class MapFinder {
         const to = LOOKS.find((l) => l === (rest.toLowerCase() === 'landscape' ? 'land' : rest.toLowerCase()));
         if (to) lab.update({ map: { style: to } });
         return env.sys(`The map's look is ${lookName(lab.get().map.style)}.${to ? '' : ` #map look ${LOOKS.map(lookName).join(' | ').toLowerCase()} chooses another.`}`);
+      }
+      case 'quality': {
+        const to = QUALITIES.find((q) => q === rest.toLowerCase());
+        if (!to && rest) return this.look(args);
+        if (to) lab.update({ map: { quality: to } });
+        const { quality, auto } = lab.get().map;
+        return env.sys(`Quality of Landscape: ${quality === 'auto' ? `Auto (${titled(auto)} now)` : titled(quality)}.${to ? '' : ` #map quality ${QUALITIES.join(' | ')} changes it.`}`);
       }
       case 'connections': {
         const { style, connections } = lab.get().map;

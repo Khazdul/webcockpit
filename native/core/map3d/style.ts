@@ -137,6 +137,8 @@ export interface Style {
 
 export interface StyleHost {
   gl: GL;
+  /** `Frame.fine`: the look is made for that level, and made anew for another. Without: 2, High. */
+  fine?: number;
   drawing: Drawing;
   /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
   tiles(): LoadedTiles | null;

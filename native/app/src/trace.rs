@@ -90,6 +90,13 @@ pub fn took<R>(what: &'static str, f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// The same of what is known already.
+pub fn lasted(what: &'static str, d: Duration) {
+    if let Some(out) = OUT.get() {
+        let _ = out.send(Said::Took(what, d));
+    }
+}
+
 /// Tells now and then what a V8 heap holds once its rubbish is gone.
 #[derive(Default)]
 pub struct Heap(Option<Instant>);

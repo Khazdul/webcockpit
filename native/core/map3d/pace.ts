@@ -15,6 +15,8 @@ const FIXED = 0.45;
 export const REST = 140;
 
 export class Pace {
+  /** The fewest dots each way (levels.ts). */
+  least = LEAST;
   /** Dots across to one of a picture at rest, while the view moves. It is kept: the next movement begins as the last one ended. */
   coarse = 1;
   private ms = 0;
@@ -31,7 +33,7 @@ export class Pace {
     // The time as it would be with all dots, and from it the dots there is time for.
     const all = now / (FIXED + (1 - FIXED) * this.coarse ** 2);
     const dots = (BUDGET / all - FIXED) / (1 - FIXED);
-    const to = Math.min(1, Math.max(LEAST, Math.sqrt(Math.max(0, dots))));
+    const to = Math.min(1, Math.max(this.least, Math.sqrt(Math.max(0, dots))));
     // (Finer in small steps: it was perhaps only the card that rested.)
     this.coarse = to > this.coarse ? Math.min(to, this.coarse + 0.04) : to;
     this.seen = 0;

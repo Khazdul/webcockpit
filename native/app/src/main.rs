@@ -643,7 +643,7 @@ impl App {
     fn map_shown_in(&mut self, id: WindowId) -> bool {
         let due = self.map_awaited.remove(&id);
         if due && !self.unseen {
-            let window = self.own.get(&id).map(|o| &o.window).or(self.win.as_ref().map(|w| &w.window));
+            let window = self.own.get(&id).map(|o| &o.1.window).or(self.win.as_ref().map(|w| &w.window));
             if let Some(hz) = window.and_then(|w| w.current_monitor()).and_then(|m| m.refresh_rate_millihertz()) {
                 map::SCREEN.store(hz, Relaxed);
             }

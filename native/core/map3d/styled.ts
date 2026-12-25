@@ -23,7 +23,7 @@ import { Fade, type GL, Program, Stage } from './gl';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
 import { underSky } from './open-sky';
-import { LEVEL, LEVEL_NAMES } from './levels';
+import { Auto, LEVEL_NAMES, type LevelName, type Quality, SLOW, fineOf, levelAt } from './levels';
 import { LightNow, NOON, type SkyNow, mistShown, skyAt } from './light';
 import { Overlay } from './overlay';
 import type { Shelf } from './kept';
@@ -32,9 +32,6 @@ import type { Frame, MakeStyle, Style } from './style';
 import type { Lens } from '../map-guide';
 import { type Ties, TiesNow } from './ties';
 import { type World, heightAt, inRock, roomOn, worldSlowly } from './world';
-
-/** So many dots at most are drawn in 3D. */
-const FULL = 4.4e6;
 
 export interface StyledHost {
   gl: GL;
@@ -55,6 +52,9 @@ export interface StyledHost {
   screen?(): readonly [number, number];
   /** Fog of war, over whatever look is shown. */
   fog?: Fog;
+  /** `auto` has come to another level; pictures of a level that was chosen take so long, ms (0: no more). */
+  auto?(level: LevelName): void;
+  slow?(ms: number): void;
   /** Something of a look went wrong: the flat map shows again. */
   failed(why: string): void;
   /** What is kept of the map that is there now (kept.ts). */
@@ -66,6 +66,8 @@ export interface StyledHost {
 /** A look in 3D: the one that is shown, or the next, which is made ready beside it. */
 interface Side {
   name: MapStyle;
+  /** The level it is made for (levels.ts). */
+  fine: number;
   style: Style;
   overlay: Overlay;
   world: World;
@@ -111,12 +113,49 @@ export class StyledRenderer implements Renderer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
-  /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
+  /** Dots of the 3D picture to one of the screen's, each way: less on a very large picture (names and tokens stay sharp), more where edges are to be the finest. */
   private get sharp(): number {
-    return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+    const { dots, over } = levelAt(this.fine);
+    return Math.min(over, Math.sqrt(dots / (this.size.w * this.size.h)));
   }
-  /** Which of LEVEL_NAMES. */
-  private fine = 2;
+  /** The level of what is drawn (levels.ts). */
+  private get fine(): number {
+    return this.on?.fine ?? fineOf('high');
+  }
+  private quality: Quality = 'auto';
+  private auto = new Auto();
+  private slow = 0;
+  private whole = 0;
+  /** The next picture is wanted at once: the view, or something in it, is on its way. */
+  private goes = true;
+  /** (Levels are the Landscape's; the others have one.) */
+  private fineFor(name: MapStyle): number {
+    return name !== 'land' ? fineOf('high') : this.quality === 'auto' ? this.auto.fine : fineOf(this.quality);
+  }
+  /** `auto`: where that begins. A look of the new level is made beside the old. */
+  setQuality(q: Quality, auto: LevelName): void {
+    if (q === this.quality && (q !== 'auto' || fineOf(auto) === this.auto.fine)) return;
+    this.quality = q;
+    if (q === 'auto') this.auto = new Auto(fineOf(auto));
+    this.tellSlow(0);
+    this.begin();
+    this.h.onChange();
+  }
+  private tellSlow(ms: number): void {
+    if (ms === this.slow) return;
+    this.h.slow?.((this.slow = ms));
+  }
+  /** What a whole picture takes, and what follows of it for the level. */
+  private weigh(now: number): void {
+    if (this.on?.name !== 'land' || this.work || this.fading !== -Infinity) return this.auto.anew();
+    const { took } = this.beat;
+    if (this.quality !== 'auto') return void (now - this.on.born > 5000 && this.tellSlow(took > SLOW ? Math.ceil(took / 100) * 100 : took < SLOW / 2 ? 0 : this.slow));
+    const dots = this.size.w * this.size.h * this.sharp ** 2;
+    if (now - this.on.born > 5000 && this.auto.look(now, took, dots)) {
+      this.h.auto?.(LEVEL_NAMES[this.auto.fine]!);
+      this.begin();
+    }
+  }
   private readonly pace = new Pace();
   /** When the hand last moved the view, and whether the last picture was made for a view on its way. */
   private hand = -Infinity;
@@ -128,7 +167,7 @@ export class StyledRenderer implements Renderer {
   readonly beat = new Beat();
   next(now: number): number {
     if (this.h.screen) this.beat.screened(...this.h.screen());
-    return this.beat.next(now);
+    return this.beat.next(now, this.goes);
   }
   began(now: number): void {
     this.beat.began(now);
@@ -184,7 +223,7 @@ export class StyledRenderer implements Renderer {
   private begin(): void {
     this.cancel();
     const { name, map } = this;
-    if (name === 'flat' || !map || this.on?.name === name) return;
+    if (name === 'flat' || !map || (this.on?.name === name && this.on.fine === this.fineFor(name))) return;
     const free: (() => void)[] = [];
     const work = (this.work = { steps: this.make(name, map, free, (s) => (work.made = s)), free, made: null as Side | null });
     const a = this.h.now();
@@ -238,7 +277,8 @@ export class StyledRenderer implements Renderer {
     const shelf = h.shelf?.() ?? null;
     this.fade ??= new Fade(h.gl);
     this.stage ??= new Stage(h.gl);
-    const style = h.styles[name]({ gl: h.gl, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange, shelf });
+    const fine = this.fineFor(name);
+    const style = h.styles[name]({ gl: h.gl, fine, drawing: h.drawing, tiles: () => this.flat.tiles ?? null, changed: h.onChange, shelf });
     free.push(() => style.dispose());
     yield;
     const overlay = new Overlay(h.gl, h.drawing, h.onChange);
@@ -255,7 +295,7 @@ export class StyledRenderer implements Renderer {
     while (!style.prepare()) yield true;
     part('names, signs');
     yield* overlay.setWorld(world, style);
-    const side: Side = { name, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), born: h.now() };
+    const side: Side = { name, fine, style, overlay, world, drape: null, ground: style.height ?? ((x, y) => heightAt(world, x, y)), born: h.now() };
     free.push(() => side.drape?.dispose());
     if (this.lit) this.drapeOver(side);
     part('waiting for shaders');
@@ -572,23 +612,27 @@ export class StyledRenderer implements Renderer {
     light.now.time = this.still ? this.second : (now - born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
     light.now.fog = fog;
-    this.saves = !this.mains(now);
+    this.saves = !this.mains(now) && this.quality === 'auto';
     light.calm(this.saves);
     const stage = this.stage!;
-    const level = LEVEL[LEVEL_NAMES[this.fine]!];
+    const level = levelAt(this.on!.fine);
+    this.pace.least = level.coarse;
     const beat = this.beat.settle(now, level.fps * (this.saves ? 0.5 : 1), level.share);
     const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
     // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)
     const rests = !on && !moving && drawnWith === this.drawnWith;
     const airOnly = stage.kept && rests && !this.stale && now < this.landAt - 0.5 * this.beat.screen && this.fading === -Infinity;
+    // (What a whole picture takes, when there have been some in a row.)
+    this.whole = airOnly || moving ? 0 : this.whole + 1;
+    if (this.whole > 8) this.weigh(now);
     this.stale = false;
     this.drawnWith = drawnWith;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
     const [pw, ph] = moving ? [Math.max(1, Math.round(sw * this.pace.coarse)), Math.max(1, Math.round(sh * this.pace.coarse))] : [sw, sh];
     let laid = false;
     const frame: Frame = {
-      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.fine, level, beat, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
+      gl, world, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, still: this.still, fine: this.on!.fine, level, beat, w: pw, h: ph, grid: this.grid, grey: this.grey, ties: this.ties, moving, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh, pw, ph),
       cloth: () => {
         if (!laid) drape?.draw(cam, view.layer, fog, style.look?.paper);
@@ -621,13 +665,14 @@ export class StyledRenderer implements Renderer {
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
     const top = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog);
+    this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();
     else if (top) this.ask();
     else {
       // (When the hand has rested a moment: the picture with all its dots.)
       const wait = Math.min(want, air, moving ? Math.max(1, REST - held + 1) : Infinity);
       this.waited = 0;
-      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, now + wait - 0.5 * this.beat.screen - this.h.now());
+      if (Number.isFinite(wait)) this.timer = setTimeout(this.again, this.beat.due(wait) - this.h.now());
     }
   }
 
