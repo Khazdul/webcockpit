@@ -8,10 +8,10 @@ import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import type { Way } from '../stairs';
-import { T, type World, heightAt, inRock, isWet } from '../world';
+import { T, type World, heightAt, inRock } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
-import { PIER_UP, deckAt } from './crossing';
+import { PIER_UP, SHIP_UP, deckAt } from './crossing';
 import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { GRID_GLSL, setGrid } from './grid';
 import { HALL_GLSL } from './hall';
@@ -436,7 +436,7 @@ class Things {
 }
 
 class Land implements Style {
-  readonly look: Look = { plane: true };
+  readonly look: Look = { plane: true, firm: () => 0.7 * Math.max(this.weather?.lying ?? 0, this.weather?.now.snow.now ?? 0) * (this.within ? 0 : 1) };
   private readonly gl: GL;
   private readonly dusk: Dusk;
   private readonly things: Record<'stand' | 'drape' | 'crag', Program>;
@@ -500,7 +500,9 @@ class Land implements Style {
   readonly rise = (room: number, x: number, y: number): number => {
     const b = this.grown?.bridges.get(room);
     const o = this.world;
-    if (o && this.grown?.piers.has(room)) return PIER_UP;
+    const ship = this.grown?.ship.get(room);
+    if (ship && ship !== 'quay') return SHIP_UP[ship === 'mid' ? 0 : 1];
+    if (o && (ship || this.grown?.piers.has(room))) return PIER_UP;
     if (!b || !o) return 0;
     return deckAt(b, b.north ? y - o.map.y[room]! - 0.5 : x - o.map.x[room]! - 0.5) - heightAt(o, x, y);
   };
@@ -684,7 +686,8 @@ class Land implements Style {
     this.airy = this.weather.airy(f) || (less >= 1 && this.life.airy);
     this.within = less < 1;
     const beat = f.light.live ? BEAT * (f.light.live > 0.9 ? 1 : 2) : Infinity;
-    const water = px > 5 && this.waterIn(box, seen) ? beat * (cam.scale > 30 ? 1 : 2) : Infinity;
+    // (What only stands needs fewer pictures than what runs.)
+    const water = px > 5 ? beat * (cam.scale > 30 ? 1 : 2) * WATERS[this.waterIn(box, seen)]! : Infinity;
     // (From further up nobody sees a crown move.)
     const crowns = cam.scale > 40 && light.outside > 0.5 && f.light.live && this.woodIn(box) ? this.wind.still || beat : Infinity;
     return this.layer.goes || giving || this.grey !== (f.grey ? 1 : 0) ? 0 : Math.min(lives, sky.wait, this.weather.wait(f), water, crowns);
@@ -710,14 +713,19 @@ class Land implements Style {
       for (let x = Math.max(0, Math.floor(b.minX - o.x0)); x <= Math.min(o.w - 1, Math.floor(b.maxX - o.x0)); x++) if (o.kind[y * o.w + x] === T.FOREST) return true;
     return false;
   }
-  /** Water in the picture: then it flows, at a low rate. */
-  private waterIn(b: Box, seen: readonly number[]): boolean {
+  /** Water in the picture: 1: it runs, 2: it only stands, 0: none. */
+  private waterIn(b: Box, seen: readonly number[]): number {
     const o = this.world!;
-    if (!seen.some((c) => this.grown!.wet[c])) return false;
+    if (!seen.some((c) => this.grown!.wet[c])) return 0;
+    let stands = 0;
     const [x0, x1] = [Math.max(0, Math.floor(b.minX - o.x0)), Math.min(o.w - 1, Math.floor(b.maxX - o.x0))];
     const [y0, y1] = [Math.max(0, Math.floor(b.minY - o.y0)), Math.min(o.h - 1, Math.floor(b.maxY - o.y0))];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (isWet(o.kind[y * o.w + x]!)) return true;
-    return false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const is = this.baked!.waters[y * o.w + x]!;
+      if (is === 1) return 1;
+      if (is) stands = 2;
+    }
+    return stands;
   }
 
   private readonly wind = new Wind();
@@ -752,4 +760,6 @@ let made: Shapes | null = null;
 /** From so many CSS px a room trees get tufts of leaves, and have all of them at the other. */
 const LEAFY = 70;
 const LEAVES = 90;
+/** In how many beats water wants its next picture: there is none, it runs, it only stands. */
+const WATERS = [Infinity, 1, 2.5] as const;
 export const land: MakeStyle = (h) => new Land(h);

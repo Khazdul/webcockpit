@@ -92,7 +92,8 @@ export function lightOf(s: Readonly<SkyNow>): Light {
   const fog = s.fog === '=' ? 1 : s.fog === '-' ? 0.55 : 0;
   const low = up ? 1 - ramp(0.02, 0.2, Math.min(u, 1 - u)) : 0;
 
-  const high: V3 = mix3([2.85, 2.5, 2.05], [2.8, 1.3, 0.5], low);
+  // The morning is rosy and cool in its shadows, the evening gold.
+  const high: V3 = mix3([2.85, 2.5, 2.05], u < 0.5 ? [2.6, 1.32, 0.82] : [2.95, 1.36, 0.42], low);
   // (It comes and goes with the day's own light: there is none when the night takes over, so nothing jumps.)
   const dawn = up ? Math.max(0.35, s.day) * ramp(0, 0.24, s.day) : 0;
   const moon = 0.22 + 0.55 * s.moon;
@@ -103,12 +104,12 @@ export function lightOf(s: Readonly<SkyNow>): Light {
   sun = mix3(sun, [white, white, white * 1.02], up ? 0.75 * fog : 0);
   sun = [sun[0] * dim, sun[1] * dim, sun[2] * dim];
   const day = s.day;
-  let sky = mix3([0.085, 0.12, 0.2], mix3([0.24, 0.34, 0.5], [0.34, 0.31, 0.42], low), day);
+  let sky = mix3([0.085, 0.12, 0.2], mix3([0.24, 0.34, 0.5], u < 0.5 ? [0.35, 0.35, 0.50] : [0.37, 0.30, 0.40], low), day);
   let ground = mix3([0.035, 0.042, 0.06], mix3([0.15, 0.135, 0.11], [0.22, 0.14, 0.1], low), day);
   const grey = 0.45 * Math.max(cloud, 0.9 * fog) * day;
   sky = mix3(sky, [0.6, 0.64, 0.7], grey);
   ground = mix3(ground, [0.27, 0.27, 0.27], grey);
-  let mist = mix3([0.017, 0.022, 0.038], mix3([0.135, 0.165, 0.185], [0.2, 0.15, 0.14], low), day);
+  let mist = mix3([0.017, 0.022, 0.038], mix3([0.135, 0.165, 0.185], u < 0.5 ? [0.19, 0.165, 0.185] : [0.22, 0.15, 0.115], low), day);
   mist = mix3(mist, mix3([0.03, 0.034, 0.045], [0.2, 0.22, 0.24], day), 0.7 * Math.max(cloud, fog));
   const roofed = s.place === 'cave' || s.place === 'building';
   return {

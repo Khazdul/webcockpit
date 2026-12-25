@@ -136,10 +136,10 @@ export function setGrey(p: Program, much: number, light: Readonly<Light>, snow: 
   p.set('uGrey', much);
   // (In snow a cool grey: a warm one looks like dirt.)
   p.set('uGreyTint', 1 - 0.07 * snow, 1, 0.975 + 0.125 * snow);
-  // By day: less of light and dark, and a step darker. At night: darker than any room.
-  p.set('uGreyGround', by(0.092, 0), by(0.55, 0.56), by(0.17, 0));
+  // By day: less of light and dark, and a step darker; what is pale (sand, snow) many steps, so that the grey is always the quieter of the two. At night: darker than any room.
+  p.set('uGreyGround', by(0.088, 0), by(0.64, 0.56), by(-0.34, 0));
   // What stands there has no black in it, it would look burnt; a dark wood is trees, not a hole.
-  return p.set('uGreyThing', by(0.055, 0), by(1.2, 0.56), by(0.22, 0), by(0.36, 0.56));
+  return p.set('uGreyThing', by(0.095, 0), by(0.50, 0.56), by(0.150, 0), by(0.17, 0.56));
 }
 /** `f.grey`, softly: what it is now after `was`. */
 export function greyNow(was: number, f: Pick<Frame, 'grey' | 'dt' | 'still'>): number {

@@ -10,11 +10,12 @@ import { LANDS, folkOf } from '../atlas';
 import { Floats } from '../gl';
 import { type Slow, whole } from '../slow';
 import { BUILDING, CAVE, HALL, NEXT, OUTSIDE, SIDE, T, type World, inRock, isWet } from '../world';
+import { type Fall, fallsOf, plunges } from './flow';
 import { waterNear } from './shore';
 import { MOUND } from '../earth';
 import { onStairs, stairsOf } from '../stairs';
 import { pillarsOf, smial } from './hall';
-import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt } from './crossing';
+import { type Bridge, DX, DY, type Pier, boatAt, bridgesOf, ferryAt, pierAt, shipOf } from './crossing';
 
 /** One thing: x, y, turned (radians), size along x, y and z, tone (TONES + 0..0.99), group (houses). */
 export const EACH = 8;
@@ -141,6 +142,11 @@ export class Grown {
   /** By room. */
   bridges: ReadonlyMap<number, Bridge> = new Map();
   readonly ferries = new Set<number>();
+  falls: readonly Fall[] = [];
+  /** The White Ship's rooms. */
+  ship: ReturnType<typeof shipOf> = new Map();
+  /** The rooms that are a fall themselves. */
+  readonly plunges = new Set<number>();
   readonly piers = new Map<number, Pier>();
   private size: number[] = [];
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
@@ -154,10 +160,13 @@ export class Grown {
   /** All of it. */
   *grow(): Slow {
     this.bridges = yield* bridgesOf(this.o);
+    this.falls = fallsOf(this.o);
+    this.ship = shipOf(this.o);
     for (let r = 0; r < this.o.map.roomCount; r++) {
       if (r % 2048 === 0) yield;
       if (this.bridges.has(r)) continue;
-      if (ferryAt(this.o, r)) this.ferries.add(r);
+      if (plunges(this.o, r)) this.plunges.add(r);
+      else if (ferryAt(this.o, r)) this.ferries.add(r);
       else {
         const p = pierAt(this.o, r);
         if (p) this.piers.set(r, p);
@@ -186,10 +195,10 @@ export class Grown {
     return this.o.earth[r] === MOUND && !this.ferries.has(r);
   }
   /** What the river goes on under: a bridge, a ferry, a pier. */
-  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r);
+  readonly over = (r: number): boolean => this.bridges.has(r) || this.ferries.has(r) || this.piers.has(r) || this.plunges.has(r) || this.ship.has(r);
   /** A house, or such a hole. */
   home(r: number): boolean {
-    return !this.ferries.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
+    return !this.ferries.has(r) && !this.plunges.has(r) && !this.ship.has(r) && (this.o.inside[r] === BUILDING || this.hole(r));
   }
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
     let of = this.lists.get(kind);
@@ -408,6 +417,10 @@ export class Grown {
       for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
       if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, -group);
     }
+  }
+  /** Where all of a kind stand, only to look at: `of` hands them out once, and then they are gone from here. */
+  *places(kind: Kind): Generator<[x: number, y: number]> {
+    for (const l of this.lists.get(kind)?.values() ?? []) for (let i = 0; i < l.n; i += EACH) yield [l.data[i]!, l.data[i + 1]!];
   }
   /** All of a kind, chunk by chunk, and where each begins. */
   of(kind: Kind): { data: Float32Array; start: Int32Array } {
