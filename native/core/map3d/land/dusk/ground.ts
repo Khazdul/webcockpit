@@ -126,7 +126,7 @@ void main() {
         if (uPx > 110.0) b *= 0.66 + 0.72 * textureLod(uStuff, vec3(q.yx * 0.62, ${STUFF.GRASS}.0), grain - 0.69).b;
         vec2 fq = vP.xy * 15.0, fi = floor(fq);
         float h = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
-        float dot_ = step(0.90, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
+        float dot_ = step(1.0 - 0.10 * texelFetch(uFlow, ci, 0).a, h) * smoothstep(0.24, 0.13, length(fq - fi - 0.5 - (vec2(h2, fract(h * 37.3)) - 0.5) * 0.5));
         b = mix(b, h2 < 0.45 ? vec3(0.42, 0.42, 0.36) : h2 < 0.75 ? vec3(0.45, 0.32, 0.05) : vec3(0.26, 0.17, 0.36), dot_ * smoothstep(0.52, 0.66, d1.a) * smoothstep(80.0, 200.0, uPx) * smoothstep(0.7, 1.0, green));
       }
       a = mix(a, b, in_);
