@@ -22,11 +22,12 @@ function; watch that nothing costs the computer too much; keep only what truly n
 ## Decided by the owner before the night ("all sounds good, go hard")
 - Greyed land: I choose the best sketch and build it; they see all sketches in the morning and may change; the switch is there.
 - Flat keeps its look: only clearer and with what it lacks; the web client is not changed.
+- Trees in step were an example of what to look for, not something they know to be so.
 - Cost: at least 60 pictures a second in full screen when turning; at rest no more than today.
 
 ## For the owner in the morning
 (filled in during the night)
-- Greyed land: D1+4, greyer and a little lowered, soft edge. Chosen by me; the sketches are land/41 to 51.
+- Greyed land: D1+4, greyer and a little lowered, soft edge. Chosen by me; the sketches are land/41 to 52. The builder itself would have taken D3+4 (drawn in ink and lowered): show both.
 
 ## Log
 - 01:20 Running: houses (art-a), mills and bridges (art-b), steps when zooming (art-c), weather (sky), what lies on top (place), signs (parchment), greyed land (land); reviewers: better Landscape, Board, Parchment, Flat.
