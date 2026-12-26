@@ -18,7 +18,7 @@ import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag, Taken } from './labels';
 import type { Slow } from './slow';
 import type { Look, Style } from './style';
-import type { Under } from '../map-box';
+import type { Under } from '../../../src/map/room-info';
 import { RoomLight } from './room-light';
 import { StairSigns } from './stair-signs';
 import { Crowd, type Place, type Someone, type Walker } from './crowd';

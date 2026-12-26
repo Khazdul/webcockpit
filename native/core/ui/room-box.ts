@@ -4,7 +4,7 @@
 // stands; the rest draws it, in parts, so that a pointer over a button or a
 // turn of the wheel paints little.
 
-import type { Fact, RoomInfo } from '../map-box';
+import type { Fact, RoomInfo } from '../../../src/map/room-info';
 import type { MapStyle } from '../lab';
 import { badgeSvg } from '../map3d/badges';
 import { type OwnNote, PINS, PIN_COLOR, PIN_COLORS } from '../../../src/map/own-notes';

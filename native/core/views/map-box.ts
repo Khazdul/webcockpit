@@ -6,7 +6,7 @@
 // the game's all the while, but while a note is being written.
 
 import type { FieldEvent } from '../../../src/panes/script-pane';
-import type { BoxFor, FromBox, RoomInfo, ToBox } from '../map-box';
+import type { BoxFor, FromBox, RoomInfo, ToBox } from '../../../src/map/room-info';
 import type { MapStyle } from '../lab';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../../../src/map/own-notes';
 import { type Scene, hex } from '../scene';

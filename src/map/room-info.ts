@@ -2,11 +2,11 @@
 // room itself, and what its signs stand for with the map's own note at the one
 // that it is about. A sign alone says "Herbs"; the note says which.
 
-import type { MapData } from '../../src/map/model';
-import { hoverInfo } from '../../src/map/hover';
-import { FLAGS, type Flag, SAYS, badgesOf } from '../../src/map/signs';
-import type { RoomKey } from '../../src/map/own-notes';
-import type { Rect } from '../../src/map/view';
+import type { MapData } from './model';
+import { hoverInfo } from './hover';
+import { FLAGS, type Flag, SAYS, badgesOf } from './signs';
+import type { RoomKey } from './own-notes';
+import type { Rect } from './view';
 
 /** What lies under a point of the map: whose room, and what of it was hit. */
 export interface Under {

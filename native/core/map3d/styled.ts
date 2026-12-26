@@ -12,7 +12,7 @@ import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import { OVER_MS, type View } from '../../../src/map/view';
 import type { Fog, FogNow } from '../fog/fog';
-import type { Under } from '../map-box';
+import type { Under } from '../../../src/map/room-info';
 import { LAB, type MapStyle } from '../lab';
 import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
