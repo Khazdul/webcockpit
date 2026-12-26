@@ -208,6 +208,7 @@ export const NUMBERS_JS = String.raw`
     ['browser', 'Browsers', function (g) { return named(g.split.browser, function (k) { return k === 'app' ? '' : capital(k); }); }, OLD_APP + 'under Other.'],
     ['version', 'Web client versions', function (g) { return named(g.split.version, function (k) { return k.indexOf('app ') === 0 ? '' : k; }); }, OLD_APP + 'under the version of the web client it was built with.'],
     ['app', 'Desktop app versions', function (g) { return named(g.split.version, function (k) { return k.indexOf('app ') === 0 ? k.slice(4) : ''; }); }, 'the app’s versions were not counted.'],
+    ['system', 'Desktop app systems', function (g) { return named(g.split.system, function (k) { return { linux: 'Linux', macos: 'macOS', windows: 'Windows' }[k] || 'Not known'; }); }, 'the app’s systems were not counted.'],
   ];
   /** A split under the names it is shown by; '' leaves a key out. */
   function named(split, name) {
@@ -234,7 +235,7 @@ export const NUMBERS_JS = String.raw`
           : barsList(rows.map(function (r) { return [r[0], (100 * r[1]) / total, share(r[1], total)]; })));
       }
       draw();
-      return [el('div', { class: 'about' }, el('span', null, 'Each device counts once for every day it was seen.' + (def[0] === 'type' ? ' Computer is a browser or the desktop app.' : '')), t), box, def[3] && beforeApp(daysOf(g), def[3])];
+      return [el('div', { class: 'about' }, el('span', null, 'Each device counts once for every day it was seen.' + (def[0] === 'type' ? ' Computer is a browser or the desktop app.' : def[0] === 'system' ? ' The app says its system from the version after 0.2.0; older ones are Not known.' : '')), t), box, def[3] && beforeApp(daysOf(g), def[3])];
     });
   }
 
@@ -242,7 +243,7 @@ export const NUMBERS_JS = String.raw`
     return info('counted', 'How this is counted', function () {
       return el('div', { class: 'fi' }, el('h3', null, 'How this is counted'), el('dl', null, [
         ['Devices', 'One browser on one device, or one desktop app. Two browsers count as two, so do a browser and the app, and a cleared or private browser is a new one.'],
-        ['Desktop app', 'Known by the name the app gives with each request. Which system it runs on is not counted.'],
+        ['Desktop app', 'Known by the name the app gives with each request. From the version after 0.2.0 it also says whether it runs on Linux, macOS or Windows.'],
         ['New devices', 'Not seen in the 35 days before. One that comes back later counts as new again.'],
         ['Online', 'A sign of life in the last 6 minutes. A page or an app in use sends one every 5 minutes.'],
         ['Play time', 'An estimate: the signs of life from the game, 5 minutes each.'],

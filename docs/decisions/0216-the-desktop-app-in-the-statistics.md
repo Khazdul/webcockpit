@@ -41,3 +41,13 @@
 - Whoever changes the name in `cloud.rs` changes `APP_AGENT` too; `native/tests/beat.test.ts` compares them.
 - Every app up to 0.1.2 is called "Desktop app on Linux" among an account's devices, on Windows and macOS too. Mended in the app
   after 0.1.2; a login keeps the name it got.
+
+## Addendum (2026-12-26): the system is counted
+
+The owner wants Linux, macOS and Windows counted; this takes the place of point 6.
+
+- The app's heartbeat, and no other request, has the header `mumecockpit-system: linux|macos|windows` (Rust's own names). Not in the
+  `User-Agent`: the Worker of 0.36.0 takes a name with more in it for a browser. Not in the body: a Worker refuses a sixth field.
+- Believed only from the app; another word is passed over and the beat counts. `presence.system` (migration 0014), NULL when not
+  said; the day's split is the metric `system` of `stat_daily`, with `unknown` for the app up to 0.2.0.
+- Any order of release works. The privacy page names it, and is released before the app that says it.

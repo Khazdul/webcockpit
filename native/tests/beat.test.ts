@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { APP_AGENT, BROWSERS, type BeatState } from '../../shared/cloud/api';
+import { APP_AGENT, APP_SYSTEM_HEADER, APP_SYSTEMS, BROWSERS, type BeatState } from '../../shared/cloud/api';
 import { resetDeviceForTest } from '../../src/cloud/beat';
 import { resetConfigForTest } from '../../src/cloud/config';
 import { Usage } from '../core/beat';
@@ -59,6 +59,9 @@ it('gives the name the site knows the app by, and a body that every server takes
   // (Changed here alone, the app is counted as a browser again.)
   expect(readFileSync(new URL('../app/src/cloud.rs', import.meta.url), 'utf8')).toContain(`.user_agent(concat!("${APP_AGENT}", env!("CARGO_PKG_VERSION")))`);
   expect(BROWSERS).not.toContain('app');
+  // The system goes with the heartbeat and nothing else, by the names Rust has for the three.
+  expect(readFileSync(new URL('../app/src/cloud.rs', import.meta.url), 'utf8')).toContain(`if url.ends_with("/api/beat") {\n                req = req.header("${APP_SYSTEM_HEADER}", std::env::consts::OS);`);
+  expect(APP_SYSTEMS).toEqual(['linux', 'macos', 'windows']);
 });
 
 it('is silent on a start page nobody sees, and not in a game nobody sees', async () => {

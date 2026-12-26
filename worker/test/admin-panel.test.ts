@@ -458,7 +458,7 @@ describe('GET /api/admin/graphs', () => {
     expect(today).toMatchObject({ day: '2026-11-15', final: false, m: { devices: 1, new_accounts: 1, pubs_new: 1, listed_new: 1, accounts: 1, item_bytes: 700, pub_bytes: 100, devices_7d: 2 } });
     const before = g.days.find((d) => d.day === '2026-11-14');
     expect(before).toMatchObject({ final: true, m: { devices: 1, devices_7d: 1, devices_30d: 1, new_accounts: 0, peak_online: 0 } });
-    expect(g.split).toEqual({ type: { desktop: 1, phone: 1 }, browser: { firefox: 1, safari: 1 }, version: { '0.14.0': 2 } });
+    expect(g.split).toEqual({ type: { desktop: 1, phone: 1 }, browser: { firefox: 1, safari: 1 }, version: { '0.14.0': 2 }, system: {} });
     expect(g.storage).toEqual({ accounts: 1, itemBytes: 700, runBytes: 0, pubBytes: 100, lookBytes: 0 });
     expect(g.largest).toEqual([{ name: 'alice', itemBytes: 700, runBytes: 0, pubBytes: 100, lookBytes: 0 }]);
     expect(g.sharing).toEqual({ pubs: 1, listed: 1, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0, reportedThings: 0 });

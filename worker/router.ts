@@ -56,7 +56,7 @@
 // here; on staging (`NOINDEX`) every answer of the Worker gets
 // `X-Robots-Tag: noindex`.
 
-import { type AdminEnvironment, type AdminFlag, type AdminCloudflare, type AdminStats, type Config, type FlagName, type Health, PUB_ID_PATTERN, type PublicStats } from '../shared/cloud/api.ts';
+import { APP_SYSTEM_HEADER, type AdminEnvironment, type AdminFlag, type AdminCloudflare, type AdminStats, type Config, type FlagName, type Health, PUB_ID_PATTERN, type PublicStats } from '../shared/cloud/api.ts';
 import { defaultLimits } from './accounts.ts';
 import { verifyAccess } from './access.ts';
 import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from './admin/page.ts';
@@ -123,7 +123,7 @@ async function beat(request: Request, env: Env, _url: URL, deps: Deps): Promise<
   } catch {
     body = null;
   }
-  const b = parseBeat(body, request.headers.get('user-agent'));
+  const b = parseBeat(body, request.headers.get('user-agent'), request.headers.get(APP_SYSTEM_HEADER));
   if (!b) return error('bad_request', 400);
   try {
     await recordBeat(db, b, now);

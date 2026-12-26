@@ -25,7 +25,7 @@ While the page is open and on screen, or in the game, it sends the site a small 
   Browser         The family only: Firefox, Chrome, Safari, Edge, Samsung Internet or other; or that it is the desktop app, not a browser.
   State           On the start page, playing, or watching a replay.
 
-The desktop app sends the same heartbeat, with a random number of its own. It gives its name and version with each request, and that is how the site tells it from a browser. Which system it runs on is not counted.
+The desktop app sends the same heartbeat, with a random number of its own. It gives its name and version with each request, and that is how the site tells it from a browser. Versions after 0.2.0 also say, with the heartbeat, whether they run on Linux, macOS or Windows, and nothing more about the system.
 
 The heartbeat holds nothing you type, no character, profile or account name and no password, and it carries no cookie.
 
@@ -33,10 +33,10 @@ WHY
 To know how many people use WebCockpit: how many are online now, how many each day, and how that changes over time. Who is online is never shown, to anyone. Counting this way is in the site's legitimate interest, and it is kept so small that it says nothing about you.
 
 WHAT IS KEPT
-  Each device     Its latest heartbeat (the five things above), when it was first and last seen, and how many heartbeats it sent today and the day before. Deleted after 35 days without a heartbeat; a device that comes back after that counts as new.
+  Each device     Its latest heartbeat (the five things above, and the desktop app's system), when it was first and last seen, and how many heartbeats it sent today and the day before. Deleted after 35 days without a heartbeat; a device that comes back after that counts as new.
   Days seen       Which days each device was seen, for counting use per week and month. Kept for 35 days.
   Samples         How many were online and playing, and how many of them in the desktop app, every five minutes. Kept for 90 days.
-  Daily figures   Totals for each day: devices, new devices, the most online and playing at once, heartbeats, minutes played, how much of it was in the desktop app, and the split by device type, browser and version. Kept for good. They hold no device numbers.
+  Daily figures   Totals for each day: devices, new devices, the most online and playing at once, heartbeats, minutes played, how much of it was in the desktop app, and the split by device type, browser, version and the desktop app's system. Kept for good. They hold no device numbers.
 
 YOUR ADDRESS
 No IP address is stored. To stop abuse, the site limits how many heartbeats one address may send; the address is used for that check in passing and then forgotten.

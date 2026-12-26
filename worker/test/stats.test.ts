@@ -58,7 +58,7 @@ describe('POST /api/beat', () => {
     });
     // Nothing but the five fields and the counters is stored.
     expect(Object.keys(row ?? {}).sort()).toEqual(
-      ['beats', 'browser', 'day', 'device', 'first_seen', 'last_seen', 'play_beats', 'prev_beats', 'prev_day', 'prev_play_beats', 'state', 'type', 'version'].sort(),
+      ['beats', 'browser', 'day', 'device', 'first_seen', 'last_seen', 'play_beats', 'prev_beats', 'prev_day', 'prev_play_beats', 'state', 'system', 'type', 'version'].sort(),
     );
   });
 
@@ -81,6 +81,18 @@ describe('POST /api/beat', () => {
     }
     // The body alone cannot say it.
     expect((await post({ ...body, browser: 'app' })).status).toBe(400);
+  });
+
+  it('the app’s system: from its own header, one of three words, and from nobody else', async () => {
+    const body = beatOf({ browser: 'other' });
+    const stored = async (system: string, agent = `${APP_AGENT}0.2.1`) => {
+      expect((await post(body, { headers: { 'User-Agent': agent, 'mumecockpit-system': system } })).status).toBe(204);
+      return (await db.prepare('SELECT system FROM presence').first())?.system;
+    };
+    for (const s of ['linux', 'macos', 'windows']) expect(await stored(s)).toBe(s);
+    expect(await stored('freebsd 14')).toBe(null);
+    expect(await stored('linux')).toBe('linux');
+    expect(await stored('linux', 'Mozilla/5.0')).toBe(null);
   });
 
   it('writes device_day once per device and UTC day', async () => {
@@ -280,7 +292,7 @@ describe('cron: sample, roll-up, pruning', () => {
 
   it('the desktop app’s part of a day: online, new, play time, its versions, and the 7 and 30 days up to it', async () => {
     const app = (version = '0.1.2') => ({ ...beatOf({ version }), browser: 'app' as const });
-    const [a, b, c, d] = [app(), app('0.1.1'), app(), app()];
+    const [a, b, c, d] = [{ ...app(), system: 'macos' as const }, app('0.1.1'), app(), app()];
     await recordBeat(db, b, T('2026-11-05T10:00:00Z')); // in the 7 days, not on the day
     await recordBeat(db, c, T('2026-10-20T10:00:00Z')); // in the 30 days
     await recordBeat(db, d, T('2026-10-09T10:00:00Z')); // in neither
@@ -292,8 +304,9 @@ describe('cron: sample, roll-up, pruning', () => {
     await runCron(realEnv, DAILY_CRON, rollTime);
     expect(await daily(DAY)).toMatchObject({
       devices: 2, devices_app: 1, new_devices: 2, new_devices_app: 1, play_minutes: 20, play_minutes_app: 15, peak_online: 2, peak_online_app: 1,
-      devices_7d: 3, devices_7d_app: 2, devices_30d: 4, devices_30d_app: 3, 'browser:app': 1, 'browser:firefox': 1, 'version:app 0.1.2': 1, 'version:0.9.3': 1,
+      devices_7d: 3, devices_7d_app: 2, devices_30d: 4, devices_30d_app: 3, 'browser:app': 1, 'browser:firefox': 1, 'version:app 0.1.2': 1, 'version:0.9.3': 1, 'system:macos': 1,
     });
+    expect(await daily(DAY)).not.toHaveProperty('system:unknown'); // (the browser of the day has none to be unknown)
   });
 
   it('samples of a Worker of before the app was told apart: written without the column, and no peak is made up', async () => {

@@ -67,6 +67,13 @@ export type Browser = (typeof BROWSERS)[number];
  */
 export const APP = 'app';
 export const APP_AGENT = 'MumeCockpitDesktop/';
+/**
+ * The app's heartbeat, and no other request, says the system in this header (from the version after 0.2.0; ADR 0216,
+ * addendum). Not in the name: a Worker of before would not know the app by a longer one.
+ */
+export const APP_SYSTEM_HEADER = 'mumecockpit-system';
+export const APP_SYSTEMS = ['linux', 'macos', 'windows'] as const;
+export type AppSystem = (typeof APP_SYSTEMS)[number];
 /** What a session of the app's is labelled with, before the system (native/core/cloud.ts). */
 export const APP_LABEL = 'Desktop app';
 
@@ -1657,8 +1664,9 @@ export interface AdminGraphs {
    * days. Stage 108: `browser` has the key `app`, and the app's own versions
    * stand in `version` as `app 0.1.2`; the days before have the app under
    * `other` and under the version of the web client it was built with.
+   * `system`: the app's devices alone, by `AppSystem`; `unknown` for the versions that do not say it.
    */
-  split: { type: AdminSplit; browser: AdminSplit; version: AdminSplit };
+  split: { type: AdminSplit; browser: AdminSplit; version: AdminSplit; system: AdminSplit };
   /**
    * Storage now (live). Stage 105 (A7): one definition of a total everywhere
    * on the page, items + runs + published + own images, as in
