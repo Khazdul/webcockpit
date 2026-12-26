@@ -82,6 +82,8 @@ export interface Renderer {
    * Transparent addendum 2).
    */
   setBackground?(color: RGBA): void;
+  /** Whether it draws arrows to the characters outside the picture, with their names (it does until told otherwise). */
+  setPointers?(on: boolean): void;
   /** Where the token pictures come from (stage 80, ADR 0171); absent: no tokens. */
   setTokenSource?(src: TokenImageSource | null): void;
   /** A token picture arrived: build the scene again at the next render. */

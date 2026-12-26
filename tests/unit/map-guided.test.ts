@@ -15,6 +15,7 @@ const here = map.names.indexOf('Sign of the Prancing Pony Inn');
 const apart: Extract<ToGuide['t'], ToCore['t']> extends never ? true : false = true;
 
 async function guided() {
+  const pointers: boolean[] = [];
   const out: WorkerToMain[] = [];
   const frames: (() => void)[] = [];
   const scenes: Scene[] = [];
@@ -24,7 +25,7 @@ async function guided() {
     requestFrame: (cb) => void frames.push(cb),
     fetch: (async () => new Response('', { status: 404 })) as unknown as typeof fetch,
     now: () => performance.now(),
-    createRenderer: () => ({ setMap: () => {}, setScene: (s) => void scenes.push(s), resize: () => {}, render: () => {}, dispose: () => {}, complete: true }),
+    createRenderer: () => ({ setMap: () => {}, setScene: (s) => void scenes.push(s), resize: () => {}, render: () => {}, dispose: () => {}, setPointers: (on) => void pointers.push(on), complete: true }),
   });
   g.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 600, height: 400, dpr: 1, assets: { kind: 'base', url: '/map/' } });
   await g.core.load(1, { kind: 'data', map, name: 'arda' });
@@ -34,7 +35,7 @@ async function guided() {
   };
   draw();
   const of = <T extends WorkerToMain['t']>(t: T) => out.filter((m): m is Extract<WorkerToMain, { t: T }> => m.t === t);
-  return { ...g, out, of, draw, scenes };
+  return { ...g, out, of, draw, scenes, pointers };
 }
 
 it('a press on the player says what is in the room and lights it; beside every room there is none', async () => {
@@ -76,4 +77,86 @@ it('home: at once and without a fade for who wants nothing to move; nothing is a
   h.draw();
   h.handle({ t: 'home' });
   expect(h.of('leap')).toHaveLength(1);
+});
+
+// ------------------------------------------------ the group (stage 109 session 4)
+
+const far = [...Array(map.roomCount).keys()].find((r) => map.serverId[r] !== 0 && map.z[r] === map.z[here] && Math.hypot(map.x[r]! - map.x[here]!, map.y[r]! - map.y[here]!) > 60)!;
+const next = [...Array(map.roomCount).keys()].find((r) => map.serverId[r] !== 0 && map.z[r] === map.z[far] && Math.hypot(map.x[r]! - map.x[far]!, map.y[r]! - map.y[far]!) === 1)!;
+const group = (room: number): ToCore => ({ t: 'events', events: [{ k: 'gmcp', pkg: 'Group.Set', data: [{ id: 1, type: 'you', name: 'Gibur' }, { id: 2, type: 'ally', name: 'Borin', mapid: map.serverId[room] }] }] });
+const step = (room: number): ToCore => ({ t: 'events', events: [{ k: 'gmcp', pkg: 'Group.Update', data: { id: 2, mapid: map.serverId[room] } }] });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+it('without plates nobody is told of, and the arrows are the renderer\'s; with them the arrows go', async () => {
+  const h = await guided();
+  h.handle(group(far));
+  h.draw();
+  expect(h.of('beacons')).toEqual([]);
+  expect(h.pointers).toEqual([]);
+  h.handle({ t: 'plates', on: true });
+  h.draw();
+  expect(h.pointers).toEqual([false]);
+  expect(h.of('beacons').at(-1)!.list).toMatchObject([{ id: 2, name: 'Borin', place: map.names[far] }]);
+  // Drawn again with nothing changed: nothing is said.
+  h.handle({ t: 'resize', width: 600, height: 400, dpr: 1 });
+  await wait(40);
+  h.draw();
+  expect(h.of('beacons')).toHaveLength(1);
+  h.handle({ t: 'plates', on: false });
+  await wait(40);
+  h.draw();
+  expect(h.pointers).toEqual([false, true]);
+  expect(h.of('beacons').at(-1)!.list).toEqual([]);
+});
+
+it('without a group nothing is ever said of one', async () => {
+  const h = await guided();
+  h.handle({ t: 'plates', on: true });
+  for (let i = 0; i < 5; i++) {
+    h.handle({ t: 'pan', dx: 3, dy: 0 });
+    h.draw();
+    await wait(35);
+  }
+  expect(h.of('beacons')).toEqual([]);
+  expect(h.of('company')).toEqual([]);
+});
+
+it('follows one of the group, and a script\'s mark that takes the view ends it', async () => {
+  const h = await guided();
+  h.handle({ t: 'calm', on: true });
+  h.handle({ t: 'plates', on: true });
+  h.handle(group(far));
+  h.handle({ t: 'company', id: 2 });
+  await wait(30);
+  expect(h.of('company').at(-1)).toMatchObject({ led: { name: 'Borin' }, state: 'with' });
+  expect(h.core.view.x).toBeCloseTo(map.x[far]! + 0.5);
+  h.handle(step(next));
+  expect(h.core.view.x).toBeCloseTo(map.x[next]! + 0.5);
+  expect(h.core.view.y).toBeCloseTo(map.y[next]! + 0.5);
+  // One without a focus leaves the view alone.
+  const style = { color: 0xff0000, blink: false, fade: 0, arrows: true };
+  h.handle({ t: 'mark', id: 1, target: { rooms: [here] }, style, ms: Infinity });
+  expect(h.of('company').at(-1)).toMatchObject({ led: { name: 'Borin' } });
+  h.handle({ t: 'mark', id: 2, target: { rooms: [here] }, style, ms: Infinity, focus: true });
+  expect(h.of('company').at(-1)).toMatchObject({ led: null });
+  expect(h.core.view.x).toBeCloseTo(map.x[here]! + 0.5);
+  // And back to them: the mark lets go of the view, also when it ends.
+  h.handle({ t: 'company', id: 2 });
+  await wait(30);
+  h.handle({ t: 'unmark', id: 2 });
+  expect(h.core.view.x).toBeCloseTo(map.x[next]! + 0.5);
+});
+
+it('the line lost: home; a replay that ends: the map stays', async () => {
+  for (const replay of [true, false]) {
+    const h = await guided();
+    h.handle({ t: 'calm', on: true });
+    h.handle(group(far));
+    h.handle({ t: 'company', id: 2 });
+    await wait(30);
+    h.handle({ t: 'events', events: [{ k: 'conn', state: 'disconnected', ...(replay ? { replay } : {}) }] });
+    await wait(30);
+    expect(h.of('company').at(-1)!.led === null).toBe(!replay);
+    expect(h.of('company').some((m) => m.state === 'left')).toBe(false);
+  }
 });

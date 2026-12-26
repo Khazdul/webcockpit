@@ -575,6 +575,9 @@ export class WebGLMapRenderer implements Renderer {
     /** Arrows to the characters outside the picture, with their names, are drawn here. */
     pointers: true,
   };
+  setPointers(on: boolean): void {
+    this.ways.pointers = on;
+  }
   /** How much of each connection is drawn; null: all of it. */
   protected shareOf(_map: MapData): ConnectionShare | null {
     return null;

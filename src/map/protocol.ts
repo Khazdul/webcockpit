@@ -337,6 +337,15 @@ export type ToCore =
    */
   | { t: 'npcs'; mode: MapNpcMode }
   /**
+   * The page has a plate at the map's edge for each character outside the
+   * picture (stage 109 session 4): it is told where they are (`beacons`,
+   * company.ts) and the renderer draws no arrow to them. Off until told. A
+   * script's marks keep their arrows.
+   */
+  | { t: 'plates'; on: boolean }
+  /** The hand is on the map: a new drag begins (company.ts `held`). */
+  | { t: 'hold' }
+  /**
    * A picture the worker asked for (`tokenArt`): a baked drawing as a
    * transferred ImageBitmap, an own image's bytes (part D), or `failed`
    * (the worker draws the fallback).
@@ -349,13 +358,13 @@ export type ToCore =
       zoom?: number;
     };
 
-/** All that the worker takes. The web asks for the room's box, the way home and `calm` of the guide's (ADR 0218); the rest is the app's until it is built here. */
+/** All that the worker takes. The web asks for the room's box, the way home, `calm` and `company` of the guide's (ADR 0218); the rest is the app's until it is built here. */
 export type MainToWorker = ToCore | ToGuide;
 
 // ---------------------------------------------------- worker → main
 
 export type WorkerToMain =
-  /** The guide's (guide.ts): the room's box, whether the view stands elsewhere than at the player, and more that the web does not read yet. */
+  /** The guide's (guide.ts): the room's box, whether the view stands elsewhere than at the player, who is outside the picture and whom it follows, and more that the web does not read yet. */
   | FromGuide
   /** The next frame is of a place far away: the picture as it stands fades over into it (`OVER_MS`). */
   | { t: 'leap' }

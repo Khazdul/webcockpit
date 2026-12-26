@@ -218,6 +218,8 @@ export class MapWorkerCore {
   private npcMode: MapNpcMode = 'all';
   /** The scene `debugScene` set, drawn until the tracker's scene changes. */
   private debugBase: Scene | null = null;
+  /** The renderer draws the arrows to characters outside the picture; off: the page has plates (`plates`). */
+  private pointers = true;
   /** What the desktop app adds to every scene (`setOver`); null on the web. */
   private over: Pick<Scene, 'route' | 'pins' | 'found' | 'spot'> | null = null;
   /** The token pictures (ADR 0171). */
@@ -329,6 +331,12 @@ export class MapWorkerCore {
         this.pushScene();
         this.requestRender();
         return;
+      case 'plates':
+        if (m.on === !this.pointers) return;
+        this.pointers = !m.on;
+        this.renderer?.setPointers?.(this.pointers);
+        this.requestRender();
+        return;
       case 'tokenImage':
         this.tokenImages.receive(m.key, m);
         return;
@@ -372,6 +380,7 @@ export class MapWorkerCore {
       const r = make(glc, this.assets!, () => this.requestRender(), this.style);
       r.setBackground?.(this.background);
       r.setTokenSource?.(this.tokenImages);
+      if (!this.pointers) r.setPointers?.(false);
       return r;
     };
     this.renderer = build();
@@ -479,6 +488,11 @@ export class MapWorkerCore {
     this.over = over;
     this.pushScene();
     this.requestRender();
+  }
+
+  /** The scene as it is drawn (the page's hues, who is shown). */
+  get drawn(): Scene {
+    return this.debugBase ? this.decorate(this.debugBase) : this.scene();
   }
 
   /** The room whose box is open has an edge of light; null: none. */
@@ -774,8 +788,13 @@ export class MapWorkerCore {
     return (this.renderer?.projection?.fitRooms ?? fitRooms)(this.view, you !== null && you >= 0 && you < map.roomCount ? pos(you) : null, targets, this.css.w, this.css.h);
   }
 
-  /** The player panned or zoomed: a focus stops fitting and does not restore (a `move` focus simply ends). */
-  private touch(): void {
+  /** A mark holds the view. */
+  get fits(): boolean {
+    return this.focus !== null && !this.focus.touched;
+  }
+
+  /** The player panned or zoomed, or follows another: a focus stops fitting and does not restore (a `move` focus simply ends). */
+  touch(): void {
     if (this.focus?.move) this.focus = null;
     else if (this.focus) this.focus.touched = true;
   }
