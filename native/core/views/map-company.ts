@@ -4,7 +4,7 @@
 
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { Settings } from '../../../src/settings/types';
-import { NAME_MAX, layPlates, roomy, shortNames } from '../beacons';
+import { NAME_MAX, layPlates, roomy, shortNames } from '../../../src/map/beacons';
 import { type Beacon, type FromCompany, type Led, type LedState, YOU } from '../../../src/map/company';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';

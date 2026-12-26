@@ -2,8 +2,8 @@
 // the map's picture: at its edge, on the line from its middle, beside each
 // other and beside all else that lies on the map. Pure.
 
-import type { Beacon } from '../../src/map/company';
-import type { Rect } from '../../src/map/view';
+import type { Beacon } from './company';
+import type { Rect } from './view';
 
 /** From the picture's edge, and between two plates, px. */
 const EDGE = 5;

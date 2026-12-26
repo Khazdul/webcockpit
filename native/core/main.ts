@@ -50,7 +50,7 @@ import { CommView } from './views/comm';
 import { OwnNotes } from '../../src/map/own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
 import { HOME_KEY } from './views/map-home';
-import { whoIs } from './beacons';
+import { whoIs } from '../../src/map/beacons';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';

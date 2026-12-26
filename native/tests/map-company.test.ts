@@ -5,7 +5,7 @@ import type { MapData } from '../../src/map/model';
 import type { SceneMember } from '../../src/map/scene';
 import type { View } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
-import { layPlates, roomy, shortNames, whoIs } from '../core/beacons';
+import { layPlates, roomy, shortNames, whoIs } from '../../src/map/beacons';
 import { type Beacon, DOUBT_MS, LEFT_MS, LOST_MS, outsideFlat } from '../../src/map/company';
 import { type FromGuide, MapGuide } from '../core/map-guide';
 import type { Rect } from '../core/ui/svg';
