@@ -127,7 +127,7 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
 | 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Merged 2026-12-26, being released as 0.36.0; ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
-| 109 | From the desktop app to the web | Planned, 10 sessions, nothing built | `docs/stages/109-from-the-desktop-app.md` |
+| 109 | From the desktop app to the web | Building since 2026-12-26: sessions 1 (three switches) and 2 (the shared core) begun | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 

@@ -1,6 +1,7 @@
 # Stage 109: from the desktop app to the web
 
-Status: **Planned** (2026-12-26). No code yet. The owner chose the list; the questions at the end are open.
+Status: **Building** (2026-12-26). The owner chose the list and answered questions 2, 4, 5 and 6 the same day, as recommended;
+1 and 7 are asked in the sessions they belong to, 3 follows the app until the owner says otherwise.
 
 ## Goal
 
@@ -263,8 +264,16 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 | 6 | **The Map search pane** (`mapsearch`), on from the start for new players and placed in their layout | New players no longer get it; who has it on keeps it, and it can still be turned on |
 | 7 | **The app writes notes to your account** (`REAL`) | Yes, but asked in session 7, when it has been tried on a local service |
 
+### Answers
+
+- 2 (2026-12-26): **yes, a large map on phone and tablet**, last; a fight closes it.
+- 4 (2026-12-26): **the finer rows stay** under Weather, dimmed when it is off.
+- 5 (2026-12-26): **Ctrl+F is ours only while the pointer is over the map**; else the browser's.
+- 6 (2026-12-26): **new players no longer get the Map search pane**; who has it on keeps it, and it can be turned on.
+
 ## Tasks
 
 - [x] The plan
-- [ ] The owner's answers
+- [x] The owner's answers to 2, 4, 5 and 6
+- [ ] The owner's answers to 1 (pictures in session 3) and 7 (session 7)
 - [ ] Sessions 1 to 8 as in the table
