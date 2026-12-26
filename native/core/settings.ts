@@ -36,6 +36,19 @@ const ask = <T>(r: IDBRequest<T>): Promise<T> =>
     r.onerror = () => reject(r.error);
   });
 
+/**
+ * The web's settings, as the app takes them once for its own: without the
+ * mark that Character effects and Balloons stand by themselves
+ * (`weather.apart`, ADR 0217), which is the web's. In the app's record it
+ * will say that the app's own pair (weather-own.ts) has been taken in.
+ */
+export function withoutApart(record: unknown): unknown {
+  const w = (record as { weather?: unknown } | null)?.weather;
+  if (typeof w !== 'object' || w === null) return record;
+  const { apart: _, ...weather } = w as Record<string, unknown>;
+  return { ...(record as object), weather };
+}
+
 export class NativeSettings {
   private seen: string | undefined;
   /** An account's settings were taken into the store. */
