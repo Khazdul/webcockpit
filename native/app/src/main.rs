@@ -2202,6 +2202,13 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        // A key that was down already when the window got the keys (X11, Windows) was pressed for another window: the Enter
+        // that started the app, or half of a word, in the case the letter has now.
+        if let WindowEvent::KeyboardInput { event: e, is_synthetic: true, .. } = &ev
+            && e.state == ElementState::Pressed
+        {
+            return self.altgr.key(e.physical_key, &e.logical_key, true);
+        }
         if let WindowEvent::Focused(on) = ev {
             // (Without the keys the caret stands.)
             (self.focused, self.still) = (on, Instant::now());
