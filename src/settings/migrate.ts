@@ -661,15 +661,27 @@ export function migrateMapper(raw: unknown, fromVersion = SETTINGS_VERSION): Map
  * and off on a phone (ADR 0092): existing desktop users get the weather
  * with the update, a phone never starts with it; a stored choice is kept.
  * Balloons (stage 69, ADR 0159) are off unless stored on.
- * `apart` is a later version's mark (stage 109): kept when it is there, so
- * that this one, writing the settings, does not take it away.
+ *
+ * `body` and `balloons` stand by themselves since stage 109 (ADR 0217). A
+ * record without the mark `apart` is from before, when neither showed with
+ * the weather off: they become what the player saw, and the mark is set.
+ * No settings version for it: a higher one reads as "newer" in every older
+ * client, whose settings would stop following. `apart` false (the desktop
+ * app, `MigrateOptions.weatherApart`): the two are left as stored and the
+ * mark is only kept, never set.
  */
-export function migrateWeather(raw: unknown, phone = false): WeatherSettings {
+export function migrateWeather(raw: unknown, phone = false, apart = true): WeatherSettings {
   const d = { ...defaultSettings().weather, enabled: !phone };
   const x = isObj(raw) ? raw : {};
   const out: WeatherSettings = { ...d, enabled: bool(x.enabled, d.enabled), daySky: bool(x.daySky, d.daySky), balloons: bool(x.balloons, false) };
   for (const k of WEATHER_CATEGORIES) out[k] = bool(x[k], d[k]);
-  if (x.apart === true) out.apart = true;
+  if (x.apart === true) return out;
+  if (!apart) {
+    delete out.apart;
+    return out;
+  }
+  out.body &&= out.enabled;
+  out.balloons &&= out.enabled;
   return out;
 }
 
@@ -919,6 +931,13 @@ export interface MigrateOptions {
    * do not apply, so the recording keeps the look it was made with.
    */
   recorded?: boolean;
+  /**
+   * False: this client does not read `weather.body` and `weather.balloons` as
+   * switches by themselves (the desktop app, which has a pair of its own
+   * until it takes them from here): a record without the mark `apart` stays
+   * without, so that the app can still tell when it does (ADR 0217).
+   */
+  weatherApart?: boolean;
 }
 
 /** A complete, valid `Settings` from anything (stored data of any version). */
@@ -945,7 +964,7 @@ export function migrateSettings(raw: unknown, opts: MigrateOptions = {}): Settin
     output: migrateOutput(s.output),
     input: migrateInput(s.input),
     mapper: migrateMapper(s.mapper, fromVersion),
-    weather: migrateWeather(s.weather, opts.phone ?? false),
+    weather: migrateWeather(s.weather, opts.phone ?? false, opts.weatherApart ?? true),
     windows: migrateWindows(s.windows),
     phone,
     layoutUndo: migrateLayoutUndo(s.layoutUndo),

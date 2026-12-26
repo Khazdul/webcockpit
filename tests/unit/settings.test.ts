@@ -1654,12 +1654,73 @@ describe('the caret does not blink by default (ADR 0191, settings version 13)', 
   });
 });
 
-describe('a later version\'s mark on the weather (stage 109)', () => {
-  it('is kept when it is there, and never made up', () => {
-    const later = migrateSettings({ ...defaultSettings(), weather: { ...defaultSettings().weather, apart: true } });
-    expect(later.weather.apart).toBe(true);
-    expect(migrateSettings(JSON.parse(JSON.stringify(later))).weather).toEqual(later.weather);
-    for (const apart of [undefined, false, 1, 'true']) expect(migrateSettings({ ...defaultSettings(), weather: { ...defaultSettings().weather, apart } }).weather).toEqual(defaultSettings().weather);
-    expect('apart' in defaultSettings().weather).toBe(false);
+describe('the weather\'s three switches (stage 109, ADR 0217)', () => {
+  type W = Record<string, unknown>;
+  /** `migrateWeather` as 0.35's, frozen: what an older web client or app 0.1 makes of a record, and writes. */
+  const old035 = (raw: unknown): W => {
+    const x = (raw ?? {}) as W;
+    const b = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+    const out: W = { enabled: b(x.enabled, true), sky: true, daySky: b(x.daySky, true), precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: b(x.balloons, false) };
+    for (const k of ['sky', 'precipitation', 'lightning', 'fog', 'darkness', 'body']) out[k] = b(x[k], true);
+    return out;
+  };
+  const pick = (w: object): [boolean, boolean, boolean] => {
+    const x = w as { enabled: boolean; body: boolean; balloons: boolean };
+    return [x.enabled, x.body, x.balloons];
+  };
+  /** What a player of the older client saw of the three. */
+  const saw = (w: object): [boolean, boolean, boolean] => {
+    const [e, b, a] = pick(w);
+    return [e, e && b, e && a];
+  };
+  const ALL = Array.from({ length: 8 }, (_, i) => ({ enabled: !!(i & 4), body: !!(i & 2), balloons: !!(i & 1) }));
+  const read = (weather: unknown, o = {}) => migrateSettings({ ...defaultSettings(), weather }, o).weather;
+
+  it('an older record becomes what the player saw, whatever the finer rows say', () => {
+    for (const r of ALL) for (const fog of [true, false]) {
+      const raw = { ...old035({ ...r, fog }) };
+      const w = read(raw);
+      expect(pick(w), JSON.stringify(r)).toEqual(saw(raw));
+      expect(w).toEqual({ ...raw, body: w.body, balloons: w.balloons, apart: true });
+    }
+  });
+
+  it('a marked record stands as it is, all eight; only `true` is the mark', () => {
+    for (const r of ALL) {
+      const raw = { ...old035(r), apart: true };
+      expect(read(raw)).toEqual(raw);
+      for (const apart of [undefined, false, 1, 'true']) expect(pick(read({ ...raw, apart }))).toEqual(saw(raw));
+    }
+  });
+
+  it('twice through an older client: the same with the weather on; with it off the two are off, and stay so', () => {
+    for (const r of ALL) {
+      let w: object = { ...old035(r), apart: true };
+      // the older client shows it as it always did
+      expect(saw(old035(w))).toEqual(saw(r));
+      for (let i = 0; i < 2; i++) w = read(old035(w));
+      expect(pick(w), JSON.stringify(r)).toEqual(saw(r));
+      expect(w).toMatchObject({ apart: true });
+    }
+  });
+
+  it('nothing stored: a computer has the weather and the character effects, a phone neither', () => {
+    expect(pick(read(undefined))).toEqual([true, true, false]);
+    expect(pick(read(undefined, { phone: true }))).toEqual([false, false, false]);
+    expect(pick(phoneDefaultSettings().weather)).toEqual([false, false, false]);
+  });
+
+  it('the desktop app\'s store (`weatherApart` false) neither folds the two nor sets the mark, and keeps one that is there', async () => {
+    for (const r of ALL) {
+      const raw = old035(r);
+      expect(read(raw, { weatherApart: false })).toEqual(raw);
+      expect(read({ ...raw, apart: true }, { weatherApart: false })).toEqual({ ...raw, apart: true });
+    }
+    const s = new SettingsStore({ factory: null, storage: null, win: null, weatherApart: false });
+    expect('apart' in s.get().weather).toBe(false);
+    s.update({ weather: { enabled: false, balloons: true } });
+    expect(s.get().weather).toMatchObject({ enabled: false, body: true, balloons: true });
+    s.reset();
+    expect('apart' in s.get().weather).toBe(false);
   });
 });
