@@ -21,6 +21,7 @@ import { normalizeExportDoc } from '../../share/edits';
 import { toBase64Url } from '../crypto/base64url';
 import { LOOKS_KEY, mergeLooks, parseLooks } from '../../looks/store';
 import { CHARACTER_VERSION, type CharacterItem, characterFields, characterKey, mergeCharacter } from '../../gmcp/character-record';
+import { MAP_NOTES_KEY, MAP_NOTES_VERSION, type MapNotesDoc, mapNotesFields, mergeMapNotes } from '../../map/map-notes';
 import type { Body, CommItem, CommPieceRecord, ExportDocItem, ItemKind, LookImageItem, LooksItem, ProfileItem, RunItem, ScriptDataItem, ScriptItem, SettingsItem, TimersItem } from './types';
 
 /**
@@ -62,6 +63,13 @@ export interface KindSpec {
   merge?(local: Body, remote: Body): Body;
   /** The blob's plaintext is gzip of the canonical JSON (comm). The hashes stay over the JSON. */
   compress?: boolean;
+  /**
+   * The kind may be unknown to the server (an older Worker, or one rolled
+   * back): its refusal of a write (400, 403) leaves the item waiting here,
+   * and the sync goes on with the other kinds. Without it such an answer
+   * ends the whole sync as `refused`.
+   */
+  mayBeUnknown?: boolean;
 }
 
 // --- Canonical encoding and hash ---
@@ -478,6 +486,31 @@ export const characterSpec: KindSpec = {
   },
 };
 
+// --- The player's own notes on rooms (stage 109, ADR 0220) ---
+
+/**
+ * `mapNotes`: one item per account (local key `notes`), merged by the notes'
+ * uid (src/map/map-notes.ts); gzipped. Fields and pins this client does not
+ * know are kept, so one more of them needs no new `v`.
+ */
+export const mapNotesSpec: KindSpec = {
+  kind: 'mapNotes',
+  version: MAP_NOTES_VERSION,
+  policy: 'merge',
+  compress: true,
+  mayBeUnknown: true,
+  key: () => MAP_NOTES_KEY,
+  decode(raw) {
+    const r = checkVersion(raw, MAP_NOTES_VERSION);
+    if ('refused' in r) return r.refused;
+    const body = mapNotesFields(r.fields);
+    return body ? { ok: true, body: body as unknown as Body } : UNREADABLE;
+  },
+  merge(local, remote) {
+    return mergeMapNotes(local as unknown as MapNotesDoc, remote as unknown as MapNotesDoc) as unknown as Body;
+  },
+};
+
 /** Every kind this client syncs, by kind. */
 export const ITEM_SPECS: Readonly<Record<ItemKind, KindSpec>> = {
   profile: profileSpec,
@@ -491,15 +524,16 @@ export const ITEM_SPECS: Readonly<Record<ItemKind, KindSpec>> = {
   lookImage: lookImageSpec,
   looks: looksSpec,
   character: characterSpec,
+  mapNotes: mapNotesSpec,
 };
 
 /**
  * The kinds the app syncs without the flag `runs`, in the order a sync
  * handles them (ADR 0152, ADR 0172): profile, script, settings, scriptData,
  * timers, comm, lookImage, looks (an image before the looks that name it),
- * character (stage 84, ADR 0180).
+ * character (stage 84, ADR 0180), mapNotes (stage 109, ADR 0220).
  */
-export const SYNC_SPECS: readonly KindSpec[] = [profileSpec, scriptSpec, settingsSpec, scriptDataSpec, timersSpec, commSpec, lookImageSpec, looksSpec, characterSpec];
+export const SYNC_SPECS: readonly KindSpec[] = [profileSpec, scriptSpec, settingsSpec, scriptDataSpec, timersSpec, commSpec, lookImageSpec, looksSpec, characterSpec, mapNotesSpec];
 
 /** The kinds of runs in the cloud (ADR 0153), after the others: run, exportDoc. */
 export const RUN_SPECS: readonly KindSpec[] = [runSpec, exportDocSpec];

@@ -73,6 +73,10 @@
 //                (src/characters/store.ts). Filled only in an account's
 //                database: the device's stays empty (nothing is collected
 //                while logged out)
+//   version 13 (stage 109, ADR 0220)
+//     mapNotes   out-of-line keys; one record under key 'notes': the
+//                player's own notes and pins on rooms { notes, gone }
+//                (src/map/map-notes.ts, map-notes-store.ts)
 //
 // The upgrade handler is a chain of `if (oldVersion < N)` steps, so every
 // older database upgrades in order. Add a step (and bump DB_VERSION) for
@@ -99,7 +103,7 @@ import { ACCOUNT_SPACE_PREFIX, DEVICE_DB_NAME, currentSpace, spaceDbName } from 
 
 /** The device's database (the space of a guest). */
 export const DB_NAME = DEVICE_DB_NAME;
-export const DB_VERSION = 12;
+export const DB_VERSION = 13;
 
 /** Object store names, for callers outside this module. */
 export const STORE = {
@@ -121,6 +125,7 @@ export const STORE = {
   looks: 'looks',
   lookImages: 'lookImages',
   characters: 'characters',
+  mapNotes: 'mapNotes',
 } as const;
 
 /** A random id (profile ids, ADR 0150). */
@@ -299,6 +304,9 @@ export function openWebcockpitDb(
       }
       if (ev.oldVersion < 12) {
         db.createObjectStore(STORE.characters);
+      }
+      if (ev.oldVersion < 13) {
+        db.createObjectStore(STORE.mapNotes);
       }
     };
     r.onsuccess = () => {

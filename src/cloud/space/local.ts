@@ -59,6 +59,13 @@
 //               (`mergeCharacter`), so a snapshot written since the scan
 //               is kept and pushed next.
 //
+// The player's own notes on rooms (stage 109, ADR 0220):
+//
+//   mapNotes    the one record under `notes` (src/map/map-notes.ts), an item
+//               from the first note on, also when all are deleted. A put
+//               replaces it when nothing was written since the scan, else
+//               it is merged into it (`mergeMapNotes`) and pushed next.
+//
 // The last-writer kinds settings and scriptData skip a put or remove over
 // a value changed since the engine's scan (`list(kind, {scan})`): the
 // player's change is then pushed at the next round.
@@ -100,6 +107,7 @@ import { deviceType } from '../device-info';
 import { COMM_DAY_PATTERN, ITEM_SPECS, itemHashes, lookImageFields, looksBody, runItemMeta } from '../sync/items';
 import { LOOKS_KEY, mergeLooks, parseLooks } from '../../looks/store';
 import { characterFields, characterKey, mergeCharacter } from '../../gmcp/character-record';
+import { MAP_NOTES_KEY, type MapNotesDoc, mergeMapNotes, parseMapNotes } from '../../map/map-notes';
 import type { Body, CommItem, CommPieceRecord, LocalBatch, LocalItem, LocalItems, RunItem, SettingsItem, SyncMeta, SyncRecord, SyncRecords } from '../sync/types';
 import type { RunCloudRow, RunCloudStore, RunRows } from '../runs/types';
 import type { RunChunk, RunMeta } from '../../capture/store';
@@ -460,6 +468,15 @@ export function idbLocalItems(open: OpenDb, hooks: LocalHooks = {}, o: LocalOpti
       const body = looksBody(raw);
       return Object.keys(body.names).length ? [{ key: LOOKS_KEY, body: body as unknown as Body }] : [];
     }
+    if (kind === 'mapNotes') {
+      const t = await tx(open, [STORE.mapNotes], 'readonly');
+      const done = idbDone(t);
+      const raw = await idbRequest(t.objectStore(STORE.mapNotes).get(MAP_NOTES_KEY));
+      await done;
+      if (scan) scanned.set(kind, new Map([[MAP_NOTES_KEY, stamp(raw)]]));
+      // (Listed also when every note is deleted: an item that is not listed is deleted in the account.)
+      return raw === undefined ? [] : [{ key: MAP_NOTES_KEY, body: parseMapNotes(raw) as unknown as Body }];
+    }
     if (kind === 'comm') {
       const db = await open();
       const cache = commCacheOf(db);
@@ -571,6 +588,21 @@ export function idbLocalItems(open: OpenDb, hooks: LocalHooks = {}, o: LocalOpti
         // Merged into what is stored now: a choice made since the scan stays (and is pushed at the next round).
         const cur = await idbRequest(os.get(LOOKS_KEY));
         os.put(looksBody(mergeLooks(parseLooks(cur), parseLooks(put))), LOOKS_KEY);
+      }
+      await done;
+      return undefined;
+    }
+    if (kind === 'mapNotes') {
+      const t = await tx(open, [STORE.mapNotes], 'readwrite');
+      const done = idbDone(t);
+      const os = t.objectStore(STORE.mapNotes);
+      const same = !!snap && (await unchanged(snap, os, MAP_NOTES_KEY));
+      if (batch.remove.includes(MAP_NOTES_KEY) && same) os.delete(MAP_NOTES_KEY);
+      const put = batch.put.find((b) => b !== undefined) as unknown as MapNotesDoc | undefined;
+      if (put) {
+        // As it is when nothing was written since the scan (merged, a deletion another device has let go of would come
+        // back for ever); else merged into it: the note written meanwhile stays, and is pushed at the next round.
+        os.put(same ? put : mergeMapNotes(parseMapNotes(await idbRequest(os.get(MAP_NOTES_KEY))), put), MAP_NOTES_KEY);
       }
       await done;
       return undefined;

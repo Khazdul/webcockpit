@@ -266,7 +266,8 @@ export class PageSync implements Runtime {
         // A look chosen and an own image added or removed are the player's own acts, as a profile's edit (stage 80, ADR 0172).
         // A character record is written rarely (the login poll, at most once per 5 minutes, a rent, the game's
         // end): it notes at 5 s in play too (stage 88), so the other devices see it soon.
-        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || kind === 'character' || !inPlay()) this.soon();
+        // So is a note on a room (stage 109).
+        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || kind === 'character' || kind === 'mapNotes' || !inPlay()) this.soon();
         // In play: the small kinds' pushes are made ready a few seconds later, for a tab closed mid-game (stage 89).
         this.lastPush.noted(kind);
       }),

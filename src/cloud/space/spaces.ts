@@ -4,6 +4,7 @@
 // space. The flows (flows.ts) put these together; the runtime syncs.
 
 import { LOOKS_KEY } from '../../looks/store';
+import { MAP_NOTES_KEY } from '../../map/map-notes';
 import { NAME_PATTERN } from '../../../shared/cloud/api.ts';
 import { STORE, idbDone, idbRequest, markDbGone, openDeviceDb, openWebcockpitDb, randomId } from '../../core/db';
 import {
@@ -133,7 +134,9 @@ export async function accountNameOf(nameKey: string): Promise<string> {
 }
 
 /** What `prepareAccountSpace` copies from the device besides its settings. */
-const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks] as const;
+const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks, STORE.mapNotes] as const;
+/** Those of them with out-of-line keys: their one record's key. */
+const ONE_RECORD: Partial<Record<string, string>> = { [STORE.looks]: LOOKS_KEY, [STORE.mapNotes]: MAP_NOTES_KEY };
 
 /**
  * Makes an account's space ready (ADR 0150): the database (`fresh`: a
@@ -146,7 +149,7 @@ const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks] as cons
  * ADR 0152: `copy` `'seed'` (a login, the default) marks the copied
  * settings as a seed (`settingsSeed`): the account's settings of this
  * device type win over it. `'all'` (Create account) copies the device's
- * script data, Comm history and timers too, and the settings are the
+ * script data, Comm history, timers, looks and map notes too, and the settings are the
  * account's own (no seed): they are all pushed as its first items.
  */
 export async function prepareAccountSpace(name: string, o: { fresh: boolean; deviceLabel: string; copy?: 'seed' | 'all' }): Promise<OpenDb> {
@@ -201,7 +204,7 @@ export async function prepareAccountSpace(name: string, o: { fresh: boolean; dev
     settings.keys.forEach((k, i) => st.put(settings!.values[i], k));
     if (seed) meta.put(seed, META.settingsSeed);
   }
-  // Create account: the device's script data, Comm history, timers and looks (stage 80), as the account's own (the device keeps its).
+  // Create account: the device's script data, Comm history, timers, looks (stage 80) and map notes (stage 109), as the account's own (the device keeps its).
   for (const [n, list] of rows) {
     const os = t.objectStore(n);
     if ((await idbRequest(os.count())) > 0) continue;
@@ -209,9 +212,8 @@ export async function prepareAccountSpace(name: string, o: { fresh: boolean; dev
       if (n === STORE.comm) {
         const { seq: _seq, ...rest } = r as { seq?: number };
         os.add(rest);
-      } else if (n === STORE.looks) {
-        os.put(r, LOOKS_KEY); // out-of-line keys: its one record (src/looks/store.ts)
-      } else os.put(r);
+      } else if (ONE_RECORD[n]) os.put(r, ONE_RECORD[n]);
+      else os.put(r);
     }
   }
   meta.put({ name, nameKey }, META.account);

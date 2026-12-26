@@ -14,6 +14,7 @@ import type { ExportDoc } from '../../share/edits';
 import type { TimersRecord } from '../../timers/archive';
 import type { LookEntry } from '../../looks/store';
 import type { CharacterItem } from '../../gmcp/character-record';
+import type { MapNotesDoc } from '../../map/map-notes';
 
 // --- Items ---
 
@@ -120,6 +121,8 @@ export interface ItemRecords {
   looks: LooksItem;
   /** Stage 84 (ADR 0180): one record per character, local key the lowercase name. */
   character: CharacterItem;
+  /** Stage 109 (ADR 0220): the account's one record of the player's own notes on rooms, local key `notes`. */
+  mapNotes: MapNotesDoc;
 }
 
 /** The kinds with a body format in this client. */

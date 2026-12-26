@@ -394,9 +394,12 @@ describe('database versions 11 (stage 80) and 12 (stage 84)', () => {
     const f = new IDBFactory();
     await version9(f);
     const db = await openWebcockpitDb(f, DB_NAME, { create: true });
-    expect(DB_VERSION).toBe(12);
-    expect(db.version).toBe(12);
-    expect([...db.objectStoreNames]).toContain(STORE.characters);
+    expect(DB_VERSION).toBe(13);
+    expect(db.version).toBe(13);
+    expect([...db.objectStoreNames]).toEqual(expect.arrayContaining([STORE.characters, STORE.mapNotes]));
+    const m = db.transaction(STORE.mapNotes, 'readonly').objectStore(STORE.mapNotes);
+    expect(m.keyPath).toBeNull();
+    expect(await idbRequest(m.count())).toBe(0);
     const c = db.transaction(STORE.characters, 'readonly').objectStore(STORE.characters);
     expect(c.keyPath).toBeNull();
     expect(await idbRequest(c.count())).toBe(0);

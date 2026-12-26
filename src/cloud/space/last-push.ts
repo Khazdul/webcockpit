@@ -2,9 +2,9 @@
 // before the full sync that its `visibilitychange` starts (pull every page,
 // scan, seal, push one at a time) is through. So, during play, the page
 // keeps the pushes of the small kinds ready: a few seconds after a store
-// write of `character`, `timers`, `settings`, `scriptData` or `comm`, the
-// engine seals the dirty items (`SyncEngine.preparePushes`, no pull, no
-// write) and they are kept here as finished requests. On `pagehide`, and
+// write of `character`, `timers`, `settings`, `scriptData`, `comm` or
+// `mapNotes`, the engine seals the dirty items (`SyncEngine.preparePushes`,
+// no pull, no write) and they are kept here as finished requests. On `pagehide`, and
 // on `visibilitychange` → hidden in play, they go out at once, each a
 // `fetch` with `keepalive: true` that outlives the page, nothing awaited,
 // the answers ignored.
@@ -15,8 +15,8 @@
 //
 // The keepalive budget of a page is about 64 KiB of bodies in flight: the
 // requests are taken in order (the played character first, the other
-// characters, timers, settings, script data, today's Comm) while their
-// bodies stay under `LAST_PUSH_BUDGET`; what does not fit goes at the next
+// characters, timers, settings, script data, today's Comm, the notes on
+// rooms) while their bodies stay under `LAST_PUSH_BUDGET`; what does not fit goes at the next
 // load as before. Runs are not here (large; saved runs go via the Exit
 // popup).
 //
@@ -34,7 +34,7 @@ import type { PreparedPush } from '../sync/types';
 import { itemPath, putHeaders } from './remote';
 
 /** The kinds made ready, in their order of priority. */
-export const LAST_PUSH_KINDS: readonly SyncKind[] = ['character', 'timers', 'settings', 'scriptData', 'comm'];
+export const LAST_PUSH_KINDS: readonly SyncKind[] = ['character', 'timers', 'settings', 'scriptData', 'comm', 'mapNotes'];
 /** How long after the first write since the last preparation the next one runs (ms). */
 export const LAST_PUSH_DELAY_MS = 4000;
 /** The body bytes kept ready at most (the browsers' keepalive budget is 64 KiB per page). */
@@ -142,9 +142,17 @@ export class LastPush {
     this.now = o.now ?? (() => Date.now());
   }
 
+  /**
+   * A note on a room was written in this game (stage 109, ADR 0220): only
+   * then are the notes read and hashed at a preparation. Off again when they
+   * are over the budget, until the next one is written.
+   */
+  private notes = false;
+
   /** A store write of `kind` (on the game path: a set test, a flag test, at most one timer). */
   noted(kind: string): void {
     if (this.stopped || !(LAST_PUSH_KINDS as readonly string[]).includes(kind)) return;
+    if (kind === 'mapNotes') this.notes = true;
     if (this.preparing) this.again = true;
     else this.schedule();
   }
@@ -186,9 +194,10 @@ export class LastPush {
       const now = this.now();
       for (const key of this.tooBig) if (!isToday(key, now)) this.tooBig.delete(key); // a new day
       const want = (kind: SyncKind, key: string): boolean => kind !== 'comm' || (isToday(key, now) && !this.tooBig.has(key));
-      const prepared = await this.o.prepare(LAST_PUSH_KINDS, { want });
+      const prepared = await this.o.prepare(this.notes ? LAST_PUSH_KINDS : LAST_PUSH_KINDS.filter((k) => k !== 'mapNotes'), { want });
       if (epoch === this.epoch && !this.stopped && this.o.active()) {
         for (const p of prepared) if (p.kind === 'comm' && p.blob.byteLength > budget) this.tooBig.add(p.key);
+        if (!this.again && prepared.some((p) => p.kind === 'mapNotes' && p.blob.byteLength > budget)) this.notes = false;
         this.ready = lastRequests(prepared, { played: this.o.played(), now, budget });
         if (pr?.measure) {
           pr.last = prepared.map((p) => ({ kind: p.kind, key: p.key, bytes: p.blob.byteLength }));
@@ -235,6 +244,7 @@ export class LastPush {
   clear(): void {
     this.drop();
     this.tooBig.clear();
+    this.notes = false;
   }
 
   /** Drops what is ready and a preparation in flight (a fire: the same game goes on). */

@@ -17,6 +17,7 @@
 // Stage 80 (ADR 0172): `looks` and `lookImage` are taken in at once, also
 // during play (`noteSynced`: the looks store and the own images read again).
 // Stage 84 (ADR 0180): `character` the same way, for the Characters pages.
+// Stage 109 (ADR 0220): `mapNotes` too, for the notes' store (src/map/map-notes-store.ts).
 
 import { type Space, spaceId } from '../../core/space';
 import { DEFAULT_PROFILE } from '../../profiles/names';
@@ -26,9 +27,9 @@ import type { SettingsStore } from '../../settings/store';
 import { noteSynced } from '../../core/store-events';
 import type { ProfileChanges } from './local';
 
-export type WrittenKind = 'profile' | 'script' | 'settings' | 'scriptData' | 'timers' | 'comm' | 'looks' | 'lookImage' | 'character';
+export type WrittenKind = 'profile' | 'script' | 'settings' | 'scriptData' | 'timers' | 'comm' | 'looks' | 'lookImage' | 'character' | 'mapNotes';
 
-const WRITTEN_KINDS: readonly string[] = ['profile', 'script', 'settings', 'scriptData', 'timers', 'comm', 'looks', 'lookImage', 'character'];
+const WRITTEN_KINDS: readonly string[] = ['profile', 'script', 'settings', 'scriptData', 'timers', 'comm', 'looks', 'lookImage', 'character', 'mapNotes'];
 
 export interface SyncWrite {
   kind: WrittenKind;
@@ -100,7 +101,7 @@ export function resetChannelsForTests(): void {
 /** Brings this page's caches up to a write of the sync (here or in another tab). Never rejects. */
 export async function applyWritten(host: CacheHost, w: SyncWrite): Promise<void> {
   try {
-    if (w.kind === 'looks' || w.kind === 'lookImage' || w.kind === 'character') {
+    if (w.kind === 'looks' || w.kind === 'lookImage' || w.kind === 'character' || w.kind === 'mapNotes') {
       noteSynced(w.kind);
       return;
     }
