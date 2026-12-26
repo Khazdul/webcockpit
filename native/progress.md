@@ -52,6 +52,8 @@ is built, or when the owner says the app shall not have it.
 - 2026-12-26, stage 109 session 1 (ADR 0217): the web's Character effects and Balloons no longer hang on its weather, marked by
   `weather.apart` in the settings. The app's store is opened with `weatherApart: false` and does not set that mark. Session 7 takes the pair in
   `weather.json` into the settings and that option away; read "Left for session 7" in the ADR first (folders begun with 0.2.0).
+- 2026-12-26, stage 109 session 6a (ADR 0220): the account has a kind `mapNotes`, the player's own notes and pins on rooms. The app keeps it unread and
+  writes nothing of it; `map-notes.json` is as it was. Session 7 reads it and takes the file in: "What session 7 needs" in `docs/stages/109-from-the-desktop-app.md`.
 
 (Older differences: `notes/second-look.md`.)
 
