@@ -4,6 +4,7 @@
 // space. The flows (flows.ts) put these together; the runtime syncs.
 
 import { LOOKS_KEY } from '../../looks/store';
+import { MAP_NOTES_KEY, mergeMapNotes, parseMapNotes } from '../../map/map-notes';
 import { NAME_PATTERN } from '../../../shared/cloud/api.ts';
 import { STORE, idbDone, idbRequest, markDbGone, openDeviceDb, openWebcockpitDb, randomId } from '../../core/db';
 import {
@@ -133,7 +134,9 @@ export async function accountNameOf(nameKey: string): Promise<string> {
 }
 
 /** What `prepareAccountSpace` copies from the device besides its settings. */
-const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks] as const;
+const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks, STORE.mapNotes] as const;
+/** Those of them with out-of-line keys: their one record's key. */
+const ONE_RECORD: Partial<Record<string, string>> = { [STORE.looks]: LOOKS_KEY, [STORE.mapNotes]: MAP_NOTES_KEY };
 
 /**
  * Makes an account's space ready (ADR 0150): the database (`fresh`: a
@@ -146,7 +149,7 @@ const COPIED = [STORE.scriptData, STORE.comm, STORE.timers, STORE.looks] as cons
  * ADR 0152: `copy` `'seed'` (a login, the default) marks the copied
  * settings as a seed (`settingsSeed`): the account's settings of this
  * device type win over it. `'all'` (Create account) copies the device's
- * script data, Comm history and timers too, and the settings are the
+ * script data, Comm history, timers, looks and map notes too, and the settings are the
  * account's own (no seed): they are all pushed as its first items.
  */
 export async function prepareAccountSpace(name: string, o: { fresh: boolean; deviceLabel: string; copy?: 'seed' | 'all' }): Promise<OpenDb> {
@@ -201,7 +204,7 @@ export async function prepareAccountSpace(name: string, o: { fresh: boolean; dev
     settings.keys.forEach((k, i) => st.put(settings!.values[i], k));
     if (seed) meta.put(seed, META.settingsSeed);
   }
-  // Create account: the device's script data, Comm history, timers and looks (stage 80), as the account's own (the device keeps its).
+  // Create account: the device's script data, Comm history, timers, looks (stage 80) and map notes (stage 109), as the account's own (the device keeps its).
   for (const [n, list] of rows) {
     const os = t.objectStore(n);
     if ((await idbRequest(os.count())) > 0) continue;
@@ -209,9 +212,8 @@ export async function prepareAccountSpace(name: string, o: { fresh: boolean; dev
       if (n === STORE.comm) {
         const { seq: _seq, ...rest } = r as { seq?: number };
         os.add(rest);
-      } else if (n === STORE.looks) {
-        os.put(r, LOOKS_KEY); // out-of-line keys: its one record (src/looks/store.ts)
-      } else os.put(r);
+      } else if (ONE_RECORD[n]) os.put(r, ONE_RECORD[n]);
+      else os.put(r);
     }
   }
   meta.put({ name, nameKey }, META.account);
@@ -535,17 +537,36 @@ export async function handBackRuns(from: OpenDb, to: OpenDb): Promise<number> {
 }
 
 /**
- * Hand-back (Delete account): the account's profiles, scripts and runs
- * become the device's own (a name on both sides keeps both). Its
+ * The account's own notes on rooms join the device's, by uid (the merge of
+ * the sync: a note only one side has stays, of one both have the newer
+ * stands, and a deletion counts for its own uid alone). Nothing is cut at
+ * the limit. An account without a record leaves the device's as it is.
+ * Safe to run again: the same notes merged twice are the same record.
+ */
+export async function handBackNotes(from: OpenDb, to: OpenDb): Promise<void> {
+  const raw = await idbRequest((await from()).transaction(STORE.mapNotes, 'readonly').objectStore(STORE.mapNotes).get(MAP_NOTES_KEY));
+  if (raw === undefined) return;
+  const t = (await to()).transaction(STORE.mapNotes, 'readwrite');
+  const done = idbDone(t);
+  const os = t.objectStore(STORE.mapNotes);
+  os.put(mergeMapNotes(parseMapNotes(await idbRequest(os.get(MAP_NOTES_KEY))), parseMapNotes(raw)), MAP_NOTES_KEY);
+  await done;
+}
+
+/**
+ * Hand-back (Delete account): the account's profiles, scripts, notes on
+ * rooms and runs become the device's own (a name on both sides keeps both;
+ * the notes come before the runs, which may fill the disk). Its
  * `scriptData`, settings, Comm and timers are not handed back: the device
  * keeps its own. Safe to run again after a cut: a profile or script
- * already handed back is identical to the one of its name, a run is
- * skipped.
+ * already handed back is identical to the one of its name, notes merge to
+ * the same, a run is skipped.
  */
 export async function handBack(nameKey: string): Promise<{ profiles: number; scripts: number; runs: number }> {
   const open = spaceDb(nameKey);
   const mine = await ownThings(open);
   const written = await writeThings(deviceDb, mine, { keepIds: false });
+  await handBackNotes(open, deviceDb);
   const runs = await handBackRuns(open, deviceDb);
   return { profiles: written.profiles.length, scripts: written.scripts.length, runs };
 }

@@ -9,6 +9,10 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
 1. What disturbs the owner in daily play.
 2. Battery, measured with the owner: under the latency series the machine took 16-17 W with the 3D map as in play, against 8-10 W for 0.1.0.
 3. The owner's word on trees, caves and platforms that move when they open (they said: later).
+**Before an app from `main` is tried in the owner's folder:** since stage 109 session 6a the database is version 13. An app that has opened a folder
+once with it leaves 0.2.0 and older unable to save there (`src/core/db.ts`, `VersionError`). Try it with `--dir` till the next release is out;
+going back to an older release after that needs the folder as it was before.
+
 4. Small and known: Windows builds two or three of Landscape's programs anew each start; Parchment made slowly while Landscape is drawn on
    a computer without a graphics card (81 s); a campfire's light on the ground ends in a hard edge at night near room #242; without OpenGL
    ES 3 the app ends with a line in `log.txt` and no window. No real Windows PC or Mac has been tried with 0.2.0, only GitHub's machines
@@ -51,6 +55,8 @@ is built, or when the owner says the app shall not have it.
 - 2026-12-26, stage 109 session 1 (ADR 0217): the web's Character effects and Balloons no longer hang on its weather, marked by
   `weather.apart` in the settings. The app's store is opened with `weatherApart: false` and does not set that mark. Session 7 takes the pair in
   `weather.json` into the settings and that option away; read "Left for session 7" in the ADR first (folders begun with 0.2.0).
+- 2026-12-26, stage 109 session 6a (ADR 0220): the account has a kind `mapNotes`, the player's own notes and pins on rooms. The app keeps it unread and
+  writes nothing of it; `map-notes.json` is as it was. Session 7 reads it and takes the file in: "What session 7 needs" in `docs/stages/109-from-the-desktop-app.md`.
 
 (Older differences: `notes/second-look.md`.)
 

@@ -160,7 +160,7 @@ test('an own image chosen for a character is the token others see; another look,
 
 /** SQL on the run's local D1 (the persist directory of playwright.sync-worker.config.ts). */
 function d1(sql: string): void {
-  const r = spawnSync(resolve('node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--local', '--persist-to', resolve('.wrangler/sync-worker-e2e'), '--command', sql], { encoding: 'utf8' });
+  const r = spawnSync(resolve('node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--local', '--persist-to', resolve(process.env.WC_E2E_PERSIST ?? '.wrangler/sync-worker-e2e'), '--command', sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`wrangler d1 execute: ${r.stderr || r.stdout}`);
 }
 

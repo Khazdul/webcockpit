@@ -6,10 +6,7 @@
 What the desktop app has (0.2.0, 2026-12-26) and the owner wants in the web client too. The plan is stage 109
 (`docs/stages/109-from-the-desktop-app.md`). A session takes a line away when it is built.
 
-- A click on a room or a sign opens the room's box; hovering goes.
 - Names on the arrows at the map's edge; the map follows a member of the group.
-- A home button on the map.
-- Weather, Character effects and Balloons as three switches, none under another.
 - The new search, with the way there.
 - Own notes and pins on rooms, synced by both.
 
@@ -126,8 +123,8 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
-| 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Merged 2026-12-26, being released as 0.36.0; ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
-| 109 | From the desktop app to the web | Building since 2026-12-26: sessions 1 (three switches) and 2 (the shared core) begun | `docs/stages/109-from-the-desktop-app.md` |
+| 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Released in 0.36.0 (2026-12-26), ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
+| 109 | From the desktop app to the web | Building: sessions 1 (three switches), 2 (the shared core), 3 (the room's box, the home button) and 6a (notes, the kind; nothing seen yet) on `main` (2026-12-26), not released; the owner looks at 1 and 3; next 4 | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7537,3 +7534,40 @@ Newest first.
 - Checked: typecheck; unit and worker 7109 passed, 4 failed under load (timing), all pass alone; the admin, About, privacy, looks and
   watch e2e in both browsers; native 224, Rust 73, the scenes; three real builds of the app against a local service. Not the full e2e.
 - Next: the owner looks (test guide in the stage file), merge, release the site. Open: count the app's system or not.
+
+### 2026-12-26 — Stage 108 — 0.36.0 released
+
+- On the owner's word, with the new privacy words. `v0.36.0` = `988a1549`; the deploy applied migration 0013. The app's last three
+  commits went to GitHub with it; no new app release.
+- Checked: typecheck, unit 7115, native 685, sync-worker 14; the full e2e 2473 passed and 19 failed while two other sessions
+  rendered and tested on the machine: 18 passed on the first rerun, `start-sky-clock:37` then 24 of 24 on a quiet machine. The
+  live site: 40 passed. Staging was not used.
+- Next: the owner looks at `/admin` (test guide in the stage file). Open: count the app's system, show download numbers.
+
+### 2026-12-26 — Stage 109, sessions 1 and 2: three weather switches, the shared map core
+
+- The owner answered the plan's questions 2, 4, 5 and 6 (stage file, "Answers").
+- Session 1 (ADR 0217): Weather, Character effects and Balloons stand by themselves, marked by `weather.apart`; no new settings version. Sky off
+  draws no night gradient any more. The app leaves its record unmarked until session 7.
+- Session 2: the search, the guide, following, the room's facts, signs, pins and the drawn way moved from `native/core/` to `src/map/`; nothing
+  seen in either client, the web's bundles the same size, the app's scenes on Linux the same to the pixel.
+- Checked with 0.36.0 merged in: types; unit and worker 7169 passed; native 647 of 648 (`characters-page` "hears of a pull" once under load, then
+  8 of 8 alone); e2e of weather, docks, settings and map: 354 passed and 7 failed under load, all pass on a quiet machine. The full e2e not run.
+  Windows and macOS are first built when `main` is pushed (`native.yml`).
+- Next: session 3 (box, pictures for the owner) and 6a's checks; then 4.
+
+### 2026-12-26 — Stage 109, session 6a: the kind `mapNotes`
+
+- The player's own notes on rooms as one item of the account, merged by note (ADR 0220, with four departures from the plan); database version 13,
+  no migration of the account service. Nothing is seen before 6b. Deleting the account leaves the notes on the device (the owner).
+- **An app built from `main` puts its folder at database 13: 0.2.0 cannot save there afterwards.** Use `--dir` until the next app release.
+- Checked: unit and worker 7214 passed, native 648; e2e of cloud, sync, account and admin 285 of 285; sync-worker 14 (two after a spec's
+  folder was mended); 0.35.1's and 0.2.0's code leave the item unread and untouched.
+- For the release: site and worker together, the app after them.
+
+### 2026-12-26 — Stage 109, session 3: the room's box and the home button
+
+- A press on a room opens its box, hovering is gone; a home button when the view stands elsewhere (ADR 0218). The guide runs in the web's map
+  worker, which grew from 102.8 to 129.6 kB (36.8 to 46.6 gzip). Its `unmark` is `unseek`: in the app a script's own `unmark` works again (since 0.2.0 it did not).
+- Checked: native 649; e2e of map, player, phone and settings 227 passed; the app's scenes on Linux the same. Touch only simulated.
+- Waits for the owner: the box's look, and whether it names the area (pictures sent). Next: session 4.

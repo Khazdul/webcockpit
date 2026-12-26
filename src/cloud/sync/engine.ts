@@ -657,12 +657,18 @@ export class SyncEngine {
   private async push(e: Entry): Promise<'none' | 'ok' | 'conflict' | 'full'> {
     const { spec, base } = e;
     let res;
-    if (e.target) {
-      if (!base.deleted && e.targetHash === base.hash) return 'none';
-      res = await this.remote.put(spec.kind, e.sid, base.rev, await this.codec.seal(spec, e.sid, e.target));
-    } else {
-      if (base.deleted || base.rev === 0) return 'none';
-      res = await this.remote.remove(spec.kind, e.sid, base.rev);
+    try {
+      if (e.target) {
+        if (!base.deleted && e.targetHash === base.hash) return 'none';
+        res = await this.remote.put(spec.kind, e.sid, base.rev, await this.codec.seal(spec, e.sid, e.target));
+      } else {
+        if (base.deleted || base.rev === 0) return 'none';
+        res = await this.remote.remove(spec.kind, e.sid, base.rev);
+      }
+    } catch (err) {
+      // A kind this server does not know (`KindSpec.mayBeUnknown`): it waits here, and the others go on.
+      if (spec.mayBeUnknown && err instanceof RemoteError && err.kind === 'refused' && (err.status === 400 || err.status === 403)) return 'none';
+      throw err;
     }
     const name = e.target && spec.names ? spec.names.get(e.target) : null;
     if (res.status === 'ok') {

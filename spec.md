@@ -1272,6 +1272,12 @@ created}`, gzipped, last writer), has a budget of its own: 50 images,
 2 000 items. Create account moves the device's `looks` in; a login
 copies nothing. An own image is never shown to anyone else.
 
+**Own notes on rooms** (stage 109, ADR 0220): the kind `mapNotes`, one
+item per account (`{notes, gone}`, gzipped, policy `merge`, by the
+notes' uid, the newest `at`), open without a flag, one of the small
+items. At most 1000 notes are made. Create account copies the device's;
+a login copies nothing; Delete account merges them into the device's.
+
 ### 7.5 Runs in the cloud
 
 ADR 0146, "Runs".

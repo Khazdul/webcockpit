@@ -475,7 +475,7 @@ test('delete account: the name typed wrong, a wrong password, then gone; the nam
   await expect(dlg.locator('.wc-lk-q')).toHaveText(`Delete the account ${NAME}?`);
   await expect(dlg).toContainText('What goes: the account and everything stored in it, at once and for good, and the login on every device.');
   await expect(dlg).toContainText(`The name ${NAME} can never be registered again, by you or anyone.`);
-  await expect(dlg).toContainText('What stays: what is on this device. Your profiles, scripts and runs here are not touched.');
+  await expect(dlg).toContainText('What stays: what is on this device. Your profiles, scripts, map notes and runs here are not touched.');
   await expect(field(page, 'password')).toBeFocused();
   // The cursor rests on Cancel; Delete is red, dead, and has no key letter.
   await expect(btn(page, 'CANCEL')).toHaveClass(selected);

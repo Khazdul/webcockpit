@@ -327,12 +327,12 @@ test('Delete account hands the account’s things back to the device', async ({ 
   await btn(a.page, 'DELETE').click();
   const dlg = dialog(a.page, 'ac-delete');
   await expect(dlg.locator('[data-delete="handback"]')).toHaveText(
-    `What happens on this device: your profiles, scripts and runs in ${NAME} come back to this device as its own. A name that exists on both sides keeps both.`,
+    `What happens on this device: your profiles, scripts, map notes and runs in ${NAME} come back to this device as its own. A name that exists on both sides keeps both.`,
   );
   await field(a.page, 'password').fill(PASSWORD);
   await field(a.page, 'confirm').fill(NAME);
   await dlg.locator('[data-btn="DELETE"]').click();
-  await expect(menuFlash(a.page)).toHaveText(`The account ${NAME} is deleted. Its profiles, scripts and runs are this device’s now.`, { timeout: 20_000 });
+  await expect(menuFlash(a.page)).toHaveText(`The account ${NAME} is deleted. Its profiles, scripts, map notes and runs are this device’s now.`, { timeout: 20_000 });
   expect(await names(a.page, 'webcockpit')).toEqual(['default', 'khazdul', 'mage', 'warrior', 'warrior_2']);
   expect((await getIdb(a.page, 'webcockpit', 'runs')).map((r) => r.runId)).toEqual(['run-acc']);
   await a.ctx.close();

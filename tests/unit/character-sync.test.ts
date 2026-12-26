@@ -24,10 +24,10 @@ const rasta = (at = NOV29, level = 74): CharacterItem => withSnapshot(null, 'Ras
 const asBody = (x: CharacterItem): Body => x as unknown as Body;
 
 describe('the kind', () => {
-  it('is known and open on the server with no flag, last in the client order, merged, with words for Log out', () => {
+  it('is known and open on the server with no flag, after the older kinds in the client order, merged, with words for Log out', () => {
     expect(SYNC_KINDS).toContain('character');
     expect(SYNC_KINDS_OPEN).toContain('character');
-    expect(SYNC_SPECS.at(-1)).toBe(characterSpec);
+    expect(SYNC_SPECS.at(-2)).toBe(characterSpec);
     expect(ITEM_SPECS.character).toBe(characterSpec);
     expect(characterSpec).toMatchObject({ version: 1, policy: 'merge' });
     expect(characterSpec.names).toBeUndefined();

@@ -1,6 +1,6 @@
 # Stage 108 — The desktop app on the admin page
 
-Status: **Built 2026-12-26, not merged, not released** (branch `web/admin-desktop`). ADR 0216.
+Status: **Released 2026-12-26 in 0.36.0.** ADR 0216.
 
 ## Goal
 
@@ -31,7 +31,8 @@ posts tell of no client. There is no export and no list of faults.
 - [x] The privacy page's words
 - [x] The app: a test that holds the name, the system's real name in the account's list
 - [x] Real apps (built as 0.1.0, 0.1.2 and this branch) against a local service: each counted as the app with its version
-- [ ] The owner looks; merge; release
+- [x] Merge; release
+- [ ] The owner looks
 
 ## Not built
 

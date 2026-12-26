@@ -964,12 +964,12 @@ export const DeleteDialog = lookFrame(function DeleteDialog(p: { host: Host }): 
           </p>
           {inSpace ? (
             <p class="wc-ac-dtxt" data-delete="handback">
-              <b>What happens on this device:</b> your profiles, scripts and runs in <b>{name}</b> come back to this device as its own. A name that exists on
-              both sides keeps both.
+              <b>What happens on this device:</b> your profiles, scripts, map notes and runs in <b>{name}</b> come back to this device as its own. A name that
+              exists on both sides keeps both.
             </p>
           ) : (
             <p class="wc-ac-dtxt">
-              <b>What stays:</b> what is on this device. Your profiles, scripts and runs here are not touched.
+              <b>What stays:</b> what is on this device. Your profiles, scripts, map notes and runs here are not touched.
             </p>
           )}
           <Field

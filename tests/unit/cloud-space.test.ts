@@ -490,7 +490,7 @@ describe('Log out and Delete account', () => {
     await put(await spaceDb('ole')(), STORE.profiles, prof('m', 'mage'));
     expect(await deleteHandBack('Ole')).toBe(true);
     expect(readSpaceRecord()).toBeNull();
-    expect(session.getItem(SPACE_MESSAGE_KEY)).toBe('The account Ole is deleted. Its profiles, scripts and runs are this device’s now.');
+    expect(session.getItem(SPACE_MESSAGE_KEY)).toBe('The account Ole is deleted. Its profiles, scripts, map notes and runs are this device’s now.');
     expect((await all<ProfileRow>(await deviceDb(), STORE.profiles)).map((p) => p.name)).toContain('mage');
   });
 

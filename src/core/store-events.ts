@@ -16,12 +16,13 @@
 //   looks       the looks store, a look chosen (stage 80, ADR 0172)
 //   lookImage   the own images, one added or removed (stage 80)
 //   character   the character records, a snapshot or a note written (stage 84)
+//   mapNotes    the player's own notes on rooms, one changed (stage 109, ADR 0220)
 //
 // The sync's own writes (the adapters' put/remove) do not note. They are
 // told the other way, for the caches that must follow a pull at once
-// during play: `noteSynced` (the looks and the own images; stage 80).
+// during play: `noteSynced` (`SyncedKind`; stage 80).
 
-export type StoredKind = 'profile' | 'script' | 'settings' | 'scriptData' | 'comm' | 'timers' | 'exportDoc' | 'runSealed' | 'looks' | 'lookImage' | 'character';
+export type StoredKind = 'profile' | 'script' | 'settings' | 'scriptData' | 'comm' | 'timers' | 'exportDoc' | 'runSealed' | 'looks' | 'lookImage' | 'character' | 'mapNotes';
 
 const listeners = new Set<(kind: StoredKind) => void>();
 
@@ -43,7 +44,7 @@ export function onStored(fn: (kind: StoredKind) => void): () => void {
 }
 
 /** The kinds whose pulled changes a page's cache takes in at once (stage 80, ADR 0172). */
-export type SyncedKind = 'looks' | 'lookImage' | 'character';
+export type SyncedKind = 'looks' | 'lookImage' | 'character' | 'mapNotes';
 
 const synced = new Set<(kind: SyncedKind) => void>();
 

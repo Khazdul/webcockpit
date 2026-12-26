@@ -342,7 +342,7 @@ describe('finding 5: Delete account hands the runs back', () => {
   it('the words name the runs', async () => {
     await loggedIn('Ole');
     expect(await deleteHandBack('Ole')).toBe(true);
-    expect(session.getItem(SPACE_MESSAGE_KEY)).toBe('The account Ole is deleted. Its profiles, scripts and runs are this device’s now.');
+    expect(session.getItem(SPACE_MESSAGE_KEY)).toBe('The account Ole is deleted. Its profiles, scripts, map notes and runs are this device’s now.');
   });
 });
 
@@ -366,7 +366,7 @@ describe('finding 10: a hand-back that fails after the server deleted the accoun
     // The load after: done.
     vi.stubGlobal('indexedDB', factory);
     resetSpaceConnsForTests();
-    expect(await finishHandBacks()).toEqual(['The account Ole is deleted. Its profiles, scripts and runs are this device’s now.']);
+    expect(await finishHandBacks()).toEqual(['The account Ole is deleted. Its profiles, scripts, map notes and runs are this device’s now.']);
     expect(local.getItem(HANDBACK_KEY)).toBeNull();
     expect(await dbNames()).not.toContain('webcockpit-u-ole');
     expect((await all<ProfileRow>(await deviceDb(), STORE.profiles)).map((p) => p.name)).toContain('mage');

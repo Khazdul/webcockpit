@@ -179,9 +179,9 @@ interface OwnNote {
 
 - **How a room is known** is the app's, tried on the real map: MUME's id, else name and description, else the name at that place. So a note finds its room in another map file, and in the other client.
 - **One item, not one a note.** An account has 2000 items and 2 MB for all its small kinds together, and hundreds of notes would eat the first. One item costs a whole upload for each change: some KB for fifty notes.
-- **Limits.** 300 characters, **1000 notes**, 1000 in `gone` (oldest out first, after a year at the latest). The worst case is under 450 KB as text and well under that packed; `itemMaxBytes` is 1 MB. At the limit the box says so. The server's limits are not changed.
+- **Limits.** 300 characters, **1000 notes**, 1000 in `gone` (oldest out first). The worst case is under 450 KB as text and well under that packed; `itemMaxBytes` is 1 MB. At the limit the box says so. The server's limits are not changed.
 - **Conflicts.** Merged by `uid`: the newest `at` wins, also between a change and a deletion. Two devices that wrote on the same room while apart keep **both** notes; the box shows both, the newest first, its pin on the map. No text is lost but the older version of one and the same note.
-  A clock that is wrong can only win or lose for its own notes: an `at` more than a day ahead is read as now.
+  A clock that is wrong can only win or lose for its own notes. (Built otherwise than first written here: ADR 0220.)
 - **A pin this client does not know** is kept as it is and drawn as the plain one, so that a new pin needs no new `v`.
 - **When it is sent.** As profiles and looks: some seconds after the change, in play too; and with the last push of a page that closes (`LAST_PUSH_KINDS`).
 - **Without an account** the notes stay in the browser. Create account copies them, as `looks` (`COPIED` in `space/spaces.ts`). Logging in to an account that exists leaves them on the device, as today's looks.
@@ -274,6 +274,7 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 - 4 (2026-12-26): **the finer rows stay** under Weather, dimmed when it is off.
 - 5 (2026-12-26): **Ctrl+F is ours only while the pointer is over the map**; else the browser's.
 - 6 (2026-12-26): **new players no longer get the Map search pane**; who has it on keeps it, and it can be turned on.
+- Delete account (asked after 6a; 2026-12-26): **the notes and pins stay on the device**, as profiles, scripts and runs do.
 
 ## Tasks
 
@@ -295,4 +296,17 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   - For 5b: the foot's `.wc-rbox-acts` is where the button that draws the way goes, beside Copy
   - For 6b: the player's own note goes between `.wc-rbox-exits` and `.wc-rbox-foot`, its buttons in `.wc-rbox-acts`. In a saved run there
     is no foot. A note's field needs `data-wc-own-keys`, and Esc then goes to it and not to the box
-- [ ] Sessions 4 to 8 as in the table
+- [x] Session 6a, the notes' kind (2026-12-26, `web/109-notes`): ADR 0220. Built: shape and merge (`src/map/map-notes.ts`), store and API
+  (`map-notes-store.ts`), `DB_VERSION` 13, the sync kind, spaces, last push, the worker's two lists. Checked with 0.36.0
+  merged in: the full unit and native suites, all of `tests/e2e-worker` with the new `notes-worker.spec.ts`, the cloud, sync and account e2e, the app's core built
+  - **Changed against section 6** (why: the ADR): no `at` "read as now", a change is dated after what it replaces instead; the limits are no part of the merge;
+    deletions are cut by number only, not after a year
+  - **What 6b needs.** `new MapNotes({ openDb })`, one for the page. `set(roomKey, { text, pin, color }, uid?)` (null: at the limit, also `full`), `remove(uid)`, `all()`,
+    `get(uid)`, `subscribe`, `unsaved`. Rooms: `forGuide()` goes in the guide's `own`, its `owned` into `placed()`, then `in(room)` gives the room's notes, the newest first.
+    The guide places one note a room; `in` adds those that say the same room. Notes on one room made on different map files can escape that: better that the guide
+    sends every note it finds, but the app's `OwnNotes.placed` takes the last of a room, so change the two together.
+    An unknown pin comes to the guide as the plain one; the box must show and keep it. `mapper.pins`, About's "What is inside", and the privacy text are 6b's
+  - **Delete account** hands the notes back to the device (the owner's answer): merged by uid with those the device has; the dialog and the message name them
+  - **What session 7 needs.** `mapNotes` in `KINDS`, a word in `PLAIN`, `noteSynced` for it, and `onStored`'s list in `native/core/cloud.ts`. A note taken in from the file: `uid`
+    a hash of its room and words, and a **fixed low `at`** (1, not the time of the import), so that a change or a deletion in the account wins over a second import.
+- [ ] Sessions 4, 5a, 5b, 6b, 7 and 8 as in the table
