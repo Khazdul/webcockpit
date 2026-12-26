@@ -274,6 +274,7 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 - 4 (2026-12-26): **the finer rows stay** under Weather, dimmed when it is off.
 - 5 (2026-12-26): **Ctrl+F is ours only while the pointer is over the map**; else the browser's.
 - 6 (2026-12-26): **new players no longer get the Map search pane**; who has it on keeps it, and it can be turned on.
+- Delete account (asked after 6a; 2026-12-26): **the notes and pins stay on the device**, as profiles, scripts and runs do.
 
 ## Tasks
 
