@@ -6,7 +6,6 @@
 What the desktop app has (0.2.0, 2026-12-26) and the owner wants in the web client too. The plan is stage 109
 (`docs/stages/109-from-the-desktop-app.md`). A session takes a line away when it is built.
 
-- Names on the arrows at the map's edge; the map follows a member of the group.
 - The new search, with the way there.
 - Own notes and pins on rooms, synced by both.
 
@@ -124,7 +123,7 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
 | 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Released in 0.36.0 (2026-12-26), ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
-| 109 | From the desktop app to the web | Building: sessions 1 (three switches), 2 (the shared core), 3 (the room's box, the home button) and 6a (notes, the kind; nothing seen yet) on `main` (2026-12-26), not released; the owner looks at 1 and 3; next 4 | `docs/stages/109-from-the-desktop-app.md` |
+| 109 | From the desktop app to the web | Building: sessions 1 (three switches), 2 (the shared core), 3 (the room's box, the home button), 4 (names at the edge, following) and 6a (notes, the kind; nothing seen yet) on `main` (2026-12-26), not released; next 5a (search) | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7571,3 +7570,12 @@ Newest first.
   worker, which grew from 102.8 to 129.6 kB (36.8 to 46.6 gzip). Its `unmark` is `unseek`: in the app a script's own `unmark` works again (since 0.2.0 it did not).
 - Checked: native 649; e2e of map, player, phone and settings 227 passed; the app's scenes on Linux the same. Touch only simulated.
 - The owner approved the box's look from the pictures, with the area's name in it. Next: session 4.
+
+### 2026-12-26 — Stage 109, session 4: names at the edge, and following
+
+- Who in the group is outside the picture has a plate at the map's edge; a press on it, or on the name in the Group pane, takes the map there and it
+  follows them (ADR 0218, addendum; the table of cases is in the stage file). Lenses and saved runs are as before. The box's text fades where there is more.
+- Checked: unit and worker 7224; native 649 (nine files timed out beside another suite, all pass alone); e2e of map, group, phone and player 356 passed, one
+  fault in a new test mended; the app's scenes on Linux the same.
+- Not tried: a real group in MUME, a real tablet, Safari. In a very small docked map with ten in the group the plates cover much.
+- Next: session 5a (search), then 5b (the way). The owner is asked whether 1 to 4 are released before that.
