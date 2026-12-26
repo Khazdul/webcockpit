@@ -6,6 +6,7 @@
 // the game's all the while, but while a note is being written.
 
 import type { FieldEvent } from '../../../src/panes/script-pane';
+import { type Side, SLIVER, beside, costOf, hidden, within } from '../../../src/map/beside';
 import type { BoxFor, FromBox, RoomInfo, ToBox } from '../../../src/map/room-info';
 import type { MapStyle } from '../lab';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../../../src/map/own-notes';
@@ -31,12 +32,6 @@ const WIDE = 372;
 const MOST = 480;
 /** Over or under its room it may be so low. */
 const LOWEST = 210;
-/** What it does not show of itself matters so much (the map it covers is 1). */
-const HIDDEN = 0.5;
-/** What it does last of all: lie over the player's token. */
-const LAST = 1e7;
-/** (So much of its square may: the token stands at the upper end of it.) */
-const SLIVER = 0.25;
 const GAP = 14;
 const EDGE = 6;
 /** How much of a small map it may take, when there is no place beside the room. */
@@ -92,32 +87,6 @@ export interface BoxEnv {
   stop(): void;
 }
 
-export type Side = 'right' | 'left' | 'below' | 'above';
-const SIDES: readonly Side[] = ['right', 'left', 'below', 'above'];
-const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-
-/** Where a box of `w` x `h` stands beside `room` in `free`: on the side it is on (`keep`; `up`: how far its top is over the room's middle) while there is room, else where it covers what matters least (`cost`); null: nowhere. Over or under the room it may be lower than `h`, but not than `low`: its text rolls. */
-export function beside(room: Rect, w: number, h: number, free: Rect, gap: number, keep?: { side: Side | null; up: number } | null, cost: (at: Rect) => number = () => 0, low = h): { side: Side; x: number; y: number; h: number; up: number } | null {
-  if (w > free.w) return null;
-  const [right, foot] = [free.x + free.w - w, free.y + free.h - h];
-  const under = Math.min(h, free.y + free.h - (room.y + room.h + gap));
-  const over = Math.min(h, room.y - gap - free.y);
-  const across = within(room.x + room.w / 2 - w / 2, free.x, right);
-  // (Beside it, it keeps its height when it grows by a row: a button stays under the pointer.)
-  const up = keep?.side ? keep.up : 0.3 * h;
-  const down = within(room.y + room.h / 2 - up, free.y, foot);
-  const at = { right: [room.x + room.w + gap, down, h], left: [room.x - gap - w, down, h], below: [across, room.y + room.h + gap, under], above: [across, room.y - gap - over, over] } as const;
-  const fits = SIDES.flatMap((side) => {
-    const [x, y, high] = at[side];
-    return high >= Math.min(low, h) && x >= free.x - 0.5 && x <= right + 0.5 && y >= free.y - 0.5 && y + high <= free.y + free.h + 0.5 ? [{ side, x, y, h: high, up }] : [];
-  });
-  return fits.find((p) => p.side === keep?.side) ?? fits.map((p) => ({ p, c: cost({ x: p.x, y: p.y, w, h: p.h }) + (HIDDEN * (h - p.h) * w) })).sort((a, b) => a.c - b.c)[0]?.p ?? null;
-}
-
-/** So much of `b` lies under `a`, px². */
-const covers = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-/** How much of `b` lies under `a`, 0..1. */
-const hidden = (a: Rect, b: Rect): number => covers(a, b) / Math.max(1, b.w * b.h);
 const shift = (r: Rect, x: number, y: number): Rect => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
 const middle = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
 const holds = (r: Rect, [x, y]: [number, number]): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
@@ -379,7 +348,7 @@ export class MapBox {
       const l = this.lay(Math.round(Math.min(WIDE * k, free.w)), Math.min(MOST * k, 0.9 * free.h), k);
       // (What the player has to see in a fight first of all: their hits and their own token.)
       const you = this.you && shift(this.you, map.x, map.y);
-      const to = beside(room, l.w, l.h, free, GAP * k, you && this.under(you) ? null : this.at, (at) => (you ? LAST * Math.max(0, hidden(at, you) - SLIVER) : 0) + covers(at, map) + (g.mind ?? []).reduce((n, [r, much]) => n + much * covers(at, r), 0), LOWEST * k);
+      const to = beside(room, l.w, l.h, free, GAP * k, you && this.under(you) ? null : this.at, costOf(you, map, g.mind), LOWEST * k);
       if (to) {
         const { side, x, up } = to;
         const h = to.h < l.h ? this.lay(l.w, to.h, k).h : l.h;

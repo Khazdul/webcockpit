@@ -4,7 +4,7 @@
 // stands; the rest draws it, in parts, so that a pointer over a button or a
 // turn of the wheel paints little.
 
-import type { Fact, RoomInfo } from '../../../src/map/room-info';
+import { type Fact, type RoomInfo, exitWords, farWords } from '../../../src/map/room-info';
 import type { MapStyle } from '../lab';
 import { badgeSvg } from '../map3d/badges';
 import { type OwnNote, PINS, PIN_COLOR, PIN_COLORS } from '../../../src/map/own-notes';
@@ -115,14 +115,6 @@ export interface Laid {
   rule: number;
 }
 
-/** MMapper's marks round a way out, in words. (Not its sun: under the open sky every one has it.) */
-export function exitWords(exits: string): { name: string; more: string }[] {
-  return exits.split(/\s*,\s*/).filter(Boolean).map((w) => ({
-    name: w.replace(/[^a-z]/gi, ''),
-    more: [w.includes('{') ? 'door' : '', w.includes('|') ? 'climb' : '', w.includes('~') ? 'water' : ''].filter(Boolean).join(', '),
-  }));
-}
-const stepsText = (n: number): string => (n === 1 ? '1 step' : `${n} steps`);
 const BLANK = { name: 'A room without a name' };
 
 /** All of it in a box `w` px wide, at most `most` high: what the room is and lies in it rolls when it is more, the rest is always seen. */
@@ -285,7 +277,7 @@ export function layBox(style: MapStyle, info: RoomInfo, now: BoxNow, w: number, 
     if (now.way) add('way');
     add('note');
     add('pin');
-    const far = info.hidden ? '' : info.steps === null ? 'no known way' : info.steps === 0 ? 'you are here' : stepsText(info.steps);
+    const far = farWords(info);
     let end = w - right;
     if (info.dirs) {
       spots.push({ id: 'copy', r: { x: end - 20 * k, y: y + (m.icon - 24 * k) / 2, w: 24 * k, h: 24 * k } });

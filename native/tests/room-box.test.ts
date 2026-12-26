@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
-import { type RoomInfo, type ToBox, roomInfo } from '../../src/map/room-info';
+import { beside } from '../../src/map/beside';
+import { type RoomInfo, type ToBox, exitWords, roomInfo } from '../../src/map/room-info';
 import { FLAGS, badgesOf } from '../../src/map/signs';
 import { OwnNotes, roomKey } from '../../src/map/own-notes';
 import { Scene } from '../core/scene';
-import { type BoxNow, exitWords, layBox } from '../core/ui/room-box';
-import { type BoxEnv, type Ground, type Guest, MapBox, NOTE, beside } from '../core/views/map-box';
+import { type BoxNow, layBox } from '../core/ui/room-box';
+import { type BoxEnv, type Ground, type Guest, MapBox, NOTE } from '../core/views/map-box';
 
 Object.assign(globalThis, { host: { measure: (_f: string, _b: boolean, _i: boolean, size: number, _k: number, t: string) => t.length * size * 0.6 } });
 const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));

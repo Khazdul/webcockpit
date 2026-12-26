@@ -93,3 +93,13 @@ export function roomInfo(map: MapData, room: number, under: Omit<Under, 'room'> 
   if (under.who?.length) facts.unshift({ icon: 'who', says: under.who.join(', '), text: '' });
   return { name: h.name, area: map.areas[room]!, desc: lines(h.desc ?? '').join(' '), lay: [...new Set(lines(h.contents ?? ''))], exits: (h.exits ?? '').replace(/^Exits:\s*|\.$/g, ''), facts };
 }
+
+/** MMapper's marks round a way out, in words. (Not its sun: under the open sky every one has it.) */
+export function exitWords(exits: string): { name: string; more: string }[] {
+  return exits.split(/\s*,\s*/).filter(Boolean).map((w) => ({
+    name: w.replace(/[^a-z]/gi, ''),
+    more: [w.includes('{') ? 'door' : '', w.includes('|') ? 'climb' : '', w.includes('~') ? 'water' : ''].filter(Boolean).join(', '),
+  }));
+}
+/** How far it is; '': it is not told. */
+export const farWords = (i: Pick<RoomInfo, 'hidden' | 'steps'>): string => (i.hidden ? '' : i.steps === null ? 'no known way' : i.steps === 0 ? 'you are here' : i.steps === 1 ? '1 step' : `${i.steps} steps`);
