@@ -1,6 +1,6 @@
 # The others of the group on the map
 
-Who is outside the picture has a plate at its edge, with an arrow and a name; a press takes the map there, and it goes with them until one ends it. `core/map-company.ts` (the map's thread: who is outside, whom the view follows), `core/beacons.ts` (where the plates stand, short names, whom a word means), `core/views/map-company.ts` and `core/ui/map-company.ts` (the pane: plates and the sign), `core/views/group.ts` (a press on a name).
+Who is outside the picture has a plate at its edge, with an arrow and a name; a press takes the map there, and it goes with them until one ends it. `../src/map/company.ts` (the map's thread: who is outside, whom the view follows), `../src/map/beacons.ts` (where the plates stand, short names, whom a word means), `core/views/map-company.ts` and `core/ui/map-company.ts` (the pane: plates and the sign), `core/views/group.ts` (a press on a name).
 
 ## What was chosen
 
@@ -29,7 +29,7 @@ Counted in the owner's own recorded runs (35 runs, read only, numbers alone kept
 
 ## Tried
 
-`tools/lab-mume.ts`: `mates Borin 40 6 Elanor -30 2` puts players so many rooms east and north, `mate Borin walk 8 400`, `goto #n | name`, `nowhere`, `gone`, `away` and `back` (under another id), `renamed Name`; `cut` drops the line. Tests: `tests/map-company.test.ts`.
+`tools/lab-mume.ts`: `mates Borin 40 6 Elanor -30 2` puts players so many rooms east and north, `mate Borin walk 8 400`, `goto #n | name`, `nowhere`, `gone`, `away` and `back` (under another id), `renamed Name`; `cut` drops the line. Tests: `../tests/unit/map-company.test.ts`.
 
 ## Played through in the app (2026-12-26)
 

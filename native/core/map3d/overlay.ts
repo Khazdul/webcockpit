@@ -35,7 +35,7 @@ export const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.m
 const DEADLY: Rgb = [1, 0.2, 0.14];
 const FALLS: Rgb = [1, 0.56, 0.1];
 const DEATH = FLAGS.indexOf('deathtrap');
-/** What the map says of a way out: it leads to a death trap (badges.ts, as the skull does), or it falls. `hides`: nothing is told of that room. */
+/** What the map says of a way out: it leads to a death trap (src/map/signs.ts, as the skull does), or it falls. `hides`: nothing is told of that room. */
 export function warningOf(map: MapData, room: number, d: number, hides?: (room: number) => boolean): 'death' | 'fall' | null {
   const k = room * DIR_COUNT + d;
   for (let i = map.outStart[k]!; i < map.outStart[k + 1]!; i++) {

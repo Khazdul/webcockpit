@@ -1,6 +1,6 @@
 // The way back to the character on the Map pane: a small button at the
 // bottom right, there only while the view stands somewhere else. The map's
-// thread says when it does (core/map-guide.ts `away`) and glides back.
+// thread says when it does (src/map/guide.ts `away`) and glides back.
 
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { Settings } from '../../../src/settings/types';

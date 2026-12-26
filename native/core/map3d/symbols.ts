@@ -15,7 +15,7 @@ import { type World } from './world';
 export const FROM = 24;
 const FULL = 28;
 const MOST = 3;
-/** Below this only the first of a room is shown, and only of those that matter (badges.ts); all from here, or while its box is open. */
+/** Below this only the first of a room is shown, and only of those that matter (src/map/signs.ts); all from here, or while its box is open. */
 const ALL = 74;
 /** So much of the disc's half width is the picture's half width: its shapes are round about, and fill the board. */
 const FILLS = 1.2;

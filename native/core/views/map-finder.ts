@@ -1,6 +1,6 @@
 // What the player does on the Map pane beside looking at it: the search on
 // the map, and the way that is shown. (A room's box is map-box.ts.) The map's
-// thread finds and measures (core/map-guide.ts); this asks, shows and takes
+// thread finds and measures (src/map/guide.ts); this asks, shows and takes
 // the keys. Nothing here sends anything to the game.
 
 import type { FieldEvent } from '../../../src/panes/script-pane';

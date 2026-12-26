@@ -2,7 +2,7 @@
 // on somebody who stands there. It stands beside its room, never over it, and
 // goes along with it; in the client's window it may lie over what is beside
 // the map. The map's thread says what is in the room and where that is in the
-// picture (core/map-guide.ts); this shows it and takes the mouse. The keys are
+// picture (src/map/guide.ts); this shows it and takes the mouse. The keys are
 // the game's all the while, but while a note is being written.
 
 import type { FieldEvent } from '../../../src/panes/script-pane';

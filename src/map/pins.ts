@@ -1,4 +1,4 @@
-// The signs that stand on the map (core/map-over.ts) and in the cards over
+// The signs that stand on the map (render/over.ts) and in the cards over
 // it: the player's pins, the end of a way, and where a way changes level.
 // In a box of 64; a pin's point is at 32, 60. No names in them (defs), so
 // that they can be put into any picture.
@@ -38,7 +38,7 @@ const level = (up: boolean): string =>
   '<circle cx="32" cy="33" r="25" fill="#000" opacity=".4"/><circle cx="32" cy="32" r="23.500" fill="#1d1309" stroke="#f0b84f" stroke-width="3.400"/>' +
   `<path d="${up ? 'M32 17l12.500 17.500h-8V46h-9V34.500h-8z' : 'M32 47l12.500-17.500h-8V18h-9v11.500h-8z'}" fill="#ffd98a"/>`;
 
-/** A room that a search found (map-over.ts draws the same on the flat map). */
+/** A room that a search found (render/over.ts draws the same on the flat map). */
 export const FOUND_INK = 0x46ecd2;
 const FOUND = '<circle cx="32" cy="32" r="29" fill="#021613" opacity="0.4"/><circle cx="32" cy="32" r="22" fill="#021613" opacity="0.45"/><circle cx="32" cy="32" r="19" fill="none" stroke="#46ecd2" stroke-width="8"/>';
 /** The one that is pointed at, where a room is too small for a ring round it. */

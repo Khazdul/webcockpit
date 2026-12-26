@@ -483,7 +483,7 @@ export class StyledRenderer implements Renderer {
     if (room < 0 && on.overlay.plane) room = roomOn(on.world, p.x, p.y, 0);
     return room < 0 ? null : { room };
   }
-  /** For what shows a room beside something (../map-guide.ts): none on the flat map. */
+  /** For what shows a room beside something (src/map/guide.ts): none on the flat map. */
   get lens(): Lens | null {
     return this.on ? this.slantedLens : null;
   }

@@ -163,7 +163,7 @@ const core = new MapWorkerCore({
     return styled;
   },
 });
-/** The search, the way to a room and the player's own notes (map-guide.ts). */
+/** The search, the way to a room and the player's own notes (src/map/guide.ts). */
 const guide = new MapGuide(core, post, () => host.now());
 guide.under = (x, y, w, h) => {
   const { map, view } = core;

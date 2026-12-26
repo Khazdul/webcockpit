@@ -39,7 +39,7 @@ const TELL_MS = 30;
 /** The hand has dragged the map away when it has gone so far, CSS px (one that clicks trembles). */
 const DRAG_PX = 16;
 
-/** What it needs of map-guide.ts, which moves the view. */
+/** What it needs of guide.ts, which moves the view. */
 export interface Mover {
   /** The view goes there, near by gliding, far by fading over. */
   visit(room: number): void;
@@ -153,7 +153,7 @@ export class Company {
 
   // ---------------------------------------------------- who is outside the picture
 
-  /** Set by core/map.ts: the scene as it is drawn (the colours, who is shown), and the map in 3D's eye. */
+  /** Set by native/core/map.ts: the scene as it is drawn (the colours, who is shown), and the map in 3D's eye. */
   scene: () => { room: number | null; color: number; members: readonly SceneMember[] } | null = () => null;
   outside: (() => Outside) | null = null;
   private told = '[]';

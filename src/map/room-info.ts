@@ -1,4 +1,4 @@
-// What the box of a room on the map says (views/map-box.ts shows it): the
+// What the box of a room on the map says (the app: native/core/views/map-box.ts shows it): the
 // room itself, and what its signs stand for with the map's own note at the one
 // that it is about. A sign alone says "Herbs"; the note says which.
 

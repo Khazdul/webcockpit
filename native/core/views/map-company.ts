@@ -1,6 +1,6 @@
 // The group on the Map pane: a plate at the edge for each one who is outside
 // the picture, and the sign that says whom the map follows instead of the
-// player. The map's thread says who is where (core/map-company.ts).
+// player. The map's thread says who is where (src/map/company.ts).
 
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { Settings } from '../../../src/settings/types';

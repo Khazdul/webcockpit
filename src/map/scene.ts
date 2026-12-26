@@ -57,7 +57,7 @@ export interface SceneRoute {
 /** A pin of the player's own on a room (the desktop app). */
 export interface ScenePin {
   room: number;
-  /** What is drawn (native/core/own-notes.ts `PINS`). */
+  /** What is drawn (own-notes.ts `PINS`). */
   pin: string;
   /** 0xRRGGBB. */
   color: number;

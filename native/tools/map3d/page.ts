@@ -197,7 +197,7 @@ interface Shot {
   over?: [number, number];
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
-  /** What a search from there finds (core/map-find.ts), marked; `herb:sage`. */
+  /** What a search from there finds (src/map/find.ts), marked; `herb:sage`. */
   found?: string;
   time?: number;
   /** The second the land's moving things stand at. */

@@ -299,7 +299,7 @@ theFog.it = fog;
 /** What MUME itself knows of where one has been: asked for while the fog is on (fog/keeper.ts `known`). */
 const KNOWN = 'Room.Known';
 bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog ? session.gmcp.registry.add(KNOWN) : session.gmcp.registry.remove(KNOWN)));
-/** The player's notes on rooms: a file of this machine (own-notes.ts). */
+/** The player's notes on rooms: a file of this machine (src/map/own-notes.ts). */
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
 const map: MapView = new MapView({ ...paneEnv, fog,

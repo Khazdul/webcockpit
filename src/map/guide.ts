@@ -1,10 +1,10 @@
 // What the Map pane's search, route and own notes do in the map's thread
-// (core/map.ts): beside the map's worker, over its scene and its view. It
+// (the app: native/core/map.ts): beside the map's worker, over its scene and its view. It
 // shows a room that is pointed at and goes back, keeps the way to a room
 // up to date as the player walks, and finds the noted rooms again.
 //
 // The route, the pins and the pointed room are data in the scene
-// (../../src/map/scene.ts), so every renderer can draw them.
+// (scene.ts), so every renderer can draw them.
 
 import type { SceneFound, SceneRoute, SceneSpot } from './scene';
 import { OVER_MS, type Rect, type View, centreOn, fitRooms, pxPerRoom } from './view';
@@ -14,7 +14,7 @@ import type { MapWorkerCore } from './worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './find';
 import { type OwnNote, findRoom, pinOf, roomKey } from './own-notes';
 
-/** What the pane asks (core/views/map-finder.ts). */
+/** What the pane asks (the app: native/core/views/map-finder.ts). */
 export type ToGuide =
   | { t: 'seek'; n: number; query: Query }
   /** Shows a room in the middle of `free` (CSS px; `still`: only marks it where it is, the view stays; `near`: as near as the view is now); null: back to all that was found, or (`home`) to where the view was. */
@@ -29,10 +29,10 @@ export type ToGuide =
   | { t: 'way'; to: number | null; look?: boolean; free?: Rect }
   /** Back to the player's room, as near and turned as it is. */
   | { t: 'home' }
-  /** Follows one of the group instead (map-company.ts); null: the player again. */
+  /** Follows one of the group instead (company.ts); null: the player again. */
   | ToCompany
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
-  /** The box of a room (map-box.ts). */
+  /** The box of a room (room-info.ts). */
   | ToBox;
 
 export type FromGuide =
@@ -47,7 +47,7 @@ export type FromGuide =
   | { t: 'owned'; rooms: [number, number][] }
   | FromBox;
 
-/** How the map in 3D is looked at (map3d/styled.ts); on the flat one it is worked out here. */
+/** How the map in 3D is looked at (native/core/map3d/styled.ts); on the flat one it is worked out here. */
 export interface Lens {
   /** The square of the room at (x, y, z) in the picture, CSS px. */
   rect(x: number, y: number, z: number): Rect;
@@ -317,7 +317,7 @@ export class MapGuide {
     let server = 0;
     for (const [id, r] of tracker.learned) if (r === room) server = id;
     const key = roomKey(map!, room, server);
-    // (A room nobody has seen says nothing: core/fog.)
+    // (A room nobody has seen says nothing: native/core/fog.)
     if (this.hides(room)) return { room, name: 'Not seen yet', area: '', key, hidden: true, desc: '', lay: [], exits: '', facts: [], steps: null, dirs: null, deadly: false };
     return { room, key, hidden: false, ...roomInfo(map!, room, under), ...this.wayThere(room) };
   }
@@ -558,14 +558,14 @@ export class MapGuide {
     this.show();
   }
 
-  /** Set by core/map.ts: the hit test of the renderer that draws (flat: src/map/hover.ts `roomAt`). */
+  /** Set by native/core/map.ts: the hit test of the renderer that draws (flat: hover.ts `roomAt`). */
   under: (x: number, y: number, w: number, h: number) => Under | null = () => null;
-  /** Set by core/map.ts: that room's ground is lit, with its connections and all its signs (null: none is). */
+  /** Set by native/core/map.ts: that room's ground is lit, with its connections and all its signs (null: none is). */
   lights: (room: number | null) => void = () => {};
-  /** Set by core/map.ts: the next picture fades over from the one of `view` (map3d/styled.ts `leap`). */
+  /** Set by native/core/map.ts: the next picture fades over from the one of `view` (native/core/map3d/styled.ts `leap`). */
   over: (view: View) => void = () => {};
-  /** Set by core/map.ts: a room in the fog. */
+  /** Set by native/core/map.ts: a room in the fog. */
   hides: (room: number) => boolean = () => false;
-  /** Set by core/map.ts: the map in 3D's, while it is that that is drawn. */
+  /** Set by native/core/map.ts: the map in 3D's, while it is that that is drawn. */
   lens: () => Lens | null = () => null;
 }

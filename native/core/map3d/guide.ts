@@ -1,5 +1,5 @@
 // The way to a room, the player's pins, the rooms that a search found and the one that is pointed at, on
-// the map in 3D (../map-over.ts has them on the flat one). They are in the
+// the map in 3D (src/map/render/over.ts has them on the flat one). They are in the
 // scene as data (src/map/scene.ts `route`, `pins`, `found`, `spot`); overlay.ts, which
 // every style shares, draws them with this: `ground` what lies on the ground,
 // `top` the signs, which stand up in the picture and are always seen.
@@ -102,7 +102,7 @@ void main() {
   gl_Position = p;
   vOn = aOn;
 }`;
-// (The same light as on the flat map: map-over.ts LINE_FS.)
+// (The same light as on the flat map: src/map/render/over.ts LINE_FS.)
 const THREAD_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec3 vOn;

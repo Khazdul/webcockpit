@@ -31,7 +31,7 @@ triangles, for a style that wants a way of its own. To look: `"way": "Bag End"`,
 What a search found: a room of 15 px or more has its square lit on the ground (3 x 3 pieces, worked out per frame for what is in view),
 a smaller one a dot that is always 20 px. All of 935 herbs, or 500 oaks near: 0 to 1 ms more a frame on Iris Xe.
 
-**What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `core/map-guide.ts`): `rect` a room's square in the picture, `seen` the view that
+**What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `../src/map/guide.ts`): `rect` a room's square in the picture, `seen` the view that
 has a place at a point of the picture (`Camera.aim`), `fit` rooms in a part of it. The room under a point: `projection.roomAt`. All follow the style's ground.
 The right button: a drag turns, a click (under 4 px) opens the room's box (`core/views/map.ts` `onTurn`).
 

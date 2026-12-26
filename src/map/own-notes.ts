@@ -1,4 +1,4 @@
-// The player's own notes and pins on rooms (`map-notes.json` in the data
+// The player's own notes and pins on rooms (the app's `map-notes.json` in its data
 // folder; never in the account). Each says how its room is known, so that
 // it finds it again in another map file: MUME's id, else the name and
 // description, and the place where several rooms look alike.

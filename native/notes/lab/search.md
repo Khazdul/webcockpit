@@ -75,7 +75,7 @@ away, and between 6 and 15 there is next to nothing; the next village 20 to 60; 
 | inns, 29 | 1 | 1 | 8 | 19 |
 | shops, 76 | 5 | 4 | 29 | 38 |
 
-`FAR` in `core/map-find.ts`.
+`FAR` in `../src/map/find.ts`.
 
 ## Try it
 
@@ -100,10 +100,10 @@ Closing the search takes the view back to where it was before the search moved i
 
 - One box, by the left button or the right (`core/views/map-box.ts`), and nothing by hovering. The settings "Room info on hover" and "Hover text size" stay in the store for the web client.
   A drag over 4 px moves the map (right: turns it) and leaves the box. x, Escape and a press outside close it, and so does its room leaving the picture; a press on another room changes it.
-- The map's thread says what lies under a point (`StyledRenderer.what`, `guide.under`) and what the box says (`core/map-box.ts`): the one place for both. What stands over the picture (plates, compass, search, legend) is the
+- The map's thread says what lies under a point (`StyledRenderer.what`, `guide.under`) and what the box says (`../src/map/room-info.ts`): the one place for both. What stands over the picture (plates, compass, search, legend) is the
   pane's own spots and comes first.
 - **The map's note is always in it**, near the top, at the sign it is about (`factsOf`): "Herbs: athelas". The sign that was pressed stands first. A herb without a note says that the map does not say which.
-  `tests/room-box.test.ts` goes through all 30 000 rooms: no note is lost and no sign tells nothing. The player's own note stands under the exits with its pin.
+  `../tests/unit/map-room-info.test.ts` goes through all 30 000 rooms: no note is lost and no sign tells nothing. The player's own note stands under the exits with its pin.
 - The exits leave out the map's sun mark: every exit in the open has it.
 - Where it stands (`beside`): never over its room, over the player's token last of all, then where it covers what matters least (`MINDS` in cockpit.ts: the bars most, the game's text less than the map). It keeps its side while it can.
   Over or under its room it may be lower, and its text rolls. Without any place (a small pane, a small window of the map's own) it lies along the lower edge and the map gives way.
@@ -128,7 +128,7 @@ not there under the search or a room's card. A press, Ctrl+G (a macro of the pla
 the turn stay. From far away it fades over. No arrow of its own: every look has one already, at the edge, for a character out of the picture.
 
 When one walks the view goes back by itself at the first step, as on the web and in MMapper. That is as it was. A double click on the map or
-on the character's token does nothing of its own (its presses are the drag's), so it is free. `core/views/map-home.ts`; `away` in `core/map-guide.ts`, asked once a picture.
+on the character's token does nothing of its own (its presses are the drag's), so it is free. `core/views/map-home.ts`; `away` in `../src/map/guide.ts`, asked once a picture.
 
 ## In 3D, and in a small pane
 
@@ -145,17 +145,17 @@ of its own, also one that fills the screen, the same cards stand in the same pla
   both included; two in a row are one step (they may be far apart on the map, or on
   other layers). The array is a new one only when the way has changed. `light` 0…1
   while the line is lit once, else absent.
-- `pins: { room, pin, color }[]`: `pin` is a name of `PINS` (core/own-notes.ts),
+- `pins: { room, pin, color }[]`: `pin` is a name of `PINS` (../src/map/own-notes.ts),
   `color` 0xRRGGBB. `signSvg('star|15775823')`, `signSvg('goal')`, `'up'`, `'down'`
-  (core/ui/pins.ts) give the pictures, for `host.drawing`.
+  (../src/map/pins.ts) give the pictures, for `host.drawing`.
 - `found: { rooms, weak }`: what a search found, without the marked ones, the best first, from `weak` on only by a description; a new
   array only when it has changed. At most 3000.
 - `kept: number[]`: the rooms the player has marked.
 - `spot: { room, grown }`: the room pointed at; `grown` 0…1 as it comes.
 
-The flat map draws them in `core/map-over.ts`: `OverMap`, the flat map with its layers, whose
+`../src/map/render/over.ts` (`OverLayer`) draws them on a flat map. The app has it in `core/map-over.ts`: `OverMap`, the flat map with its layers, whose
 `drawOver` comes after the fog and before the characters (`map3d/styled.ts` calls it). A renderer with
-another camera gives a `Lens` (`core/map-guide.ts`); the map in 3D does
+another camera gives a `Lens` (`../src/map/guide.ts`); the map in 3D does
 (`map3d/styled.ts` `lens`), and draws the way, pins and mark for all its styles in
 `map3d/guide.ts` (ground3d.md says how). `threadOf` gives the rounded line.
 

@@ -53,7 +53,7 @@ Not done, or not looked at:
   itself would mean a reader in `../src` that stops along the way, for the web client too: not worth it for that.
 - Battery: the halved rate is not tried on a machine on battery.
 - Decided by the owner (24 Dec): colours A (natural) drawn a bit towards B (dark); caves from outside as low stone with a dark mouth.
-- Signs: `../../core/map3d/badges.ts` has what each mark of the map says, its family (the disc's colour) and its shape; `symbols.ts` puts them up. They are the
+- Signs: `../../../src/map/signs.ts` has what each mark of the map says and their order, `../../core/map3d/badges.ts` its family (the disc's colour) and its shape; `symbols.ts` puts them up. They are the
   Landscape's own whatever tileset is chosen: a tile is a small painting for a whole room, and at 15 px nobody could tell one shop from another. The tileset
   rules the flat map; Board and Parchment have signs of their own. A shape has to hold in black and white at 12 x 12 dots (`tests/badges.test.ts` says which two are too alike).
   What a sign means stands in the room's box, with the map's note (search.md, "The room's box"; the owner, 26 December).

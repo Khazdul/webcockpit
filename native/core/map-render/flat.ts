@@ -116,7 +116,7 @@ export class FlatMap extends WebGLMapRenderer {
     this.ways.texts = true;
     this.ways.above = 0.2;
     this.ways.corner = 58;
-    this.ways.pointers = false; // (The pane has them: core/beacons.ts.)
+    this.ways.pointers = false; // (The pane has them: src/map/beacons.ts.)
   }
   override render(view: View): void {
     // (From afar the snow over a cave would outshine the cave.)
