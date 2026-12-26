@@ -68,7 +68,8 @@ ivec4 cellAt(ivec2 c) { return ivec4(texelFetch(uCells, clamp(c, ivec2(0), ivec2
 vec4 bs(float f) { float g = 1.0 - f; return vec4(g*g*g, 3.0*f*f*f - 6.0*f*f + 4.0, 3.0*g*g*g - 6.0*g*g + 4.0, f*f*f) / 6.0; }
 Land landAt(vec2 p) {
   Land l;
-  for (int k = 0; k < 9; k++) l.w[k] = 0.0;
+  // (Summed in vectors: no place of an array is written by a number worked out, see loops.ts.)
+  vec4 lo = vec4(0.0), hi = vec4(0.0); // field, brush, forest, hills; mountains, town, water, shallow
   l.rock = 0.0; l.marsh = 0.0;
   vec2 warp = vec2(fbm(p * 1.3), fbm(p * 1.3 + 40.0)) - 0.5;
   vec2 u = p - uGrid.xy + warp * 0.85 - 0.5;
@@ -79,17 +80,21 @@ Land landAt(vec2 p) {
   for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
     ivec4 k = cellAt(c + ivec2(i - 1, j - 1));
     float w = wx[i] * wy[j];
-    if (k.r >= 7 && k.r <= 10 && k.b != 3 && k.b != 5) { l.w[k.r == 7 ? 7 : 6] += w; wet += w; }
+    if (k.r >= 7 && k.r <= 10 && k.b != 3 && k.b != 5) { hi += k.r == 7 ? vec4(0.0, 0.0, 0.0, w) : vec4(0.0, 0.0, w, 0.0); wet += w; }
     if (k.b == 3) l.rock += w;
     if (k.b < 2 && ((k.a >> 4) & 7) == 1) l.marsh += w;
     float s = w * w * w;
-    if (k.r == 2) l.w[5] += s;
-    else if (k.b == 2) l.w[5] += s * 0.4;
-    else l.w[k.g & 7] += s;
+    if (k.r == 2) hi.y += s;
+    else if (k.b == 2) hi.y += s * 0.4;
+    else {
+      ivec4 g = ivec4(k.g & 7);
+      lo += s * vec4(equal(g, ivec4(0, 1, 2, 3)));
+      hi += s * vec4(equal(g, ivec4(4, 5, 6, 7)));
+    }
   }
-  float sum = 0.0;
-  for (int k = 0; k < 6; k++) sum += l.w[k];
-  for (int k = 0; k < 6; k++) l.w[k] /= max(sum, 1e-6);
+  float sum = max(lo.x + lo.y + lo.z + lo.w + hi.x + hi.y, 1e-6);
+  lo /= sum; hi.xy /= sum;
+  l.w[0] = lo.x; l.w[1] = lo.y; l.w[2] = lo.z; l.w[3] = lo.w; l.w[4] = hi.x; l.w[5] = hi.y; l.w[6] = hi.z; l.w[7] = hi.w; l.w[8] = 0.0;
   // Where one walks beside water the ground stays above it (shore.ts 'keptDry').
   vec2 a = p - uGrid.xy;
   ivec2 ca = ivec2(floor(a));

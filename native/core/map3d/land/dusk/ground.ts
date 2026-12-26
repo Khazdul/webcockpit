@@ -258,8 +258,8 @@ void main() {
     if (dug > 0.01) {
       vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.30 + (d1.rg - 0.5) * 0.35, u = smoothstep(0.1, 0.9, fract(q));
       ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
-      vec4 w;
-      for (int j = 0; j < 4; j++) { ivec4 r = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5); w[j] = r.r >= 7 && r.r <= 10 && (${ROCKS.map((b) => `r.b == ${b}`).join(' || ')}) ? 1.0 : 0.0; }
+      vec4 w = vec4(0.0);
+      for (int j = 0; j < 4; j++) { ivec4 r = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5); w += vec4(equal(ivec4(j), ivec4(0, 1, 2, 3))) * (r.r >= 7 && r.r <= 10 && (${ROCKS.map((b) => `r.b == ${b}`).join(' || ')}) ? 1.0 : 0.0); }
       mere = mix(mix(w.x, w.y, u.x), mix(w.z, w.w, u.x), u.y);
       a *= 1.0 - 0.5 * smoothstep(0.22, 0.48, mere); // (wet stone along it)
     }
@@ -300,8 +300,8 @@ void main() {
       // (No squares: it goes over from room to room, and out in the land it is the road itself.)
       vec2 q = at - 0.5 + (d2.rg - 0.5) * 0.5, f = smoothstep(0.2, 0.8, fract(q));
       ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
-      vec4 w;
-      for (int j = 0; j < 4; j++) { int r = int(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0).r * 255.0 + 0.5); w[j] = r == 2 ? 1.0 : r == 11 ? 0.2 + 0.8 * smoothstep(0.02, 0.14, (c.r - c.g) / (c.r + c.g + 1e-3)) : 0.0; }
+      vec4 w = vec4(0.0);
+      for (int j = 0; j < 4; j++) { int r = int(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0).r * 255.0 + 0.5); w += vec4(equal(ivec4(j), ivec4(0, 1, 2, 3))) * (r == 2 ? 1.0 : r == 11 ? 0.2 + 0.8 * smoothstep(0.02, 0.14, (c.r - c.g) / (c.r + c.g + 1e-3)) : 0.0); }
       trodden = mix(mix(w.x, w.y, f.x), mix(w.z, w.w, f.x), f.y);
     }
     a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - smoothstep(0.45, 0.95, water)) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * lamps));

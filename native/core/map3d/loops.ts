@@ -4,6 +4,9 @@
 // only the card is told of: the loop stays a loop, some seconds at most, and
 // the picture is the same (tests/loops.test.ts). Elsewhere nothing is changed: a loop written out draws quicker.
 
+// One thing that compiler cannot have in such a loop: a place of an array or a vector written by a number
+// worked out (`w[j] = …`): it would have to write the loop out, and gives up. tests/loops.test.ts looks for them.
+
 /** Always 1: whoever links the program says so (app/src/map.rs `build`, gl.ts). */
 export const ONE = 'uOne';
 

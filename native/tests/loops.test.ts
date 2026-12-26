@@ -1,6 +1,8 @@
 // The programs as Direct3D's compiler has them (core/map3d/loops.ts).
+import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LabStore, fromBefore } from '../core/lab';
+import { brief } from '../core/map3d/gl';
 import { loosened } from '../core/map3d/loops';
 
 it('no loop has a number of turns that the compiler knows, and nothing else is changed', () => {
@@ -11,6 +13,23 @@ it('no loop has a number of turns that the compiler knows, and nothing else is c
   expect(now.split('\n').slice(5)).toEqual(was.split('\n').slice(4));
   const plain = '#version 300 es\nvoid main() {}';
   expect(loosened(plain)).toBe(plain);
+});
+
+it('no shader writes to a place of an array by a number worked out: Direct3D cannot have that in a loop', () => {
+  let seen = 0;
+  for (const f of globSync('core/map3d/**/*.ts', { cwd: `${import.meta.dirname}/..` })) {
+    for (const [, glsl] of readFileSync(`${import.meta.dirname}/../${f}`, 'utf8').matchAll(/\/\* glsl \*\/ `([^]*?[^\\])`;/g)) {
+      seen++;
+      expect(glsl!.match(/\w\[[a-z][^\]\n]*\] *[-+*/]?=(?!=)/g), f).toBeNull();
+    }
+  }
+  expect(seen).toBeGreaterThan(20);
+});
+
+it('a compiler that gives up is quoted in a line', () => {
+  expect(brief('C:\\fakepath(405,2-18): warning X3550: array\nC:\\fakepath(417,3-59): error X3511: forced to\n unroll loop ')).toBe('error X3511: forced to unroll loop');
+  expect(brief('it took too long')).toBe('it took too long');
+  expect(brief('error '.repeat(90))).toHaveLength(100);
 });
 
 it('tells only who had the app before that the map is new', () => {

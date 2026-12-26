@@ -17,6 +17,13 @@ interface Builds {
 /** The driver could not build one. */
 export class NoProgram extends Error {}
 
+/** What a player is told of a compiler's account: its first error, a line at most. */
+export function brief(why: string): string {
+  const from = Math.max(0, why.search(/\berror\b/i));
+  const said = why.slice(from).replace(/\s+/g, ' ').trim();
+  return said.length > 100 ? `${said.slice(0, 97)}...` : said;
+}
+
 export class Program {
   readonly p: WebGLProgram;
   private readonly at = new Map<string, WebGLUniformLocation | null>();
@@ -68,7 +75,11 @@ export class Program {
     let why = '';
     if (this.other) why = this.other.built(p, true)!;
     else if (!gl.getProgramParameter(p, gl.LINK_STATUS)) why = [...this.shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join(' ') || '?';
-    if (why) throw new NoProgram(`3D map, ${this.name}: ${why}`);
+    if (why) {
+      // (A compiler's whole account may be a page long: that is for the log.)
+      console.error(`3D map, ${this.name}: ${why}`);
+      throw new NoProgram(`3D map, ${this.name}: ${brief(why)}`);
+    }
     for (const s of this.shaders.splice(0)) gl.deleteShader(s);
     // (The app says so where it builds.)
     if (Program.loose && !this.other) {

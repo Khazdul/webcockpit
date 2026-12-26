@@ -45,12 +45,12 @@ export const PERIL_GLSL = /* glsl */ `
 float gulf(vec2 at, float deep, inout int is) {
   vec2 q = at - 0.5, u = smoothstep(0.0, 1.0, fract(q));
   ivec2 i = ivec2(clamp(floor(q), vec2(0.0), uGrid.zw - 2.0));
-  vec4 w;
+  vec4 w = vec4(0.0);
   for (int j = 0; j < 4; j++) {
     ivec4 c = ivec4(texelFetch(uCells, i + ivec2(j & 1, j >> 1), 0) * 255.0 + 0.5);
     bool on = (c.b == 3 || c.b == 5) && c.a > ${MARK} && c.a < 64 && (c.a & 3) != 0;
     if (on) is = c.a & 3;
-    w[j] = on ? 1.0 : 0.0;
+    w += vec4(equal(ivec4(j), ivec4(0, 1, 2, 3))) * (on ? 1.0 : 0.0);
   }
   float g = mix(mix(w.x, w.y, u.x), mix(w.z, w.w, u.x), u.y);
   // (A bridge is thin: under it one sees on.)
