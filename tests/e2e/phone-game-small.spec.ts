@@ -221,7 +221,7 @@ for (const sc of SCREENS) {
       expect(back.y).toBeGreaterThanOrEqual(0);
       expect(back.y + back.height).toBeLessThanOrEqual(vh);
       const rows = await pg.locator('[data-row]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.row!));
-      expect(rows.at(-1)).toBe('weather');
+      expect(rows.slice(-2)).toEqual(['weather', 'body']);
       for (const id of new Set(rows)) {
         const el = pg.locator(`[data-row="${id}"]`).first();
         await el.scrollIntoViewIfNeeded();
@@ -241,7 +241,7 @@ for (const sc of SCREENS) {
       const cb = (await cap.boundingBox())!;
       expect(cb.y + cb.height).toBeLessThanOrEqual(vh + 0.5);
       // The last control works where it is.
-      const sw = pg.locator('[data-row="weather"]').getByRole('switch');
+      const sw = pg.locator('[data-row="body"]').getByRole('switch');
       await sw.tap();
       await expect(sw).toHaveAttribute('aria-checked', 'true');
       await sw.tap();

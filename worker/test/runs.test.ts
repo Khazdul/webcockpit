@@ -507,7 +507,7 @@ describe('Delete account and the R2 prefix', () => {
     expect(counted.calls.delete).toBe(2);
     expect(await r2Keys('u/a/')).toEqual([]);
     expect(await r2Keys()).toEqual(['u/ab/1']);
-  });
+  }, 30_000); // (A thousand objects in the emulated R2: 3.6 s alone, more beside the other suites.)
 });
 
 // Stage 63's review (ADR 0153, "As built (stage 63, review fixes)"): the
