@@ -37,7 +37,7 @@ posts tell of no client. There is no export and no list of faults.
 ## After 0.36.0: the app's system (the owner, 2026-12-26)
 
 Built, not released: Numbers → Desktop app systems, a line on the privacy page, migration 0014 and a header on the app's heartbeat (ADR
-0216, addendum). Goes out with the next web release, then the next app; the owner has not said yes to either yet. An app built from this,
+0216, addendum). Goes out with the next web release, then the next app; the owner said yes to the privacy words on 2026-12-26, for the next web release; that release and the app's are asked for by themselves. An app built from this,
 against a local service, was stored as `app`, `linux`.
 
 ## Not built
