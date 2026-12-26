@@ -19,7 +19,8 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
    Read in the code, not tried (2026-12-26): a script that takes its own mark off the map takes the search's marks instead, since `core/map.ts`
    gives every `unmark` to the guide. Stage 109 session 3 gives the guide's message another name, which mends it.
 6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
-   started in the root goes on with it.
+   started in the root goes on with it. Draft 4 (2026-12-26) waits for the owner's word: from the Ford west to Bree, no Moria,
+   the client with a large map. Before the last takes: the map's uneven motion in the client's takes (the manuscript, "Later").
 
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
@@ -40,8 +41,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
    package are built; **0.1.0 is published for all three (2026-12-23)**, by `.github/workflows/native-release.yml`. Next is step 3's page on the site. The signing key is made (2026-12-23) and in `KEYS`.
 
-Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
-release).
+Waits for the owner: how many daily backups to keep.
 
 ## From the web, not in the app yet
 
@@ -72,7 +72,7 @@ is built, or when the owner says the app shall not have it.
 | Looks: choose, own images, share | built; written to the account on the owner's word |
 | Characters, History, Statistics, playing a run | built 2026-12-23 |
 | Spotlights and Diary (tabs of History) | built 2026-12-23; tried by the owner, who asked for the choice of characters and the downloads below |
-| Usage statistics | the app is counted as `other` |
+| Usage statistics | the site knows the app and its version by its `User-Agent` (the web's stage 108, ADR 0216; from the site's next release; until then `other`) |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
 | Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2 built 2026-12-23, 0.1.0 published the same day: the update and Linux's AppImage; Windows (`platforms/windows/progress.md`); macOS (`platforms/macos/progress.md`) |
@@ -387,6 +387,13 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - With a pane in a window of its own and the caret in its field, going to the client without a click left the keys in the field: a
   command went out as a tell. Each window now keeps its own field (`change_win`), and a window that closes takes its field along.
 - `own-windows.sh` has it with real keys: it fails on 0.1.1's code, 34 of 34 pass now. 223 native and 73 Rust tests and the six scenes pass on Linux.
+
+### 2026-12-26 (the web's stage 108, on `web/admin-desktop`)
+
+- The admin page tells the app from the browsers by the name in `app/src/cloud.rs`; the beat is as it was. `tests/beat.test.ts` holds
+  the two together: the name is changed in both places or not at all.
+- `host.system()` (`NAME` in each `platforms/<system>`): the account's list of devices said "Desktop app on Linux" on Windows and
+  macOS too. The Windows crate is not compiled here; `native.yml` does it.
 
 ### 2026-12-26 (0.2.0: the lab becomes the app)
 

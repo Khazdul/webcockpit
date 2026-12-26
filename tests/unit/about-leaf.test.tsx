@@ -410,6 +410,9 @@ describe('the privacy page', () => {
     expect(BEAT_STATES).toHaveLength(3);
     expect(BEAT_MINUTES).toBe(5);
     expect(PRIVACY_TEXT).toContain('every five minutes');
+    // The app is told apart by its name, and nothing is said to be counted that is not (ADR 0216).
+    expect(PRIVACY_TEXT).toContain('or that it is the desktop app, not a browser');
+    expect(PRIVACY_TEXT).toContain('Which system it runs on is not counted.');
     expect(PRIVACY_TEXT).toContain('wc.device');
     expect(PRIVACY_TEXT).toContain('35 days');
     expect(PRIVACY_TEXT).toContain('90 days');

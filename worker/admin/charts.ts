@@ -3,9 +3,11 @@
 //
 // A model is {title, kind: 'bars' | 'line', xs: [{axis, label, partial?,
 // est?}], series: [{name, vals}], f(value) → text, say?(i) → text, pos?(i) →
-// 0…1, brk?(i): a gap before i}. A missing figure is null: a gap in a line,
-// no bar, 'no figure' in words. The figure under the pointer, or under the
-// arrow keys, is said in a line beside the graph; `tableOf` has them all.
+// 0…1, brk?(i): a gap before i}. A series with app: true is the desktop
+// app's part of the first: a line of its own, or the foot of each bar. A
+// missing figure is null: a gap in a line, no bar, 'no figure' in words. The
+// figure under the pointer, or under the arrow keys, is said in a line beside
+// the graph; `tableOf` has them all.
 // A graph is drawn once its width is known, so that its texts keep their size.
 
 export const CHARTS_JS = String.raw`
@@ -56,9 +58,14 @@ export const CHARTS_JS = String.raw`
         rects[i] = svg('rect', { x: r1(X(i) - bw / 2), width: r1(bw), y: r1(y), height: r1(Math.max(1, T + ih - y)), rx: bw > 5 ? 2 : 0, class: 'bar-v' + (m.xs[i].partial ? ' is-today' : m.xs[i].est ? ' is-est' : '') });
         g.append(rects[i]);
       });
+      m.series.slice(1).forEach(function (s) {
+        s.vals.forEach(function (v, i) {
+          if (v > 0) g.append(svg('rect', { x: r1(X(i) - bw / 2), width: r1(bw), y: r1(Y(v)), height: r1(Math.max(1, T + ih - Y(v))), rx: bw > 5 ? 2 : 0, class: 'bar-app' + (m.xs[i].partial ? ' is-today' : '') }));
+        });
+      });
     } else {
       m.series.forEach(function (s, si) {
-        var runs = [], run = null;
+        var runs = [], run = null, second = s.app ? ' is-app' : si ? ' is-2' : '';
         s.vals.forEach(function (v, i) {
           if (v === null) { run = null; return; }
           if (!run || (m.brk && m.brk(i))) runs.push((run = []));
@@ -66,9 +73,9 @@ export const CHARTS_JS = String.raw`
         });
         runs.forEach(function (p) {
           var d = 'M' + p.map(function (q) { return q[0] + ' ' + q[1]; }).join('L');
-          if (p.length === 1) { g.append(svg('circle', { cx: p[0][0], cy: p[0][1], r: 2, class: 'dot-v' + (si ? ' is-2' : '') })); return; }
+          if (p.length === 1) { g.append(svg('circle', { cx: p[0][0], cy: p[0][1], r: 2, class: 'dot-v' + second })); return; }
           if (!si) g.append(svg('path', { d: d + 'L' + p[p.length - 1][0] + ' ' + r1(T + ih) + 'L' + p[0][0] + ' ' + r1(T + ih) + 'Z', class: 'area' }));
-          g.append(svg('path', { d: d, class: 'line' + (si ? ' is-2' : ''), fill: 'none' }));
+          g.append(svg('path', { d: d, class: 'line' + second, fill: 'none' }));
         });
       });
     }
@@ -88,8 +95,8 @@ export const CHARTS_JS = String.raw`
   function sayAt(m, i) {
     var x = m.xs[i];
     if (m.say) return x.label + ': ' + m.say(i);
-    var v = m.series[0].vals[i];
-    return x.label + ': ' + (v === null ? 'no figure' : x.est ? 'about ' + m.f(v) + ' (estimate)' : m.f(v));
+    var v = m.series[0].vals[i], a = m.series[1] && m.series[1].app ? m.series[1].vals[i] : null;
+    return x.label + ': ' + (v === null ? 'no figure' : x.est ? 'about ' + m.f(v) + ' (estimate)' : m.f(v)) + (a === null ? '' : ', ' + m.f(a) + ' in the app');
   }
 
   var plots = [];

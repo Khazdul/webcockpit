@@ -13,17 +13,19 @@
 import type { LeafNav } from './about';
 
 /** Shown under the wordmark at the head of the page. */
-export const PRIVACY_UPDATED = 'Last changed 27 November 2026';
+export const PRIVACY_UPDATED = 'Last changed 26 December 2026';
 
 export const PRIVACY_TEXT = `WebCockpit runs in your browser. Your game goes straight from the browser to MUME, and what you set up here (settings, profiles, scripts, maps and recorded runs) is kept in this browser only. This page says what the site itself learns, and what it does with it.
 
 WHAT IS SENT
 While the page is open and on screen, or in the game, it sends the site a small heartbeat: when it loads, every five minutes after that, and when you move between the start page, the game and a replay. A tab in the background sends none, unless it is in the game. Each heartbeat holds these five things and nothing else:
   Device          A random number made for this browser the first time it sends a heartbeat, kept in the browser's local storage as wc.device. It says nothing about who you are, and it is not tied to your characters or to any account.
-  Version         The WebCockpit version, such as 0.21.0.
+  Version         The WebCockpit version, such as 0.21.0, or the desktop app's own.
   Device type     Desktop, tablet or phone.
-  Browser         The family only: Firefox, Chrome, Safari, Edge, Samsung Internet or other.
+  Browser         The family only: Firefox, Chrome, Safari, Edge, Samsung Internet or other; or that it is the desktop app, not a browser.
   State           On the start page, playing, or watching a replay.
+
+The desktop app sends the same heartbeat, with a random number of its own. It gives its name and version with each request, and that is how the site tells it from a browser. Which system it runs on is not counted.
 
 The heartbeat holds nothing you type, no character, profile or account name and no password, and it carries no cookie.
 
@@ -33,8 +35,8 @@ To know how many people use WebCockpit: how many are online now, how many each d
 WHAT IS KEPT
   Each device     Its latest heartbeat (the five things above), when it was first and last seen, and how many heartbeats it sent today and the day before. Deleted after 35 days without a heartbeat; a device that comes back after that counts as new.
   Days seen       Which days each device was seen, for counting use per week and month. Kept for 35 days.
-  Samples         How many were online and playing, every five minutes. Kept for 90 days.
-  Daily figures   Totals for each day: devices, new devices, the most online and playing at once, heartbeats, minutes played, and the split by device type, browser and version. Kept for good. They hold no device numbers.
+  Samples         How many were online and playing, and how many of them in the desktop app, every five minutes. Kept for 90 days.
+  Daily figures   Totals for each day: devices, new devices, the most online and playing at once, heartbeats, minutes played, how much of it was in the desktop app, and the split by device type, browser and version. Kept for good. They hold no device numbers.
 
 YOUR ADDRESS
 No IP address is stored. To stop abuse, the site limits how many heartbeats one address may send; the address is used for that check in passing and then forgotten.
