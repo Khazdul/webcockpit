@@ -287,9 +287,9 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
   imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
   gives the guide's another name or an envelope.
-- [ ] Session 6a, the notes' kind (2026-12-26, `web/109-notes`): ADR 0220. Built: shape and merge (`src/map/map-notes.ts`), store and API
-  (`map-notes-store.ts`), `DB_VERSION` 13, the sync kind, spaces, last push, the worker's two lists. **Open: the checks that were held** while 0.36.0 was tested
-  on the same machine: `tests/e2e-worker/notes-worker.spec.ts` (written, never run), the sync-worker suite, the cloud and sync e2e, the full unit and native suites
+- [x] Session 6a, the notes' kind (2026-12-26, `web/109-notes`): ADR 0220. Built: shape and merge (`src/map/map-notes.ts`), store and API
+  (`map-notes-store.ts`), `DB_VERSION` 13, the sync kind, spaces, last push, the worker's two lists. Checked with 0.36.0
+  merged in: the full unit and native suites, all of `tests/e2e-worker` with the new `notes-worker.spec.ts`, the cloud, sync and account e2e, the app's core built
   - **Changed against section 6** (why: the ADR): no `at` "read as now", a change is dated after what it replaces instead; the limits are no part of the merge;
     deletions are cut by number only, not after a year
   - **What 6b needs.** `new MapNotes({ openDb })`, one for the page. `set(roomKey, { text, pin, color }, uid?)` (null: at the limit, also `full`), `remove(uid)`, `all()`,
