@@ -13,10 +13,11 @@
 //   flood [n]       n blows of a fight, 200 a second
 //   tell, group, hurt, fight, stun, stand        a few things ready made
 // For a measuring, where nobody types: IN=Gittan: that character is logged in at once; DO='sky "' (several with ; between): said so after
-// four seconds, when the client has asked what it asks at a login (a line ends a walk); SEED=1: a `walk` that wanders goes the same way each time.
+// four seconds, when the client has asked what it asks at a login (a line ends a walk); SAID=1: so is each line of its own stdin (maps.mjs); SEED=1: a `walk` that wanders goes the same way each time.
 import net from 'node:net';
+import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { buildSync } from 'esbuild';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -24,7 +25,7 @@ import { createRequire } from 'node:module';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const t = mkdtempSync(path.join(tmpdir(), 'lab-mume-'));
-execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [path.join(root, 'src/map/mm2.ts'), '--bundle', '--platform=node', '--format=cjs', `--outfile=${t}/mm2.cjs`, '--log-level=error']);
+buildSync({ entryPoints: [path.join(root, 'src/map/mm2.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: `${t}/mm2.cjs`, logLevel: 'error' });
 const { readMm2 } = createRequire(import.meta.url)(`${t}/mm2.cjs`);
 rmSync(t, { recursive: true });
 const map = await readMm2(new Uint8Array(readFileSync(path.join(root, 'public/map/arda.mm2'))));
@@ -45,6 +46,10 @@ const first = (f: (r: number) => boolean, n = 0): number => {
   return -1;
 };
 const START = first((r) => map.names[r] === (process.env.ROOM ?? 'Sign of the Prancing Pony Inn'));
+
+/** As if the player had typed it: the last who came. */
+let said: (l: string) => void = () => {};
+if (process.env.SAID) createInterface({ input: process.stdin }).on('line', (l) => said(l));
 
 net.createServer((s) => {
   const GA = Buffer.from([255, 249]);
@@ -291,6 +296,7 @@ net.createServer((s) => {
         return say(`You did: ${l}`);
     }
   };
+  said = line;
   if (process.env.IN) {
     [name, step] = [process.env.IN, 1];
     line('');
