@@ -126,7 +126,7 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
-| 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Merged 2026-12-26, being released as 0.36.0; ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
+| 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Released in 0.36.0 (2026-12-26), ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
 | 109 | From the desktop app to the web | Building since 2026-12-26: sessions 1 (three switches) and 2 (the shared core) begun | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
@@ -7537,3 +7537,12 @@ Newest first.
 - Checked: typecheck; unit and worker 7109 passed, 4 failed under load (timing), all pass alone; the admin, About, privacy, looks and
   watch e2e in both browsers; native 224, Rust 73, the scenes; three real builds of the app against a local service. Not the full e2e.
 - Next: the owner looks (test guide in the stage file), merge, release the site. Open: count the app's system or not.
+
+### 2026-12-26 — Stage 108 — 0.36.0 released
+
+- On the owner's word, with the new privacy words. `v0.36.0` = `988a1549`; the deploy applied migration 0013. The app's last three
+  commits went to GitHub with it; no new app release.
+- Checked: typecheck, unit 7115, native 685, sync-worker 14; the full e2e 2473 passed and 19 failed while two other sessions
+  rendered and tested on the machine: 18 passed on the first rerun, `start-sky-clock:37` then 24 of 24 on a quiet machine. The
+  live site: 40 passed. Staging was not used.
+- Next: the owner looks at `/admin` (test guide in the stage file). Open: count the app's system, show download numbers.
