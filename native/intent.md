@@ -23,8 +23,9 @@ for this one.
 1. **Latency at powwow's level**, with panes and map on.
 2. **The same client.** Rules, Lua, scripts, timers, recording and sync are
    the web client's own code, so a profile or a script behaves the same.
-3. **The same look**: as near the web client's pixels as can be (the owner,
-   2026-12-22). Its quirks are not copied.
+3. **The same look** in the text, the panes and the menus: as near the web client's pixels
+   as can be (the owner, 2026-12-22). Its quirks are not copied. **Beyond it** where a desktop app
+   can do more: the maps in 3D, the sky, search and the room's box (the owner, 2026-12-26).
 4. **The same account.** What is made in one is there in the other. Panes
    and settings are the exception: each has its own (the owner, 2026-12-22).
 5. **Panes in ordinary windows**, for more than one screen.

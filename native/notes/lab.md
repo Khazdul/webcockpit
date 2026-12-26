@@ -1,8 +1,10 @@
-# The lab: what only a desktop app can do (from 2026-12-24)
+# What only the desktop app does: how it was chosen (2026-12-24 to 26)
 
-The owner wants the app to go past the web client. This is built as experiments on the branch
-`native/lab` (worktree `../webcockpit-lab`); they try it and keep, change or drop each piece. Nothing here is
-on `main`, released, pushed or written to an account until they have chosen.
+This was "the lab": experiments on a branch of their own, which the owner tried and kept, changed or dropped. On
+2026-12-26 they chose to keep it all: it is the desktop app from 0.2.0 on, and what comes next is built on it. Read
+this for WHY something looks or moves as it does; each part has its own file in `lab/`. Words like "the lab", "track" and
+`native/lab-…` below are of that time; the branches and worktrees are gone. `core/lab.ts` and `lab.json` keep their name:
+they hold the app's own switches, on the player's machine.
 
 ## Decided with the owner, 2026-12-24
 
@@ -103,54 +105,20 @@ The Landscape's room signs are to be made easier to tell apart, the shops' above
 
 Land that is no room, decided: D1+6, greyer than the first sketch, with a rim round the rooms; soft towards the edge, a switch, on from the start.
 
-## Rules for every track
+## Rules that still hold
 
-1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
-   in English, conventional commits, with the attribution lines the session was given. Never push. Never touch `main`, the owner's
-   checkout (`../webcockpit`), `~/.config/mumecockpit`, `~/.local/opt/mumecockpit`, a program you did not start, or
-   ports 5173 and 8787. Never log in to the real MUME or the real account service.
-2. The text never waits. Nothing new runs on the window's thread or in the core before the text is out. Pictures come as
-   shared textures from the map's or the weather's thread. A thing nobody sees costs nothing.
-3. Work in files of your own. In shared files (`core/main.ts`, `core/lab.ts`, `core/ui/*-rows.ts`, `core/ui/settings-popup.ts`, `core/map.ts`,
-   `core/sky.ts`) add a few rows, and move nothing: others add theirs at the same time. `../src` is the web client's: use it, and change it only
-   where a small seam is missing, in a commit of its own that leaves the web client as it was.
-4. Switches: `core/lab.ts`, read by `lab` in `core/lab-now.ts` (core's thread only). They are kept in `lab.json`, never in the account.
-   Data of one's own goes in a file in the data folder too (`host.read`, `host.write`), never into a synced store.
-5. Where the character is: `core/place.ts`, from GMCP's Room.Info.
-6. Build: `tools/lab-build.sh` (two at a time on the machine; it waits its turn; `tools/lab-build.sh test` for the Rust tests).
-   Types: `npx tsc -p native/core` in the root. See it: `tools/lab-shot.sh` runs the app hidden on workspace 8 against `tools/lab-mume.ts`,
-   which walks the real map (both say how in their heads). Look at your pictures with Read, large, and be hard on them:
-   a picture that is only correct is not done. The machine: Intel Iris Xe, 3456x2160 at 60 Hz, 20 threads, the owner sitting at it.
-7. Commands are quick: split long ones and run the parts at once; a script that checks or measures ends within a minute.
-8. The app's look (ink, iron, warm lantern light; Hack and Cinzel) holds: `core/ui/kit.ts`, `popup.ts`, `frame.ts`. Texts in the app are English,
-   short, sentence case.
-9. Code derived from MMapper carries the header its other derived files have (`../src/map/search.ts`).
-10. At the end: types, unit tests of what is pure, `tools/scenes.mjs` where the look of what was there may have changed; then write
-    `notes/lab/<track>.md`: what it does, how to try it in five lines, what is not done, what it costs (measured), and what you
-    would do next. Report the same in short, with the paths of your three best pictures.
-11. The owner follows along (their wish, 2026-12-24) and comments on pictures. Put them in
-    `~/.cache/webcockpit-lab-pictures/<track>/NN-name.jpg` (at most 1800 px wide, quality 88), with `NN-name.txt` beside: one line in Swedish of
-    what is seen, and a question if there is a choice. Early and at each step forward, 3 to 10 in all, never the same thing twice.
-    They look on a phone: crop to what it is about. Where the
-    taste could go several ways, show two or three directions as `NN-a-…`, `NN-b-…` before you polish one; do not wait for the
-    answer, go on with your own choice, it comes to you as a message. Only the stand-in's world in them, never the owner's data.
-
-## Tracks
-
-| Track | What | State |
-|---|---|---|
-| text | hidden exits and warnings after the exits line | in `native/lab` 2026-12-24 |
-| search | magnifying glass, route, notes and pins | at work |
-| room | room pane, map layers | at work |
-| land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | at work |
-| sky | the new sky, rain, snow, fog, lightning, light on the panes | ready to try: `lab/sky.md` |
-| sky | the weather on the map in 3D, always on | ready to try: `lab/map-weather.md` |
-| notices | desktop notices; the map in full screen | at work |
-| board | 3D: today's tiles raised | at work |
-| parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
-| life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
-| place | cave, building, town, forest in the whole client; the map's fading outside | on `native/lab` |
-| fog | fog of war | done on `native/lab-fog`, notes in `lab/fog.md` |
+- **The text never waits.** Nothing new runs on the window's thread or in the core before the text is out. Pictures come as
+  shared textures from the map's or the weather's thread. A thing nobody sees costs nothing.
+- Switches of the app's own: `core/lab.ts`, read by `lab` in `core/lab-now.ts` (core's thread only), kept in `lab.json`; data of
+  one's own in a file in the data folder (`host.read`, `host.write`). A new kind in the account only on the owner's word.
+- Where the caret is drawn is where the keys go: words for a field never reach the game. `tools/keys-kept.sh` has a case for each.
+- Where the character is: `core/place.ts`, from GMCP's Room.Info.
+- The app's look (ink, iron, warm lantern light; Hack and Cinzel) holds: `core/ui/kit.ts`, `popup.ts`, `frame.ts`. Texts in
+  the app are English, short, sentence case.
+- Code derived from MMapper carries the header its other derived files have (`../src/map/search.ts`) and a row in
+  `../THIRD_PARTY_NOTICES.md`.
+- Pictures are looked at large and judged hard: one that is only correct is not done. Movement is judged on film, never on stills.
+- Loops in shaders that Microsoft's compiler would unroll stop the map on Windows: `notes/platforms.md`, `platforms/windows/`.
 
 ## Known
 
@@ -168,3 +136,14 @@ weather off. What saves without being seen is welcome.
 hardly notices; fireflies are small dots in small companies with a faint light on the ground. Cloud shadows only a very little fainter than they were (half was far too much), the foam at shores a touch,
 rings on the water slower, farther and more subtle. Camp fires, torches, rapids, chimney smoke and flocks of birds stay as they are. Nothing else that
 moves is taken back without asking.
+
+**How icons walk, 2026-12-25 at night:** one's own icon and everybody's hop to the new room at once, in step with the game, at every pace; only the land
+(and the lantern's light) glides after. "People are used to the icon moving in jerks that come as fast as possible." Roofs of houses one only runs past stay on.
+
+**The room's box, 2026-12-26:** a click on a room, a sign or a person opens it; hovering is gone. Landscape dark glass, Parchment a torn slip, Board slate, Flat as
+the game's text; the room's ground lit with an edge. The map's own note (which herb) always near the top. It may go out over the panes.
+
+**The group, 2026-12-26:** names on the arrows at the edge; a press there or on a name in the Group pane, and the map follows that one. The owner cannot try it
+themselves: taken to be right until someone says otherwise (`lab/company.md`).
+
+**Weather, Character effects and Balloons** are three switches, none under another (2026-12-25).
