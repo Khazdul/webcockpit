@@ -58,8 +58,14 @@ export interface Ground {
 export interface Guest {
   rect: Rect;
   render(s: Scene): void;
+  /** The sheet that its fields lie on; its corner is the guest's. */
+  anchor: string;
   onField(id: number, e: FieldEvent): void;
   onWheel(rows: number): boolean;
+  /** Another window has the keys; the field gets them back with its own. */
+  onAway(text: string): void;
+  /** The panes lie otherwise. */
+  onLaid(): void;
 }
 export interface BoxEnv {
   own: OwnNotes | null;
@@ -72,9 +78,13 @@ export interface BoxEnv {
   bg(): string;
   /** null: the map is not seen. */
   ground(): Ground | null;
+  /** The client's window without the map, for a note that is not finished. */
+  spare(): Ground | null;
+  /** Said to the player. */
+  sys(text: string): void;
   guest(g: Guest | null): void;
-  /** Gives the note's field the keys, or the game's line. */
-  focus(field: number | null): void;
+  /** Gives the note's field the keys, or the game's line. `own`: the field is in the map's own window. */
+  focus(field: number | null, own?: boolean): void;
   copy(text: string): void;
   /** To which room the way is shown. */
   way(): number | null;
@@ -136,7 +146,12 @@ export class MapBox {
   /** When it began to come, or to go. */
   private from = 0;
   private goes = false;
+  /** A note is being written and its room is gone from the picture: it stays where it is till the note is saved or dropped. */
+  private loose = false;
+  /** The note's field is in the map's own window. */
+  private inWin = false;
   private size = '';
+  private shownOnce = false;
   private ticks: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly env: BoxEnv) {}
@@ -152,6 +167,9 @@ export class MapBox {
   get wanted(): boolean {
     return this.open || this.asks !== null;
   }
+  get writing(): boolean {
+    return this.open && this.writes;
+  }
   /** The keys wait for its field. */
   get hurried(): boolean {
     return !!this.asks?.write;
@@ -164,15 +182,32 @@ export class MapBox {
     this.env.say({ t: 'box', n: ++this.n, at });
   }
   giveUp(): void {
+    // (An older one has lost its room: the thread is told of none.)
+    this.leave();
     this.asks = null;
     this.n++;
     this.env.say({ t: 'unbox' });
   }
 
+  /** It goes by itself: not while a note is written, for the rest of its words would go to the game. */
+  leave(): void {
+    if (!this.writing) return this.close();
+    this.loose = true;
+    this.update();
+  }
+  private refused = false;
+  /** `#map note` came to nothing: what was typed for it is not to be sent. Asked once. */
+  get nowhere(): boolean {
+    const was = this.refused;
+    this.refused = false;
+    return was;
+  }
+
   take(m: FromBox): void {
     if (m.t === 'boxAt') {
       if (!this.open) return;
-      if (!m.rect) return this.close(true, false);
+      if (!m.rect) return this.writes ? this.leave() : this.close(true, false);
+      this.loose = false;
       this.rect = m.rect;
       this.you = m.you ?? null;
       if (m.way) this.info = { ...this.info!, ...m.way };
@@ -182,14 +217,22 @@ export class MapBox {
     const { then, write } = this.asks;
     this.asks = null;
     if (then) {
-      this.close();
-      this.env.say({ t: 'unbox' });
+      // (Asked for by a command: the box that is open keeps its room.)
+      if (this.open && !this.loose) this.env.say({ t: 'box', n: this.n, at: { room: this.info!.room } });
+      else this.env.say({ t: 'unbox' });
       return then(m.info);
     }
-    if (!m.info) return this.close();
+    if (!m.info) {
+      if (write) {
+        this.refused = true;
+        this.env.sys('The map does not know where you are.');
+      }
+      return write ? this.leave() : this.close();
+    }
     const same = this.open && m.info.room === this.info!.room;
     if (!this.open) this.from = this.env.now();
-    this.goes = false;
+    this.goes = this.loose = false;
+    const wrote = this.writes && !same;
     this.info = m.info;
     this.rect = m.moving ? null : m.rect;
     this.you = m.moving ? null : (m.you ?? null);
@@ -201,6 +244,7 @@ export class MapBox {
     if (this.rect && !same) this.at = null;
     if (m.moving) this.approach(m.rect);
     if (write) this.write(true);
+    else if (wrote) this.env.focus(null);
     this.update();
   }
 
@@ -223,7 +267,7 @@ export class MapBox {
     const wrote = this.writes;
     this.goes = true;
     this.from = this.env.now();
-    this.writes = false;
+    this.writes = this.loose = false;
     if (tell) this.env.say({ t: 'unbox' });
     if (wrote) this.env.focus(null);
     this.update();
@@ -238,7 +282,7 @@ export class MapBox {
     clearTimeout(this.ticks);
     clearTimeout(this.blurs);
     this.info = this.laid = this.at = this.rect = null;
-    this.goes = false;
+    this.goes = this.loose = this.shownOnce = false;
     this.size = '';
     this.env.guest(null);
     this.env.changed();
@@ -262,7 +306,19 @@ export class MapBox {
     this.writes = on;
     if (on) this.draft = this.mine?.text ?? '';
     this.update();
-    this.env.focus(on ? NOTE : null);
+    this.env.focus(on ? NOTE : null, this.inWin);
+    if (!on && this.loose) this.close();
+  }
+  /** A press on the box or the map took the keys from the field: it has them again. */
+  regain(): void {
+    if (!this.writing) return;
+    clearTimeout(this.blurs);
+    this.env.focus(NOTE, this.inWin);
+  }
+  /** Its window has not the keys: it keeps its field for when it has. */
+  away(text: string): void {
+    this.draft = text;
+    if (this.writes) this.keep();
   }
   onField(id: number, e: FieldEvent): void {
     if (id !== NOTE || !this.writes) return;
@@ -277,7 +333,8 @@ export class MapBox {
       this.blurs = setTimeout(() => {
         if (!this.writes) return;
         this.writes = false;
-        this.update();
+        if (this.loose) this.close();
+        else this.update();
       }, BLUR_MS);
     }
   }
@@ -315,6 +372,7 @@ export class MapBox {
   private place(g: Ground): void {
     const { map } = g;
     const k = within(g.cell.w / USUAL, 0.8, 2.2);
+    if (this.loose) return this.rest(g, k);
     const free = { x: g.free.x + EDGE, y: g.free.y + EDGE, w: g.free.w - 2 * EDGE, h: g.free.h - 2 * EDGE };
     const room = shift(this.rect!, map.x, map.y);
     if (!this.gave) {
@@ -338,11 +396,22 @@ export class MapBox {
     this.env.say({ t: 'boxFree', free: { x: 0, y: 0, w: map.w, h: Math.max(24, y - 4) } });
   }
 
+  /** Without its room: where it is, as far as the window reaches. */
+  private rest(g: Ground, k: number): void {
+    const f = g.free;
+    const l = this.lay(Math.round(Math.min(WIDE * k, f.w - 2 * EDGE)), Math.min(MOST * k, 0.9 * f.h), k);
+    const at = this.at ?? { side: null, up: 0, x: g.map.x + (g.map.w - l.w) / 2, y: g.map.y + g.map.h - l.h };
+    this.at = { ...at, x: within(at.x, f.x + EDGE, f.x + f.w - EDGE - l.w), y: within(at.y, f.y + EDGE, f.y + f.h - EDGE - l.h) };
+  }
   /** Something of it may be otherwise: the room's place, the note, the window. */
   update(): void {
     clearTimeout(this.ticks);
     if (!this.info) return;
-    const g = this.env.ground();
+    let g = this.env.ground();
+    if (!g && this.writing) {
+      this.loose = true;
+      g = this.env.spare();
+    }
     if (!g) return void this.gone();
     const t = (this.env.now() - this.from) / FADE_MS;
     if (this.goes && t >= 1) return this.end();
@@ -357,15 +426,20 @@ export class MapBox {
       // (The map gives way first; then the room has been taken under it by hand.)
       if (was && this.gave && this.laid && holds({ ...this.at!, w: this.laid.l.w, h: this.laid.l.h }, middle(shift(this.rect, g.map.x, g.map.y)))) {
         const y = this.at!.y - g.map.y;
-        if (middle(this.rect)[1] > y + 2) return this.close();
+        if (middle(this.rect)[1] > y + 2) return this.leave();
       }
     }
+    // (The field is in another window now: the keys go along.)
+    const moves = this.writing && g.own !== this.inWin && this.shownOnce;
+    this.inWin = g.own;
+    this.shownOnce = true;
+    if (moves) this.env.focus(NOTE, this.inWin);
     if (g.own) {
       this.env.guest(null);
       return this.env.changed();
     }
     const { l } = this.laid!;
-    this.env.guest({ rect: { x: this.at!.x, y: this.at!.y, w: l.w, h: l.h }, render: (s) => this.render(s, 0, 0, ''), onField: (id, e) => this.onField(id, e), onWheel: (rows) => this.onWheel(rows) });
+    this.env.guest({ anchor: 'box-c', rect: { x: this.at!.x, y: this.at!.y, w: l.w, h: l.h }, render: (s) => this.render(s, 0, 0, ''), onField: (id, e) => this.onField(id, e), onWheel: (rows) => this.onWheel(rows), onAway: (text) => this.away(text), onLaid: () => this.update() });
   }
   /** In the map's own window it is part of the pane. */
   inPane(s: Scene): void {
@@ -407,7 +481,7 @@ export class MapBox {
     this.parts.sweep();
     if (!this.open) return;
     // (Its ground: a press beside the buttons is nobody's.)
-    s.spot(x, y, l.w, l.h, 'box', '');
+    s.spot(x, y, l.w, l.h, 'box', '', this.writes ? () => this.regain() : null);
     for (const { id, r } of l.spots) s.spot(x + r.x, y + r.y, r.w, r.h, `box-${id}`, this.tip(id, now), () => this.press(id));
     if (l.field) {
       const { w: cw, h: ch } = s.cell;
@@ -456,4 +530,4 @@ export class MapBox {
   }
 }
 /** What the search and `#map note` do with it. */
-export type BoxDoor = Pick<MapBox, 'ask' | 'close' | 'wanted' | 'hurried' | 'giveUp'>;
+export type BoxDoor = Pick<MapBox, 'ask' | 'close' | 'wanted' | 'hurried' | 'giveUp' | 'writing'>;

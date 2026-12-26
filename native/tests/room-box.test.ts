@@ -79,10 +79,12 @@ const setup = (ground: Partial<Ground> = {}) => {
   const own = new OwnNotes(null, () => {});
   const focus = vi.fn();
   const lead = vi.fn();
+  const sys = vi.fn();
+  const seen = { map: true };
   let guest: Guest | null = null;
   const env: BoxEnv = {
-    own, say: (m) => said.push(m), changed: () => {}, now: () => t, style: () => 'land', bg: () => '#121416', focus, copy: () => {}, way: () => null, lead, stop: () => {}, guest: (g) => (guest = g),
-    ground: () => ({ map: { x: 900, y: 300, w: 500, h: 325 }, free: { x: 0, y: 0, w: 1400, h: 840 }, own: false, cell: { w: 8.4, h: 17, dpr: 1 }, ...ground }),
+    own, say: (m) => said.push(m), changed: () => {}, now: () => t, style: () => 'land', bg: () => '#121416', focus, copy: () => {}, way: () => null, lead, stop: () => {}, guest: (g) => (guest = g), sys, spare: () => ({ map: { x: 0, y: 0, w: 1400, h: 840 }, free: { x: 0, y: 0, w: 1400, h: 840 }, own: false, cell: { w: 8.4, h: 17, dpr: 1 } }),
+    ground: () => (!seen.map ? null : { map: { x: 900, y: 300, w: 500, h: 325 }, free: { x: 0, y: 0, w: 1400, h: 840 }, own: false, cell: { w: 8.4, h: 17, dpr: 1 }, ...ground }),
   };
   const box = new MapBox(env);
   const n = (): number => (said.filter((m) => m.t === 'box').at(-1) as { n: number }).n;
@@ -93,7 +95,7 @@ const setup = (ground: Partial<Ground> = {}) => {
     return s;
   };
   const press = (name: string): void => scene().hots.find((h) => h.name === `box-${name}`)!.go!();
-  return { box, said, own, focus, lead, come, scene, press, guest: () => guest, on: (ms: number) => void (t += ms) };
+  return { box, sys, seen, said, own, focus, lead, come, scene, press, guest: () => guest, on: (ms: number) => void (t += ms) };
 };
 it('opens at once, goes with its room, and closes when that is out of the picture', () => {
   vi.useFakeTimers();
@@ -142,12 +144,65 @@ it('an answer to an older press does nothing, and a press beside every room clos
   q.box.take({ t: 'box', n: 3, info: null, rect: { x: 0, y: 0, w: 0, h: 0 }, moving: false });
   expect(q.box.open).toBe(false);
 });
+it('stays while a note is written, whatever becomes of its room or its pane, and goes when that is done', () => {
+  vi.useFakeTimers();
+  for (const ends of ['submit', 'cancel'] as const) {
+    const q = setup();
+    q.box.ask({ room: 5 });
+    q.come();
+    q.press('note');
+    q.focus.mockClear();
+    q.box.onField(NOTE, { type: 'change', text: 'two tr' });
+    q.box.take({ t: 'boxAt', rect: null });
+    q.seen.map = false;
+    q.box.update();
+    q.box.leave();
+    expect(q.box.writing).toBe(true);
+    expect(q.scene().fields).toHaveLength(1);
+    expect(q.focus).not.toHaveBeenCalledWith(null);
+    // (Another window for a while: the field is kept for when one is back.)
+    q.guest()!.onAway('two tro');
+    vi.advanceTimersByTime(500);
+    expect(q.box.writing).toBe(true);
+    q.box.onField(NOTE, { type: 'change', text: 'two trolls' });
+    q.box.onField(NOTE, ends === 'submit' ? { type: 'submit', text: 'two trolls' } : { type: 'cancel' });
+    expect(q.box.open).toBe(false);
+    expect(q.focus).toHaveBeenLastCalledWith(null, false);
+    if (ends === 'submit') expect(q.own.in(5)?.text).toBe('two trolls');
+  }
+  vi.useRealTimers();
+});
+it('`#map note` where the map knows no room says so, and what was typed is not to be sent', () => {
+  const q = setup();
+  q.box.ask('here', { write: true });
+  q.box.take({ t: 'box', n: 1, info: null, rect: { x: 0, y: 0, w: 0, h: 0 }, moving: false });
+  expect(q.sys).toHaveBeenCalledOnce();
+  expect([q.box.nowhere, q.box.nowhere]).toEqual([true, false]);
+});
+it('an answer that never comes takes the older box along: nobody would tell it of its room any more', () => {
+  const q = setup();
+  q.box.ask({ room: 5 });
+  q.come();
+  q.box.ask('here', { write: true });
+  q.box.giveUp();
+  expect(q.box.open).toBe(false);
+});
+it('goes along when only the pane moves', () => {
+  const ground = { map: { x: 900, y: 300, w: 500, h: 325 } };
+  const q = setup(ground);
+  q.box.ask({ room: 5 });
+  q.come();
+  const at = q.guest()!.rect.y;
+  ground.map = { x: 900, y: 100, w: 500, h: 325 };
+  q.guest()!.onLaid();
+  expect(q.guest()!.rect.y).toBeLessThan(at);
+});
 it('keeps a note that is being written, and Escape in the field throws it away', () => {
   const q = setup();
   q.box.ask({ room: 5 });
   q.come();
   q.press('note');
-  expect(q.focus).toHaveBeenLastCalledWith(NOTE);
+  expect(q.focus).toHaveBeenLastCalledWith(NOTE, false);
   expect(q.scene().fields).toHaveLength(1);
   q.box.onField(NOTE, { type: 'change', text: 'trolls at night' });
   q.box.close();

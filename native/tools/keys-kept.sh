@@ -100,6 +100,68 @@ type ree
 key Enter
 type say four
 key Enter
+burst off
+until say four
+key Escape
+S
+
+# One is led away in the midst of a note: its room leaves the picture, and the box stays till the note is done.
+try led "say after" <<'S'
+type #alias {far} {#delay {1.4} {goto #10860}}
+key Enter
+type far
+key Enter
+type #map note
+key Enter
+wait 400
+type a
+wait 500
+type b
+wait 500
+type c
+wait 500
+type d
+wait 500
+type e
+wait 500
+type f
+wait 500
+type g
+wait 500
+type h
+wait 500
+type i
+wait 500
+type j
+wait 500
+type k
+wait 500
+type l
+wait 500
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
+# The same when the pane is shut under it.
+try shut "say after" <<'S'
+type #alias {off} {#delay {1} {#panes map off}}
+key Enter
+type off
+key Enter
+type #map note
+key Enter
+wait 500
+type hidden
+wait 1200
+type  words
+key Enter
+wait 300
+type say after
+key Enter
+until say after
 S
 
 try late "LATE,MARKED,say three,say four,say five,LATE,MARKED,trolls at night,say six" <<'S'

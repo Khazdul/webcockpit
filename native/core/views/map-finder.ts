@@ -398,7 +398,7 @@ export class MapFinder {
     if (this.env.box().hurried) this.env.box().giveUp();
     this.asked++;
     this.shut();
-    this.env.focus(null);
+    if (!this.env.box().writing) this.env.focus(null);
     this.env.sys('The map did not answer in time.');
     this.env.changed();
   }

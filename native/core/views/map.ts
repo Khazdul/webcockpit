@@ -57,7 +57,7 @@ export interface MapEnv extends PaneEnv {
   /** A cell in device pixels, and those to a CSS pixel. */
   cell(): { w: number; h: number; dpr: number };
   /** What shows the pane: a room's box lies over all of it. */
-  over(): Pick<Cockpit, 'guest' | 'groundOf' | 'focusField'>;
+  over(): Pick<Cockpit, 'guest' | 'groundOf' | 'spare' | 'focusField'>;
   /** The search, the way to a room and the player's own notes; none in a played run. */
   finder?: { show(): boolean; home(): void; glance(): void; follow(name: string): void; /** The map follows another now, or nobody. */ followed(): void; own: OwnNotes; button(): boolean; pins(): boolean; focus(field: number | null): void; copy(text: string): void; tip(text: string): void; sys(text: string): void; run(text: string): void; /** The key back to the character is not a macro of the player's. */ homeKey(): boolean; eye?(): { all: boolean; turn(): void } | null };
 }
@@ -144,8 +144,9 @@ export class MapView implements Pane {
     this.box = new MapBox({
       own: env.finder?.own ?? null, say, changed: () => env.changed(this), now: env.now, style: () => lab.get().map.style, bg: () => env.settings.get().appearance.bg,
       ground: () => (this.size.cols > 0 && thread.by === this ? env.over().groundOf('map') : null),
+      spare: () => env.over().spare(), sys: (text) => env.finder?.sys(text),
       guest: (g) => env.over().guest(g),
-      focus: (field) => (field === null ? env.finder?.focus(null) : env.over().focusField(env.over().groundOf('map')?.own ? 'map' : null, field, false)),
+      focus: (field, own) => (field === null ? env.finder?.focus(null) : env.over().focusField(own ? 'map' : null, field, false)),
       copy: (text) => env.finder?.copy(text), way: () => this.finder?.leads ?? null, lead: (room, name) => this.finder?.lead(room, name), stop: () => this.finder?.stop(),
     });
     this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
@@ -156,7 +157,8 @@ export class MapView implements Pane {
       say({ t: 'quality', quality: lab.get().map.quality, auto: lab.get().map.auto });
       say({ t: 'ties', modes: lab.get().map.connections });
       say({ t: 'style', name: style });
-      this.box.close();
+      if (this.box.writing) this.box.update();
+      else this.box.close();
       this.light.on(style !== 'flat');
     };
     this.style = styled;
@@ -231,7 +233,7 @@ export class MapView implements Pane {
 
   onSize(cols: number, rows: number): void {
     this.size = { cols, rows };
-    if (!cols) this.box.gone();
+    if (!cols) this.box.update();
     this.sync();
   }
 
@@ -626,6 +628,7 @@ export class MapView implements Pane {
     let was = this.at;
     this.at = p;
     if (what === 'down') {
+      this.box.regain();
       this.grasp();
       this.pressed = null;
       if (this.onCompass(p)) {
@@ -672,6 +675,10 @@ export class MapView implements Pane {
   onField(id: number, e: FieldEvent): void {
     if (id === NOTE) this.box.onField(id, e);
     else this.finder?.onField(id, e);
+  }
+  onAway(id: number, text: string): boolean {
+    if (id === NOTE) this.box.away(text);
+    return id === NOTE;
   }
   get keepsFocus(): boolean {
     return !!this.finder?.keepsFocus;

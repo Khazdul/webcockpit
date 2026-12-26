@@ -822,6 +822,7 @@ const ready = (said: string | null): void => {
 let owed = false;
 let waits: ReturnType<typeof setTimeout> | undefined;
 function settled(late = false): void {
+  late ||= map.box.nowhere;
   if (!owed || (map.finder!.hurried && !late)) return;
   owed = false;
   clearTimeout(waits);
@@ -943,10 +944,11 @@ Object.assign(globalThis, {
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
     gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
-  coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
+  /** `away`: as `blur`, but it is another window that has the keys. */
+  coreField: (pane: string, id: number, type: FieldEvent['type'] | 'away', text: string, seq: number): void =>
     gate.as('hand', () => {
-      const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent;
-      cockpit.field(pane, id, e, seq);
+      const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type: type === 'away' ? 'blur' : type, text }) as FieldEvent;
+      cockpit.field(pane, id, e, seq, type === 'away');
     }),
   /** A pane's own window: its size, or that it was closed. */
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, whole: boolean): void {

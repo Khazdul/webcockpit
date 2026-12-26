@@ -44,6 +44,8 @@ export interface Pane {
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void;
   onSize?(cols: number, rows: number): void;
   onField?(id: number, e: FieldEvent): void;
+  /** Another window has the keys, not this field; it has them again with its own. True: heard (else it is a `blur`). */
+  onAway?(id: number, text: string): boolean;
   /** Wheel in rows (positive down), and where; true when it must be drawn again. */
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
@@ -572,6 +574,7 @@ export class Cockpit {
     if (this.over) seen.add(GUEST);
     this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
     this.onLaid?.();
+    this.over?.onLaid();
     if (!this.drag) for (const fn of [...this.listeners]) fn();
   }
 
@@ -813,7 +816,8 @@ export class Cockpit {
     if (this.over) {
       const { x, y, w, h } = this.over.rect;
       const at: XYWH = [x / view.w, y / view.h, w / view.w, h / view.h];
-      boxes.boxes.push({ id: GUEST, title: '', win: false, rect: at, content: at, bg: null, ops: [], top: [] });
+      // (Its fields go where the painter has it.)
+      boxes.boxes.push({ id: GUEST, title: '', win: false, rect: at, content: at, bg: null, frames: this.guestFrames(), ops: [], top: [] });
     }
     const line = this.hotLine();
     this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H, this.sky) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
@@ -981,6 +985,12 @@ export class Cockpit {
     this.sheets.put(`pane/${GUEST}`, `pane/${GUEST}/`, s.sheets, g.rect.x, g.rect.y, view.dpr, -1000);
     this.tellFields(GUEST, s);
   }
+  /** Where the sheet that a guest's field lies on is to be (app/src/scene.rs `drift`). */
+  private guestFrames(): AwaitedFrame[] {
+    const { rect: r, anchor } = this.over!;
+    const { dpr } = this.view;
+    return [[`field:pane/${GUEST}/${anchor}`, Math.round(r.x * dpr) / dpr, Math.round(r.y * dpr) / dpr, 0, 0, 0, 0]];
+  }
   private tellFields(id: PaneId, s: Scene): void {
     this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
   }
@@ -999,6 +1009,13 @@ export class Cockpit {
     const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
     const mind = [[px(this.game), 0.7] as const, ...this.boxes.filter((q) => q !== b).map((q) => [px(q.rect), MINDS[q.id] ?? 1] as const)];
     return { map, mind, free: { x: 0, y: 0, w: W, h: line >= map.y + map.h - h ? line : H }, own: false, cell: this.view };
+  }
+  /** All of the client's window but the line one types in, for a guest whose pane is not seen. */
+  spare(): Ground | null {
+    if (this.away || !this.last) return null;
+    const { h, W } = this.view;
+    const all = { x: 0, y: 0, w: W, h: this.last.input.y * h };
+    return { map: all, free: all, own: false, cell: this.view };
   }
   /** Whether a press at a place is on the guest, or on that pane. */
   isAt(id: PaneId, win: string, x: number, y: number): boolean {
@@ -1332,15 +1349,17 @@ export class Cockpit {
   // ---------------------------------------------------------------- fields
 
   /** What the player does in a text field. */
-  field(pane: string, id: number, e: FieldEvent, seq: number): void {
+  field(pane: string, id: number, e: FieldEvent, seq: number, away = false): void {
     // The window takes our value only when it answers its latest word.
     this.fieldSeq = seq;
     if (pane === GUEST) {
+      if (away) return this.over?.onAway(e.type === 'blur' ? e.text : '');
       if (e.type === 'cancel' || e.type === 'submit') this.focusGame();
       this.over?.onField(id, e);
       return void this.dirty.add(GUEST);
     }
     if (!this.has(pane)) return;
+    if (away && this.panes.get(pane)!.onAway?.(id, e.type === 'blur' ? e.text : '')) return;
     if (e.type === 'cancel' || (e.type === 'submit' && !this.panes.get(pane)!.keepsFocus)) this.focusGame();
     this.panes.get(pane)!.onField?.(id, e);
     this.dirty.add(pane);

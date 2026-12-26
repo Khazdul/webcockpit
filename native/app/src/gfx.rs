@@ -500,6 +500,14 @@ impl Gfx {
         }
     }
 
+    /// How far the sheet that a box's fields lie on (`field:<id>` in its frames) is from where it is to be: the painter
+    /// may be behind. None: it is not there yet.
+    pub fn drift(&self, frames: &[crate::scene::Awaited]) -> Option<[f32; 2]> {
+        let Some((id, a)) = frames.iter().find_map(|a| a.0.strip_prefix("field:").map(|id| (id, a))) else { return Some([0.0; 2]) };
+        let (p, _) = self.sheets.iter().find(|s| s.0.id == id)?;
+        Some([(p.rect[0] - a.1) * self.cell.scale, (p.rect[1] - a.2) * self.cell.scale])
+    }
+
     /// Lays the sheets that `which` wants over what is drawn so far.
     pub fn lay(&mut self, which: impl Fn(&Place) -> bool) {
         for (p, tex) in &self.sheets {

@@ -108,6 +108,11 @@ Closing the search takes the view back to where it was before the search moved i
 - Where it stands (`beside`): never over its room, over the player's token last of all, then where it covers what matters least (`MINDS` in cockpit.ts: the bars most, the game's text less than the map). It keeps its side while it can.
   Over or under its room it may be lower, and its text rolls. Without any place (a small pane, a small window of the map's own) it lies along the lower edge and the map gives way.
 - Its look is the map's (`core/ui/room-box.ts`, `mannerOf`): dark glass, a torn slip (`style:slip`), slate, the game's own text. The room is lit on the ground (`map3d/room-light.ts`), in caves with a pale ink.
+- **While a note is written the box never goes by itself**: its room led out of the picture, the map read anew, another look, its pane shut or its window closed, it stays where it was (in the client's window when it must) till Enter,
+  Escape or a press beside it (`leave`, `loose`). Else the rest of the words would go to the game, as the reviewer saw. When another window has the keys the field keeps its place (`away` in main.rs, not `blur`).
+  A press on the box or a drag of the map gives the field its keys back. `keys-kept.sh box led shut`; `tests/room-box.test.ts`.
+- `#map note` where the map knows no room says so, and what was typed for it stands unsent in the line, as when the map is late.
+- The painter is behind when the box leaps; its field is drawn where the painted box is (`drift` in gfx.rs).
 - The keys stay the game's but while a note is written. Escape closes the box and leaves the input line alone. `#macro {Escape}` cannot be made, so it takes no player's key.
 - Over the panes it is the cockpit's guest (`#room`), in the map's own window a part of the pane. From press to box: 2 ms, the first time up to 16.
 

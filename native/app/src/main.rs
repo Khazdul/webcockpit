@@ -1018,7 +1018,7 @@ impl App {
             self.left.remove(&id);
             if let Some(f) = self.panes.focus.take_if(|f| f.pane == id) {
                 self.panes.seq += 1;
-                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "blur", text: f.input.text(), seq: self.panes.seq });
+                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "away", text: f.input.text(), seq: self.panes.seq });
             }
         }
         let (Some(screen), Some(cell)) = (&self.screen, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
@@ -1833,7 +1833,7 @@ impl App {
             let home = self.panes.window_of(&f.pane);
             if home != self.key_win {
                 let text = f.input.text();
-                self.tell_field("blur", text);
+                self.tell_field("away", text);
                 self.left.extend(self.panes.focus.take().map(|f| (home, f)));
             }
         }

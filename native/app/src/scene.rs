@@ -251,7 +251,8 @@ impl Panes {
             }
             g.lay(|p| part(&p.id) == Some(true));
             let id = b.id.clone();
-            self.draw_fields(g, &id, c, grid);
+            let drift = g.drift(&b.frames);
+            self.draw_fields(g, &id, c, grid, drift);
             g.clip = None;
             let b = &self.layout.boxes[i];
             draw_ops(g, if b.win { &b.ops } else { &b.top }, 0.0, 0.0, grid);
@@ -266,10 +267,11 @@ impl Panes {
         self.draw_tip(g, win, grid);
     }
 
-    fn draw_fields(&mut self, g: &mut Gfx, id: &str, c: Rect, grid: Grid) {
+    fn draw_fields(&mut self, g: &mut Gfx, id: &str, c: Rect, grid: Grid, drift: Option<[f32; 2]>) {
+        let Some([dx, dy]) = drift else { return };
         for f in self.fields.get(id).into_iter().flatten() {
             let Field(n, x, y, w, value, placeholder, _, fg, bg, _, ink) = f;
-            let (px, py) = (((c[0] + x) * grid.cw).round(), (grid.y0 + (c[1] + y) * grid.ch).round());
+            let (px, py) = (((c[0] + x) * grid.cw + dx).round(), (grid.y0 + (c[1] + y) * grid.ch + dy).round());
             g.rect(px, py, (w * grid.cw).round(), grid.ch, shaded(*bg));
             let focus = self.focus.as_mut().filter(|o| o.pane == id && o.id == *n);
             let mut put = |s: &[char], col: [f32; 4]| {
