@@ -309,4 +309,42 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   - **Delete account** hands the notes back to the device (the owner's answer): merged by uid with those the device has; the dialog and the message name them
   - **What session 7 needs.** `mapNotes` in `KINDS`, a word in `PLAIN`, `noteSynced` for it, and `onStored`'s list in `native/core/cloud.ts`. A note taken in from the file: `uid`
     a hash of its room and words, and a **fixed low `at`** (1, not the time of the import), so that a change or a deletion in the account wins over a second import.
-- [ ] Sessions 4, 5a, 5b, 6b, 7 and 8 as in the table
+- [x] Session 4, names at the edge and following (2026-12-26, `web/109-follow`): ADR 0218, addendum. Played through below. Pictures:
+  `WC_FOLLOW_SHOTS=<folder> npx playwright test map-company -g pictures --project=chromium`. Also: the room's box fades its text where there is more
+  - **What 5a needs.** The field and its results lie on the map: put their rectangles in `taken` in `MapPane.mateGround` and call `mates.laid()` when
+    they come, go or change size; plates and sign then give way by themselves. A new thing over the canvas goes after `.wc-map-home` in the DOM or
+    under it, not between it and `.wc-mates`. `found`, `sought` and the rest still fall through `onWorker`. A find that is pointed at while the map
+    follows somebody comes back to them (`track` in the guide); the app has it so, and it is not tried on the web, since nothing asks for it yet
+  - `tests/e2e/map-company.spec.ts` has a `World` that spreads a group over the real map through the login mock; `LoginMock.raw` is all that the page sent
+- [ ] Sessions 5a, 5b, 6b, 7 and 8 as in the table
+
+## Session 4, played through on the web (2026-12-26)
+
+The app's table (`native/notes/lab/company.md`) against the login mock's group, in Chromium with a real mouse. "e2e" is `map-company.spec.ts`, "unit" is
+`map-guided`, `map-company` or `map-company-pane.test.ts`.
+
+| What | How it went | By |
+| --- | --- | --- |
+| A press on a plate, on a name in the Group pane, on the same name again, on the x, on one's own plate, on the round button | goes there; ends | e2e |
+| From one to another | goes on to the other | e2e |
+| A drag | ends it where it is; one's next step goes home | e2e |
+| One walks oneself meanwhile | the map stays with them | e2e |
+| They walk 6 rooms; are far off at once | with them | e2e |
+| A place the map does not know, and out again; for 20 s; own step after 5 s | said, goes on; home; home | e2e |
+| Removed, back in 1 s under another id | goes on, the name in the Group pane too | e2e |
+| The group dissolved | "has left your group", 5 s, home | e2e |
+| Ten in the group; Borin, Bofur, Bombur | "Bor", "Bof", "Bom"; nothing on anything else | e2e |
+| A pony | no plate, its name is no button | e2e |
+| The line cut while following | home at once, nobody "has left" | e2e |
+| Map off and on, the one followed elsewhere in between | goes on, at the new place | e2e |
+| Four and ten; floating large and small, borderless, docked low and high; box open; the pane's buttons shown; dark and light | nothing lies on anything else, everything takes its own press (light: the two floating ones) | e2e |
+| `prefers-reduced-motion` | there at once, no fade | e2e |
+| `?tablet=desktop`, a finger | 44 px, a tap follows | e2e |
+| A saved run in the player | arrows as before, names are text | e2e |
+| A script's mark with focus | takes the view, the following ends | unit |
+| What the game got | not one byte from the presses, the following and its ends | e2e |
+
+**Not on the web:** `#map follow`, Ctrl+G, looks, fog of war, a window or full screen of the map's own, search, the way's card. **Not tried:** a real
+group in MUME; the one followed riding; a fight, a stun or a death meanwhile; the light in a house or underground; logging in again and following;
+another map file loaded while following (the guide ends it); a real tablet; Firefox and Safari beyond what the e2e projects run. What a member's
+place is when they are linkless or shape-changed is as unknown as in the app.

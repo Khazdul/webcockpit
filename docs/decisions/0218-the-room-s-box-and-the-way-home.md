@@ -26,6 +26,29 @@
 9. **Where it is not:** the phone's lens and a shared run's lens. A saved run has the box without the way.
 10. **The signs are MMapper's own pictures,** cropped in CSS (`sign-pictures.ts`). A replay that lacks one shows the word alone.
 
+## Addendum: names at the edge, and following (session 4, 2026-12-26)
+
+It is the same guide, the same page and the same rules, so it has no ADR of its own.
+
+1. **Plates are the page's** (`src/panes/map-company.ts`): buttons over the canvas, moved by `transform`. The worker tells who is outside
+   at most every 30 ms and only on a change; where the plates stand is `src/map/beacons.ts`, as in the app. The page measures nothing while the
+   map moves: places come from the last layout, text widths from a canvas, once a name. With nobody outside there is no element.
+2. **The page says that it has them** (`plates {on}`): only then does the worker work out who is outside, and only then are the renderer's
+   arrows to characters off. A script's marks keep theirs.
+3. **The lens (a phone's, a shared run's) and a saved run keep the arrows**, and names in the Group pane are not pressed there. For the
+   lens the plan says so; for the player it says nothing, and today's way is kept. (The app has plates in a played run.)
+4. **Following and a script's mark both want the view.** The last one asked for has it: a mark with focus ends the following, and
+   following takes the view from the mark. Else each would pull it back.
+5. **Between the panes** there is one `MapFollow` (`src/map/following.ts`): the Map pane says whom its worker follows and whether it is
+   shown, the Group pane asks. Only the live app on a desktop layout has one.
+6. **The name is the button, the token keeps the look picker.** While the map is not shown the name is text and its tooltip says why.
+   Who is followed has a sight among the icons. Only players: animals and hirelings are known in one's own room alone.
+7. **A borderless floating pane's grip lies over the top row.** A press there that moves nothing goes to what lies under it, in both
+   panes (`src/panes/grip-press.ts`).
+8. **Hiding the map ends nothing**, as in the app. When the worker begins to hear again it is told the whole group (`GroupTable.told`).
+9. **Room is kept for what lies on the map:** the pane's top row and its edges, the way home (also while it is away), the room's box and
+   the sign. A plate with no room is not shown. The sign gives way to the box, and is not shown when there is no place.
+
 ## What it costs the text
 
 Nothing on the text path: the box works on presses and on the worker's messages. The worker hands each message to the guide too,
