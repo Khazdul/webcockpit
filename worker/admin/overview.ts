@@ -113,9 +113,9 @@ export const OVERVIEW_JS = String.raw`
       read.textContent = 'Last 24 hours';
       return [read, null, [
         el('div', { class: 'now' },
-          el('div', null, el('p', { class: 'big' }, fmt(o.total)), key('', 'online'), key('two', fmt(o.playing) + ' playing'), key('no', fmt(o.menu) + ' on the start page'), numOf(o.app) !== null && o.total > 0 && key(o.app ? 'app' : 'no', fmt(o.app) + ' in the app'), o.replay > 0 && key('no', fmt(o.replay) + ' watching a replay')),
+          el('div', null, el('div', { class: 'top' }, el('p', { class: 'big' }, fmt(o.total)), key('', 'online')), key('two', fmt(o.playing) + ' playing'), key('no', fmt(o.menu) + ' on the start page'), numOf(o.app) !== null && o.total > 0 && key(o.app ? 'app' : 'no', fmt(o.app) + ' in the app'), o.replay > 0 && key('no', fmt(o.replay) + ' watching a replay')),
           m.xs.length ? graph(m, { h: function () { return lowScreen.matches ? 118 : 142; }, read: read, rest: 'Last 24 hours', key: 'plot:board' }) : el('p', { class: 'none' }, 'No samples yet.')),
-        el('p', { class: 'today' }, 'Today: at most ' + fmt(t.peakOnline) + ' at once, ' + plural(t.devices, 'device') + ' (' + fmt(t.newDevices) + ' new' + (t.devicesApp ? ', ' + fmt(t.devicesApp) + ' in the app' : '') + '), ' + hoursText(t.playMinutes / 60) + ' played'),
+        el('p', { class: 'today' }, 'Today: at most ' + fmt(t.peakOnline) + ' at once, ' + plural(t.devices, 'device') + ' (' + fmt(t.newDevices) + ' new' + (t.devicesApp ? ', ' + fmt(t.devicesApp) + ' app' : '') + '), ' + hoursText(t.playMinutes / 60) + ' played'),
       ]];
     });
   }

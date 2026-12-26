@@ -177,7 +177,7 @@ describe('the admin page: the overview’s figures', () => {
     await boot();
     expect(rowOf('number/devices').textContent).toContain('12 in the app');
     expect(rowOf('number/play-time').textContent).not.toContain('in the app');
-    expect($('.today').textContent).toContain('4 in the app');
+    expect($('.today').textContent).toContain('(2 new, 4 app)');
   });
 
   it('fewer than 14 whole days: no comparison is made up, and why is said', async () => {
