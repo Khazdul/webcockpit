@@ -105,7 +105,7 @@ jobs:
           node native/platforms/windows/tools/update.mjs "$(ls setup/*-setup.exe)" "$(ls newer/*.zip)" 9.0.0 pictures
       # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.system == 'windows' && contains(fromJSON('["refs/heads/native/windows", "refs/heads/native/ready-020"]'), github.ref)
+        if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'
         with:
           name: setup-windows
           path: setup/*-setup.exe
