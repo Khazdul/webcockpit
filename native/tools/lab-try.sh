@@ -7,7 +7,7 @@
 # No account: nothing is read from it or written to it. Its folder: ~/.cache/webcockpit-lab-app.
 cd "$(dirname "$0")/.." || exit 1
 umask 077
-home=$HOME/.cache/webcockpit-lab-app mine=${MINE:-$HOME/.config/mumecockpit} built=$HOME/.cache/webcockpit-native-lab/release/mumecockpit
+home=$HOME/.cache/webcockpit-lab-app mine=${MINE:-$HOME/.config/mumecockpit} built=$HOME/.cache/webcockpit-native-target/release/mumecockpit
 mkdir -p "$home"
 runs() { pgrep -f "^$home/mumecockpit" > /dev/null; }
 # (A build in use is never replaced: the new one waits as `next` for the start after.)

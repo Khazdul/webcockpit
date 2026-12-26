@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/../app" || exit 1
 name=$(basename "$(git rev-parse --show-toplevel)"); name=${name#webcockpit-}
 target=~/.cache/webcockpit-native-$name
-[ -d "$target" ] || cp -r --reflink=auto ~/.cache/webcockpit-native-lab "$target"
+[ -d "$target" ] || cp -r --reflink=auto ~/.cache/webcockpit-native-target "$target"
 # (Quick to build again; a release is built without these.)
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_INCREMENTAL=true CARGO_PROFILE_RELEASE_DEBUG=false
 export PATH=~/.cargo/bin:$PATH

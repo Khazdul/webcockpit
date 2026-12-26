@@ -13,7 +13,10 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
    a computer without a graphics card (81 s); a campfire's light on the ground ends in a hard edge at night near room #242; without OpenGL
    ES 3 the app ends with a line in `log.txt` and no window. No real Windows PC or Mac has been tried with 0.2.0, only GitHub's machines
    and a virtual one.
-5. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
+5. On `main`, not pushed and not released: a key that is already down when the window gets the keys is no longer typed (X11 and Windows; 0.2.0
+   and all before have it). With software drawing the app sometimes crashed when it was closed while the map was made (about 1 in 10, inside
+   LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
+6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
    started in the root goes on with it.
 
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
@@ -394,3 +397,9 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - "gittan" for "Gittan" once in `x11-keys.sh` at GitHub, not seen again in some 700 starts here: cause not proven. A held-up app does not lose a
   Shift. Two things give just that word: a key held as the window gets the keys (ours, mended), and xdotool without the letter in its layout.
   The check now sets the layout, and shows what X sent when the first word is wrong.
+- Released 2026-12-26 06:20 for all three (`native-v0.2.0`). GitHub had no Mac free three times; a rerun of the failed job was enough, and
+  `publish` leaves the Mac on the version before until then.
+- The lab's worktrees, branches and build folders are gone. Its three branches that were not merged, and `native/field-keys`, are in
+  `~/.cache/webcockpit-lab-pictures/unmerged-branches.bundle`. The owner's copy of their data from the lab is still in `~/.cache/webcockpit-lab-app/data`
+  (their notes and runs from those evenings may be only there): theirs to delete.
+- X11's key check was red once ("gittan" for "Gittan") and green on the same commit after. Not explained; the check now says what X sent.
