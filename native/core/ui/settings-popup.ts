@@ -307,7 +307,7 @@ export class SettingsPopup extends Popup {
 
   private notices(p: Pen): void {
     const { on, kinds } = lab.get().notices;
-    p.setting('Notices', (x, m) => p.toggle('notices', x, m, on, (v) => (lab.update({ notices: { on: v } }), this.ui.changed())), { help: 'From your desktop, while the app has not the keys' });
+    p.setting('Notices', (x, m) => p.toggle('notices', x, m, on, (v) => (lab.update({ notices: { on: v } }), this.ui.changed())), { help: BY_DESKTOP() ? 'From your desktop, while the app has not the keys' : "The number in the window's title, while the app has not the keys. Notices from the system itself come on Linux only so far" });
     const rows = (): void => {
       for (const [k, label, help] of NOTICES)
         p.setting(label, (x, m) => p.toggle(`notice-${k}`, x, m, kinds[k], (v) => (lab.update({ notices: { kinds: { [k]: v } } }), this.ui.changed())), { help });
@@ -316,6 +316,8 @@ export class SettingsPopup extends Popup {
     else p.s.group('opacity="0.45"', rows);
   }
 }
+/** Whether the system shows them itself: not made on Windows and macOS (platforms/<system>/src/notices.rs). */
+const BY_DESKTOP = (): boolean => typeof host === 'undefined' || typeof host.system !== 'function' || host.system() === 'Linux';
 const NOTICES: readonly [NoticeKind, string, string][] = [
   ['comm', 'Words to you', 'Tells, whispers, questions and emotes to you, and your name in a channel'],
   ['character', 'Your character', 'Attacked, under a third of your HP, stunned, poisoned, dead; a level, an achievement'],
