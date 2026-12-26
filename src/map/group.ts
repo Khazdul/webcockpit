@@ -157,6 +157,11 @@ export class GroupTable {
     return [...this.byId.values()].map((e) => ({ ...e }));
   }
 
+  /** The table as a `Group.Set` that says the same, for a table that heard nothing for a while. */
+  told(): object[] {
+    return [...(this.selfId === null ? [] : [{ id: this.selfId, type: 'you' }]), ...this.entries().map(({ id, name, label, type, mapid }) => ({ id, name, label, type, mapid }))];
+  }
+
   /** The colour generator's state: its last hue and the released hues in reuse order. */
   colorState(): { hue: number; released: number[] } {
     return this.colors.state();
