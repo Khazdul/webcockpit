@@ -527,6 +527,7 @@ export class MapBox {
       env.own!.set(info.room, info.key, id.startsWith('pin-') ? { pin: PINS[i]! } : { color: PIN_COLORS[i]! });
     }
     this.update();
+    this.regain();
   }
 }
 /** What the search and `#map note` do with it. */

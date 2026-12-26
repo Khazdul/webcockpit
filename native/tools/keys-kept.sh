@@ -4,11 +4,13 @@
 # answers too late, or the core hangs. keys-kept.sh [case ...]; APP=...: the program.
 cd "$(dirname "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0; only=" $* "
+# (`800: click …`: a step for the window of that width alone.)
 try() { # <case> <what is to stand in the text>; the steps from stdin
   { echo 'until HP:Fine'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
   [ "$only" = "  " ] || [[ $only = *" $1 "* ]] || return
   for size in "1400 860" "800 560"; do
-    SIZE=$size TAIL=400 tools/lab-shot.sh "$t/$1" "$t/p.png" > "$t/log" 2>&1
+    sed "s/^${size% *}: //; /^[0-9]*: /d" "$t/$1" > "$t/now"
+    SIZE=$size TAIL=400 tools/lab-shot.sh "$t/now" "$t/p.png" > "$t/log" 2>&1
     got=$(grep -aoE '^\| .*(say .*|sword.*|fish.*|hidden.*|for map.*|more|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*|busy for too.*|Not sent yet.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: \(trolls\|for\|more\)' |
       sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/; s/.*busy for too.*/BUSY/; s/.*Not sent yet.*/MARKED/' | tr '\n' ',')
     [ "$got" = "$2," ] && echo "ok   $1 $size" || { echo "FAIL $1 $size: $got"; bad=1; }
@@ -163,6 +165,77 @@ type say after
 key Enter
 until say after
 S
+# A menu on a macro's key, opened and closed over a field that one writes in: the field goes on, whichever it is.
+LAB='{"map":{"style":"flat"}}' try menu "tell group say in Comm,say one,say after" <<'S'
+type #macro {F5} {#settings}
+key Enter
+type #map note
+key Enter
+wait 400
+type say no
+key F5
+wait 700
+key Escape
+wait 400
+type te
+key Enter
+wait 300
+key Escape
+key Ctrl+F
+wait 400
+type fish say
+key F5
+wait 700
+key Escape
+wait 400
+type er
+key Escape
+wait 300
+800: type tell group say in Comm
+1400: click 0.70 0.80
+1400: wait 400
+1400: click 0.89 0.963
+1400: wait 200
+1400: type say in
+1400: key F5
+1400: wait 700
+1400: key Escape
+1400: wait 400
+1400: type  Comm
+key Enter
+wait 300
+1400: click 0.3 0.7
+type say one
+key Enter
+type #map note
+key Enter
+type say half
+key F5
+key Escape
+type  of it
+key Enter
+type say after
+key Enter
+until say after
+S
+
+# A press on the box's own button (its pin) in the midst of a note, and on the pin's shape.
+LAB='{"map":{"style":"flat"}}' try pin "say after" <<'S'
+type #map note
+key Enter
+wait 400
+type say half
+800: click 0.347 0.913
+1400: click 0.578 0.819
+wait 500
+type  a note
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
 
 try late "LATE,MARKED,say three,say four,say five,LATE,MARKED,trolls at night,say six" <<'S'
 slow 2500

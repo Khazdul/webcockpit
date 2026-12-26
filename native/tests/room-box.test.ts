@@ -224,6 +224,25 @@ it('keeps a note that is being written, and Escape in the field throws it away',
   expect(q.lead).toHaveBeenCalledWith(5, map.names[5]);
   expect(q.box.open).toBe(false);
 });
+it('a press on any of its buttons leaves the note its keys, also when its room is gone', () => {
+  vi.useFakeTimers();
+  for (const gone of [false, true]) for (const id of ['pin', 'copy', 'pin-2', 'ink-1', 'drop'] as const) {
+    const q = setup();
+    q.box.ask({ room: 5 });
+    q.come();
+    q.press('note');
+    q.box.onField(NOTE, { type: 'change', text: 'half a' });
+    if (gone) q.box.take({ t: 'boxAt', rect: null });
+    for (const at of id === 'pin' || id === 'copy' ? [id] : ['pin', id]) {
+      q.box.onField(NOTE, { type: 'blur', text: 'half a' });
+      q.press(at);
+      vi.advanceTimersByTime(500);
+      expect(q.focus, at).toHaveBeenLastCalledWith(NOTE, false);
+      expect(q.scene().fields, at).toHaveLength(1);
+    }
+  }
+  vi.useRealTimers();
+});
 it('#map note waits for the field, and what is written after it opens nothing', () => {
   const q = setup();
   q.box.ask('here', { write: true });
