@@ -22,8 +22,8 @@ going back to an older release after that needs the folder as it was before.
    LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
    Also mended there: a script that takes its own mark off the map took the search's instead (`tests/map-thread.test.ts`).
 6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
-   started in the root goes on with it. Draft 4 (2026-12-26) waits for the owner's word: from the Ford west to Bree, no Moria,
-   the client with a large map. Before the last takes: the map's uneven motion in the client's takes (the manuscript, "Later").
+   started in the root goes on with it. Draft 5 (2026-12-26) waits for the owner's word: evening and
+   storm in one shot, then only the client, Lórien last. The map's uneven motion in the takes is mended (on that branch only). Then 4K and the master.
 
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
