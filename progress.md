@@ -126,7 +126,7 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
 | 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Released in 0.36.0 (2026-12-26), ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
-| 109 | From the desktop app to the web | Building: sessions 1 (three switches) and 2 (the shared core) on `main` (2026-12-26), not released; 3 (the room's box) and 6a (notes, the kind) being tested on their branches | `docs/stages/109-from-the-desktop-app.md` |
+| 109 | From the desktop app to the web | Building: sessions 1 (three switches), 2 (the shared core) and 6a (notes, the kind; nothing seen yet) on `main` (2026-12-26), not released; 3 (the room's box) being tested on its branch | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7557,3 +7557,12 @@ Newest first.
   8 of 8 alone); e2e of weather, docks, settings and map: 354 passed and 7 failed under load, all pass on a quiet machine. The full e2e not run.
   Windows and macOS are first built when `main` is pushed (`native.yml`).
 - Next: session 3 (box, pictures for the owner) and 6a's checks; then 4.
+
+### 2026-12-26 — Stage 109, session 6a: the kind `mapNotes`
+
+- The player's own notes on rooms as one item of the account, merged by note (ADR 0220, with four departures from the plan); database version 13,
+  no migration of the account service. Nothing is seen before 6b. Deleting the account leaves the notes on the device (the owner).
+- **An app built from `main` puts its folder at database 13: 0.2.0 cannot save there afterwards.** Use `--dir` until the next app release.
+- Checked: unit and worker 7214 passed, native 648; e2e of cloud, sync, account and admin 285 of 285; sync-worker 14 (two after a spec's
+  folder was mended); 0.35.1's and 0.2.0's code leave the item unread and untouched.
+- For the release: site and worker together, the app after them.
