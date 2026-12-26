@@ -241,7 +241,9 @@ lookup. Lucida is a trademark of its owner.
 
 - The pictures of the four looks in the desktop app's Settings
   (`native/app/pictures/map-*.jpg`) are WebCockpit's own, taken in the
-  app; the flat one shows MMapper's tiles. Everything else the app draws
+  app; the flat one shows MMapper's tiles. The paper of the room's box
+  (`paper-slip.jpg`) is drawn by the app's own Parchment, cropped and
+  tinted. Everything else the app draws
   in 3D, and its sky, is made by WebCockpit's own code: no models, no
   pictures and no sounds from others.
 
