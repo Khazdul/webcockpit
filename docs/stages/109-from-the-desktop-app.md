@@ -276,4 +276,8 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 - [x] The plan
 - [x] The owner's answers to 2, 4, 5 and 6
 - [ ] The owner's answers to 1 (pictures in session 3) and 7 (session 7)
-- [ ] Sessions 1 to 8 as in the table
+- [x] Session 2, the shared core in `src/map/` (2026-12-26): `find`, `guide`, `company`, `beacons`, `room-info`, `signs`, `own-notes`, `pins`, `render/over`
+  (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
+  imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
+  gives the guide's another name or an envelope.
+- [ ] Sessions 1 and 3 to 8 as in the table
