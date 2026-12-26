@@ -358,16 +358,14 @@ impl Gfx {
     }
 
     /// The map, dot for dot. While its pane is dragged larger or smaller its picture is that of a moment ago:
-    /// the middle is where the middle is now, and the pane is filled.
+    /// the middle is where the middle is now, and the pane is filled (`strip`).
     pub fn picture(&mut self, x: f32, y: f32) {
         if let Some(m) = self.map {
             self.map_drawn = true;
             let (w, h) = (m.w as f32, m.h as f32);
             let [bw, bh] = self.clip.map_or([w, h], |c| [c[2] - x, c[3] - y]);
-            let shift = |b: f32, m: f32| if (b - m).abs() > OTHER_SIZE { ((b - m) / 2.0).round() } else { 0.0 };
-            let (dx, dy) = (shift(bw, w), shift(bh, h));
-            let full = |b: f32, m: f32, d: f32| if d != 0.0 { b } else { m };
-            self.quad([x, y, full(bw, w, dx), full(bh, h, dy)], [-dx, -dy, full(bw, w, dx), full(bh, h, dy)], [0.0, 0.0, 0.0, -1.0]);
+            let ([ax, u, w], [ay, v, h]) = (strip(bw, w), strip(bh, h));
+            self.quad([x + ax, y + ay, w, h], [u, v, w, h], [0.0, 0.0, 0.0, -1.0]);
         }
     }
 
@@ -661,9 +659,31 @@ pub fn rgb(c: Color, default: u32) -> [f32; 4] {
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
 }
 
+/// Along one side of a pane, `pane` px, with a map's picture of `picture` px: where it begins, its first dot, and how many.
+/// A little that is missing at the ends is filled, mirrored. Much is left empty: a picture that is late (the
+/// card has much to do) would be another map, upside down and backwards.
+fn strip(pane: f32, picture: f32) -> [f32; 3] {
+    let off = ((pane - picture) / 2.0).round();
+    if (pane - picture).abs() <= OTHER_SIZE {
+        [0.0, 0.0, picture]
+    } else if off > picture / 8.0 {
+        [off, 0.0, picture]
+    } else {
+        [0.0, -off, pane]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_picture_of_the_map_fills_its_pane_only_when_little_is_missing() {
+        assert_eq!(strip(400.0, 400.0), [0.0, 0.0, 400.0]);
+        assert_eq!(strip(440.0, 400.0), [0.0, -20.0, 440.0]);
+        assert_eq!(strip(300.0, 400.0), [0.0, 50.0, 300.0]);
+        assert_eq!(strip(900.0, 400.0), [250.0, 0.0, 400.0]);
+    }
 
     /// The numbers of src/theme/cells.ts for Hack at 17 px (`nominalCell`).
     #[test]
