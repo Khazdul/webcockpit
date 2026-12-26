@@ -3,10 +3,10 @@
 // view follows instead of the player. Their places are what `Group.*` says
 // (src/map/group.ts): a room of the map, or none that it knows.
 
-import { Screen } from '../../src/map/render/characters';
-import type { SceneMember } from '../../src/map/scene';
-import { OVER_MS, type View } from '../../src/map/view';
-import type { MapWorkerCore } from '../../src/map/worker/core';
+import { Screen } from './render/characters';
+import type { SceneMember } from './scene';
+import { OVER_MS, type View } from './view';
+import type { MapWorkerCore } from './worker/core';
 
 /** The player's own number here (the group's begin at 1). */
 export const YOU = -1;

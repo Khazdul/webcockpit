@@ -10,7 +10,7 @@ import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import { roomAt } from '../../src/map/hover';
-import { outsideFlat } from './map-company';
+import { outsideFlat } from '../../src/map/company';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
 import { Throw } from './map-throw';
 import { litRooms } from './map-layers';

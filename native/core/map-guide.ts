@@ -8,7 +8,7 @@
 
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
 import { OVER_MS, type Rect, type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
-import { Company, type FromCompany, type Outside, type ToCompany } from './map-company';
+import { Company, type FromCompany, type Outside, type ToCompany } from '../../src/map/company';
 import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from '../../src/map/room-info';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from '../../src/map/find';

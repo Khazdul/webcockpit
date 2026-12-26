@@ -2,7 +2,7 @@
 // is outside the map's picture, and the sign that says whom the map follows.
 
 import { ringCss } from '../../../src/looks/ring';
-import type { LedState } from '../map-company';
+import type { LedState } from '../../../src/map/company';
 import { cut } from './comm';
 import type { CardInk } from './map-card';
 import { hack, line, sign, thin } from './pane';
