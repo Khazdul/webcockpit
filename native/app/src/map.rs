@@ -203,6 +203,34 @@ unsafe fn try_out(gl: &glow::Context, p: glow::NativeProgram, papers: &[glow::Na
         gl.use_program(None);
     }
 }
+/// Until the driver has done with a shader or a program: asked now and then, and slept between. To ask at once how it went is to wait
+/// within the call, and ANGLE (Windows, macOS) holds its one lock for all contexts meanwhile: the text would stand still for as
+/// long as a program takes, up to some seconds there.
+fn slept(gl: &glow::Context, done: impl Fn() -> bool) {
+    thread_local!(static CAN: std::cell::OnceCell<bool> = const { std::cell::OnceCell::new() });
+    if !CAN.with(|c| *c.get_or_init(|| gl.supported_extensions().contains("GL_KHR_parallel_shader_compile"))) {
+        return;
+    }
+    let (begun, mut nap) = (Instant::now(), Duration::from_micros(100));
+    // (A driver that never says it is asked the other way.)
+    while !done() && begun.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(nap);
+        nap = (nap * 2).min(Duration::from_millis(3));
+    }
+}
+/// How it went, waited for as `slept` does.
+pub unsafe fn compiled(gl: &glow::Context, s: glow::NativeShader) -> bool {
+    unsafe {
+        slept(gl, || gl.get_shader_completion_status(s));
+        gl.get_shader_compile_status(s)
+    }
+}
+pub unsafe fn linked(gl: &glow::Context, p: glow::NativeProgram) -> bool {
+    unsafe {
+        slept(gl, || gl.get_program_completion_status(p));
+        gl.get_program_link_status(p)
+    }
+}
 /// Builds one; what went wrong, or nothing.
 unsafe fn build(gl: &glow::Context, p: glow::NativeProgram, vs: &str, fs: &str) -> String {
     unsafe {
@@ -211,7 +239,7 @@ unsafe fn build(gl: &glow::Context, p: glow::NativeProgram, vs: &str, fs: &str) 
             let s = gl.create_shader(kind).unwrap();
             gl.shader_source(s, source);
             gl.compile_shader(s);
-            if !gl.get_shader_compile_status(s) {
+            if !compiled(gl, s) {
                 said += &gl.get_shader_info_log(s);
                 said.push(' ');
             }
@@ -220,7 +248,7 @@ unsafe fn build(gl: &glow::Context, p: glow::NativeProgram, vs: &str, fs: &str) 
         });
         if said.is_empty() {
             gl.link_program(p);
-            if !gl.get_program_link_status(p) {
+            if !linked(gl, p) {
                 said = gl.get_program_info_log(p) + " ";
             }
         }
@@ -544,9 +572,9 @@ pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::
             framebufferTextureLayer |g, a, _, _| g.framebuffer_texture_layer(a.u(0), a.u(1), a.id(2).map(Tex), a.i(3), a.i(4));
             generateMipmap |g, a, _, _| g.generate_mipmap(a.u(0));
             getProgramInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_program_info_log(Prog(a.id(0).unwrap()))).unwrap().into());
-            getProgramParameter |g, a, _, r| r.set_bool(g.get_program_link_status(Prog(a.id(0).unwrap())));
+            getProgramParameter |g, a, _, r| r.set_bool(linked(g, Prog(a.id(0).unwrap())));
             getShaderInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_shader_info_log(Shad(a.id(0).unwrap()))).unwrap().into());
-            getShaderParameter |g, a, _, r| r.set_bool(g.get_shader_compile_status(Shad(a.id(0).unwrap())));
+            getShaderParameter |g, a, _, r| r.set_bool(compiled(g, Shad(a.id(0).unwrap())));
             getUniformLocation |g, a, s, r| r.set_int32(g.get_uniform_location(Prog(a.id(0).unwrap()), &crate::js::s(s, a.0, 1)).map_or(-1, |u| u.0 as i32));
             linkProgram |g, a, _, _| g.link_program(Prog(a.id(0).unwrap()));
             pixelStorei |g, a, _, _| g.pixel_store_i32(a.u(0), a.i(1));

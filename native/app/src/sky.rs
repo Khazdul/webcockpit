@@ -290,11 +290,11 @@ impl Player {
                 let s = gl.create_shader(kind).unwrap();
                 gl.shader_source(s, src);
                 gl.compile_shader(s);
-                assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
+                assert!(crate::map::compiled(&gl, s), "{}", gl.get_shader_info_log(s));
                 gl.attach_shader(prog, s);
             }
             gl.link_program(prog);
-            assert!(gl.get_program_link_status(prog), "{}", gl.get_program_info_log(prog));
+            assert!(crate::map::linked(&gl, prog), "{}", gl.get_program_info_log(prog));
             gl.use_program(Some(prog));
             let (vao, buffer) = (gl.create_vertex_array().unwrap(), gl.create_buffer().unwrap());
             gl.bind_vertex_array(Some(vao));
