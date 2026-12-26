@@ -15,7 +15,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.WC_E2E_PORT ?? 5424);
 const apiPort = Number(process.env.WC_API_PORT ?? 8794);
-const persist = '.wrangler/sync-worker-e2e';
+// The local D1 and R2: WC_E2E_PERSIST, a directory for this only (it is deleted at every start).
+const persist = process.env.WC_E2E_PERSIST ?? '.wrangler/sync-worker-e2e';
 // Once, before the servers start (the test workers load this file again: not there).
 if (process.env.TEST_WORKER_INDEX === undefined) rmSync(persist, { recursive: true, force: true });
 
