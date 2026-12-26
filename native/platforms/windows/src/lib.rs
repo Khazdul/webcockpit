@@ -2,6 +2,8 @@
 //! each of these is for. Nothing here knows the app.
 #![cfg(windows)]
 
+pub const NAME: &str = "Windows";
+
 mod choose;
 mod clipboard;
 mod egl;

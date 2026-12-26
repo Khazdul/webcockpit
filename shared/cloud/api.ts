@@ -57,6 +57,19 @@ export type DeviceType = (typeof DEVICE_TYPES)[number];
 export const BROWSERS = ['firefox', 'chrome', 'safari', 'edge', 'samsung', 'other'] as const;
 export type Browser = (typeof BROWSERS)[number];
 
+/**
+ * The desktop app (stage 108, ADR 0216). Its beat's body says `other`, as a
+ * Worker of before knows nothing else, and so do the released apps; every
+ * request of the app's also names it and its own version in `User-Agent`
+ * (native/app/src/cloud.rs). The Worker counts a beat with that name as
+ * `APP`, with the app's version in place of the body's, which is that of the
+ * web client the app was built with.
+ */
+export const APP = 'app';
+export const APP_AGENT = 'MumeCockpitDesktop/';
+/** What a session of the app's is labelled with, before the system (native/core/cloud.ts). */
+export const APP_LABEL = 'Desktop app';
+
 /** Minutes between two beats of a visible page. */
 export const BEAT_MINUTES = 5;
 

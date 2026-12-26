@@ -90,6 +90,8 @@ interface Host {
   fatal(why: string): void;
   /** One transaction. What the disk does not take is kept and tried again; `coreSaved` tells of it. */
   dbWrite(ops: DbOp[]): void;
+  /** What the system is called: "Linux", "macOS", "Windows". */
+  system(): string;
   /** The account service's address, or null; the kinds that may be written there. */
   cloud(): string | null;
   cloudWrites(): string[];

@@ -14,7 +14,7 @@
 
 import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
-import type { SyncKind } from '../../shared/cloud/api';
+import { APP_LABEL, type SyncKind } from '../../shared/cloud/api';
 import { isPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
 import { noteSynced, onStored } from '../../src/core/store-events';
@@ -170,6 +170,9 @@ export interface CloudHost {
   mask(on: boolean): void;
 }
 
+/** What this app is called among the account's devices. The admin page counts the app by its first words. */
+const deviceName = (): string => `${APP_LABEL} on ${host.system()}`;
+
 export class Cloud {
   private readonly address = host.cloud();
   private readonly writes = new Set(host.cloudWrites());
@@ -177,7 +180,7 @@ export class Cloud {
     ...defaultFlowDeps(),
     api: createAccountApi(),
     crypto: async () => keys,
-    label: () => 'Desktop app on Linux',
+    label: deviceName,
     beforeLogin: () => this.h.releaseLooks(),
     lost: (reason) => void sessionLost(reason),
   });
@@ -238,7 +241,7 @@ export class Cloud {
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
       }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) })));
-    const records = (this.records = idbSyncRecords(open, () => 'Desktop app on Linux'));
+    const records = (this.records = idbSyncRecords(open, deviceName));
     const engine = (this.engine = new SyncEngine({
       local,
       records,
