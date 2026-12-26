@@ -2,16 +2,17 @@
 // of two and three devices on the real store and adapter (every change is
 // written down: in the end every device holds exactly the union of all of
 // them); a client without the kind; a server without it; the other kinds'
-// requests with and without notes; Create account's copy; the page's
-// schedule and last push. IndexedDB is fake-indexeddb.
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+// requests with and without notes; Create account's copy; Delete account's
+// hand-back; the page's schedule and last push. IndexedDB is fake-indexeddb.
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCOUNT_LIMITS, SYNC_KINDS, SYNC_KINDS_OPEN, type SyncKind } from '../../shared/cloud/api.ts';
 import { deriveKeys, makeRoot } from '../../src/cloud/crypto';
 import { LAST_PUSH_KINDS, LastPush } from '../../src/cloud/space/last-push';
 import { type OpenDb, idbLocalItems, idbSyncRecords } from '../../src/cloud/space/local';
 import { PageSync } from '../../src/cloud/space/runtime';
-import { LOCKING_SPECS, notInAccount, prepareAccountSpace, resetSpaceConnsForTests } from '../../src/cloud/space/spaces';
+import { deleteHandBack, finishHandBacks, leaveAccount, pendingHandBacks, setLeaving } from '../../src/cloud/space/flows';
+import { LOCKING_SPECS, deviceDb, handBack, notInAccount, prepareAccountSpace, resetSpaceConnsForTests, spaceDb } from '../../src/cloud/space/spaces';
 import { SMALL_KIND_WORDS, unsyncedKindsWords } from '../../src/cloud/space/unsynced-words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { SyncEngine } from '../../src/cloud/sync/engine';
@@ -66,6 +67,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   resetSpaceForTests();
   resetSpaceConnsForTests();
+  setLeaving(false);
 });
 
 const opener = (): OpenDb => {
@@ -405,6 +407,103 @@ describe('the space', () => {
     dev.close();
     // Not in the account yet: a copy with them is kept, not deleted.
     expect((await notInAccount('ole')).changes).toContainEqual({ kind: 'mapNotes', key: 'notes', name: null, change: 'new' });
+  });
+});
+
+describe('Delete account hands the notes back', () => {
+  const read = async (open: OpenDb): Promise<unknown> => idbRequest((await open()).transaction(STORE.mapNotes, 'readonly').objectStore(STORE.mapNotes).get(MAP_NOTES_KEY));
+  const write = async (open: OpenDb, d: MapNotesDoc): Promise<void> => {
+    const t = (await open()).transaction(STORE.mapNotes, 'readwrite');
+    const done = idbDone(t);
+    t.objectStore(STORE.mapNotes).put(d, MAP_NOTES_KEY);
+    await done;
+  };
+  /** The account Ole open on this device, with `account` in its space and `device` in the device's. */
+  const given = async (account: MapNotesDoc | null, device: MapNotesDoc | null): Promise<void> => {
+    await prepareAccountSpace('Ole', { fresh: true, deviceLabel: 'desktop' });
+    if (account) await write(spaceDb('ole'), account);
+    if (device) await write(deviceDb, device);
+    writeSpaceRecord({ nameKey: 'ole', state: 'open' });
+    resetSpaceForTests({ kind: 'account', nameKey: 'ole' });
+  };
+
+  it('to a device without any: all of them, and the page shows them', async () => {
+    const account = doc([note('a', 5), note('b', 6)], [['c', 7]]);
+    await given(account, null);
+    expect(await deleteHandBack('Ole')).toBe(true);
+    expect(await read(deviceDb)).toEqual(account);
+    const s = new MapNotes({ openDb: deviceDb });
+    await s.ready;
+    expect(s.all().map((n) => n.uid)).toEqual(['b', 'a']);
+    s.dispose();
+  });
+
+  it('to a device with notes of its own: both are kept, also on the same room, and a second time changes nothing', async () => {
+    await given(doc([note('a', 5)], [['gone', 9]]), doc([note('d', 1), note('e', 2)], [['f', 3]]));
+    await handBack('ole');
+    const both = doc([note('a', 5), note('d', 1), note('e', 2)], [['f', 3], ['gone', 9]]);
+    expect(await read(deviceDb)).toEqual(both);
+    await handBack('ole');
+    expect(await read(deviceDb)).toEqual(both);
+  });
+
+  it('the same uid in both: the newer stands, and a deletion in the account takes that note alone', async () => {
+    await given(
+      doc([note('x', 9, 'account'), note('y', 1, 'account')], [['z', 9], ['w', 1]]),
+      doc([note('x', 1, 'device'), note('y', 9, 'device'), note('z', 1), note('w', 9, 'written after'), note('own', 1)]),
+    );
+    await handBack('ole');
+    const got = (await read(deviceDb)) as MapNotesDoc;
+    expect(Object.fromEntries(got.notes.map((n) => [n.uid, n.text]))).toEqual({ x: 'account', y: 'device', w: 'written after', own: 't own' });
+    expect(got.gone).toEqual([['z', 9]]);
+  });
+
+  it('over the limit together: every note is kept, and only a new one is refused', async () => {
+    const many = (p: string, n: number): MapNote[] => Array.from({ length: n }, (_, i) => note(`${p}${i}`, i + 1));
+    await given(doc(many('a', NOTES_MAX)), doc(many('d', 10)));
+    await handBack('ole');
+    const s = new MapNotes({ openDb: deviceDb });
+    await s.ready;
+    expect(s.all()).toHaveLength(NOTES_MAX + 10);
+    expect(s.set(key(2), { text: 'new' })).toBeNull();
+    expect(s.set(key(1), { text: 'changed' }, 'd0')).not.toBeNull();
+    await s.stored();
+    expect(((await read(deviceDb)) as MapNotesDoc).notes).toHaveLength(NOTES_MAX + 10);
+    s.dispose();
+  });
+
+  it('no notes in the account: the device’s record is as it was, and none is made', async () => {
+    await given(null, null);
+    await handBack('ole');
+    expect(await read(deviceDb)).toBeUndefined();
+    const mine = doc([note('d', 1)]);
+    await write(deviceDb, mine);
+    await handBack('ole');
+    expect(await read(deviceDb)).toEqual(mine);
+  });
+
+  it('a copy that fails is a pending hand-back, as for the profiles: the account’s copy stays until it is done', async () => {
+    await given(doc([note('a', 5)]), doc([note('d', 1)]));
+    const put = IDBObjectStore.prototype.put;
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      if (this.name === STORE.mapNotes) throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, a);
+    });
+    expect(await deleteHandBack('Ole')).toBe(true);
+    expect(pendingHandBacks()).toEqual([{ nameKey: 'ole', name: 'Ole' }]);
+    expect(await read(deviceDb)).toEqual(doc([note('d', 1)]));
+    broken.mockRestore();
+    resetSpaceForTests();
+    expect(await finishHandBacks()).toEqual(['The account Ole is deleted. Its profiles, scripts, map notes and runs are this device’s now.']);
+    expect(pendingHandBacks()).toEqual([]);
+    expect(await read(deviceDb)).toEqual(doc([note('a', 5), note('d', 1)]));
+  });
+
+  it('a plain logout leaves the device’s own as they were', async () => {
+    const mine = doc([note('d', 1)]);
+    await given(doc([note('a', 5)]), mine);
+    expect(await leaveAccount('Logged out.')).toBe(true);
+    expect(await read(deviceDb)).toEqual(mine);
   });
 });
 

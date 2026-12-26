@@ -4,7 +4,7 @@
 // space. The flows (flows.ts) put these together; the runtime syncs.
 
 import { LOOKS_KEY } from '../../looks/store';
-import { MAP_NOTES_KEY } from '../../map/map-notes';
+import { MAP_NOTES_KEY, mergeMapNotes, parseMapNotes } from '../../map/map-notes';
 import { NAME_PATTERN } from '../../../shared/cloud/api.ts';
 import { STORE, idbDone, idbRequest, markDbGone, openDeviceDb, openWebcockpitDb, randomId } from '../../core/db';
 import {
@@ -537,17 +537,36 @@ export async function handBackRuns(from: OpenDb, to: OpenDb): Promise<number> {
 }
 
 /**
- * Hand-back (Delete account): the account's profiles, scripts and runs
- * become the device's own (a name on both sides keeps both). Its
+ * The account's own notes on rooms join the device's, by uid (the merge of
+ * the sync: a note only one side has stays, of one both have the newer
+ * stands, and a deletion counts for its own uid alone). Nothing is cut at
+ * the limit. An account without a record leaves the device's as it is.
+ * Safe to run again: the same notes merged twice are the same record.
+ */
+export async function handBackNotes(from: OpenDb, to: OpenDb): Promise<void> {
+  const raw = await idbRequest((await from()).transaction(STORE.mapNotes, 'readonly').objectStore(STORE.mapNotes).get(MAP_NOTES_KEY));
+  if (raw === undefined) return;
+  const t = (await to()).transaction(STORE.mapNotes, 'readwrite');
+  const done = idbDone(t);
+  const os = t.objectStore(STORE.mapNotes);
+  os.put(mergeMapNotes(parseMapNotes(await idbRequest(os.get(MAP_NOTES_KEY))), parseMapNotes(raw)), MAP_NOTES_KEY);
+  await done;
+}
+
+/**
+ * Hand-back (Delete account): the account's profiles, scripts, notes on
+ * rooms and runs become the device's own (a name on both sides keeps both;
+ * the notes come before the runs, which may fill the disk). Its
  * `scriptData`, settings, Comm and timers are not handed back: the device
  * keeps its own. Safe to run again after a cut: a profile or script
- * already handed back is identical to the one of its name, a run is
- * skipped.
+ * already handed back is identical to the one of its name, notes merge to
+ * the same, a run is skipped.
  */
 export async function handBack(nameKey: string): Promise<{ profiles: number; scripts: number; runs: number }> {
   const open = spaceDb(nameKey);
   const mine = await ownThings(open);
   const written = await writeThings(deviceDb, mine, { keepIds: false });
+  await handBackNotes(open, deviceDb);
   const runs = await handBackRuns(open, deviceDb);
   return { profiles: written.profiles.length, scripts: written.scripts.length, runs };
 }

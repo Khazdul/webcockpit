@@ -205,6 +205,7 @@ export async function deleteHandBack(name: string): Promise<boolean> {
 function handedBack(): void {
   notifyWritten(DEVICE_SPACE, { kind: 'profile' });
   notifyWritten(DEVICE_SPACE, { kind: 'script' });
+  notifyWritten(DEVICE_SPACE, { kind: 'mapNotes' });
 }
 
 // ------------------------------------------------------------ a pending hand-back

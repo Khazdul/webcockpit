@@ -1276,7 +1276,7 @@ copies nothing. An own image is never shown to anyone else.
 item per account (`{notes, gone}`, gzipped, policy `merge`, by the
 notes' uid, the newest `at`), open without a flag, one of the small
 items. At most 1000 notes are made. Create account copies the device's;
-a login copies nothing.
+a login copies nothing; Delete account merges them into the device's.
 
 ### 7.5 Runs in the cloud
 

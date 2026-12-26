@@ -296,8 +296,8 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
     `get(uid)`, `subscribe`, `unsaved`. Rooms: `forGuide()` goes in the guide's `own`, its `owned` into `placed()`, then `in(room)` gives the room's notes, the newest first.
     The guide places one note a room; `in` adds those that say the same room. Notes on one room made on different map files can escape that: better that the guide
     sends every note it finds, but the app's `OwnNotes.placed` takes the last of a room, so change the two together.
-    An unknown pin comes to the guide as the plain one; the box must show and keep it. `mapper.pins`, About's "What is inside", the privacy text and the Delete account
-    dialog are 6b's. Ask the owner whether Delete account hands notes back to the device
+    An unknown pin comes to the guide as the plain one; the box must show and keep it. `mapper.pins`, About's "What is inside", and the privacy text are 6b's
+  - **Delete account** hands the notes back to the device (the owner's answer): merged by uid with those the device has; the dialog and the message name them
   - **What session 7 needs.** `mapNotes` in `KINDS`, a word in `PLAIN`, `noteSynced` for it, and `onStored`'s list in `native/core/cloud.ts`. A note taken in from the file: `uid`
     a hash of its room and words, and a **fixed low `at`** (1, not the time of the import), so that a change or a deletion in the account wins over a second import.
 - [ ] Sessions 3 to 5b, 6b, 7 and 8 as in the table

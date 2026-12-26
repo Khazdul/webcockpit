@@ -56,8 +56,14 @@ copy of the account has the notes in words. `map-notes.json`, `own-notes.ts` and
 Some 5 s after a change, in play too, and with the last push of a page that closes. There it comes after all the others, so it takes no room from them, and the notes
 are read and hashed only once one was written in the game. A thousand notes cost about 3 ms to hash and 5 ms to pack, fifty under 1 ms (node, 2026-12-26).
 
+## Delete account
+
+The notes stay on the device, as profiles, scripts and runs do (the owner, 2026-12-26). `handBack` (`src/cloud/space/spaces.ts`) merges the account's record into the
+device's by uid, in one transaction, before the runs: a note only one side has is kept, of one that both have the newer stands, and a deletion made in the account takes
+that uid alone. Nothing is cut at the limit; over 1000 only a new note is refused. An account without a record changes nothing. When it fails it is a pending hand-back like
+the rest: the account's copy stays on the device and every load tries again, and the same merge twice gives the same record. Log out hands nothing back, as before.
+Looks, Comm history and characters are still not handed back.
+
 ## Left as it is
 
-- **Delete account** hands profiles, scripts and runs back to the device, not notes (nor looks, Comm history or characters). For notes, which are the player's text, session 6b
-  should ask the owner, and at least say so in the dialog.
 - Logged out, two open tabs do not see each other's change before a reload; neither overwrites the other. As looks.
