@@ -408,12 +408,41 @@ class CharBatch {
     );
   }
 
+  /**
+   * The room whose box is open (ADR 0218): an edge of light round its
+   * square, dark outside it so that it is seen on snow too, a soft glow,
+   * and the room a little lighter. As wide in px at every zoom.
+   */
+  drawOpen(x: number, y: number, z: number): void {
+    const px = 1 / pxPerRoom(this.ctx.view.zoom, z);
+    const half = Math.max(0.5, OPEN_LEAST * px);
+    const at = (r: number, i: number): Vec3 => [x + 0.5 + (i === 1 || i === 2 ? r : -r), y + 0.5 + (i > 1 ? r : -r), z];
+    const { tris } = this.g;
+    const band = (from: number, to: number, a: RGBA, b: RGBA): void => {
+      for (let i = 0; i < 4; i++) {
+        const k = (i + 1) % 4;
+        const [p, q] = [half + from * px, half + to * px];
+        for (const [r, corner, c] of [[p, i, a], [p, k, a], [q, k, b], [p, i, a], [q, k, b], [q, i, b]] as const) tris.vert(at(r, corner), c);
+      }
+    };
+    tris.quad(at(half, 0), at(half, 1), at(half, 2), at(half, 3), withAlpha(OPEN_LIGHT, 0.2));
+    band(1, 9, withAlpha(OPEN_GLOW, 0.5), withAlpha(OPEN_GLOW, 0));
+    band(0.8, 2.6, withAlpha(OPEN_DARK, 0.85), withAlpha(OPEN_DARK, 0.5));
+    band(-1, 1, OPEN_LIGHT, OPEN_LIGHT);
+  }
+
   finish(): SceneGeometry {
     this.ctx.say?.(this.labels, this.g.names);
     this.g.tris.data.push(...this.lines.data);
     return this.g;
   }
 }
+
+/** The edge of light round the room whose box is open; its square is never less than so many CSS px from its middle. */
+const OPEN_LEAST = 7;
+const OPEN_LIGHT = rgb(0xfff6df);
+const OPEN_GLOW = rgb(0xffcc33);
+const OPEN_DARK = rgb(0x0a0805);
 
 const colorOf = (c: number): RGBA => rgb(c & 0xffffff);
 
@@ -440,6 +469,7 @@ export function buildScene(scene: Scene, ctx: SceneContext): SceneGeometry {
   const you = valid(scene.room) ? scene.room : null;
 
   // Script marks first, under the group and the player (ADR 0057).
+  if (scene.open !== undefined && valid(scene.open)) b.drawOpen(...pos(scene.open));
   for (const mk of scene.marks ?? []) {
     const color = withAlpha(colorOf(mk.color), 1);
     let arrows = 0;
@@ -497,6 +527,7 @@ function buildTokenScene(scene: Scene, t: SceneTokens, ctx: SceneContext): Scene
   const valid = (r: number | null): r is number => r !== null && r >= 0 && r < map.roomCount;
   const you = valid(scene.room) ? scene.room : null;
 
+  if (scene.open !== undefined && valid(scene.open)) b.drawOpen(...pos(scene.open));
   for (const mk of scene.marks ?? []) {
     const color = withAlpha(colorOf(mk.color), 1);
     let arrows = 0;

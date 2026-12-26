@@ -14,13 +14,12 @@
 import type { ConnState } from '../core/types';
 import type { MapData } from './model';
 import type { MapProgress } from './progress';
-import type { RoomHoverInfo } from './hover';
+import type { FromGuide, ToGuide } from './guide';
 import type { RoomQuery } from './query';
 import type { RoomDetails, SearchHit, SearchQuery } from './search';
 import type { Scene } from './scene';
 
 export type { RoomQuery } from './query';
-export type { RoomHoverInfo } from './hover';
 export type { RoomDetails, SearchHit, SearchQuery } from './search';
 
 /** Which grouped NPCs the map draws (the settings' `GroupNpcMode`). */
@@ -267,7 +266,8 @@ export interface TokenState {
 
 // ---------------------------------------------------- main → worker
 
-export type MainToWorker =
+/** The core's own (worker/core.ts); the guide's come beside them, and no `t` is in both. */
+export type ToCore =
   | {
       t: 'init';
       protocol: number;
@@ -328,12 +328,6 @@ export type MainToWorker =
   | { t: 'unmark'; id: number }
   /** Map search, paths and room details for scripts (ADR 0077 §B); answered by `answer`. */
   | { t: 'ask'; req: number; ask: MapAsk }
-  /**
-   * The hover box (ADR 0077): the room under (x, y) CSS px on the current
-   * layer; `full` adds description, contents and exits (MMapper's room
-   * preview). Answered by `roomAt`.
-   */
-  | { t: 'roomAt'; req: number; x: number; y: number; full: boolean }
   /** The tokens (stage 80, ADR 0171): sent only on change. */
   | ({ t: 'tokens' } & TokenState)
   /**
@@ -355,9 +349,16 @@ export type MainToWorker =
       zoom?: number;
     };
 
+/** All that the worker takes. The web asks for the room's box, the way home and `calm` of the guide's (ADR 0218); the rest is the app's until it is built here. */
+export type MainToWorker = ToCore | ToGuide;
+
 // ---------------------------------------------------- worker → main
 
 export type WorkerToMain =
+  /** The guide's (guide.ts): the room's box, whether the view stands elsewhere than at the player, and more that the web does not read yet. */
+  | FromGuide
+  /** The next frame is of a place far away: the picture as it stands fades over into it (`OVER_MS`). */
+  | { t: 'leap' }
   /** After `init`: WebGL2 is up (or `error` with stage `init` instead). */
   | { t: 'ready' }
   /**
@@ -394,17 +395,6 @@ export type WorkerToMain =
    * the room (the desktop app; the web client has none).
    */
   | { t: 'roomNotes'; notes: { seq: number; note: string; room: number | null; exits?: unknown }[] }
-  /**
-   * A `roomAt` answered: the room (null: none there) with its square on the
-   * canvas (CSS px) and the hover box content.
-   */
-  | {
-      t: 'roomAt';
-      req: number;
-      room: number | null;
-      rect?: { x: number; y: number; w: number; h: number };
-      info?: RoomHoverInfo;
-    }
   /** An `ask` answered. */
   | { t: 'answer'; req: number; answer: MapAnswer }
   /**

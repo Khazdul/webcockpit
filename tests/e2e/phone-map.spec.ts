@@ -3,14 +3,14 @@
 // of whole cells and clipped to a circle, dressed by the phone layer. It
 // follows the player from the first room; a tap steps four fixed zoom
 // levels (round 53k), and so does a pinch (feedback round 3, ADR 0156,
-// clamped); no pan, no hover box; Shimrod on black whatever the
+// clamped); no pan, no box of a room; Shimrod on black whatever the
 // Mapper settings say, which are never written; the fullscreen key only
 // where the browser can; the Map lens settings.
 //
 // (Until stage 51a this spec covered the MAP tab of the tab strip, ADR
-// 0075 §3.3: tracking while hidden, pinch and pan, the long-press hover
+// 0075 §3.3: tracking while hidden, pinch and pan, the long-press hover (gone since ADR 0218)
 // box. The tab is gone from the live game; tracking from the first room is
-// asserted on the lens, and pan and hover are asserted absent.)
+// asserted on the lens, and pan and a room's box are asserted absent.)
 //
 // `?replay&phone=1` on the `phone` project (Pixel 7), walking
 // tests/fixtures/map-demo.log (Bree to Hill Road, room 26971).
@@ -35,7 +35,7 @@ async function recordWorker(page: Page): Promise<void> {
     const orig = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, m: unknown, ...rest: unknown[]) {
       const t = (m as { t?: string } | null)?.t;
-      if (t === 'pan' || t === 'zoom' || t === 'zoomTo' || t === 'roomAt' || t === 'init' || t === 'assets' || t === 'background') sent.push(JSON.parse(JSON.stringify(m)));
+      if (t === 'pan' || t === 'zoom' || t === 'zoomTo' || t === 'box' || t === 'init' || t === 'assets' || t === 'background') sent.push(JSON.parse(JSON.stringify(m)));
       // Batches of game events are only counted.
       if (t === 'events') sent.push({ t: 'events' });
       return (orig as (...a: unknown[]) => void).call(this, m, ...rest);
@@ -311,7 +311,7 @@ test('a pinch on the lens steps the zoom levels: together further, apart nearer,
   expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
 });
 
-test('no pan, no wheel zoom, no hover box; a spreading pinch at the nearest level steps nothing', async ({ page }) => {
+test('no pan, no wheel zoom, no box of a room; a spreading pinch at the nearest level steps nothing', async ({ page }) => {
   test.setTimeout(60_000);
   await recordWorker(page);
   await openCockpit(page);
@@ -326,7 +326,7 @@ test('no pan, no wheel zoom, no hover box; a spreading pinch at the nearest leve
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i })) });
   const settle = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(lens(page)).toHaveAttribute('data-level', 'z1');
-  const views = async (): Promise<Sent[]> => (await sent(page)).filter((x) => x.t === 'pan' || x.t === 'zoom' || x.t === 'zoomTo' || x.t === 'roomAt');
+  const views = async (): Promise<Sent[]> => (await sent(page)).filter((x) => x.t === 'pan' || x.t === 'zoom' || x.t === 'zoomTo' || x.t === 'box');
   const before = await views();
   // A pinch: two fingers spread.
   await touch('touchStart', [{ x: cx - 20, y: cy }, { x: cx + 20, y: cy }]);
@@ -370,17 +370,17 @@ test('no pan, no wheel zoom, no hover box; a spreading pinch at the nearest leve
   // Nothing went to the worker: no pan, no relative zoom, no room question, and no new absolute zoom.
   expect(await views()).toEqual(before);
   expect(before.filter((x) => x.t !== 'zoomTo')).toEqual([]);
-  await expect(page.locator('.wc-map-hover')).toHaveCount(0);
+  await expect(page.locator('.wc-rbox, .wc-map-home[data-on]')).toHaveCount(0);
   // The level did not step, and the view is still on the player.
   await expect(lens(page)).toHaveAttribute('data-level', 'z1');
   await expect.poll(() => playerCentred(page), { timeout: 15_000 }).toBe(true);
-  // A long press on the lens (longer than the hover box's 550 ms) shows no hover box and asks the
+  // A long press on the lens shows no box of a room and asks the
   // worker for no room; released without moving it is a tap like any other: one zoom step.
   await touch('touchStart', [{ x: cx + 5, y: cy + 5 }]);
   await page.waitForTimeout(1000);
   await touch('touchEnd', []);
   await settle();
-  await expect(page.locator('.wc-map-hover')).toHaveCount(0);
+  await expect(page.locator('.wc-rbox, .wc-map-home[data-on]')).toHaveCount(0);
   const after = await views();
   expect(after.filter((x) => x.t !== 'zoomTo')).toEqual([]);
   expect(after.length - before.length).toBeLessThanOrEqual(1);

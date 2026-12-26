@@ -16,8 +16,8 @@
 // frame goes to the page as a transferred ImageBitmap (`frame`, ADR 0190),
 // none while the WebGL context is lost.
 //
-// Hover (ADR 0077): `roomAt` hit-tests the current view (hover.ts) and
-// answers once; nothing runs between requests.
+// What a press on the map asks for (the room's box, the way home) is the
+// guide's, beside this core: guided.ts (ADR 0218).
 //
 // Script marks (ADR 0057): `find` answers a room query (query.ts);
 // `mark` resolves its target, keeps the mark until its absolute end and
@@ -59,7 +59,6 @@
 // of the canvas is premultiplied too).
 
 import { type AssetResolver, assetResolver } from '../assets';
-import { hoverInfo, roomAt } from '../hover';
 import { buildIndexes, type MapData } from '../model';
 import { type Inflate, inflateZlib, mapHash, readMm2 } from '../mm2';
 import {
@@ -305,13 +304,6 @@ export class MapWorkerCore {
       case 'ask':
         this.host.post({ t: 'answer', req: m.req, answer: this.answer(m.ask) });
         return;
-      case 'roomAt': {
-        const slanted = this.renderer?.projection;
-        const hit = !this.map ? null : slanted ? slanted.roomAt(this.map, this.view, m.x, m.y) : roomAt(this.map, this.view, this.css.w, this.css.h, m.x, m.y);
-        if (!hit || !this.map) this.host.post({ t: 'roomAt', req: m.req, room: null });
-        else this.host.post({ t: 'roomAt', req: m.req, room: hit.room, rect: hit.rect, info: hoverInfo(this.map, hit.room, m.full) });
-        return;
-      }
       case 'mark':
         this.mark(m);
         return;
@@ -488,6 +480,15 @@ export class MapWorkerCore {
     this.pushScene();
     this.requestRender();
   }
+
+  /** The room whose box is open has an edge of light; null: none. */
+  setOpen(room: number | null): void {
+    if (room === this.open) return;
+    this.open = room;
+    this.pushScene();
+    this.requestRender();
+  }
+  private open: number | null = null;
 
   /** `base` without the NPCs `npcMode` hides, with the main thread's hues and, with tokens on, the faces. */
   private decorate(base: Scene): Scene {
@@ -701,7 +702,8 @@ export class MapWorkerCore {
   /** The tracker's scene with the live marks (ADR 0057), the main thread's hues and the tokens (ADR 0171). */
   private scene(): Scene {
     const base = this.markedScene();
-    return this.decorate(this.over ? { ...base, ...this.over } : base);
+    const { over, open } = this;
+    return this.decorate(over || open !== null ? { ...base, ...over, ...(open === null ? {} : { open }) } : base);
   }
 
   private markedScene(): Scene {

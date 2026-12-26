@@ -1,0 +1,244 @@
+/* The box of a room on the map (room-box.ts, ADR 0218): as the game's own
+ * text, in the theme's colours, beside its room. It grows with the game's
+ * text; `ch` and `em` are of its own size. Under the menus (260), over the
+ * panes and the windows. */
+.wc-rbox {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 250;
+  box-sizing: border-box;
+  width: 50ch;
+  display: flex;
+  flex-direction: column;
+  padding: 0.6em 0.9em 0.55em;
+  font-family: var(--font-mono);
+  font-size: max(11px, calc(var(--font-size) * 0.85));
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--c-item, var(--term-fg));
+  background: color-mix(in srgb, var(--c-panel, #1c1c1c) 97%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  cursor: default;
+  user-select: none;
+  animation: wc-rbox-in 0.12s ease-out;
+}
+
+html[data-light] .wc-rbox {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.wc-rbox[data-going] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+@keyframes wc-rbox-in {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* Only the text rolls: the rest is always seen. */
+.wc-rbox > * {
+  flex: 0 0 auto;
+}
+
+.wc-rbox-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1ch;
+}
+
+.wc-rbox-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: bold;
+  font-size: 1.04em;
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-rbox-area {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  margin-top: 0.4em;
+}
+
+.wc-rbox-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75ch;
+}
+
+.wc-rbox-words {
+  min-width: 0;
+  white-space: pre-line;
+}
+
+.wc-rbox-says {
+  font-weight: bold;
+  color: var(--c-header, var(--term-fg));
+}
+
+.wc-rbox-bare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 2ch;
+}
+
+/* The map's own sign, cut out of its square (sign-pictures.ts). */
+.wc-rbox-sign {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.4em;
+  height: 1.4em;
+  background-repeat: no-repeat;
+  color: var(--c-header, var(--term-fg));
+}
+
+.wc-rbox-text {
+  flex: 0 1 auto;
+  min-height: 2.8em;
+  margin-top: 0.45em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--c-body, #8a8a8a) 60%, transparent) transparent;
+}
+
+.wc-rbox-lay {
+  font-style: italic;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-lay:not(:first-child) {
+  margin-top: 0.35em;
+}
+
+.wc-rbox-exits {
+  margin-top: 0.45em;
+  color: var(--c-note, var(--term-fg));
+}
+
+.wc-rbox-label {
+  margin-right: 1.5ch;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-way {
+  white-space: nowrap;
+}
+
+.wc-rbox-dim {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-foot {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-height: 2em;
+  margin-top: 0.55em;
+  padding-top: 0.45em;
+  border-top: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 35%, transparent);
+}
+
+.wc-rbox-far {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.wc-rbox-steps {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-dirs {
+  margin-left: 1.5ch;
+}
+
+.wc-rbox-deadly {
+  display: block;
+  color: var(--c-err, var(--term-fg));
+}
+
+.wc-rbox-acts {
+  flex: none;
+  display: flex;
+  gap: 0.4em;
+}
+
+.wc-rbox-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--c-body, var(--term-fg));
+  font: inherit;
+  cursor: pointer;
+}
+
+.wc-rbox-btn > svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.wc-rbox-close {
+  margin: -0.3em -0.5em -0.3em 0;
+}
+
+.wc-rbox-btn:hover {
+  color: var(--c-item, var(--term-fg));
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 22%, transparent);
+}
+
+.wc-rbox-btn[data-done] {
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-rbox svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A finger's (the tablet with the desktop's layout, a touch screen). */
+.wc-touch .wc-rbox-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.wc-touch .wc-rbox-close {
+  margin: -0.6em -0.9em -0.6em 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-rbox {
+    animation: none;
+  }
+
+  .wc-rbox[data-going] {
+    transition: none;
+  }
+}

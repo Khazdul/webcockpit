@@ -446,17 +446,17 @@ ADR 0003.
 
 - **Own map pane.** Imports MMapper map files (arda.xml or MMapper's web
   JSON) and tracks the player with `Room.Info` and `Event.Moved`.
-- **Room notes and hover** (ADR 0077). The map file's room notes show
-  in the game window after the room's exits (Options → Mapper, on by
-  default). Resting the pointer on a room for about 3 s (also after a
-  click) shows a box with its name in green and its note (long press on
-  touch); Options → Mapper *Room info on hover: Full* shows MMapper's
-  room preview instead (name, description, contents, the exits line as
-  MMapper writes it, note; no flags, area or terrain), and *Hover text
-  size* is Small / Medium / Large (0.72 / 0.85 / 1 of the cockpit font,
-  default Medium; round 2). The box sits beside the pointer (right and
-  below, flipped left / up at the viewport's edges), may extend past the
-  Map pane's edges and stays inside the viewport (round 2).
+- **Room notes** (ADR 0077). The map file's room notes show in the game
+  window after the room's exits (Options → Mapper, on by default).
+- **A room's box** (ADR 0218, instead of the hover box of ADR 0077). A
+  click on a room (a tap on a touch screen) opens a box beside it, never
+  over it: name, area, what its signs stand for with the note's words,
+  description, contents, exits, how far it is and the way there with a
+  button that copies it. The room has an edge of light. The box takes no
+  keys; Esc, its x or a press elsewhere closes it, and it follows its
+  room while the map moves. A saved run's box has no way; the phone's
+  lens and a shared run's have no box. While the map stands elsewhere
+  than at the character, a button at the lower right goes back.
 - **Tilesets** (ADR 0082). Options → Mapper *Tileset*: Default
   (MMapper), Shimrod (alternating), Shimrod Spring / Summer / Autumn /
   Winter, Desert, with a one-line credit. Alternating draws the

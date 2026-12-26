@@ -286,4 +286,12 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
   imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
   gives the guide's another name or an envelope.
-- [ ] Sessions 3 to 8 as in the table
+- [ ] Session 3, the room's box and the home button (`web/109-box`): ADR 0218. Built; unit tests pass. **Not yet run:** the browser
+  specs (`map-box`, `map-notes`, `phone-map`, `settings-popup`, `player`), the app's Linux scenes, and the pictures for answer 1
+  (`WC_BOX_SHOTS=<folder> npx playwright test map-box -g pictures`)
+  - For 4 and 5a: the guide is wired (`src/map/worker/guided.ts`); `isForGuide` lists its messages. Following needs `company.outside` and
+    `heard` set there. `found`, `way`, `company` and the rest reach `MapPane.onWorker` and fall through
+  - For 5b: the foot's `.wc-rbox-acts` is where the button that draws the way goes, beside Copy
+  - For 6b: the player's own note goes between `.wc-rbox-exits` and `.wc-rbox-foot`, its buttons in `.wc-rbox-acts`. In a saved run there
+    is no foot. A note's field needs `data-wc-own-keys`, and Esc then goes to it and not to the box
+- [ ] Sessions 4 to 8 as in the table

@@ -850,7 +850,7 @@ export class WebGLMapRenderer implements Renderer {
   private drawScene(view: View, cssW: number, cssH: number): void {
     const map = this.map!;
     const s = this.scene;
-    if (s.room === null && s.members.length === 0) {
+    if (s.room === null && s.members.length === 0 && s.open === undefined) {
       const c = this.tokenCounts;
       c.tokens = c.plus = c.arcs = c.hp = 0;
       return;

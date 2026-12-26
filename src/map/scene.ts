@@ -100,6 +100,8 @@ export interface Scene {
   /** Rooms the player has marked (not in `found`); a new array only when they have changed. */
   kept?: readonly number[];
   spot?: SceneSpot;
+  /** The room whose box is open: an edge of light round it (the web; the app has its own light). */
+  open?: number;
 }
 
 export const EMPTY_SCENE: Scene = { room: null, located: false, color: 0xffff00, path: [], members: [] };
