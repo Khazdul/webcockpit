@@ -291,7 +291,7 @@ impl Going {
             }
             gl.finish();
             if begun.elapsed() > Duration::from_secs(3) && kept.dir.is_some() {
-                crate::log::note(&format!("a program of the map took {:.1} s", begun.elapsed().as_secs_f32()));
+                crate::log::note(&format!("a program of the map{} took {:.1} s", if name.is_empty() { " that was kept" } else { "" }, begun.elapsed().as_secs_f32()));
             }
             said
         }
