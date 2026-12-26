@@ -12,6 +12,7 @@ import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { Fog, FogNow } from '../fog/fog';
+import type { Under } from '../map-box';
 import { LAB, type MapStyle } from '../lab';
 import type { PlaceKind } from '../place';
 import { OverMap } from '../map-over';
@@ -117,8 +118,10 @@ export class StyledRenderer implements Renderer {
   private stage: Stage | null = null;
   /** When the last picture was to be seen (Beat.seen). */
   private seen = -Infinity;
-  /** The room the mouse rests on (Frame.over). */
+  /** The room whose box is open (Frame.over). */
   private over = -1;
+  /** The same, also when it is in the fog: its ground is lit. */
+  private shone = -1;
   private lit: RoomLayers | null = null;
   private map: MapData | null = null;
   private scene: Scene = EMPTY_SCENE;
@@ -450,32 +453,25 @@ export class StyledRenderer implements Renderer {
     zoomAt: (v, steps, x, y) => (this.touch(), this.cam.zoomAt(v, steps, x, y)),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
-      const under = (room: number): void => {
-        const s = this.on?.overlay.symbols;
-        if (!s || s.hover === room) return;
-        s.hover = room;
-        this.h.onChange();
-      };
-      under(-1);
-      const { on } = this;
-      const sign = on?.overlay.symbols.at(x, y) ?? null;
-      this.sign = sign?.says ?? null;
-      const p = this.cam.groundAt(x, y, 0);
-      if (!p || on?.world.map !== map) return null;
-      // (A sign stands before its room's edge: it is that room's all the same. Where the player's layer has none the land under it or over it is seen.)
-      let room = sign?.room ?? roomOn(on.world, p.x, p.y, v.layer);
-      if (room < 0 && on.overlay.plane) room = roomOn(on.world, p.x, p.y, 0);
-      under(room);
-      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, 0);
-      if (rect && room !== this.over) {
-        this.over = room;
-        this.h.onChange();
-      }
-      return rect && { room, rect };
+      const under = this.what(map, v, x, y);
+      const rect = under && this.cam.roomRect(map.x[under.room]!, map.y[under.room]!, 0);
+      return rect && { room: under.room, rect };
     },
   };
-  /** What the sign says that the last `roomAt` was on; null: it was on none. */
-  sign: string | null = null;
+  /** What lies under a point of the picture (CSS px), the nearest first: who stands there, a sign, the ground. The one place that says it. */
+  what(map: MapData, v: View, x: number, y: number): Under | null {
+    const { on } = this;
+    if (!on || on.world.map !== map) return null;
+    // (A token or a sign stands before its room's edge: it is that room's all the same.)
+    const hit = on.overlay.at(x, y, this.cam, this.light.now.fog);
+    if (hit) return hit;
+    const p = this.cam.groundAt(x, y, 0);
+    if (!p) return null;
+    let room = roomOn(on.world, p.x, p.y, v.layer);
+    // (Where the player's layer has none the land under it or over it is seen.)
+    if (room < 0 && on.overlay.plane) room = roomOn(on.world, p.x, p.y, 0);
+    return room < 0 ? null : { room };
+  }
   /** For what shows a room beside something (../map-guide.ts): none on the flat map. */
   get lens(): Lens | null {
     return this.on ? this.slantedLens : null;
@@ -496,7 +492,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
-    this.over = -1;
+    this.over = this.shone = -1;
     this.lit = null; // (it is of the old one: the worker says it again)
     this.drop(this.on);
     this.on = null;
@@ -523,7 +519,6 @@ export class StyledRenderer implements Renderer {
     if (!this.on) this.flat.setScene(scene);
   }
   setScene(scene: Scene): void {
-    if (scene.room !== this.scene.room) this.over = -1;
     this.scene = scene;
     this.stale = true;
     this.h.fog?.setScene(scene);
@@ -548,10 +543,11 @@ export class StyledRenderer implements Renderer {
     this.modes = modes;
     this.h.onChange();
   }
-  /** The room the mouse rests on; -1: none. */
-  point(room: number): void {
-    if (room === this.over) return;
-    this.over = room;
+  /** The room whose box is open: its ground is lit, and all its signs and connections are seen; -1: none. */
+  point(room: number, hidden = false): void {
+    if (room === this.shone) return;
+    this.shone = room;
+    this.over = hidden ? -1 : room;
     this.h.onChange();
   }
   /** True while they come or go. */
@@ -566,6 +562,7 @@ export class StyledRenderer implements Renderer {
     this.flat.setTies(this.ties, view.layer);
     this.flat.still = this.still;
     this.flat.over = this.over;
+    this.flat.shone = this.shone;
     this.flat.led = this.led;
     this.flat.render(view);
   }
@@ -722,7 +719,7 @@ export class StyledRenderer implements Renderer {
     const level = levelAt(this.on!.fine);
     this.pace.least = level.coarse;
     const beat = this.beat.settle(now, (this.saves ? Math.min(20, level.fps / 2) : level.fps), level.share);
-    const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
+    const drawnWith = `${w}|${h}|${view.layer}|${this.over}|${this.shone}|${fog?.turn}|${cam.scale}|${cam.eye.x}|${cam.eye.y}|${cam.eye.z}|${cam.yaw}|${light.now.live}`;
     // Only the air has asked (a picture of the rain): the land is as it was, and is not drawn again.
     // (Another place than last time: the hand moves it, and nothing is kept for the next picture.)
     const rests = !on && !moving && drawnWith === this.drawnWith;
@@ -744,7 +741,7 @@ export class StyledRenderer implements Renderer {
       },
       ground: (others) => {
         frame.cloth();
-        overlay.ground(cam, this.scene, light.now.time, others);
+        overlay.ground(cam, this.scene, light.now.time, others, this.shone < 0 ? null : { room: this.shone, night: light.now.night });
       },
     };
     let air = Infinity;
@@ -768,6 +765,7 @@ export class StyledRenderer implements Renderer {
     const want = this.landAt - now;
     // (The canvas is opaque: what is under the pane never shines through.)
     overlay.symbols.night = light.now.night;
+    overlay.symbols.hover = this.over;
     const top = overlay.top(cam, this.scene, this.still || this.stands !== null ? 1 : dt, 1, view.layer, fog, led ?? -1);
     this.goes = on || want <= 0 || moving || top;
     if (on || want <= 0) this.h.onChange();

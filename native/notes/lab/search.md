@@ -2,7 +2,7 @@
 
 Branch `native/lab-search`. Pictures: `~/.cache/webcockpit-lab-pictures/search/`.
 The owner has chosen (2026-12-24): the way as a glowing thread with small
-arrows, notes as pins; a room's card opens by the right button only.
+arrows, notes as pins; a room's box opens by either button.
 
 ## What it does
 
@@ -96,9 +96,29 @@ or in another layer: no flight over the land; the picture as it stood goes evenl
 (`map3d/leap.ts`, `StyledRenderer.leap`). The camera's springs (`camera.ts`) are untouched; in 3D they come some 0.13 s after, which the glide is shorter by.
 Closing the search takes the view back to where it was before the search moved it, unless one has dragged or zoomed since: then it stays.
 
-## A room's card
+## The room's box (26 December)
 
-The directions stand at the right of its second row with a copy sign after them ("Copy directions"; a tick for 1.4 s). No sign without directions, no button.
+- One box, by the left button or the right (`core/views/map-box.ts`), and nothing by hovering. The settings "Room info on hover" and "Hover text size" stay in the store for the web client.
+  A drag over 4 px moves the map (right: turns it) and leaves the box. x, Escape and a press outside close it, and so does its room leaving the picture; a press on another room changes it.
+- The map's thread says what lies under a point (`StyledRenderer.what`, `guide.under`) and what the box says (`core/map-box.ts`): the one place for both. What stands over the picture (plates, compass, search, legend) is the
+  pane's own spots and comes first.
+- **The map's note is always in it**, near the top, at the sign it is about (`factsOf`): "Herbs: athelas". The sign that was pressed stands first. A herb without a note says that the map does not say which.
+  `tests/room-box.test.ts` goes through all 30 000 rooms: no note is lost and no sign tells nothing. The player's own note stands under the exits with its pin.
+- The exits leave out the map's sun mark: every exit in the open has it.
+- Where it stands (`beside`): never over its room, over the player's token last of all, then where it covers what matters least (`MINDS` in cockpit.ts: the bars most, the game's text less than the map). It keeps its side while it can.
+  Over or under its room it may be lower, and its text rolls. Without any place (a small pane, a small window of the map's own) it lies along the lower edge and the map gives way.
+- Its look is the map's (`core/ui/room-box.ts`, `mannerOf`): dark glass, a torn slip (`style:slip`), slate, the game's own text. The room is lit on the ground (`map3d/room-light.ts`), in caves with a pale ink.
+- **While a note is written the box never goes by itself**: its room led out of the picture, the map read anew, another look, its pane shut or its window closed, it stays where it was (in the client's window when it must) till Enter,
+  Escape or a press beside it (`leave`, `loose`). Else the rest of the words would go to the game, as the reviewer saw. When another window has the keys the field keeps its place (`away` in main.rs, not `blur`).
+  A press on the box or a drag of the map gives the field its keys back. `keys-kept.sh box led shut`; `tests/room-box.test.ts`.
+- **Where the caret is drawn is where the keys go**, for every field of a pane: a menu over it holds the field (`held` in scene.rs) and gives it back when it closes. The core hears nothing of that. Who loses the game with the menu open has the field no more (`blur`).
+  0.1.2 has the fault: a reply in Comm, F5 with `#macro {F5} {#settings}`, Escape, and the rest of the reply goes to the game. Branch `native/field-keys` is that one mend on `main`. `keys-kept.sh menu pin`.
+- With wtype and keyboard.py in turns the first letter after the change of keyboard may be gone: one tool for all that has to be whole.
+- **The map cannot be shown** (not read yet, the window too small): `#map note`, `#map` and Ctrl+F take nothing for the game: what was typed ahead stands in the input line, unsent (`noMap` in main.ts). A press in or beside a menu is no press beside the box. `keys-kept.sh unread small inmenu`.
+- `#map note` where the map knows no room says so, and what was typed for it stands unsent in the line, as when the map is late.
+- The painter is behind when the box leaps; its field is drawn where the painted box is (`drift` in gfx.rs).
+- The keys stay the game's but while a note is written. Escape closes the box and leaves the input line alone. `#macro {Escape}` cannot be made, so it takes no player's key.
+- Over the panes it is the cockpit's guest (`#room`), in the map's own window a part of the pane. From press to box: 2 ms, the first time up to 16.
 
 ## Back to the character
 
@@ -112,8 +132,8 @@ on the character's token does nothing of its own (its presses are the drag's), s
 
 ## In 3D, and in a small pane
 
-All of it works on every look of the map. A click of the right button opens the card at the room, a drag
-turns the map (and closes the card). In a small pane the card is made smaller, down to letters of some 9 px; lower than
+All of it works on every look of the map. A click opens the room's box, a drag of the right button
+turns the map. In a small pane the card is made smaller, down to letters of some 9 px; lower than
 that it leaves out the pins and colours, but is whole. The layers' legend stands over the way's box. In a window
 of its own, also one that fills the screen, the same cards stand in the same places.
 

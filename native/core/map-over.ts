@@ -282,6 +282,8 @@ export class OverMap extends FlatMap {
   private own: Pick<Scene, 'route' | 'pins' | 'found' | 'kept' | 'spot' | 'room'> & Partial<Pick<Scene, 'members' | 'color'>> = { room: null };
   /** The room the mouse rests on; -1: none. */
   over = -1;
+  /** The same, also when it is in the fog: it is lit. */
+  shone = -1;
   /** The room of the one whom the view follows; null: the player's own. */
   led: number | null = null;
   private line: Prog | null = null;
@@ -416,7 +418,7 @@ export class OverMap extends FlatMap {
     this.badges.row(this.px.w, this.px.h, x, y, Math.max(7, Math.min(14, s * 0.16)), badgesOf(m.mobFlags[r]!, m.loadFlags[r]!).slice(0, 3));
   }
 
-  /** The room under the mouse in a frame; and from afar, where a token is only a square, a ring round the player and a dot for each other. */
+  /** The room whose box is open is lit, in a frame; and from afar, where a token is only a square, a ring round the player and a dot for each other. */
   private now(m: MapData, v: View): Mark[] {
     const s = pxPerRoom(v.zoom, v.layer);
     const out: Mark[] = [];
@@ -428,7 +430,7 @@ export class OverMap extends FlatMap {
       for (const q of members) if (on(q.room) && q.room !== room) put(q.room, KIND.DOT, inkOf(q.color), far);
       if (on(room) && color !== undefined) put(room, KIND.RING, inkOf(color), far);
     }
-    if (on(this.over) && m.z[this.over] === v.layer && s >= 5) put(this.over, KIND.FRAME, [1, 0.95, 0.82], 0.9);
+    if (on(this.shone) && m.z[this.shone] === v.layer) put(this.shone, KIND.FRAME, [1, 1, 1], 1);
     return out;
   }
 

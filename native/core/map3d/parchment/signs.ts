@@ -3,6 +3,7 @@
 // more when nearer. Our own drawings, not the tileset's pictures. Pure.
 
 import { DIR_COUNT, LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
+import { FLAGS, type Flag, badgesOf } from '../badges';
 import { type Stair, stairsOf } from '../stairs';
 import { type World, inRock } from '../world';
 import { SIGN_AT, type SignName } from './pen';
@@ -57,6 +58,9 @@ const KINDS: readonly Kind[] = [
   kind('helm', '', 'armour weapon equipment', 46),
   kind('rune', '', 'white_word dark_word', 36),
 ];
+const FLAGS_OF = new Map<number, Flag[]>(KINDS.map((k) => [SIGN_AT[k.sign], [...MOB_FLAGS.filter((_, i) => k.mob & (1 << i)), ...LOAD_FLAGS.filter((_, i) => k.load & (1 << i))]]));
+/** What a sign drawn in that room stands for there; none: a way up or down. */
+export const flagOf = (map: MapData, room: number, cell: number): Flag | undefined => FLAGS_OF.get(cell)?.find((f) => badgesOf(map.mobFlags[room]!, map.loadFlags[room]!).some((k) => FLAGS[k] === f));
 /** Where in the room, and the scale from which there is space for so many. */
 const PLACES = [[0.27, 0.23, 0], [0.75, 0.23, 38], [0.51, 0.23, 62], [0.12, 0.62, 80], [0.88, 0.62, 80]] as const;
 

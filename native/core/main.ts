@@ -303,10 +303,12 @@ bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
 const map: MapView = new MapView({ ...paneEnv, fog,
-  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw),
+  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), over: () => cockpit,
+  // (For the checks: tools/lab-shot.sh READ=1.)
+  ...(host.read('check-map.txt') ? { loaded: () => sys('The map is read.') } : {}),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
+    show: () => showMap() || ((noMap = true), false), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
     copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
@@ -730,6 +732,9 @@ let listKey = false;
 /** Escape, when the window has no use of its own for it (app/src/main.rs): the marks of a search go from the map. */
 const FREE_ESC = 'Escape?';
 let marksKey = false;
+let boxKey = false;
+/** Escape closes the box of a room. */
+let escBox = false;
 /** Opens and closes the search on the map, while the player has no macro of their own on it. */
 const FIND_KEY = 'Ctrl+F';
 let findFree = false;
@@ -741,7 +746,9 @@ function tellMacros(): void {
   const at = stores.reduce((n, s) => n + s.version, 0);
   // (Escape is the list's while one is open; everything else is still typed to the game.)
   const list = cockpit.listOpen;
-  if (at === macrosAt && list === listKey && map.finder!.marked === marksKey) return;
+  const boxed = map.box.open;
+  if (at === macrosAt && list === listKey && map.finder!.marked === marksKey && boxed === boxKey) return;
+  boxKey = boxed;
   macrosAt = at;
   listKey = list;
   marksKey = map.finder!.marked;
@@ -750,6 +757,9 @@ function tellMacros(): void {
   const names = [...(list ? ['Escape', 'Escape!'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro')).flatMap((r) => { const k = normalizeKey(r.pattern) ?? r.pattern; return says(r.body) ? [k, `${k}!`] : [k]; }),
     // (And with a space after it, a word that does: openers.ts.)
     ...words.map((w) => `${w} `), ...shapes];
+  // (A room's box goes with it too, but a macro of the player's own is theirs.)
+  escBox = boxed && !names.includes('Escape');
+  if (escBox) names.push('Escape', 'Escape!');
   findFree = !names.includes(FIND_KEY);
   if (findFree) names.push(FIND_KEY, `${FIND_KEY}!`);
   homeFree = !names.includes(HOME_KEY);
@@ -817,9 +827,12 @@ const ready = (said: string | null): void => {
 /** The window waits for `settled`. */
 let owed = false;
 let waits: ReturnType<typeof setTimeout> | undefined;
+/** The map could not be shown for what the player has just asked: what is typed for it is not to be sent. */
+let noMap = false;
 function settled(late = false): void {
+  late ||= map.box.nowhere || noMap;
   if (!owed || (map.finder!.hurried && !late)) return;
-  owed = false;
+  owed = noMap = false;
   clearTimeout(waits);
   out(['settled', late]);
 }
@@ -876,13 +889,16 @@ Object.assign(globalThis, {
     else sock?.onClose?.(v as string);
   },
   coreSubmit(text: string, secret: boolean): void {
+    noMap = false;
     if (cloud.line(text)) return;
     if (secret && isConnected()) return void session.sendCommand(text);
     typed(text);
   },
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {
+    noMap = false;
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
+    if (name === 'Escape' && escBox) return map.box.close();
     if (name === FREE_ESC) return map.finder!.unmark();
     if (name === FIND_KEY && findFree) return findOnMap();
     if (name === HOME_KEY && homeFree) return mapHome();
@@ -918,9 +934,17 @@ Object.assign(globalThis, {
   coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
+    noMap = false;
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
-    if (what === 'press') return cockpit.closeLists({ win, x, y });
+    if (what === 'press') {
+      // (In a menu, or beside it: the menu's.)
+      if (menus.ui.top || ownPopup(win)) return;
+      cockpit.closeLists({ win, x, y });
+      // (A press on the map itself is for the map to say; one in another window leaves the box alone.)
+      if (map.box.open && win === (cockpit.isOwn('map') ? 'map' : '') && !cockpit.isAt('map', win, x, y)) map.box.close();
+      return;
+    }
     if (what === 'turn') return ownPopup(win) ? undefined : cockpit.right(win, x, y);
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
@@ -933,10 +957,11 @@ Object.assign(globalThis, {
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
     gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
-  coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
+  /** `away`: as `blur`, but it is another window that has the keys. */
+  coreField: (pane: string, id: number, type: FieldEvent['type'] | 'away', text: string, seq: number): void =>
     gate.as('hand', () => {
-      const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent;
-      cockpit.field(pane, id, e, seq);
+      const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type: type === 'away' ? 'blur' : type, text }) as FieldEvent;
+      cockpit.field(pane, id, e, seq, type === 'away');
     }),
   /** A pane's own window: its size, or that it was closed. */
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, whole: boolean): void {

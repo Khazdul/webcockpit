@@ -4,11 +4,14 @@
 # answers too late, or the core hangs. keys-kept.sh [case ...]; APP=...: the program.
 cd "$(dirname "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0; only=" $* "
+sizes=("1400 860" "800 560")
+# (`800: click …`: a step for the window of that width alone.)
 try() { # <case> <what is to stand in the text>; the steps from stdin
-  { echo 'until HP:Fine'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
+  { echo 'until HP:Fine'; [ -n "$FIRST" ] || echo 'until The map is read'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
   [ "$only" = "  " ] || [[ $only = *" $1 "* ]] || return
-  for size in "1400 860" "800 560"; do
-    SIZE=$size TAIL=400 tools/lab-shot.sh "$t/$1" "$t/p.png" > "$t/log" 2>&1
+  for size in "${sizes[@]}"; do
+    sed "s/^${size% *}: //; /^[0-9]*: /d" "$t/$1" > "$t/now"
+    READ=1 SIZE=$size TAIL=400 tools/lab-shot.sh "$t/now" "$t/p.png" > "$t/log" 2>&1
     got=$(grep -aoE '^\| .*(say .*|sword.*|fish.*|hidden.*|for map.*|more|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*|busy for too.*|Not sent yet.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: \(trolls\|for\|more\)' |
       sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/; s/.*busy for too.*/BUSY/; s/.*Not sent yet.*/MARKED/' | tr '\n' ',')
     [ "$got" = "$2," ] && echo "ok   $1 $size" || { echo "FAIL $1 $size: $got"; bad=1; }
@@ -76,6 +79,210 @@ burst off
 until say nine
 S
 # The map answers too late: what was typed since stands in the input line. Enter marks it, the next sends it, and one more does not again.
+# The room's box is open: every key is the game's, and Escape takes the box alone.
+try box "say one,say two,say three,say four" <<'S'
+burst on
+type #map note
+key Enter
+type trolls at night
+key Enter
+type say one
+key Enter
+type say t
+key Escape
+type wo
+key Enter
+wait 300
+type #map note
+key Enter
+type more trolls
+key Escape
+type say th
+key Escape
+type ree
+key Enter
+type say four
+key Enter
+burst off
+until say four
+key Escape
+S
+
+# One is led away in the midst of a note: its room leaves the picture, and the box stays till the note is done.
+try led "say after" <<'S'
+type #alias {far} {#delay {1.4} {goto #10860}}
+key Enter
+type far
+key Enter
+type #map note
+key Enter
+wait 400
+type a
+wait 500
+type b
+wait 500
+type c
+wait 500
+type d
+wait 500
+type e
+wait 500
+type f
+wait 500
+type g
+wait 500
+type h
+wait 500
+type i
+wait 500
+type j
+wait 500
+type k
+wait 500
+type l
+wait 500
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
+# The same when the pane is shut under it.
+try shut "say after" <<'S'
+type #alias {off} {#delay {1} {#panes map off}}
+key Enter
+type off
+key Enter
+type #map note
+key Enter
+wait 500
+type hidden
+wait 1200
+type  words
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+# A menu on a macro's key, opened and closed over a field that one writes in: the field goes on, whichever it is.
+LAB='{"map":{"style":"flat"}}' try menu "tell group say in Comm,say one,say after" <<'S'
+type #macro {F5} {#settings}
+key Enter
+type #map note
+key Enter
+wait 400
+type say no
+key F5
+wait 700
+key Escape
+wait 400
+type te
+key Enter
+wait 300
+key Escape
+key Ctrl+F
+wait 400
+type fish say
+key F5
+wait 700
+key Escape
+wait 400
+type er
+key Escape
+wait 300
+800: type tell group say in Comm
+1400: click 0.70 0.80
+1400: wait 400
+1400: click 0.89 0.963
+1400: wait 200
+1400: type say in
+1400: key F5
+1400: wait 700
+1400: key Escape
+1400: wait 400
+1400: type  Comm
+key Enter
+wait 300
+1400: click 0.3 0.7
+type say one
+key Enter
+type #map note
+key Enter
+type say half
+key F5
+key Escape
+type  of it
+key Enter
+type say after
+key Enter
+until say after
+S
+
+# A press in the menu is not one beside the box.
+LAB='{"map":{"style":"flat"}}' try inmenu "say after" <<'S'
+type #macro {F5} {#settings}
+key Enter
+type #map note
+key Enter
+wait 400
+type say half
+key F5
+wait 700
+1400: click 0.446 0.198
+800: click 0.5 0.6
+wait 200
+key Escape
+wait 400
+type  a note
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
+# The map cannot be shown: it is not read yet, or the window is too small. What is typed for it is not sent.
+early() {
+  try $1 "MARKED,say half,say after" <<'S'
+burst on
+type #map note
+key Enter
+type say half
+key Enter
+burst off
+wait 600
+key Enter
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+}
+FIRST="slow 30000" early unread
+sizes=("420 300"); early small
+sizes=("1400 860" "800 560")
+
+# A press on the box's own button (its pin) in the midst of a note, and on the pin's shape.
+LAB='{"map":{"style":"flat"}}' try pin "say after" <<'S'
+type #map note
+key Enter
+wait 400
+type say half
+800: click 0.347 0.913
+1400: click 0.578 0.819
+wait 500
+type  a note
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
+
 try late "LATE,MARKED,say three,say four,say five,LATE,MARKED,trolls at night,say six" <<'S'
 slow 2500
 burst on

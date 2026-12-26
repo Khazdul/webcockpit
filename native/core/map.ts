@@ -9,7 +9,6 @@ import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
 import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
-import type { Hovered } from './ui/room-box';
 import { roomAt } from '../../src/map/hover';
 import { outsideFlat } from './map-company';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
@@ -34,9 +33,9 @@ type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
 type Layers = { t: 'layers'; ids: string[] };
 /** On the landscape: lines between the rooms; land without rooms greyed. */
 type Grid = { t: 'grid'; on: boolean; grey: boolean };
-/** Which connections each kind of map shows; the mouse has left the map. */
+/** Which connections each kind of map shows. */
 type Fine = { t: 'quality'; quality: Quality; auto: LevelName };
-type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> } | { t: 'away' };
+type Tied = { t: 'ties'; modes: Record<MapStyle, Ties> };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' }
   /** The hand is on the map: it lies still; and let go of it, with this speed (map-throw.ts). */
@@ -110,13 +109,7 @@ const fog: Fog = new Fog({ post, now: () => host.now(), redraw: () => core.reque
 const core = new MapWorkerCore({
   post: (m) => {
     if (m.t === 'frame') return guide.looked();
-    // (A room nobody has seen does not say its name.)
-    if (m.t === 'roomAt' && m.info && m.room !== null) {
-      // (On a sign of the Landscape the box says what it stands for.)
-      const sign = styled?.projection ? styled.sign : null;
-      post(fog.hides(m.room) ? { ...m, info: { name: 'Not seen yet', note: '' } } : sign ? { ...m, info: { ...m.info, sign } as Hovered } : m);
-    } else post(m);
-    if (m.t === 'roomAt') styled?.point(m.room !== null && !fog.hides(m.room) ? m.room : -1);
+    post(m);
     guide.said(m);
   },
   createCanvas: (width, height) => ({ width, height, getContext: () => mapGl, transferToImageBitmap: () => (host.glPresent(), styled?.took(host.now() - last)) }) as unknown as OffscreenCanvas,
@@ -174,9 +167,12 @@ const core = new MapWorkerCore({
 const guide = new MapGuide(core, post, () => host.now());
 guide.under = (x, y, w, h) => {
   const { map, view } = core;
-  const slanted = styled?.projection;
-  return map && ((slanted ? slanted.roomAt(map, view, x, y) : roomAt(map, view, w, h, x, y))?.room ?? null);
+  if (!map) return null;
+  if (styled?.projection) return styled.what(map, view, x, y);
+  const room = roomAt(map, view, w, h, x, y)?.room;
+  return room === undefined ? null : { room };
 };
+guide.lights = (room) => styled?.point(room ?? -1, room !== null && fog.hides(room));
 guide.hides = (room) => fog.hides(room);
 guide.lens = () => styled?.lens ?? null;
 guide.over = (view) => (guide.company.leapt(), styled?.leap(view));
@@ -206,14 +202,13 @@ Object.assign(globalThis, {
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
     if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'ties') return (ties = m.modes), styled?.setTies(ties);
-    if (m.t === 'away') return styled?.point(-1);
     if (m.t === 'quality') return (quality = [m.quality, m.auto]), styled?.setQuality(...quality);
     if (m.t === 'grid') return (grid = m.on), (grey = m.grey), styled?.setGrid(grid), styled?.setGrey(grey);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about' || m.t === 'company') return guide.handle(m);
+    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'box' || m.t === 'boxFree' || m.t === 'unbox' || m.t === 'company') return guide.handle(m);
     if (m.t === 'style') {
       // An earlier start ended while a look was being made: perhaps by that. The flat map, until the player asks again.
       const was = left;

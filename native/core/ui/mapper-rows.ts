@@ -9,7 +9,6 @@ import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
 import { MAP_BACKGROUNDS } from '../../../src/map/backgrounds';
 import { TILESET_CARDS, chooseTileset, tilesetChoice, tilesetPreviewPath } from '../../../src/map/tilesets';
 import type { SettingsStore } from '../../../src/settings/store';
-import type { MapHoverMode, MapHoverSize } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import type { MapStyle } from '../lab';
 import { lab } from '../lab-now';
@@ -27,16 +26,6 @@ const STYLES: readonly (Option<MapStyle> & { is: string })[] = [
   { value: 'board', label: 'Board', is: `The tiles as pieces on a table. ${TURNS}` },
   { value: 'parchment', label: 'Parchment', is: `Drawn in ink on old paper. ${TURNS}` },
   { value: 'flat', label: 'Flat', is: 'The tiles from straight above, as in the web client.' },
-];
-const HOVER: readonly Option<MapHoverMode>[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'full', label: 'Full' },
-];
-const SIZES: readonly Option<MapHoverSize>[] = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
 ];
 /** The two token settings as one choice; Off leaves the arc as it is. */
 const TIES: readonly Option<Ties>[] = [
@@ -127,8 +116,6 @@ function mapPage(p: Pen, store: SettingsStore): void {
   ]);
   p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
   p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
-  p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => store.update({ mapper: { hover } })));
-  pale(p, m.hover === 'off', () => p.setting('Hover text size', (x, y) => p.segmented('hover-size', x, y, SIZES, m.hoverSize, (hoverSize) => store.update({ mapper: { hoverSize } }))));
 }
 
 /** The file the map is read from, and the tiles it is drawn with. */

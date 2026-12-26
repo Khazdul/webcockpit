@@ -41,7 +41,7 @@ it('has a script manual that does not speak of it', () => {
 it('opens the search with its key and closes it again; mapsearch never writes a note', () => {
   const said: { t: string; query?: { text: string; scope: string } }[] = [];
   const focus = vi.fn();
-  const f = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [], in: () => undefined }, button: () => true, pins: () => true, say: (m: never) => said.push(m), changed: () => {}, wake: () => {}, focus, copy: () => {}, tip: () => {}, sys: () => {}, run: () => {}, hush: () => {} } as never);
+  const f = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [], in: () => undefined }, button: () => true, pins: () => true, say: (m: never) => said.push(m), changed: () => {}, wake: () => {}, focus, copy: () => {}, tip: () => {}, sys: () => {}, run: () => {}, box: () => ({ close: () => {}, wanted: false, hurried: false }) } as never);
   f.toggle();
   expect(f.searching).toBe(true);
   expect(focus).toHaveBeenLastCalledWith(1);

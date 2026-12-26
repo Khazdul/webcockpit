@@ -160,6 +160,10 @@ fn sleep_out(until: &Mutex<Option<Instant>>) {
 }
 
 pub fn run(steps: Vec<Step>, send: impl Fn(Step, Instant) + Send + 'static) {
+    // (As the first step it is there before the map is read.)
+    if let Some(Step::Slow(ms)) = steps.first() {
+        *SLOW.lock().unwrap() = Some(Instant::now() + Duration::from_millis(*ms));
+    }
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
         let (mut pace, mut next) = (Duration::ZERO, Instant::now());

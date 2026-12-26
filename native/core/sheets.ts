@@ -20,6 +20,8 @@ export interface SceneSheet {
   scale?: number;
   /** Only what is inside this box (as `at`, of what it belongs to) shows. */
   cut?: Rect;
+  /** How much of it is seen, 0..1; it is not painted again for that. */
+  fade?: number;
 }
 
 /**
@@ -66,10 +68,10 @@ export class Sheets {
       if (svg === undefined) this.texts.set(s.svg, (svg = s.svg.toString()));
       const c = s.cut;
       const cut = c && [snap(x + c.x, dpr), snap(y + c.y, dpr), snap(x + c.x + c.w, dpr), snap(y + c.y + c.h, dpr)];
-      const place = `${r.join()}|${cut?.join()}|${i}|${s.scale ?? dpr}`;
+      const place = `${r.join()}|${cut?.join()}|${i}|${s.scale ?? dpr}|${s.fade ?? 1}`;
       now.set(id, { place, svg });
       const old = was?.get(id);
-      if (old?.place !== place || old.svg !== svg) host.sheet(id, z + i, false, ...r, s.scale ?? dpr, 1, svg, cut);
+      if (old?.place !== place || old.svg !== svg) host.sheet(id, z + i, false, ...r, s.scale ?? dpr, s.fade ?? 1, svg, cut);
     });
     for (const id of was?.keys() ?? []) if (!now.has(id)) host.unsheet(id);
     if (now.size) this.shown.set(group, now);

@@ -56,7 +56,7 @@ Not done, or not looked at:
 - Signs: `../../core/map3d/badges.ts` has what each mark of the map says, its family (the disc's colour) and its shape; `symbols.ts` puts them up. They are the
   Landscape's own whatever tileset is chosen: a tile is a small painting for a whole room, and at 15 px nobody could tell one shop from another. The tileset
   rules the flat map; Board and Parchment have signs of their own. A shape has to hold in black and white at 12 x 12 dots (`tests/badges.test.ts` says which two are too alike).
-  The hover box names a sign only when the mouse is on the sign itself: the owner decided on 2026-10-05 that the box does not list a room's marks.
+  What a sign means stands in the room's box, with the map's note (search.md, "The room's box"; the owner, 26 December).
 - A room with more than three symbols shows three. Trails and notes of the flat map (no ride, sundeath) are not shown.
 - The great names find their places by room names; a map with other names has fewer.
 

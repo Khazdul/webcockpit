@@ -2,6 +2,8 @@
 // one). styled.ts holds them, gives them the frame and puts the characters,
 // names and compass on top.
 
+import type { Flag } from './badges';
+import type { Shine } from './room-light';
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import type { Scene } from '../../../src/map/scene';
 import type { FogNow } from '../fog/fog';
@@ -56,7 +58,7 @@ export interface Frame {
   feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
   /** The map's layers, over the ground that is drawn; `ground` does it otherwise. For a style with signs of its own to put on top of them. */
   cloth(): void;
-  /** The room the mouse rests on (as long as the hover box asks), or -1. */
+  /** The room whose box is open, or -1. */
   over: number;
   /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
   fog: FogNow | null;
@@ -65,6 +67,7 @@ export interface Frame {
 }
 
 /** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
+export type SignAt = readonly [x: number, y: number, r: number, room: number, flag?: Flag | undefined];
 export interface Look {
   hands?: Partial<Record<HandName, Hand>>;
   /** Where the ground is dark, and the letters for there. A name goes from (x - dx, y - dy) to (x + dx, y + dy), rooms; `was`: it has the light letters. */
@@ -72,8 +75,8 @@ export interface Look {
   pale?: Partial<Record<HandName, Hand>>;
   /** What it is drawn on ends there (x0, y0, x1, y1): the great names move in rather than hang over its edge. */
   within?: () => readonly [number, number, number, number] | null;
-  /** Signs of the style's own, as drawn last (x, y, half the size, CSS px): no name covers them. */
-  signsAt?: (cam: Camera, fog: { at(x: number, y: number): number } | null) => Iterable<readonly [number, number, number]>;
+  /** Signs of the style's own, as drawn last (x, y, half the size, CSS px; whose room, and what it stands for): no name covers them, and they can be pressed. */
+  signsAt?: (cam: Camera, fog: { at(x: number, y: number): number } | null) => Iterable<SignAt>;
   /** With `signs`: those of the room one stands in, which the token would cover, stand round it all the same, from this sheet (symbols.ts `sheetOf`). */
   own?: () => WebGLTexture | null;
   /** The great names are written smaller in a narrow pane, and slide in whole from its edge. */
@@ -89,6 +92,8 @@ export interface Look {
   ring?: readonly [number, number, number];
   /** The map's layers are washes of ink on it, not light. */
   paper?: boolean;
+  /** How the room is lit whose box is open (room-light.ts). */
+  lit?: Shine;
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
   /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */

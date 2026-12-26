@@ -145,7 +145,7 @@ it('does not lose a file it cannot read', () => {
 
 it('a command in the search field is run, not looked for', () => {
   const run = vi.fn();
-  const finder = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [] }, say: () => {}, changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
+  const finder = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [] }, say: () => {}, changed: () => {}, box: () => ({ close: () => {}, wanted: false, hurried: false }), tip: () => {}, wake: () => {}, pins: () => true, focus: () => {}, run } as unknown as FinderEnv);
   finder.start('inn');
   finder.onField(0, { type: 'change', text: '#panes' });
   finder.onField(0, { type: 'submit', text: '#panes' });
@@ -156,7 +156,7 @@ it('a command in the search field is run, not looked for', () => {
 const finding = () => {
   const said: Record<string, unknown>[] = [];
   const focus = vi.fn();
-  const f = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, hush: () => {}, tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
+  const f = new MapFinder({ show: () => true, glance: () => {}, own: { all: () => [], in: () => undefined }, say: (m: never) => said.push(m), changed: () => {}, box: () => ({ close: () => {}, wanted: false, hurried: false }), tip: () => {}, wake: () => {}, pins: () => true, button: () => true, focus, run: () => {} } as unknown as FinderEnv);
   const answer = (): void => {
     const q = said.findLast((m) => m.t === 'seek') as unknown as { n: number; query: { text: string } };
     f.take({ t: 'sought', n: q.n, ...find(q.query.text) });
@@ -273,33 +273,10 @@ it('Enter twice at the room one stands in gives the game its line back', () => {
   expect([f.searching, told('way').length]).toEqual([false, 0]);
   expect(focus).toHaveBeenLastCalledWith(null);
 });
-it('has the keys wait for a note\'s card, but not for ever, and not for a note that is written already', () => {
-  const said: { t: string; n?: number }[] = [];
-  const focus = vi.fn();
-  const own = { in: () => undefined, set: vi.fn() };
-  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, hush: () => {}, changed: () => {}, sys: () => {}, own } as unknown as FinderEnv);
-  const answer = (): void => f.take({ t: 'about', n: said.at(-1)!.n!, about: { room: 5, key: 'k', name: 'A Room' } } as never);
-  f.command('note');
-  expect(f.hurried).toBe(true);
-  answer();
-  expect([f.hurried, f.listOpen]).toEqual([false, true]);
-  expect(focus).toHaveBeenCalledTimes(1);
-  f.closeList();
-  f.command('note trolls');
-  expect(f.hurried).toBe(false);
-  answer();
-  expect(own.set).toHaveBeenCalled();
-  f.command('note');
-  f.giveUp();
-  expect([f.hurried, f.wanted]).toEqual([false, false]);
-  answer();
-  expect(f.listOpen).toBe(false);
-  expect(focus.mock.calls.slice(1)).toEqual([[null]]);
-});
 it('a search the map does not answer in time goes, and a late answer does nothing', () => {
   const said: { t: string; n?: number }[] = [];
   const [focus, sys] = [vi.fn(), vi.fn()];
-  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, hush: () => {}, changed: () => {}, tip: () => {}, sys } as unknown as FinderEnv);
+  const f = new MapFinder({ show: () => true, say: (m: { t: string }) => said.push(m), focus, box: () => ({ close: () => {}, wanted: false, hurried: false }), changed: () => {}, tip: () => {}, sys } as unknown as FinderEnv);
   f.command('inn');
   const { n } = said.findLast((m) => m.t === 'seek')!;
   f.giveUp();

@@ -4,7 +4,7 @@
 // map too. The most telling first.
 
 import type { Camera } from './camera';
-import { ACROSS, BADGES, CELL, DOWN, FLAGS, MATTERS, SHAPE_AT, badgesOf, discOf, draw as drawAll, paintOf } from './badges';
+import { ACROSS, BADGES, type Flag, CELL, DOWN, FLAGS, MATTERS, SHAPE_AT, badgesOf, discOf, draw as drawAll, paintOf } from './badges';
 import type { Taken } from './labels';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';
@@ -14,7 +14,7 @@ import { type World } from './world';
 export const FROM = 24;
 const FULL = 28;
 const MOST = 3;
-/** Below this only the first of a room is shown, and only of those that matter (badges.ts); all from here, or under the mouse. */
+/** Below this only the first of a room is shown, and only of those that matter (badges.ts); all from here, or while its box is open. */
 const ALL = 74;
 /** So much of the disc's half width is the picture's half width: its shapes are round about, and fill the board. */
 const FILLS = 1.2;
@@ -69,7 +69,7 @@ export class Symbols {
   private gone = false;
   /** Rooms that have any: the room, and up to MOST kinds (-1: none). */
   private rooms = new Int32Array(0);
-  /** The room under the mouse, or -1. */
+  /** The room whose box is open, or -1. */
   hover = -1;
   /** Where the last frame has signs: x, y, half size (CSS px), room, kind. */
   private readonly there: number[] = [];
@@ -199,11 +199,11 @@ void main() {
     this.prog.use().set('uSize', w, h).set('uDim', 1).tex('uTex', 0, this.tex);
     this.mesh.give(v.data).draw();
   }
-  /** The sign at a point of the picture (CSS px): its room and what it says. */
-  at(x: number, y: number): { room: number; says: string } | null {
+  /** The sign at a point of the picture (CSS px): its room and what it stands for. */
+  at(x: number, y: number): { room: number; flag: Flag } | null {
     const t = this.there;
     // (What is drawn last lies on top.)
-    for (let i = t.length - 5; i >= 0; i -= 5) if (Math.hypot(x - t[i]!, y - t[i + 1]!) <= t[i + 2]! + 1) return { room: t[i + 3]!, says: BADGES[FLAGS[t[i + 4]!]!].says };
+    for (let i = t.length - 5; i >= 0; i -= 5) if (Math.hypot(x - t[i]!, y - t[i + 1]!) <= t[i + 2]! + 1) return { room: t[i + 3]!, flag: FLAGS[t[i + 4]!]! };
     return null;
   }
   dispose(): void {

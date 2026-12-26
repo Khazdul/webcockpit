@@ -259,11 +259,13 @@ fn hinted(text: &str, scale: f32) -> Cow<'_, str> {
 type Held = HashMap<String, usvg::ImageKind>;
 const HELD: &str = "held:";
 /// The map's styles, for their choice in the settings (app/pictures, drawn by tools/map3d/look.mjs).
-const STYLES: [(&str, &[u8]); 4] = [
+const STYLES: [(&str, &[u8]); 5] = [
     ("style:flat", include_bytes!("../pictures/map-flat.jpg")),
     ("style:land", include_bytes!("../pictures/map-land.jpg")),
     ("style:board", include_bytes!("../pictures/map-board.jpg")),
     ("style:parchment", include_bytes!("../pictures/map-parchment.jpg")),
+    // The slip of paper with a room on it (core/ui/room-box.ts).
+    ("style:slip", include_bytes!("../pictures/paper-slip.jpg")),
 ];
 /// The service takes 32 KB for an own image and 16 for a shared one, 256 px at most.
 const PICTURE_BYTES: usize = 64 << 10;
