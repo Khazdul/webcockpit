@@ -11,7 +11,7 @@ import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import { roomAt } from '../../src/map/hover';
 import { outsideFlat } from '../../src/map/company';
-import { type FromGuide, MapGuide, type ToGuide } from '../../src/map/guide';
+import { type FromGuide, MapGuide, type ToGuide, isForGuide } from '../../src/map/guide';
 import { Throw } from './map-throw';
 import { litRooms } from './map-layers';
 import { LAB, type MapStyle } from './lab';
@@ -208,7 +208,7 @@ Object.assign(globalThis, {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
-    if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'box' || m.t === 'boxFree' || m.t === 'unbox' || m.t === 'company') return guide.handle(m);
+    if (isForGuide(m)) return guide.handle(m);
     if (m.t === 'style') {
       // An earlier start ended while a look was being made: perhaps by that. The flat map, until the player asks again.
       const was = left;

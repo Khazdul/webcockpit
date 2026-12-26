@@ -21,8 +21,8 @@ export type ToGuide =
   | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; near?: boolean; home?: boolean }
   /** Draws the view out in `free`, till it holds the nearest of what was found. */
   | { t: 'wide'; free?: Rect }
-  /** What was found is no longer lit. */
-  | { t: 'unmark' }
+  /** What was found is no longer lit. (Not `unmark`: that is a script's mark, protocol.ts.) */
+  | { t: 'unseek' }
   /** The rooms the player has marked, all of them. */
   | { t: 'marks'; rooms: readonly number[] }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
@@ -34,6 +34,10 @@ export type ToGuide =
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
   /** The box of a room (room-info.ts). */
   | ToBox;
+
+/** The messages that are the guide's and not the map's worker's: a key each, so that a new one cannot be forgotten. */
+const GUIDES: Readonly<Record<ToGuide['t'], true>> = { seek: true, spot: true, wide: true, unseek: true, marks: true, way: true, home: true, company: true, own: true, box: true, boxFree: true, unbox: true };
+export const isForGuide = (m: { t: string }): m is ToGuide => Object.hasOwn(GUIDES, m.t);
 
 export type FromGuide =
   | FromCompany
@@ -124,7 +128,7 @@ export class MapGuide {
       }
       case 'wide':
         return this.widen(m.free);
-      case 'unmark':
+      case 'unseek':
         return this.mark(null);
       case 'marks':
         this.kept = m.rooms;

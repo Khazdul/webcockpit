@@ -16,8 +16,7 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
 5. On `main`, not pushed and not released: a key that is already down when the window gets the keys is no longer typed (X11 and Windows; 0.2.0
    and all before have it). With software drawing the app sometimes crashed when it was closed while the map was made (about 1 in 10, inside
    LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
-   Read in the code, not tried (2026-12-26): a script that takes its own mark off the map takes the search's marks instead, since `core/map.ts`
-   gives every `unmark` to the guide. Stage 109 session 3 gives the guide's message another name, which mends it.
+   Also mended there: a script that takes its own mark off the map took the search's instead (`tests/map-thread.test.ts`).
 6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
    started in the root goes on with it.
 

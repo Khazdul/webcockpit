@@ -221,7 +221,7 @@ export class MapFinder {
       this.total = 0;
       this.by = null;
       this.known = true;
-      return this.env.say({ t: 'unmark' });
+      return this.env.say({ t: 'unseek' });
     }
     this.env.say({ t: 'seek', n: ++this.asked, query: { text: this.text, pick: this.pick, scope: this.scope } });
   }
@@ -279,7 +279,7 @@ export class MapFinder {
     this.card = this.chosen = null;
     this.hasty = [];
     this.later(false);
-    this.env.say({ t: 'unmark' });
+    this.env.say({ t: 'unseek' });
     // (What the pointer rested on is gone.)
     this.env.tip('');
     if (back) this.env.say({ t: 'spot', room: null, home: true });

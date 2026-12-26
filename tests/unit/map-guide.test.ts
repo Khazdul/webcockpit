@@ -46,7 +46,7 @@ it('what was found is lit while the search is open; what is marked stays, and is
   expect(now!.kept).toEqual([rooms[1], shop]);
   expect(now!.found!.rooms).toEqual(rooms.filter((r) => r !== rooms[1] && r !== shop));
   expect(now!.found!.weak).toBeLessThan(weak);
-  guide.handle({ t: 'unmark' });
+  guide.handle({ t: 'unseek' });
   expect(now).toEqual({ kept: [rooms[1], shop] });
   guide.handle({ t: 'marks', rooms: [] });
   expect(now).toBe(null);
