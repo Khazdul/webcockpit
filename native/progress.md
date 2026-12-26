@@ -391,3 +391,6 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - A late picture in a pane that grew was mirrored all over it: mended. A name on Flat a pixel off on macOS: mended in `src/`, so the web has it
   at its next release.
 - Not done: following and the names on the arrows with a real group, any real Windows PC or Mac, battery.
+- "gittan" for "Gittan" once in `x11-keys.sh` at GitHub, not seen again in some 700 starts here: cause not proven. A held-up app does not lose a
+  Shift. Two things give just that word: a key held as the window gets the keys (ours, mended), and xdotool without the letter in its layout.
+  The check now sets the layout, and shows what X sent when the first word is wrong.
