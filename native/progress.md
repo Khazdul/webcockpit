@@ -47,7 +47,11 @@ Written by sessions on the web client (`../CLAUDE.md`), one line each: date, wha
 changed, the web's commit or stage. A session here takes the line away when it
 is built, or when the owner says the app shall not have it.
 
-(Nothing noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
+- 2026-12-26, stage 109 session 1 (ADR 0217): the web's Character effects and Balloons no longer hang on its weather, marked by
+  `weather.apart` in the settings. The app's store is opened with `weatherApart: false` and does not set that mark. Session 7 takes the pair in
+  `weather.json` into the settings and that option away; read "Left for session 7" in the ADR first (folders begun with 0.2.0).
+
+(Older differences: `notes/second-look.md`.)
 
 ## Status
 
