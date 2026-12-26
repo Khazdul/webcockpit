@@ -62,6 +62,7 @@ describe('GET /api/admin/accounts', () => {
       lookBytes: 0,
       bytes: 500,
       sessions: 1,
+      appSessions: 0,
       ownLimits: false,
     });
     expect(all.accounts.find((a) => a.name === 'carol')).toMatchObject({ items: 3, runs: 1, bytes: 3000 });
@@ -97,6 +98,27 @@ describe('GET /api/admin/accounts', () => {
 });
 
 describe('GET /api/admin/account/<name>', () => {
+  it('who is logged in in the desktop app: counted by the label, told without it, and a choice of the list', async () => {
+    for (const n of ['alice', 'bob', 'carol']) await signUp(n);
+    const more = (name: string, label: string, expires: number) =>
+      db.prepare("INSERT INTO session (id_hash, id, account, label, created, last_used, expires) SELECT ?2, ?2, id, ?3, 1, 1, ?4 FROM account WHERE name_key = ?1").bind(name, `${name}${label}${expires}`, label, expires).run();
+    await more('alice', 'Desktop app on Linux', NOW + 1000);
+    await more('alice', 'Desktop app on Windows', NOW + 1000);
+    // One that has ended, and a browser.
+    await more('bob', 'Desktop app on Linux', NOW - 1);
+    await more('bob', 'Chrome on Windows', NOW + 1000);
+    await db.prepare("DELETE FROM session WHERE account = (SELECT id FROM account WHERE name_key = 'carol')").run();
+    const get = async (q: string) => adminJson<AdminAccounts>(`/api/admin/accounts?sort=name&dir=asc${q}`);
+    expect((await get('')).accounts.map((a) => [a.name, a.sessions, a.appSessions])).toEqual([['alice', 3, 2], ['bob', 2, 0], ['carol', 0, 0]]);
+    const app = await get('&client=app');
+    expect([app.total, app.totals.accounts, ...app.accounts.map((a) => a.name)]).toEqual([1, 3, 'alice']);
+    expect((await get('&client=web')).accounts.map((a) => a.name)).toEqual(['bob']);
+    expect((await admin('/api/admin/accounts?client=ios')).status).toBe(400);
+    const d = await adminJson<AdminAccountDetail>('/api/admin/account/alice');
+    expect(d.account.appSessions).toBe(2);
+    expect(JSON.stringify([d, app])).not.toContain('Desktop app');
+  });
+
   it('one account in full: its row, limits, sessions (count and last use), community and its log', async () => {
     const alice = await signUp('alice');
     const bob = await signUp('bob');
