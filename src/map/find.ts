@@ -225,8 +225,8 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
     // A word stands whole, or only begins one.
     const at = ws.map((w) => (inside ? w : ` ${w}`));
     // (The descriptions are ten megabytes: they are read as they are, and not for a letter or two.)
-    const deep = ws.map((w) => (w.length > 2 ? new RegExp(inside ? w : `(?<![a-z0-9])${w}`, 'i') : null));
-    const said = ws.map((w) => (w.length > 2 && !inside ? new RegExp(`(?<![a-z0-9])${w}(?:e?s)?(?![a-z0-9])`, 'i') : null));
+    const deep = ws.map((w) => (w.length > 2 ? new RegExp(inside ? w : `(?:^|[^a-z0-9])${w}`, 'i') : null));
+    const said = ws.map((w) => (w.length > 2 && !inside ? new RegExp(`(?:^|[^a-z0-9])${w}(?:e?s)?(?![a-z0-9])`, 'i') : null));
     for (let r = 0; r < map.roomCount; r++) {
       if (pick && !(map.mobFlags[r]! & pick.mob || map.loadFlags[r]! & pick.load)) continue;
       const [name, note, contents, area, plant] = [ix.names[r]!, ix.notes[r]!, ix.contents[r]!, ix.areas[r]!, ix.herbs[r]!];
@@ -324,7 +324,7 @@ function answer(map: MapData, found: Match[], here: number | null, max = MANY, b
 export const RARE = /^\s*(?:(exits?|doors?)|flags?):(.*)$/i;
 function rarely(map: MapData, m: RegExpExecArray, here: number | null, max?: number): Found {
   const doors = !!m[1];
-  const res = flat(m[2]!).trim().split(' ').filter(Boolean).map((w) => new RegExp(`(?<![a-z0-9])${w}`, 'i'));
+  const res = flat(m[2]!).trim().split(' ').filter(Boolean).map((w) => new RegExp(`(?:^|[^a-z0-9])${w}`, 'i'));
   const sets = res.map((re) => new Set(matchRooms(map, re, doors ? 'exits' : 'flags')));
   const found = [...(sets[0] ?? [])].filter((r) => sets.every((s) => s.has(r))).map((r): Match => ({ r, more: 0, weak: false }));
   const names = (list: readonly string[], bits: number): string | undefined => list.find((n, i) => bits & (1 << i) && n !== 'exit' && res.some((re) => re.test(n)));
