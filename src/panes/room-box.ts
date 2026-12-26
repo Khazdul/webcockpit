@@ -17,7 +17,8 @@
 //   there while no box is open but the pane's own listeners.
 //
 // Parts, from above: name and area; what the signs stand for, with the map's
-// words; the text, which rolls when there is much of it; the exits; the foot
+// words; the text, which rolls when there is much of it (it fades out where there is
+// more: `data-above`, `data-below`); the exits; the foot
 // (how far, the way in words, Copy). The player's own note and its pin have
 // their place between the exits and the foot, and their buttons beside Copy
 // (stage 109, session 6b); the button that draws the way too (5b).
@@ -110,6 +111,8 @@ export class RoomBox {
   private going: ReturnType<typeof setTimeout> | null = null;
   private ticks: ReturnType<typeof setTimeout> | null = null;
   private listening = false;
+  /** The height that the rolling text's ends were looked at for. */
+  private endsAt = -1;
 
   constructor(private readonly o: RoomBoxOptions) {}
 
@@ -181,6 +184,7 @@ export class RoomBox {
   laid(): void {
     if (!this.info) return;
     this.now = this.size = null;
+    this.endsAt = -1;
     if (!this.o.ground()) return this.close();
     this.gave = false;
     if (this.el) this.whence(this.el);
@@ -247,7 +251,17 @@ export class RoomBox {
     }
     el.style.maxHeight = `${Math.ceil(this.at.h)}px`;
     el.style.transform = `translate(${Math.round(this.at.x - this.origin.x)}px, ${Math.round(this.at.y - this.origin.y)}px)`;
+    if (this.endsAt !== this.at.h) this.ends(this.at.h);
     this.o.changed?.();
+  }
+
+  /** Whether the text goes on over and under what is seen of it: looked at when the box has another height, and as it rolls. */
+  private ends(h = this.endsAt): void {
+    this.endsAt = h;
+    const t = this.el?.querySelector<HTMLElement>('.wc-rbox-text');
+    if (!t) return;
+    t.toggleAttribute('data-above', t.scrollTop > 1);
+    t.toggleAttribute('data-below', t.scrollHeight - t.clientHeight - t.scrollTop > 1);
   }
 
   // -------------------------------------------------------------- what it says
@@ -299,6 +313,7 @@ export class RoomBox {
     }
     if (i.desc || i.lay.length) {
       const text = div('wc-rbox-text');
+      text.addEventListener('scroll', () => this.ends(), { passive: true });
       if (i.desc) text.append(div('', i.desc));
       if (i.lay.length) text.append(div('wc-rbox-lay', ...i.lay.map((l) => div('', l))));
       parts.push(text);
@@ -316,6 +331,7 @@ export class RoomBox {
     el.replaceChildren(...parts);
     this.foot();
     this.size = null;
+    this.endsAt = -1;
     this.listen(true);
     return true;
   }
@@ -368,6 +384,7 @@ export class RoomBox {
     foot.replaceChildren(far, acts);
     // (Another number of lines: measured again.)
     this.size = null;
+    this.endsAt = -1;
     if (this.el) this.el.style.maxHeight = '';
   }
   private untick(): void {

@@ -115,6 +115,22 @@ html[data-light] .wc-rbox {
   scrollbar-color: color-mix(in srgb, var(--c-body, #8a8a8a) 60%, transparent) transparent;
 }
 
+/* More of it over or under what is seen: the last line fades instead of being cut. */
+.wc-rbox-text:is([data-above], [data-below]) {
+  --above: 0px;
+  --below: 0px;
+  -webkit-mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent);
+  mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent);
+}
+
+.wc-rbox-text[data-above] {
+  --above: 1.5em;
+}
+
+.wc-rbox-text[data-below] {
+  --below: 1.9em;
+}
+
 .wc-rbox-lay {
   font-style: italic;
   color: var(--c-body, var(--term-fg));
