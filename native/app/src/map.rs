@@ -4,6 +4,7 @@
 
 use crate::js::*;
 use crate::js_core::CoreIn;
+use crate::running::Running;
 use crate::shelf::{self, keep, kept, unkeep};
 use crate::sky::on_mains;
 use glow::HasContext;
@@ -105,6 +106,8 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 struct Builder {
     /// Makes the context, until the first is asked for.
     gl: Option<Box<dyn FnOnce() -> glow::Context + Send>>,
+    /// Where built ones lie from one start to the next (`Kept`).
+    shelf: PathBuf,
     done: Arc<(Mutex<Built>, Condvar)>,
 }
 #[derive(Default)]
@@ -117,6 +120,8 @@ struct Built {
     said: HashMap<u32, String>,
     /// Those nobody wants any more.
     dropped: HashSet<u32>,
+    /// Those the driver never came back with: nothing more is asked of them, for that would be to wait.
+    stuck: HashSet<u32>,
 }
 thread_local!(static BUILDER: RefCell<Option<Builder>> = const { RefCell::new(None) });
 
@@ -129,41 +134,167 @@ impl Drop for Builder {
 impl Builder {
     fn build(&mut self, p: glow::NativeProgram, vs: String, fs: String) {
         if let Some(gl) = self.gl.take() {
-            let done = self.done.clone();
-            std::thread::Builder::new().name("shaders".into()).stack_size(8 << 20).spawn(move || builds(&done, &gl())).expect("the shaders' thread");
+            let (done, shelf) = (self.done.clone(), std::mem::take(&mut self.shelf));
+            std::thread::Builder::new().name("shaders".into()).stack_size(8 << 20).spawn(move || builds(&done, &gl(), shelf)).expect("the shaders' thread");
         }
         self.done.0.lock().unwrap().line.push_back((p, vs, fs));
         self.done.1.notify_all();
     }
 }
-fn builds(done: &(Mutex<Built>, Condvar), gl: &glow::Context) {
+/// So long a driver may be at one program; the map in 3D is given up then (styled.ts `fail`).
+const LONGEST: Duration = Duration::from_secs(60);
+fn builds(done: &(Mutex<Built>, Condvar), gl: &glow::Context, shelf: PathBuf) {
     // SAFETY: as below.
     let papers = unsafe { [(0, glow::RGBA8), (4, glow::RGBA8), (0, glow::RGBA16F)].map(|(samples, inks)| paper(gl, samples, inks)) };
+    // (ANGLE builds each on a thread of its own: some at a time, and some of the machine is left for the rest.)
+    let angle = unsafe { gl.get_parameter_string(glow::RENDERER) }.contains("ANGLE");
+    let most = if angle && aside(gl) { std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 4) } else { 1 };
+    let kept = unsafe { Kept::of(gl, angle, shelf) };
+    let mut going: VecDeque<Going> = VecDeque::new();
     loop {
-        let next = |b: &mut Built| (!b.over).then(|| b.line.pop_front()).flatten();
-        let mut b = done.1.wait_while(done.0.lock().unwrap(), |b| !b.over && b.line.is_empty()).unwrap();
-        let Some((p, vs, fs)) = next(&mut b) else { return };
-        drop(b);
-        let gone = |b: &mut Built| b.dropped.remove(&p.0.get());
-        // SAFETY: the context is this thread's; nobody uses the program before it is said to be done.
+        // SAFETY: the context is this thread's; nobody uses a program before it is said to be done.
         unsafe {
-            if gone(&mut done.0.lock().unwrap()) {
-                gl.delete_program(p);
-                continue;
+            while going.len() < most {
+                let mut b = done.1.wait_while(done.0.lock().unwrap(), |b| !b.over && b.line.is_empty() && going.is_empty()).unwrap();
+                if b.over {
+                    return;
+                }
+                let Some((p, vs, fs)) = b.line.pop_front() else { break };
+                if b.dropped.remove(&p.0.get()) {
+                    gl.delete_program(p);
+                    continue;
+                }
+                drop(b);
+                going.push_back(Going::begin(gl, &kept, p, &vs, &fs));
             }
-            let said = build(gl, p, &vs, &fs);
-            if said.is_empty() {
-                try_out(gl, p, &papers);
+            let mut any = false;
+            for i in (0..going.len()).rev() {
+                let late = going[i].begun.elapsed() > LONGEST;
+                if most > 1 && !late && !going[i].can_be_asked(gl) {
+                    continue;
+                }
+                any = true;
+                let g = going.remove(i).expect("it is there");
+                let p = g.p;
+                let stuck = late && !g.can_be_asked(gl);
+                let said = if stuck { "the graphics driver was not done with it after a minute".into() } else { g.end(gl, &kept, &papers) };
+                let mut b = done.0.lock().unwrap();
+                if stuck {
+                    b.stuck.insert(p.0.get());
+                }
+                if !b.dropped.remove(&p.0.get()) {
+                    b.said.insert(p.0.get(), said);
+                } else if !stuck {
+                    gl.delete_program(p);
+                }
             }
-            gl.finish();
-            let mut b = done.0.lock().unwrap();
-            if gone(&mut b) {
-                gl.delete_program(p);
+            if any {
+                done.1.notify_all();
             } else {
-                b.said.insert(p.0.get(), said);
+                std::thread::sleep(Duration::from_millis(2));
             }
         }
-        done.1.notify_all();
+    }
+}
+/// Built programs, kept from one start to the next where the driver does not do that itself: ANGLE (Windows, macOS). A
+/// driver takes back only what it made itself; what it does not take is built again.
+struct Kept {
+    /// None: nothing is kept.
+    dir: Option<PathBuf>,
+    by: String,
+}
+impl Kept {
+    unsafe fn of(gl: &glow::Context, angle: bool, dir: PathBuf) -> Kept {
+        let (by, can) = unsafe { (format!("{} {} {}", gl.get_parameter_string(glow::VENDOR), gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)), gl.get_parameter_i32(glow::NUM_PROGRAM_BINARY_FORMATS) > 0) };
+        Kept { dir: (can && angle).then_some(dir), by }
+    }
+    fn name(&self, vs: &str, fs: &str) -> String {
+        format!("{}-programs-{}", env!("CARGO_PKG_VERSION"), shelf::short(format!("{}\0{vs}\0{fs}", self.by).as_bytes()))
+    }
+    fn read(&self, name: &str) -> Option<glow::ProgramBinary> {
+        let (b, at) = shelf::read(self.dir.as_ref()?, name)?;
+        let (format, buffer) = b[at..].split_first_chunk::<4>()?;
+        Some(glow::ProgramBinary { format: u32::from_le_bytes(*format), buffer: buffer.to_vec() })
+    }
+    fn write(&self, name: &str, b: &glow::ProgramBinary) {
+        let Some(dir) = &self.dir else { return };
+        shelf::clear(dir, name);
+        if let Err(e) = shelf::write(dir, name, &[&b.format.to_le_bytes()[..], &b.buffer].concat()) {
+            crate::log::note(&format!("a program of the map is not kept: {e}"));
+        }
+    }
+}
+/// A program that is being built.
+struct Going {
+    p: glow::NativeProgram,
+    shaders: Vec<glow::NativeShader>,
+    begun: Instant,
+    /// What it is kept as; empty: it came from there.
+    name: String,
+}
+impl Going {
+    unsafe fn begin(gl: &glow::Context, kept: &Kept, p: glow::NativeProgram, vs: &str, fs: &str) -> Going {
+        let begun = Instant::now();
+        unsafe {
+            let name = kept.name(vs, fs);
+            if let Some(b) = kept.read(&name) {
+                gl.program_binary(p, &b);
+                if linked(gl, p) {
+                    return Going { p, shaders: vec![], begun, name: String::new() };
+                }
+            }
+            let shaders = [(glow::VERTEX_SHADER, vs), (glow::FRAGMENT_SHADER, fs)].map(|(kind, source)| {
+                let s = gl.create_shader(kind).unwrap();
+                gl.shader_source(s, source);
+                gl.compile_shader(s);
+                gl.attach_shader(p, s);
+                s
+            });
+            if kept.dir.is_some() {
+                gl.program_binary_retrievable_hint(p, true);
+            }
+            gl.link_program(p);
+            Going { p, shaders: shaders.into(), begun, name }
+        }
+    }
+    /// It is done, well or not: to ask how it went is not to wait.
+    unsafe fn can_be_asked(&self, gl: &glow::Context) -> bool {
+        unsafe { !aside(gl) || gl.get_program_completion_status(self.p) }
+    }
+    /// What went wrong, or nothing.
+    unsafe fn end(self, gl: &glow::Context, kept: &Kept, papers: &[glow::NativeFramebuffer]) -> String {
+        let Going { p, shaders, begun, name } = self;
+        unsafe {
+            let mut said = String::new();
+            if !gl.get_program_link_status(p) {
+                for s in &shaders {
+                    said += &gl.get_shader_info_log(*s);
+                    said.push(' ');
+                }
+                said += &gl.get_program_info_log(p);
+                said.push(' ');
+            }
+            for s in shaders {
+                gl.detach_shader(p, s);
+                gl.delete_shader(s);
+            }
+            if said.is_empty() {
+                // (core/map3d/loops.ts `ONE`)
+                if let Some(one) = gl.get_uniform_location(p, "uOne") {
+                    gl.use_program(Some(p));
+                    gl.uniform_1_i32(Some(&one), 1);
+                }
+                try_out(gl, p, papers);
+                if kept.dir.is_some() && !name.is_empty() && let Some(b) = gl.get_program_binary(p).filter(|b| !b.buffer.is_empty()) {
+                    kept.write(&name, &b);
+                }
+            }
+            gl.finish();
+            if begun.elapsed() > Duration::from_secs(3) && kept.dir.is_some() {
+                crate::log::note(&format!("a program of the map took {:.1} s", begun.elapsed().as_secs_f32()));
+            }
+            said
+        }
     }
 }
 /// A small picture with a depth, to try programs on.
@@ -203,17 +334,21 @@ unsafe fn try_out(gl: &glow::Context, p: glow::NativeProgram, papers: &[glow::Na
         gl.use_program(None);
     }
 }
+/// The driver builds on threads of its own and says when it is done.
+fn aside(gl: &glow::Context) -> bool {
+    thread_local!(static CAN: std::cell::OnceCell<bool> = const { std::cell::OnceCell::new() });
+    CAN.with(|c| *c.get_or_init(|| gl.supported_extensions().contains("GL_KHR_parallel_shader_compile")))
+}
 /// Until the driver has done with a shader or a program: asked now and then, and slept between. To ask at once how it went is to wait
 /// within the call, and ANGLE (Windows, macOS) holds its one lock for all contexts meanwhile: the text would stand still for as
 /// long as a program takes, up to some seconds there.
 fn slept(gl: &glow::Context, done: impl Fn() -> bool) {
-    thread_local!(static CAN: std::cell::OnceCell<bool> = const { std::cell::OnceCell::new() });
-    if !CAN.with(|c| *c.get_or_init(|| gl.supported_extensions().contains("GL_KHR_parallel_shader_compile"))) {
+    if !aside(gl) {
         return;
     }
     let (begun, mut nap) = (Instant::now(), Duration::from_micros(100));
     // (A driver that never says it is asked the other way.)
-    while !done() && begun.elapsed() < Duration::from_secs(60) {
+    while !done() && begun.elapsed() < LONGEST {
         std::thread::sleep(nap);
         nap = (nap * 2).min(Duration::from_millis(3));
     }
@@ -229,34 +364,6 @@ pub unsafe fn linked(gl: &glow::Context, p: glow::NativeProgram) -> bool {
     unsafe {
         slept(gl, || gl.get_program_completion_status(p));
         gl.get_program_link_status(p)
-    }
-}
-/// Builds one; what went wrong, or nothing.
-unsafe fn build(gl: &glow::Context, p: glow::NativeProgram, vs: &str, fs: &str) -> String {
-    unsafe {
-        let mut said = String::new();
-        let shaders = [(glow::VERTEX_SHADER, vs), (glow::FRAGMENT_SHADER, fs)].map(|(kind, source)| {
-            let s = gl.create_shader(kind).unwrap();
-            gl.shader_source(s, source);
-            gl.compile_shader(s);
-            if !compiled(gl, s) {
-                said += &gl.get_shader_info_log(s);
-                said.push(' ');
-            }
-            gl.attach_shader(p, s);
-            s
-        });
-        if said.is_empty() {
-            gl.link_program(p);
-            if !linked(gl, p) {
-                said = gl.get_program_info_log(p) + " ";
-            }
-        }
-        for s in shaders {
-            gl.detach_shader(p, s);
-            gl.delete_shader(s);
-        }
-        said
     }
 }
 /// `glBuild(vertex shader, fragment shader)`: a program that will be built.
@@ -291,7 +398,9 @@ fn gl_drop(scope: &mut Scope, a: Args, _: Ret) {
     let Some(p) = NonZeroU32::new(a.get(0).uint32_value(scope).unwrap_or(0)) else { return };
     let done = BUILDER.with_borrow(|b| b.as_ref().expect("the map's thread").done.clone());
     let mut b = done.0.lock().unwrap();
-    if b.said.remove(&p.get()).is_some() {
+    if b.stuck.contains(&p.get()) {
+        // (It is left to the driver.)
+    } else if b.said.remove(&p.get()).is_some() {
         host(|h| unsafe { h.gl.delete_program(glow::NativeProgram(p)) });
     } else {
         b.dropped.insert(p.get());
@@ -306,8 +415,10 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
     let gl = Rc::new(gl());
     HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, begun: Instant::now(), shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
-    BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), done: Arc::default() }));
+    BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), shelf: cache.with_file_name("programs"), done: Arc::default() }));
 
+    let beside = cache.parent().expect("a folder"); // (Not in it: what the shelf does not know goes.)
+    MAKING.set(crate::folder::make(beside).ok().map(|_| Running::named(beside, "making")));
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
     v8::scope!(let hs, isolate);
@@ -320,7 +431,7 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "mapScreen" map_screen "kept" kept "keep" keep "unkeep" unkeep);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "mapScreen" map_screen "kept" kept "keep" keep "unkeep" unkeep "system" system "making" making "madeNot" made_not);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
@@ -349,7 +460,10 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
                     crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)]));
                 }
                 Err(RecvTimeoutError::Timeout) => break,
-                Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    MAKING.with_borrow(|m| m.as_ref().map(|m| m.0.set("")));
+                    return;
+                }
             }
             got = rx.try_recv().map_err(|e| if e == TryRecvError::Empty { RecvTimeoutError::Timeout } else { RecvTimeoutError::Disconnected });
         }
@@ -359,6 +473,20 @@ pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, s
 fn post(_: &mut Scope, a: Args, _: Ret) {
     crate::play::hold_answer();
     host(|h| _ = h.core.send(CoreIn::Map(ab(a.get(0)))));
+}
+// Which look in 3D is being made, on the disk: a start that finds one there knows that the app, or the graphics driver with it, went
+// away in the middle of that (core/map.ts).
+thread_local!(static MAKING: RefCell<Option<(Running, Option<String>)>> = const { RefCell::new(None) });
+fn making(scope: &mut Scope, a: Args, _: Ret) {
+    let name = s(scope, &a, 0);
+    MAKING.with_borrow(|m| m.as_ref().map(|m| m.0.set(&name)));
+}
+fn made_not(scope: &mut Scope, _: Args, mut r: Ret) {
+    let left = MAKING.with_borrow(|m| m.as_ref().and_then(|m| m.1.clone())).unwrap_or_default();
+    r.set(v8::String::new(scope, &left).unwrap().into());
+}
+fn system(scope: &mut Scope, _: Args, mut r: Ret) {
+    r.set(v8::String::new(scope, crate::system::NAME).unwrap().into());
 }
 fn map_shown(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_bool(SHOWN.load(Relaxed));

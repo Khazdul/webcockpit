@@ -21,6 +21,7 @@ import { Fog, type FromFog, type ToFog } from './fog/fog';
 import { appDrawing } from './map3d/drawing';
 import { STYLES } from './map3d/index';
 import { NOON, type SkyNow } from './map3d/light';
+import { Program } from './map3d/gl';
 import { StyledRenderer } from './map3d/styled';
 import { exitHints } from './exits-line';
 import type { PlaceKind } from './place';
@@ -43,7 +44,7 @@ type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t
   /** Where the character has come to, settled (core/weather.ts). */
   | { t: 'under'; kind: PlaceKind; lamp: number };
 export type ToMap = MainToWorker | ToGuide | ToFog | TokenArt | Check | Layers | Grid | Fine | Tied | Styled | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'fell'; why: string }
+export type FromMap = WorkerToMain /** `why` is empty: an earlier start never finished it. */ | { t: 'fell'; why: string }
   /** What `auto` has come to; and that pictures of a level the player chose take so long, ms (0: no more). */
   | { t: 'auto'; level: LevelName } | { t: 'slow'; ms: number } | FromGuide | FromFog | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
@@ -93,6 +94,9 @@ const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuf
 
 let styled: StyledRenderer | null = null;
 let look: MapStyle = 'flat';
+let left = host.madeNot();
+// (The programs for Direct3D's compiler: map3d/loops.ts.)
+Program.loose = host.system() === 'Windows';
 let sky: SkyNow = NOON;
 let grid = true;
 let quality: [Quality, LevelName] = [LAB.map.quality, LAB.map.auto];
@@ -145,6 +149,7 @@ const core = new MapWorkerCore({
       failed: (why) => post({ t: 'fell', why }),
       auto: (level) => post({ t: 'auto', level }),
       slow: (ms) => post({ t: 'slow', ms }),
+      making: (name) => host.making(name),
       shelf: () => {
         const map = core.tracker.mapHash.slice(0, 16);
         return map === '' ? null : { get: (name) => host.kept(`${map}-${name}`), put: (name, v) => host.keep(`${map}-${name}`, v), drop: () => host.unkeep(map) };
@@ -209,7 +214,13 @@ Object.assign(globalThis, {
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
     if (m.t === 'seek' || m.t === 'spot' || m.t === 'wide' || m.t === 'unmark' || m.t === 'marks' || m.t === 'home' || m.t === 'way' || m.t === 'own' || m.t === 'about' || m.t === 'company') return guide.handle(m);
-    if (m.t === 'style') return (look = m.name), styled?.choose(look);
+    if (m.t === 'style') {
+      // An earlier start ended while a look was being made: perhaps by that. The flat map, until the player asks again.
+      const was = left;
+      left = '';
+      if (was && m.name !== 'flat') return host.making(''), post({ t: 'fell', why: '' });
+      return (look = m.name), styled?.choose(look);
+    }
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {
       [under, lamp] = [m.kind, m.lamp];

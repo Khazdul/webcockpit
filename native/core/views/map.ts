@@ -477,8 +477,11 @@ export class MapView implements Pane {
         this.slow = m.ms;
         return this.env.changed(this);
       case 'fell':
-        // The flat map is there already, whole: nothing stands over it.
-        this.env.finder?.sys(`The map in 3D could not be drawn here, so the flat one is shown. The look is chosen in Settings, Mapper. (${m.why})`);
+        // The flat map is there already, whole: nothing stands over it. It stays, at the next start too, until the player chooses again.
+        lab.update({ map: { style: 'flat' } });
+        this.env.finder?.sys(m.why
+          ? `The map in 3D could not be drawn here, so the flat one is shown. To try again, choose it in Settings, Mapper. (${m.why})`
+          : 'The client ended last time before the map in 3D was ready, so the flat one is shown. To try again, choose it in Settings, Mapper.');
         return;
       case 'error':
         if (m.stage !== 'render') thread.state = 'failed';

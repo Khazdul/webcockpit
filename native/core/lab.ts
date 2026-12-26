@@ -48,6 +48,10 @@ export const LAB: Readonly<Lab> = {
   notices: { on: true, kinds: { comm: true, character: true, group: true, timers: true, client: true } },
 };
 
+/** What a player of 0.1 is told at the first login: the map is another. (A folder of 0.1 has `settings.json` and no `lab.json`; a new one has neither.) */
+export const NEW_MAP = 'The map is now drawn in 3D, as a landscape. The first time it can take a minute to come. #map look flat gives you the old map back, and all looks are in Settings, Mapper.';
+export const fromBefore = (read: (file: string) => string | null): boolean => read('lab.json') === null && read('settings.json') !== null;
+
 type Deep<T> = { [K in keyof T]?: T[K] extends readonly unknown[] ? T[K] : T[K] extends object ? Deep<T[K]> : T[K] };
 const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

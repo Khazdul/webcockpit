@@ -19,7 +19,7 @@ import { Beat } from './beat';
 import { Camera } from './camera';
 import { Drape } from './drape';
 import { MOUND } from './earth';
-import { Fade, type GL, Program, Stage } from './gl';
+import { Fade, type GL, NoProgram, Program, Stage } from './gl';
 import { HOLD_MS, OVER_MS, overAt } from './leap';
 import type { Drawing } from './labels';
 import { Pace, REST } from './pace';
@@ -60,6 +60,8 @@ export interface StyledHost {
   slow?(ms: number): void;
   /** Something of a look went wrong: the flat map shows again. */
   failed(why: string): void;
+  /** A look is being made; '': it is not any more, or it is made and has stood for a while. */
+  making?(name: string): void;
   /** What is kept of the map that is there now (kept.ts). */
   shelf?(): Shelf | null;
   /** A look has been made ready. */
@@ -88,6 +90,8 @@ const WAIT_MS = 3;
 export interface Part { name: string; work: number; at: number }
 /** How long the one goes over into the other, ms. */
 const FADE_MS = 320;
+/** So long a new look must have stood, before it is said to be well. */
+const PROVED_MS = 5000;
 /** So often a map that nobody sees asks whether somebody does, ms. */
 const UNSEEN = 250;
 /** But so many of the screen's pictures first, at each: a large one may be on the screen a moment after it was due. */
@@ -234,6 +238,7 @@ export class StyledRenderer implements Renderer {
     this.cancel();
     const { name, map } = this;
     if (name === 'flat' || !map || (this.on?.name === name && this.on.fine === this.fineFor(name))) return;
+    this.h.making?.(name);
     const free: (() => void)[] = [];
     const work = (this.work = { steps: this.make(name, map, free, (s) => (work.made = s)), free, made: null as Side | null });
     const a = this.h.now();
@@ -245,10 +250,13 @@ export class StyledRenderer implements Renderer {
     part('shaders asked for');
     this.push();
   }
+  private proving: ReturnType<typeof setTimeout> | undefined;
   /** When the piece now at work began. */
   private begun = 0;
   private cancel(): void {
     clearTimeout(this.pushing);
+    clearTimeout(this.proving);
+    this.h.making?.('');
     for (const f of this.work?.free ?? []) f();
     this.work = null;
   }
@@ -272,6 +280,7 @@ export class StyledRenderer implements Renderer {
   }
   /** What was kept of the map may be why a look fails: once it is made without. */
   private anew(e: unknown): boolean {
+    if (e instanceof NoProgram) return false; // (That is the driver's.)
     const shelf = this.dropped ? null : this.h.shelf?.();
     if (!shelf) return false;
     this.dropped = true;
@@ -358,6 +367,8 @@ export class StyledRenderer implements Renderer {
     this.on = to;
     this.work = null;
     clearTimeout(this.timer);
+    // (A driver may also fall over the first pictures.)
+    this.proving = setTimeout(() => this.h.making?.(''), PROVED_MS);
     if (to) {
       this.cam.setGround(to.ground, to.style.top ?? to.world.top, to.style.tilt);
       this.fresh = true;

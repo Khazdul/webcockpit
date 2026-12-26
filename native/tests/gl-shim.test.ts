@@ -8,8 +8,8 @@ it('knows every constant and call the 3D map uses', () => {
   const shim = readFileSync(new URL('gl-shim.js', core), 'utf8');
   const app = readFileSync(new URL('../app/src/map.rs', import.meta.url), 'utf8');
   const words = new Set([...code.matchAll(/\bgl\.([A-Z][A-Z0-9_]+)\b/g)].map((m) => m[1]!));
-  expect([...words].filter((w) => !new RegExp(`\\b${w}:`).test(shim))).toEqual([]);
-  // (deleteShader: only a browser's; the app builds its programs in map.rs.)
+  expect([...words].filter((w) => w !== 'CURRENT_PROGRAM' && !new RegExp(`\\b${w}:`).test(shim))).toEqual([]);
+  // (deleteShader, CURRENT_PROGRAM: only a browser's; the app builds its programs in map.rs.)
   const calls = new Set([...code.matchAll(/\bgl\.([a-z]\w+)\(/g)].map((m) => m[1]!));
   expect([...calls].filter((c) => c !== 'deleteShader' && !new RegExp(`\\b${c}\\b`).test(shim) && !new RegExp(`\\b${c} \\|`).test(app))).toEqual([]);
 });

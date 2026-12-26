@@ -162,8 +162,13 @@ vec2 stuff(vec2 p) {
 }
 void main() {
   const float e = 1.0 / ${SIZE}.0;
-  vec2 c = stuff(vP);
-  float x = stuff(fract(vP + vec2(e, 0.0))).x, y = stuff(fract(vP + vec2(0.0, e))).x;
+  // (Called at one place: a compiler puts all of it in wherever it is called.)
+  vec2 c = vec2(0.0);
+  float x = 0.0, y = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec2 s = stuff(i == 0 ? vP : fract(vP + (i == 1 ? vec2(e, 0.0) : vec2(0.0, e))));
+    if (i == 0) c = s; else if (i == 1) x = s.x; else y = s.x;
+  }
   o = vec4(clamp(0.5 + (c.x - x) * 2.6, 0.0, 1.0), clamp(0.5 + (c.x - y) * 2.6, 0.0, 1.0), clamp(c.x, 0.0, 1.0), clamp(c.y, 0.0, 1.0));
 }`;
 

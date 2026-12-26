@@ -94,8 +94,13 @@ vec3 riftSeen(vec2 at, vec2 down, vec3 p) {
   float s = tiled(vec2((q.x + q.y) * 0.7, h * 2.6)).b * 0.55 + tiled(vec2((q.x - q.y) * 2.3, h * 6.3)).b * 0.45;
   vec3 rock = mix(vec3(0.085, 0.080, 0.074), vec3(0.340, 0.310, 0.262), smoothstep(0.25, 0.75, s));
   // Which way the wall looks: in over the drop; and on a ledge, up.
-  float e = 0.09, mid = rift(q, h) + broken(q);
-  vec2 in_ = vec2(rift(q + vec2(e, 0.0), h) + broken(q + vec2(e, 0.0)), rift(q + vec2(0.0, e), h) + broken(q + vec2(0.0, e))) - mid;
+  float e = 0.09, mid = 0.0;
+  vec2 in_ = vec2(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec2 r = q + (i == 0 ? vec2(0.0) : i == 1 ? vec2(e, 0.0) : vec2(0.0, e));
+    float g = rift(r, h) + broken(r);
+    if (i == 0) mid = g; else if (i == 1) in_.x = g - mid; else in_.y = g - mid;
+  }
   float ledge = smoothstep(0.80, 0.93, fract(h * 3.2 + textureLod(uNoise, q * 0.55, 4.0).a * 1.6)) * step(h, 1.3);
   vec3 n = normalize(vec3(in_ / (length(in_) + 1e-3), mix(0.25, 2.2, ledge)));
   // (Into a cleft little light comes.)

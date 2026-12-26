@@ -3,6 +3,8 @@
 //
 // The app gives only the calls app/src/map.rs lists: a new one is added there.
 
+import { ONE, loosened } from './loops';
+
 export type GL = WebGL2RenderingContext;
 
 /** The app's own way to have a program (core/gl-shim.js): `built` is null until it is there, then empty or what went wrong. */
@@ -11,6 +13,9 @@ interface Builds {
   built(p: WebGLProgram, wait: boolean): string | null;
   drop(p: WebGLProgram): void;
 }
+
+/** The driver could not build one. */
+export class NoProgram extends Error {}
 
 export class Program {
   readonly p: WebGLProgram;
@@ -21,6 +26,8 @@ export class Program {
   private static readonly building = new Set<Program>();
   /** Words the shaders that are made now know (#define), where they use them. */
   static readonly words: Record<string, string> = { TAPS: '4' };
+  /** The card's compiler writes out every loop (loops.ts). */
+  static loose = false;
   /** All there are can be used. */
   static get allDone(): boolean {
     for (const p of Program.building) if (!p.done) return false;
@@ -30,6 +37,7 @@ export class Program {
   /** It is built on the side: `done` says when; used before, it is waited for. */
   constructor(private readonly gl: GL, private readonly name: string, vs: string, fs: string) {
     for (const [w, is] of Object.entries(Program.words)) [vs, fs] = [vs, fs].map((s) => (s.includes(w) ? s.replace('\n', `\n#define ${w} ${is}\n`) : s)) as [string, string];
+    if (Program.loose) fs = loosened(fs);
     // The app builds on another thread; a browser on its own, when it is asked nothing meanwhile.
     Program.building.add(this);
     this.other = 'build' in gl ? (gl as unknown as Builds) : null;
@@ -60,8 +68,15 @@ export class Program {
     let why = '';
     if (this.other) why = this.other.built(p, true)!;
     else if (!gl.getProgramParameter(p, gl.LINK_STATUS)) why = [...this.shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join(' ') || '?';
-    if (why) throw new Error(`3D map, ${this.name}: ${why}`);
+    if (why) throw new NoProgram(`3D map, ${this.name}: ${why}`);
     for (const s of this.shaders.splice(0)) gl.deleteShader(s);
+    // (The app says so where it builds.)
+    if (Program.loose && !this.other) {
+      const was = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null;
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, ONE), 1);
+      gl.useProgram(was);
+    }
     return (this.well = true);
   }
   /** The place of a uniform (looked up once); null: the program has none such, which is no fault. */

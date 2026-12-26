@@ -22,6 +22,10 @@ import { PINS, PIN_COLORS } from '../../core/own-notes';
 import { signSvg } from '../../core/ui/pins';
 import { pxPerRoom } from '../../../src/map/view';
 import { passes, passesOf } from './passes';
+import { Program } from '../../core/map3d/gl';
+
+// (`?loose`: the programs as Windows has them, core/map3d/loops.ts.)
+Program.loose = new URLSearchParams(location.search).has('loose');
 
 const pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 /** The signs of guide.ts, drawn beforehand (a page draws an SVG in its own time). */

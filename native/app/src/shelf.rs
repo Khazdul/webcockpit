@@ -30,9 +30,11 @@ thread_local!(static SHELF: RefCell<Option<Shelf>> = const { RefCell::new(None) 
 
 /// `dir`: nobody else's, what is not known in it is removed. `program`: all that has a say in what comes out.
 pub fn open(dir: &Path, program: &str) {
-    let sum = digest(&SHA256, format!("{} {program}", env!("CARGO_PKG_VERSION")).as_bytes());
-    let by = sum.as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let by = short(format!("{} {program}", env!("CARGO_PKG_VERSION")).as_bytes());
     SHELF.set(Some(Shelf { dir: dir.into(), by, to: None }));
+}
+pub fn short(of: &[u8]) -> String {
+    digest(&SHA256, of).as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 /// A name is `<map>-<what>`; nothing in it leads out of the folder.
 fn named(by: &str, name: &str) -> Option<String> {
@@ -43,7 +45,7 @@ fn files(dir: &Path) -> impl Iterator<Item = (String, PathBuf, std::fs::Metadata
     all.filter_map(|f| Some((f.file_name().into_string().ok()?, f.path(), f.metadata().ok()?)))
 }
 /// Of other versions and other maps nothing stays.
-fn clear(dir: &Path, name: &str) {
+pub fn clear(dir: &Path, name: &str) {
     let mine = name.splitn(3, '-').take(2).collect::<Vec<_>>().join("-") + "-";
     for (name, path, m) in files(dir) {
         let gone = if name.ends_with(HALF) { m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t > LEFT) } else { !name.starts_with(&mine) };
@@ -64,7 +66,7 @@ fn head(name: &str, body: &[u8]) -> Vec<u8> {
     h
 }
 /// Written beside it first, then moved over it: two apps at once each move a whole one. (Not waited for on the disk: the sum tells of what a crash left.)
-fn write(dir: &Path, name: &str, body: &[u8]) -> io::Result<()> {
+pub fn write(dir: &Path, name: &str, body: &[u8]) -> io::Result<()> {
     folder::make(dir)?;
     let there: u64 = files(dir).filter(|f| f.0 != name).map(|f| f.2.len()).sum();
     if there + body.len() as u64 > MOST {
@@ -84,7 +86,7 @@ fn write(dir: &Path, name: &str, body: &[u8]) -> io::Result<()> {
     done
 }
 /// The whole file and where its body begins; one that is not as it was written is removed.
-fn read(dir: &Path, name: &str) -> Option<(Vec<u8>, usize)> {
+pub fn read(dir: &Path, name: &str) -> Option<(Vec<u8>, usize)> {
     let path = dir.join(name);
     let long = std::fs::metadata(&path).ok()?.len();
     let b = if long > MOST { vec![] } else { std::fs::read(&path).ok()? };

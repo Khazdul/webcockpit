@@ -55,6 +55,9 @@ interface Host {
   keep(name: string, v: unknown): void;
   /** All that is kept of a map goes. */
   unkeep(map: string): void;
+  /** Which look in 3D is being made ('': none), on the disk before the call ends; and which an earlier start began and never finished. */
+  making(name: string): void;
+  madeNot(): string;
   /** How far the game's text reaches on each row, logical px: y, x, y, x …; null: as when it was last asked. */
   textReach(): number[] | null;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
@@ -90,7 +93,7 @@ interface Host {
   fatal(why: string): void;
   /** One transaction. What the disk does not take is kept and tried again; `coreSaved` tells of it. */
   dbWrite(ops: DbOp[]): void;
-  /** What the system is called: "Linux", "macOS", "Windows". */
+  /** What the system is called: "Linux", "macOS", "Windows" (the core's and the map's threads). */
   system(): string;
   /** The account service's address, or null; the kinds that may be written there. */
   cloud(): string | null;

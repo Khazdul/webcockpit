@@ -1,5 +1,5 @@
 // Pictures of the map in 3D without the app, in some seconds: node tools/map3d/look.mjs <folder> <shots.json>
-// (a list of page.ts `Shot`, each with a `name`; `-`: from stdin). Drawn by the graphics card in a hidden Chromium.
+// (LOOSE=1: the programs as Windows has them; a list of page.ts `Shot`, each with a `name`; `-`: from stdin). Drawn by the graphics card in a hidden Chromium.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
@@ -33,7 +33,7 @@ const page = await browser.newPage({ viewport: { width: 1800, height: 1200 }, de
 page.on('pageerror', (e) => console.log('page:', e.message));
 const said = new Set(); // (A fault says itself at every frame.)
 page.on('console', (m) => m.type() !== 'debug' && !said.has(m.text()) && (said.add(m.text()), console.log('page:', m.text().slice(0, 600))));
-await page.goto(`http://127.0.0.1:${server.address().port}/`);
+await page.goto(`http://127.0.0.1:${server.address().port}/${process.env.LOOSE ? '?loose' : ''}`);
 await page.waitForFunction(() => document.title.startsWith('ready'), null, { timeout: 30000 });
 console.log(await page.title(), await page.evaluate(() => window.gpu()));
 fs.mkdirSync(out, { recursive: true });

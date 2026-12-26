@@ -55,7 +55,7 @@ import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
 import { ExitsLine } from './exits-line';
-import { lab } from './lab-now';
+import { lab, newMap } from './lab-now';
 import { FogKeeper, theFog } from './fog/keeper';
 import { PlaceWatch } from './place';
 import { NoticeBoard, NoticeWatch, type NoticeWire } from './notices';
@@ -782,7 +782,11 @@ bus.on('conn.state', ({ state, reason }) => {
     void loadProfile();
   }
   if (state === 'login') sys('Connected.');
-  if (state === 'playing') sys(`${charName || 'Character'} logged in.`);
+  if (state === 'playing') {
+    sys(`${charName || 'Character'} logged in.`);
+    const news = newMap();
+    if (news) sys(news);
+  }
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
