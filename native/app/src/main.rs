@@ -439,6 +439,10 @@ impl App {
                 CoreEvent::State(state, s) => {
                     self.connected = matches!(state.as_str(), "login" | "playing");
                     self.asking &= self.connected || self.unsaved;
+                    // (With a menu over it: the next one who plays does not begin in a field of the last.)
+                    if !self.connected && self.panes.held.is_some() {
+                        self.leave_field();
+                    }
                     // The TypeScript core has said it in a line already.
                     if self.raw {
                         self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
@@ -449,7 +453,7 @@ impl App {
                 CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Modal(on) => {
                     self.modal = on;
-                    self.panes.focus = None;
+                    if !on { self.give_back() } else if self.connected { self.panes.hold(&self.key_win) } else { self.leave_field() }
                     // What a pane said of the place that was pressed goes.
                     if on {
                         (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0, shift: false });
@@ -457,7 +461,7 @@ impl App {
                 }
                 CoreEvent::OwnModal(pane) => {
                     self.menu_pane = pane;
-                    self.panes.focus = None;
+                    if self.menu_pane.is_empty() { self.give_back() } else if self.menu_pane == self.key_win { self.panes.hold(&self.key_win) }
                 }
                 CoreEvent::Pick => {
                     let (to_core, check) = (self.to_core.clone(), !image::DIALOGS.load(std::sync::atomic::Ordering::Relaxed));
@@ -1016,7 +1020,7 @@ impl App {
         // A window that goes takes the keys of its field along: neither the client nor a new window goes on in it.
         for (_, (id, _)) in self.own.extract_if(|_, (id, _)| !self.panes.own().any(|b| b.id == *id)).collect::<Vec<_>>() {
             self.left.remove(&id);
-            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id) {
+            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id).or_else(|| self.panes.held.take_if(|h| h.1.pane == id).map(|h| h.1)) {
                 self.panes.seq += 1;
                 (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "away", text: f.input.text(), seq: self.panes.seq });
             }
@@ -1752,8 +1756,39 @@ impl App {
         }
     }
 
+    /// The last menu is closed: the field that had the keys has them again. Where the caret is drawn is where they go.
+    fn give_back(&mut self) {
+        if self.in_menu() {
+            return;
+        }
+        if let Some((win, f)) = self.panes.held.take()
+            && self.panes.focus.is_none()
+        {
+            // (Its window may have changed, or be gone.)
+            let win = if win == self.key_win { win } else { self.panes.window_of(&f.pane) };
+            self.left.insert(win, f);
+        }
+        self.take_back();
+    }
+    /// The field that had the keys of this window has them again.
+    fn take_back(&mut self) {
+        if !self.in_menu()
+            && let Some(f) = self.left.remove(&self.key_win)
+            && self.panes.focus.is_none()
+            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
+        {
+            self.panes.focus = Some(f);
+        }
+    }
+    /// What is typed is a menu's.
+    fn in_menu(&self) -> bool {
+        self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win
+    }
     /// The field that has the keys has them no more.
     fn leave_field(&mut self) {
+        if let Some((_, f)) = self.panes.held.take() {
+            self.panes.focus.get_or_insert(f);
+        }
         if let Some(text) = self.panes.focus.as_ref().map(|f| f.input.text()) {
             self.tell_field("blur", text);
             self.panes.focus = None;
@@ -1837,14 +1872,7 @@ impl App {
                 self.left.extend(self.panes.focus.take().map(|f| (home, f)));
             }
         }
-        let back = self.left.remove(&self.key_win);
-        if self.panes.focus.is_none()
-            && let Some(f) = back
-            && !self.modal
-            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
-        {
-            self.panes.focus = Some(f);
-        }
+        self.take_back();
         self.still = Instant::now();
         self.draw_soon(el);
     }
@@ -1867,7 +1895,7 @@ impl App {
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
-        if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
+        if self.in_menu() {
             // (The same question, asked by the core.)
             if self.closing == Some(true) && self.repeat && *key == Key::Named(NamedKey::Enter) {
                 return;

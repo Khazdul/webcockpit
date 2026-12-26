@@ -133,6 +133,8 @@ pub struct Panes {
     scenes: HashMap<String, Vec<Op>>,
     pub fields: HashMap<String, Vec<Field>>,
     pub focus: Option<Focus>,
+    /// The field that a menu took the keys from, and the window they were in: it has them again when the menu is closed.
+    pub held: Option<(String, Focus)>,
     /// The last word to the core about a field.
     pub seq: u32,
     pub tip: (String, f32, f32, String),
@@ -148,19 +150,23 @@ impl Panes {
             }
             Panel::Pane(id, ops) => _ = self.scenes.insert(id, ops),
             Panel::Fields(id, seq, list) => {
-                if let Some(f) = self.focus.as_mut().filter(|f| f.pane == id) {
-                    match list.iter().find(|x| x.0 == f.id) {
-                        None => self.focus = None,
-                        // An answer to an older word would undo what was typed since.
-                        Some(x) if seq == self.seq && x.4 != f.input.text() => f.input.set(&x.4),
-                        Some(_) => {}
+                let seq = seq == self.seq;
+                let stays = |f: &mut Focus| {
+                    let Some(x) = (if f.pane == id { list.iter().find(|x| x.0 == f.id) } else { return true }) else { return false };
+                    // An answer to an older word would undo what was typed since.
+                    if seq && x.4 != f.input.text() {
+                        f.input.set(&x.4);
                     }
-                }
+                    true
+                };
+                self.focus.take_if(|f| !stays(f));
+                self.held.take_if(|h| !stays(&mut h.1));
                 self.fields.insert(id, list);
             }
             Panel::Tip(win, x, y, s) => self.tip = (win, x, y, s),
             Panel::Cursor(_) => {}
             Panel::Focus(pane, id, select) => {
+                self.held = None;
                 self.focus = self.fields.get(&pane).and_then(|l| l.iter().find(|f| f.0 == id)).map(|f| {
                     let mut input = Input::default();
                     input.set(&f.4);
@@ -170,6 +176,13 @@ impl Panes {
                     Focus { pane, id, input, first: 0 }
                 });
             }
+        }
+    }
+
+    /// A menu takes the keys from the field that has them; `win`: the window they were in.
+    pub fn hold(&mut self, win: &str) {
+        if let Some(f) = self.focus.take() {
+            self.held = Some((win.into(), f));
         }
     }
 
@@ -412,6 +425,19 @@ mod tests {
         assert!(p.press("", 9.0, 2.5));
         let f = p.focus.as_ref().unwrap();
         assert_eq!((f.id, f.input.caret()), (7, 1));
+    }
+
+    #[test]
+    fn a_menu_holds_the_field_as_long_as_it_is_there() {
+        let mut p = pane();
+        let fields = |l: &[(u16, &str)]| Panel::Fields("b".into(), 0, l.iter().map(|&(id, s)| Field(id.into(), 2.0, 1.0, 5.0, s.into(), "".into(), 9, 0, 0, vec![], None)).collect());
+        p.press("", 9.0, 2.5);
+        p.hold("");
+        assert!(p.focus.is_none());
+        p.take(fields(&[(7, "orcs")]));
+        assert_eq!(p.held.as_ref().unwrap().1.input.text(), "orcs");
+        p.take(fields(&[]));
+        assert!(p.held.is_none());
     }
 
     #[test]
