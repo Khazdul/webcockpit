@@ -24,7 +24,8 @@ const LEAVE: Duration = Duration::from_secs(3);
 static CORE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/core.js"));
 
 pub enum CoreIn {
-    Ui(UiEvent),
+    /// And when the hand moved (checks only).
+    Ui(UiEvent, Option<Instant>),
     /// With the connection's number: a late word from an old one is dropped.
     Net(u32, NetEvent),
     /// What the core asked another thread for.
@@ -57,6 +58,8 @@ struct Host {
     conn_no: u32,
     inbox: Sender<CoreIn>,
     map: Sender<MapIn>,
+    /// Of the event that is being handled (checks only).
+    moved: Option<Instant>,
     sky: Sender<SkyIn>,
     paint: Sender<PaintIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
@@ -80,7 +83,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, time
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
             let (running, left_running) = Running::open(&dir);
-            let h = Host { dir, cloud, store, running, left_running, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, running, left_running, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, moved: None, sky, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -102,7 +105,7 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 }
 /// A message for the map, packed.
 fn post(_: &mut Scope, a: Args, _: Ret) {
-    host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
+    host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)), h.moved)));
 }
 /// A message for the weather, packed.
 fn sky(_: &mut Scope, a: Args, _: Ret) {
@@ -211,7 +214,8 @@ fn read(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 fn write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    match host(|h| inside(&h.dir, &p)).map(|p| folder::replace(&p, &t, true)) {
+    let soon = a.get(2).is_true();
+    match host(|h| inside(&h.dir, &p)).map(|p| if soon { folder::replace_soon(&p, &t) } else { folder::replace(&p, &t, true) }) {
         Some(Ok(())) => {}
         Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
         None => throw(scope, "a path outside the app's folder"),
@@ -516,11 +520,14 @@ enum Wire {
     Cells(tag::Cells, String, String, Option<Cells>),
     Tool(tag::Tool, String, Option<String>, f32, f32),
     Copy(tag::Copy, String, bool),
+    Fill(tag::Fill, String),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
+    FillOwn(tag::FillOwn, String),
     Browse(tag::Browse, String),
     Restart((tag::Restart,)),
     Ready((tag::Ready,)),
+    Settled((tag::Settled, bool)),
     Unsaved(tag::Unsaved, String),
     Links(tag::Links, Vec<(u32, u32, String)>),
     Look(tag::Look, Box<crate::look::Look>),
@@ -534,18 +541,22 @@ enum Wire {
     Edit(tag::Edit, String, String, String, bool, Option<f64>),
     EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
+    Append(tag::Append, u32, String, Vec<(u32, u32, i64, i64, u8)>, Vec<(u32, u32, String)>),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
     Player(tag::Player, Option<([f32; 4], u32)>),
     At(tag::At, f64),
     Clear((tag::Clear,)),
     Mark(tag::Mark, Mark),
     Behind(tag::Behind, bool),
+    Notice(tag::Notice, String, String, String, bool, u32),
+    Unnotice(tag::Unnotice, String),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
-        Player "player" At "at" Clear "clear" Mark "mark" Behind "behind");
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Settled "settled" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" Fill "fill" ResetDead "resetDead" Fullscreen "fullscreen" FillOwn "fillOwn" Browse "browse" Look "look"
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after" Append "append"
+        Player "player" At "at" Clear "clear" Mark "mark" Behind "behind"
+        Notice "notice" Unnotice "unnotice");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -577,26 +588,32 @@ impl From<Wire> for CoreEvent {
             Wire::Edit(_, key, title, text, ro, most) => CoreEvent::Edit { key, title, text, read_only: ro, most: most.map(|m| m as usize) },
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
+            Wire::Append(_, id, t, r, l) => CoreEvent::Append(id, line(t, r), l),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Player(_, p) => CoreEvent::Player(p),
             Wire::At(_, us) => CoreEvent::At(us),
             Wire::Clear(_) => CoreEvent::Clear,
             Wire::Mark(_, m) => CoreEvent::Mark(m),
             Wire::Behind(_, on) => CoreEvent::Behind(on),
+            Wire::Notice(_, key, title, body, urgent, unread) => CoreEvent::Notice { key, title, body, urgent, unread },
+            Wire::Unnotice(_, key) => CoreEvent::Unnotice(key),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
             Wire::Pick(_) => CoreEvent::Pick,
             Wire::Cells(_, win, id, cells) => CoreEvent::Cells { win, id, cells },
             Wire::Tool(_, id, title, w, h) => CoreEvent::Tool { id, title, size: [w, h] },
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
+            Wire::Fill(_, s) => CoreEvent::Fill(s),
             Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
+            Wire::FillOwn(_, pane) => CoreEvent::FillOwn(pane),
             Wire::Browse(_, address) => CoreEvent::Browse(address),
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Closing(_, on) => CoreEvent::Closing(on),
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
             Wire::Ready(_) => CoreEvent::Ready,
+            Wire::Settled((_, late)) => CoreEvent::Settled(late),
             Wire::Links(_, l) => CoreEvent::Links(l),
             Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
@@ -655,6 +672,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let answer = function(scope, "coreDone");
     let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
+    let keys = function(scope, "coreKeys");
     let marked = function(scope, "coreMarked");
     let stir = function(scope, "coreStir");
     let edited = function(scope, "coreEdit");
@@ -664,6 +682,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let tick = function(scope, "coreTick");
     let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
+    let settled = function(scope, "coreSettled");
 
     call(scope, &start, &[Arg::Bool(enter)]);
     let mut heap = crate::trace::Heap::default();
@@ -679,6 +698,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
         } else {
             rx.recv_timeout(real(wait))
         };
+        crate::play::hold_core();
         match got {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -709,10 +729,12 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 call(scope, &map, &[Arg::Buffer(b)]);
                 call(scope, &flush, &[]);
             }
-            Ok(CoreIn::Ui(e)) => {
+            Ok(CoreIn::Ui(e, moved)) => {
+                host(|h| h.moved = moved);
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
+                    UiEvent::Settle => call(scope, &settled, &[]),
                     UiEvent::Size { cols, rows, cell, px, whole, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full), Arg::Num(whole[0].into()), Arg::Num(whole[1].into())]),
                     UiEvent::MenuMouse { win, what, x, y, n, shift } => call(scope, &menu_mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into()), Arg::Bool(shift)]),
                     UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),
@@ -720,10 +742,11 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Mouse { win, what, x, y, shift } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Bool(shift)]),
                     UiEvent::Wheel { win, x, y, dx, dy, shift } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into()), Arg::Bool(shift)]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
-                    UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Own { pane, cols, rows, cell, px, full } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full)]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
                     UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
+                    UiEvent::Keys(on) => call(scope, &keys, &[Arg::Bool(on)]),
                     UiEvent::Marked(at) => call(scope, &marked, &[Arg::Num(at.unwrap_or(-1.0))]),
                     UiEvent::Stir(n) => call(scope, &stir, &[Arg::Num(n.into())]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
@@ -755,6 +778,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     }
                 };
                 call(scope, &flush, &[]);
+                host(|h| h.moved = None);
             }
         }
     }

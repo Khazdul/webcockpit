@@ -33,7 +33,14 @@ to focus mumecockpit; say 'look'; got 'the second time too' look
 to focus mumecockpit-comm; wtype 'left behind'; sleep 0.3
 to window.close mumecockpit-comm; want 'closing hides it' 0
 say 'and hail'; got 'its field goes with the window' 'and hail'
-to focus mumecockpit; say '#panes comm on'; want 'turned on, a window again' 1
+# A field in one window, and the keys go to another without a click: each keeps what is typed in it.
+# (`se`: to an open search wtype's first key is Escape.)
+say '#panes map window' 1.5; to focus mumecockpit-map; se Ctrl+f; se s w o
+to focus mumecockpit; se s a y Space o n e Enter; got 'a search in the map'"'"'s own window leaves the client its keys' 'say one'
+to focus mumecockpit-map; se r d; to focus mumecockpit; se s a y Space t w o Enter; got 'also the second time' 'say two'
+grep -q '^< ".*\(swo\|rd"\)' "$t/server.log" && { echo 'FAIL what is typed in the search stays there'; bad=1; } || echo 'ok   what is typed in the search stays there'
+to focus mumecockpit-map; se Esc; to focus mumecockpit; say '#panes map client'
+say '#panes comm on'; want 'turned on, a window again' 1
 say '#panes comm client'; want 'back in the client' 0
 say '#panes comm window'; to window.close mumecockpit
 kill -0 $app && echo 'ok   asks before it closes' || { echo 'FAIL asks before it closes'; bad=1; }

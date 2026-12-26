@@ -55,6 +55,32 @@ pub fn start(path: &str) {
     std::thread::Builder::new().name("trace".into()).spawn(run).expect("the trace's thread");
 }
 
+/// How far the map's pictures are behind the hand (`--play`'s `pull` and `notches`): `lag <ms since the first> <ms>` on
+/// stderr for each on its way to the screen, from the newest movement it shows; `-`: nothing new, it glides.
+static LAG: OnceLock<Instant> = OnceLock::new();
+thread_local!(static MOVED: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) });
+pub fn watch_lag() {
+    LAG.get_or_init(Instant::now);
+}
+/// When what the window hears next was sent.
+pub fn moved(at: Option<Instant>) {
+    MOVED.set(at);
+}
+pub fn moved_at() -> Option<Instant> {
+    LAG.get().and_then(|_| MOVED.get().or_else(|| Some(Instant::now())))
+}
+/// `lag <ms> hand on|off`: when it began to move, and stopped.
+pub fn hand(on: bool) {
+    if let Some(first) = LAG.get() {
+        eprintln!("lag {:.1} hand {}", first.elapsed().as_secs_f64() * 1000.0, if on { "on" } else { "off" });
+    }
+}
+pub fn lag(of: Option<Instant>) {
+    let Some(first) = LAG.get() else { return };
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    eprintln!("lag {:.1} {}", ms(first.elapsed()), of.map_or("-".into(), |t| format!("{:.1}", ms(t.elapsed()))));
+}
+
 /// Runs `f` and tells what it took.
 pub fn took<R>(what: &'static str, f: impl FnOnce() -> R) -> R {
     let Some(out) = OUT.get() else { return f() };
@@ -62,6 +88,13 @@ pub fn took<R>(what: &'static str, f: impl FnOnce() -> R) -> R {
     let r = f();
     let _ = out.send(Said::Took(what, at.elapsed()));
     r
+}
+
+/// The same of what is known already.
+pub fn lasted(what: &'static str, d: Duration) {
+    if let Some(out) = OUT.get() {
+        let _ = out.send(Said::Took(what, d));
+    }
 }
 
 /// Tells now and then what a V8 heap holds once its rubbish is gone.

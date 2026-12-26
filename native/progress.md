@@ -2,6 +2,23 @@
 
 ## Start here
 
+**The lab is the app's own (0.2.0, 2026-12-26).** All of `native/lab` is on `main`: Landscape, Board and Parchment beside Flat, the new sky,
+the room's box, following, the search. `notes/lab.md` has what the owner chose and the rules that still hold; `notes/lab/<track>.md` each
+part. `releases/<version>.md` is the text a release shows. What happened on the way is under 2026-12-26 below. Next, in this order:
+
+1. What disturbs the owner in daily play.
+2. Battery, measured with the owner: under the latency series the machine took 16-17 W with the 3D map as in play, against 8-10 W for 0.1.0.
+3. The owner's word on trees, caves and platforms that move when they open (they said: later).
+4. Small and known: Windows builds two or three of Landscape's programs anew each start; Parchment made slowly while Landscape is drawn on
+   a computer without a graphics card (81 s); a campfire's light on the ground ends in a hard edge at night near room #242; without OpenGL
+   ES 3 the app ends with a line in `log.txt` and no window. No real Windows PC or Mac has been tried with 0.2.0, only GitHub's machines
+   and a virtual one.
+5. On `main`, not pushed and not released: a key that is already down when the window gets the keys is no longer typed (X11 and Windows; 0.2.0
+   and all before have it). With software drawing the app sometimes crashed when it was closed while the map was made (about 1 in 10, inside
+   LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
+6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
+   started in the root goes on with it.
+
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 
@@ -52,6 +69,19 @@ is built, or when the owner says the app shall not have it.
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
 | Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2 built 2026-12-23, 0.1.0 published the same day: the update and Linux's AppImage; Windows (`platforms/windows/progress.md`); macOS (`platforms/macos/progress.md`) |
+
+Official, 0.2.0's code, 2026-12-26 (M71's script, 3 performance blocks, 3 runs a cell, a build of 34f81bf6; seeded from 0.1.0's template, so
+Landscape and the new sky are on; ms, median / p90):
+
+| | text | reply |
+|---|---|---|
+| powwow through MMapper | 1.65 / 1.81 | 1.09 / 1.30 |
+| the app, weather off | 0.95 / 1.13 | 0.95 / 1.14 |
+| the app, a day sky | 0.90 / 1.08 | 0.88 / 1.04 |
+| the app, as in play (every pane fed, a new room each reply, cloudy, Landscape) | 1.03 / 1.24 | 1.01 / 1.23 |
+
+The uneven p90 of 0.1.0 as in play is gone. The app connects directly and powwow goes through MMapper: not the same route, so no
+"faster than powwow" from this table. The site still tells 0.1.0's figures; new ones there need a web release.
 
 Official, the released 0.1.0, 2026-12-23 (M71, `notes/research/latency/series-107-m71.sh`, web stage 107, ADR 0215; direct by
 WebSocket, mains, performance, 4 runs a cell; ms, median / p90), as told on mumecockpit.com/latency.html:
@@ -307,6 +337,22 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - The scenes, the 222 tests, ending, two-starts, hang and login-restart pass. `pace.sh` was not run: it needs the machine alone.
 - Details and what is left: `platforms/linux/progress.md`.
 
+### 2026-12-24 (the lab: beyond the web client)
+
+- Built by twelve tracks at once, chosen by the owner from pictures and by trying: the map as landscape, board or parchment beside
+  the flat one; fog of war as ink that lifts; a search with every hit on the map, the way, pins and notes of one's own; map layers;
+  the map in a window of its own fills a screen; a new sky and weather, caves, houses and towns behind the client, small living
+  things; a Room pane; notices from the desktop; hidden exits in the text; the Settings popup set in order.
+- Not wanted: sound, seasons on the 3D map, search in saved evenings, the map over the game. Waits: area pictures, the journey film.
+- A tester played all of it together; its faults are mended (memory in 3D 1.1 GB to 0.5, the last character's place and route left).
+- Latency, unofficial (`pace.sh`): p90 of the text 1.72 to 1.76 ms, today's app 1.78 to 1.90. Mesa made a text wait for the picture before
+  it (`disable_throttling`, `platforms/linux`); the cure is a commit of its own (b0c805b9) and would help the released app.
+- Faults that `main` has too, mended here: Settings' tileset pictures past the popup's edge; the app ended when stderr could not be
+  written (bdc3959d); freed memory kept by every thread (ae8f6e96).
+- A test started an old build on the owner's own folder for two minutes (no `--dir`): nothing was lost, the owner was told. No build is
+  ever started without `--dir`.
+- Checks: 356 native tests, the Rust tests, six scenes (the picture of Settings renewed). Not run: the web's e2e, Windows, macOS.
+
 ### 2026-12-24 (four mends from the lab, on the owner's word)
 
 - The text no longer waits for the card to finish the picture before it (Mesa on Intel; `system::first`): with heavy rain p90 1.65
@@ -314,6 +360,20 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - An error line that cannot be written no longer ends the app. The tilesets in Settings are cut to the popup.
 - glibc has two heaps, not one for each thread: here some 30 MB less in the sky's demo (460 to 426); the large gain is the lab's.
 - 223 native tests, the Rust tests and the six scenes pass on Linux. Not pushed, not released.
+
+### 2026-12-25 (the lab's night)
+- On `native/lab` only (57b8d5de is the owner's test build): Landscape, Board, Parchment and Flat gone over by independent
+  reviewers in turns and mended; `notes/lab/night.md` has the plan, the log and what was left. Nothing on `main`, nothing pushed.
+- Keys: three ways for typed words to end up wrong with the map's search mended (277d53c0, 7f02529d); a reader's yes, and a list of rare
+  cases that remain (night.md, 07:14).
+- Full dots at 3456 x 2160, by turns with a12cbb32, ms a picture (Landscape medians of five runs): Bree near 13.0 to 16.7 (uneven: 14.4 to 20.4 between runs, why is not known), Mirkwood 25.4 to 18.3,
+  Lorien 26.4 to 19.5, whole land 18.0 to 18.4, rain 15.2 to 17.1, snow 13.8 to 16.1; Board 7.6-9.6 to 9.1-10.9, rain 11.9;
+  Parchment 7.8-9.3 to 9.5-11.3; Flat about 1 more. The app: first start 4.7 s (was 4.1), later starts 1.8 s.
+- Next: the owner's answers (the page), harbour water and leaves on their branches (`native/lab-sea`, `native/lab-art-c`), the rare keys,
+  battery, the official latency series, Windows and macOS, main's 91c9627d into the lab, what goes to `main`.
+- Later the same morning, on the owner's four answers: the grey half as strong from afar, Moria's two halls paved, water at the Grey Havens and
+  Tharbad (muted: no rooms). Bree near was uneven because the card's clock falls (950 MHz for 1400), not by our code (`tools/map3d/clock.mjs`
+  shows it): at full clock 13.1 before the night, 14.4 after it, 13.8 now. The owner's build: 3f29d59e (decks, yards and gardens under the open sky in all three 3D looks; the Flowery Terrace stays dim, its text names a roof: may be lit).
 
 ### 2026-12-25 (0.1.2: Comm's reply field, on the owner's word)
 
@@ -327,3 +387,25 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   the two together: the name is changed in both places or not at all.
 - `host.system()` (`NAME` in each `platforms/<system>`): the account's list of devices said "Desktop app on Linux" on Windows and
   macOS too. The Windows crate is not compiled here; `native.yml` does it.
+
+### 2026-12-26 (0.2.0: the lab becomes the app)
+
+- The room's box, following, the hopping icons and the three weather switches merged; `CLAUDE.md` at the root has how the web and the app live
+  side by side.
+- Windows (a virtual machine and GitHub's): Direct3D wrote loops out. One program of Landscape never ended, another was refused; both are
+  written anew, and `tests/loops.test.ts` looks for the pattern. A program that takes over 60 s, or a start after one that died while a map
+  was first made, gives Flat and a line. Text never waits for the programs.
+- `tools/maps.mjs`, new in `native.yml`: every 3D map in every weather in the built app on all three systems, with a hard end between two
+  starts. The six scenes had shown only Flat, which is why the Windows fault passed them.
+- A late picture in a pane that grew was mirrored all over it: mended. A name on Flat a pixel off on macOS: mended in `src/`, so the web has it
+  at its next release.
+- Not done: following and the names on the arrows with a real group, any real Windows PC or Mac, battery.
+- "gittan" for "Gittan" once in `x11-keys.sh` at GitHub, not seen again in some 700 starts here: cause not proven. A held-up app does not lose a
+  Shift. Two things give just that word: a key held as the window gets the keys (ours, mended), and xdotool without the letter in its layout.
+  The check now sets the layout, and shows what X sent when the first word is wrong.
+- Released 2026-12-26 06:20 for all three (`native-v0.2.0`). GitHub had no Mac free three times; a rerun of the failed job was enough, and
+  `publish` leaves the Mac on the version before until then.
+- The lab's worktrees, branches and build folders are gone. Its three branches that were not merged, and `native/field-keys`, are in
+  `~/.cache/webcockpit-lab-pictures/unmerged-branches.bundle`. The owner's copy of their data from the lab is still in `~/.cache/webcockpit-lab-app/data`
+  (their notes and runs from those evenings may be only there): theirs to delete.
+- X11's key check was red once ("gittan" for "Gittan") and green on the same commit after. Not explained; the check now says what X sent.

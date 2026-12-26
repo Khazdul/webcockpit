@@ -28,6 +28,25 @@ pub struct Input {
     draft: String,
     back: bool,
     pub masked: bool,
+    unsent: Unsent,
+    /// What `put_unsent` has left; what is typed after it is the player's own next line.
+    kept: Vec<char>,
+}
+
+/// Lines that nobody has seen on their way to the game: the next Enter only marks them.
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Unsent {
+    #[default]
+    No,
+    Wait,
+    /// Enter has marked the line: Enter sends it, typing begins another.
+    Marked,
+}
+/// What Enter does with the input line.
+#[derive(Debug, PartialEq)]
+pub enum Enter {
+    Send(String, bool),
+    Marked,
 }
 
 impl Input {
@@ -59,6 +78,13 @@ impl Input {
         self.back = false;
     }
 
+    /// A line that the player has emptied is an ordinary one again.
+    fn emptied(&mut self) {
+        if self.text.is_empty() {
+            self.unsent = Unsent::No;
+        }
+    }
+
     fn cut(&mut self) -> bool {
         let Some((a, b)) = self.selection() else { return false };
         self.text.drain(a..b);
@@ -68,12 +94,102 @@ impl Input {
     }
 
     pub fn insert(&mut self, s: &str) {
+        // (The command that asked for a note's card stands here still, marked: typing over it is no choice.)
+        let asked = self.kept.is_empty() && self.unsent == Unsent::Wait && self.history.last().is_some_and(|h| h.chars().eq(self.text.iter().copied()));
         self.own();
-        self.cut();
+        if self.cut() && !asked {
+            self.emptied();
+        }
         self.anchor = None;
         for c in s.chars().filter(|c| !c.is_control()) {
             self.text.insert(self.caret, c);
             self.caret += 1;
+        }
+    }
+    /// A word from a pane, as if it were typed: with a space before it where one is missing.
+    /// Never in a password.
+    pub fn put_word(&mut self, s: &str) {
+        if self.masked {
+            return;
+        }
+        self.insert("");
+        let bare = self.caret == 0 || self.text[self.caret - 1].is_whitespace();
+        self.insert(&if bare { s.to_owned() } else { format!(" {s}") });
+    }
+    /// Lines typed for something that never came: the next piece, `;` between two lines. Never in a password.
+    pub fn put_unsent(&mut self, s: &str, new_line: bool) {
+        if self.masked {
+            return;
+        }
+        // (What is marked is not sent yet: this goes after it, not in its place.)
+        if self.unsent == Unsent::Marked {
+            self.end(false);
+        }
+        self.insert("");
+        if new_line && self.caret > 0 && self.text[self.caret - 1] != ';' {
+            self.insert(";");
+        }
+        self.insert(s);
+    }
+    /// The next Enter only marks what stands here then, also when it is typed after this.
+    pub fn hold_enter(&mut self) {
+        if !self.masked {
+            self.unsent = Unsent::Wait;
+            self.kept = if self.selection().is_some() { vec![] } else { self.text.clone() };
+        }
+    }
+    /// Nothing was kept, and no line has been begun since: what comes now is an ordinary command.
+    pub fn forget_late(&mut self) {
+        if self.unsent == Unsent::Wait && self.kept.is_empty() && (self.text.is_empty() || self.selection() == Some((0, self.text.len()))) {
+            self.unsent = Unsent::No;
+        }
+    }
+    pub fn waits(&self) -> bool {
+        self.unsent != Unsent::No
+    }
+    /// Enter. Of lines that were not sent `alone` may say that the player's own after them goes by itself.
+    pub fn enter(&mut self, alone: impl Fn(&str) -> bool) -> Enter {
+        let of = |(s, secret)| Enter::Send(s, secret);
+        if self.masked || self.text.is_empty() {
+            return of(self.submit());
+        }
+        match self.unsent {
+            Unsent::No => of(self.submit()),
+            Unsent::Wait => {
+                let after = self.text.strip_prefix(&self.kept[..]).filter(|_| self.at.is_none() && self.kept.last().is_none_or(|c| *c == ';'));
+                if let Some(own) = after.map(|t| t.iter().collect::<String>()).filter(|t| alone(t)) {
+                    self.own();
+                    self.remember(&own);
+                    self.set(&self.kept.iter().collect::<String>());
+                    if self.kept.is_empty() {
+                        self.unsent = Unsent::No;
+                    }
+                    return Enter::Send(own, false);
+                }
+                // (Left for a line of the history: it is found there too.)
+                let draft = std::mem::take(&mut self.draft);
+                self.remember(&draft);
+                self.own();
+                let line = self.text().trim_end_matches(';').to_owned();
+                self.remember(&line);
+                self.put(&line);
+                self.unsent = Unsent::Marked;
+                Enter::Marked
+            }
+            // (Once: another Enter does not send them all again.)
+            Unsent::Marked => {
+                let sent = self.submit();
+                self.clear();
+                of(sent)
+            }
+        }
+    }
+    fn remember(&mut self, s: &str) {
+        if !s.is_empty() && self.history.last().is_none_or(|h| h != s) {
+            self.history.push(s.to_owned());
+            if self.history.len() > 1000 {
+                self.history.remove(0);
+            }
         }
     }
     pub fn backspace(&mut self, word: bool) {
@@ -83,6 +199,7 @@ impl Input {
             self.text.drain(to..self.caret);
             self.caret = to;
         }
+        self.emptied();
     }
     /// Ctrl+W: back to the space before.
     pub fn rub_out(&mut self) {
@@ -92,6 +209,7 @@ impl Input {
             self.text.drain(to..self.caret);
             self.caret = to;
         }
+        self.emptied();
     }
     pub fn delete(&mut self, word: bool) {
         self.own();
@@ -99,6 +217,7 @@ impl Input {
             let to = if word { self.word(1) } else { self.caret + 1 };
             self.text.drain(self.caret..to);
         }
+        self.emptied();
     }
     /// To the start or the end of a word: it ends at signs too.
     fn word(&self, dir: i32) -> usize {
@@ -176,6 +295,7 @@ impl Input {
         self.text.clear();
         self.caret = 0;
         self.anchor = None;
+        self.emptied();
         self.own();
     }
     /// Another text, the caret at its end (a pane's field).
@@ -197,12 +317,7 @@ impl Input {
             self.clear();
             return (s, true);
         }
-        if !s.is_empty() && self.history.last() != Some(&s) {
-            self.history.push(s.clone());
-            if self.history.len() > 1000 {
-                self.history.remove(0);
-            }
-        }
+        self.remember(&s);
         if crate::look::auto_clear() {
             self.clear();
         } else {
@@ -233,6 +348,9 @@ impl Input {
             }
         };
         self.at = Some(to);
+        if self.unsent == Unsent::Marked {
+            self.unsent = Unsent::No;
+        }
         self.put(&self.history[to].clone());
     }
     /// Down: one entry on, then what was being written, then an empty line.
@@ -266,6 +384,126 @@ mod tests {
         assert_eq!(i.submit(), ("look".into(), false));
         i.insert("n");
         assert_eq!(i.text(), "n");
+    }
+
+    #[test]
+    fn a_word_from_a_pane_stands_by_itself() {
+        let mut i = Input::default();
+        i.insert("kill");
+        i.put_word("troll");
+        assert_eq!(i.text(), "kill troll");
+        i.submit();
+        i.put_word("orc"); // (the line that was sent is marked)
+        assert_eq!(i.text(), "orc");
+        i.set_masked(true);
+        let was = i.text();
+        i.put_word("warg");
+        assert_eq!(i.text(), was);
+    }
+
+    #[test]
+    fn lines_that_were_not_sent_stand_side_by_side() {
+        let mut i = Input::default();
+        i.insert("#map inn");
+        i.submit();
+        i.put_unsent("a", true);
+        i.put_unsent("b", false);
+        i.put_unsent("c", true);
+        assert_eq!(i.text(), "ab;c");
+    }
+
+    fn late(lines: &str) -> Input {
+        let mut i = Input::default();
+        i.put_unsent(lines, true);
+        i.put_unsent("", true);
+        i.hold_enter();
+        i
+    }
+    const MAP: fn(&str) -> bool = |t| t.starts_with("#map");
+
+    #[test]
+    fn enter_marks_what_was_not_sent_and_the_next_sends_it_once() {
+        let mut i = late("say a;say b");
+        i.insert("the bridge");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+        assert_eq!((i.text().as_str(), i.selection().is_some()), ("say a;say b;the bridge", true));
+        assert_eq!(i.enter(MAP), Enter::Send("say a;say b;the bridge".into(), false));
+        assert_eq!(i.enter(MAP), Enter::Send("".into(), false));
+        // Typed for a card that never came, with nothing kept before it.
+        let mut i = Input::default();
+        i.hold_enter();
+        i.insert("a note");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+        // Begun long after: a command like any other.
+        let mut i = Input::default();
+        i.hold_enter();
+        i.forget_late();
+        i.insert("look");
+        assert_eq!(i.enter(MAP), Enter::Send("look".into(), false));
+    }
+
+    #[test]
+    fn a_line_that_the_player_emptied_is_an_ordinary_one() {
+        let ways: [fn(&mut Input); 6] = [
+            |i| (i.select_all(), i.delete(false)).1,
+            |i| (0..9).for_each(|_| i.backspace(false)),
+            |i| i.clear(),
+            |i| (i.select_all(), i.backspace(false)).1,
+            |i| (0..3).for_each(|_| i.rub_out()),
+            |i| i.select_all(), // (and typed over)
+        ];
+        for (n, way) in ways.iter().enumerate() {
+            let mut i = late("say a");
+            way(&mut i);
+            i.insert("flee");
+            assert_eq!(i.enter(MAP), Enter::Send("flee".into(), false), "{n}");
+        }
+        // The command that asked for a card is typed over: that is the note.
+        let mut i = Input::default();
+        i.insert("#map note");
+        i.submit();
+        i.hold_enter();
+        i.insert("trolls");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+    }
+
+    #[test]
+    fn a_line_typed_over_the_marked_ones_goes_alone_and_they_are_in_the_history() {
+        let mut i = late("say a");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+        i.insert("flee");
+        assert_eq!(i.enter(MAP), Enter::Send("flee".into(), false));
+        i.older();
+        assert_eq!(i.text(), "say a");
+        // Another late answer: what is marked stays.
+        let mut i = late("say a");
+        i.enter(MAP);
+        i.put_unsent("say b", true);
+        i.hold_enter();
+        assert_eq!(i.text(), "say a;say b");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+        // Left for the history: not lost.
+        let mut i = late("say a");
+        i.older();
+        assert_eq!(i.text(), "say a;");
+        i.insert("look");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+    }
+
+    #[test]
+    fn a_search_typed_after_them_goes_alone_and_they_stay() {
+        let mut i = late("say a");
+        i.insert("#map smith");
+        assert_eq!(i.enter(MAP), Enter::Send("#map smith".into(), false));
+        assert_eq!(i.text(), "say a;");
+        assert_eq!(i.enter(MAP), Enter::Marked);
+        // With nothing kept all is as before.
+        let mut i = Input::default();
+        i.hold_enter();
+        i.insert("#map inn");
+        assert_eq!(i.enter(MAP), Enter::Send("#map inn".into(), false));
+        i.insert("look");
+        assert_eq!(i.enter(MAP), Enter::Send("look".into(), false));
     }
 
     #[test]

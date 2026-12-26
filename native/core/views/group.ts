@@ -12,7 +12,7 @@ import type { Scene } from '../scene';
 import { Parts } from '../sheets';
 import { type Looks, faceSig } from '../looks';
 import { engrave } from '../ui/frame';
-import { type GroupInk, arc, bars, fight, fightPlan, fightSide, over, plan, row, ticks, timed, token } from '../ui/group';
+import { type GroupInk, type SightView, arc, bars, fight, fightPlan, fightSide, over, plan, row, ticks, timed, token } from '../ui/group';
 import { paneInk, thin } from '../ui/pane';
 import type { Rect, Svg } from '../ui/svg';
 import { type PaneEnv, tipText } from './builtin';
@@ -20,6 +20,9 @@ import { type PaneEnv, tipText } from './builtin';
 /** Hack's advance, em. */
 const ADVANCE = 0.60205;
 const barSig = (b: BarView | null | undefined): string => (b ? `${b.pct}${b.color}${b.num}` : '-');
+
+/** On the row of the one whom the map follows. */
+const FOLLOWED = (color: string): SightView => ({ icon: 'pin', sight: true, color, title: 'On the map', tip: 'The map follows them. Press the name to go back to yourself.' });
 
 export class GroupView implements Pane {
   readonly id = 'group';
@@ -29,6 +32,8 @@ export class GroupView implements Pane {
     private readonly looks: Looks,
     /** Null: a played run's, where none is chosen. */
     private readonly openLook: ((who: { name: string; self: boolean }) => void) | null,
+    /** Whom the map follows; null: a played run's, where names are not pressed. */
+    private readonly map: { follows(): number | null; follow(id: number): void } | null = null,
   ) {}
   title = (): string => 'Group';
 
@@ -91,6 +96,8 @@ export class GroupView implements Pane {
     let ticking = false;
     for (const m of members.slice(0, l.shown)) {
       const v = memberView(m, env);
+      const led = !!this.map && v.player && this.map.follows() === m.id;
+      if (led) v.statuses.unshift(FOLLOWED(c.ink));
       const { key } = v;
       const p = plan(k, v, l, st.group.tokens);
       const at = hovered(key);
@@ -109,7 +116,9 @@ export class GroupView implements Pane {
 
       spot(y, { x: 0, y: 0, w: k.w, h: l.h }, `${key}:`, '');
       s.spot(p.lead.x, p.lead.y + y, p.lead.w, p.lead.h, `${key}:mk`, tipText(v.marker.title, p.token && this.openLook ? `${v.marker.tip} Click to choose a look.` : v.marker.tip), p.token && this.openLook ? () => this.openLook!({ name: m.name, self: false }) : null);
-      spot(y, p.name, `${key}:name`, tipText(v.title, v.nameTip));
+      // (Animals and hirelings are only known in the player's own room.)
+      const go = this.map && v.player ? () => this.map!.follow(m.id) : null;
+      s.spot(p.name.x, p.name.y + y, p.name.w, p.name.h, `${key}:name`, tipText(v.title, go ? `${v.nameTip} ${led ? 'The map follows: press to end it.' : 'Press to follow on the map.'}` : v.nameTip), go);
       if (p.where) spot(y, p.where, `${key}:room`, tipText('Not in your room', `At ${v.room}.`));
       p.bars.forEach((b, i) => {
         const hot = p.one ? { ...b.b, y: 0, h: l.h } : b.num ? { x: b.b.x, y: b.num.y - 2, w: b.num.x + b.num.w - b.b.x, h: b.num.h + 4 } : { ...b.b, y: ch, h: l.h - ch };

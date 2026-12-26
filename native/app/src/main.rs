@@ -25,6 +25,7 @@ mod play;
 mod raw_core;
 mod running;
 mod scene;
+mod shelf;
 mod sky;
 mod store;
 mod system;
@@ -43,7 +44,7 @@ use textpane::TextPane;
 use std::{
     num::NonZeroU32,
     collections::{HashMap, HashSet},
-    sync::mpsc::channel,
+    sync::{atomic::Ordering::Relaxed, mpsc::channel},
     time::{Duration, Instant},
 };
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -52,7 +53,7 @@ use winit::{
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
-    window::{CursorIcon, Window, WindowId},
+    window::{CursorIcon, UserAttentionType, Window, WindowId},
 };
 
 /// Asks for a map file with the desktop's own dialog. A check never opens one: it takes the file in `PICK`.
@@ -86,6 +87,8 @@ const MIN_GAP: Duration = Duration::from_millis(3);
 const STIR: Duration = Duration::from_millis(200);
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
+
+const TITLE: &str = "MUME Cockpit";
 
 struct Win {
     /// The client's own, with the game text.
@@ -163,10 +166,12 @@ enum AppEvent {
     End,
     /// `ANSWER` has passed since the core was told that the window is to close.
     Unasked,
+    /// A notice of the desktop's was pressed, with its word for the window; or why there are none.
+    Heard(Result<Option<String>, String>),
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
-    Play(play::Step),
+    Play(play::Step, Instant),
 }
 
 struct App {
@@ -190,7 +195,9 @@ struct App {
     menu_pane: String,
     /// The window that the last key came to: '' the client's, else a pane's.
     key_win: String,
-    /// The fields that lost the keys when another window got them, by their window: they have them again with it.
+    /// The one that has the keys now, while some typed in another still wait (`kept_keys`).
+    newest_win: String,
+    /// Fields that lost the keys because another window got them, by their window: they have them again with it.
     left: HashMap<String, scene::Focus>,
     /// The start page's last picture has not been wanted by the screen yet; the core was told that nobody sees it.
     awaited: bool,
@@ -206,6 +213,14 @@ struct App {
     unsaved: bool,
     /// The window was asked to close while connected.
     asking: bool,
+    /// Since when that question has been seen.
+    asked: Option<Instant>,
+    /// When what was asked for last did not come in time.
+    gave_up: Option<Instant>,
+    /// It was a note's card.
+    for_note: bool,
+    /// The key that goes through now is held down.
+    repeat: bool,
     /// The core was told that the window is to close, and whether it has asked the player.
     closing: Option<bool>,
     /// For what comes later.
@@ -218,6 +233,8 @@ struct App {
     in_pane: bool,
     /// A press the panes have until the button comes up.
     pane_drag: bool,
+    /// It is the right button that drags.
+    right: bool,
     /// The press began in a text field.
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
@@ -225,13 +242,18 @@ struct App {
     map_start: Option<Box<dyn FnOnce(&Screen, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
     map_threads: Vec<std::thread::JoinHandle<()>>,
     pictures: map::Shared<map::Picture>,
+    map_shown: Option<map::Picture>,
     /// The weather's, and its thread.
     layers: map::Shared<sky::Layers>,
     to_sky: std::sync::mpsc::Sender<sky::SkyIn>,
     /// The weather's last picture: drawn next, or drawn and not yet wanted by the screen.
     sky_new: bool,
     sky_awaited: bool,
+    /// The windows that will say when the map's picture in them is on the screen (map::SHOWN).
+    map_awaited: HashSet<WindowId>,
     macros: HashSet<String>,
+    /// The aliases that open something and begin with anything (`%1 inn`).
+    shapes: Vec<keys::Shape>,
     clipboard: Option<Clipboard>,
     quit: bool,
     restart: bool,
@@ -261,6 +283,17 @@ struct App {
     altgr: keys::AltGr,
     /// The last key was a dead one that ran a macro.
     dead_ran: bool,
+    /// A key that may move the keys elsewhere (it closes a menu, opens the search) is on its way through the core.
+    settling: bool,
+    /// The keys pressed since: they go where it has put them, in their order. None is lost, and no half of a line sent.
+    kept_keys: std::collections::VecDeque<Kept>,
+    /// When they began to wait, and whether the core has not answered in time: then nothing waits until it does.
+    held_since: Instant,
+    /// What they waited for did not come in time.
+    late: bool,
+    deaf: bool,
+    /// AltGr as it was when the key that is given now was pressed.
+    altgr_then: Option<bool>,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -286,10 +319,43 @@ struct App {
     lit: bool,
     /// One of the app's windows has the keys.
     focused: bool,
+    /// What the core was told of that.
+    told_keys: bool,
+    /// The desktop's notices, from the first one on; none in a check, which says them on stdout.
+    notices: Option<system::Notices>,
+    check: bool,
+    no_notices: bool,
     /// `--shot`: write the picture here at the first drawing after
     /// `--after` seconds (1) and leave.
     shot: Option<(String, Instant)>,
     shot_after: Duration,
+    /// It stays after the picture.
+    snap: bool,
+}
+
+/// The window it was pressed in, its name, what was held, what it means and what it types.
+enum Kept {
+    /// Its name for macros, the modifiers and AltGr as they were, what it means, what it types.
+    Key(Option<String>, ModifiersState, bool, Key, Option<String>),
+    /// Pasted with the middle button.
+    Paste(String),
+    /// A word for the input line (`CoreEvent::Fill`).
+    Word(String),
+    /// From here on they are typed in this window.
+    Window(String),
+}
+/// The menus' own windows and the editors', which have keys of their own: no pane's name.
+const TOOL: &str = "\0tool";
+/// No answer from the core keeps the keys longer than this (its own limit, core/main.ts, is shorter).
+const HOLD: Duration = Duration::from_millis(2500);
+/// A line begun so soon after the core gave up may still be meant for what did not come.
+const BLIND: Duration = Duration::from_secs(5);
+/// A question is not answered by a key pressed before one can have seen it.
+const SEEN: Duration = Duration::from_millis(300);
+
+/// All of its screen, or back to the size it had.
+fn fill_screen(w: &Window) {
+    w.set_fullscreen(w.fullscreen().is_none().then_some(winit::window::Fullscreen::Borderless(None)));
 }
 
 /// `--size 1200x760@1`, for the scenes of `reference/`: the client's window in device px, and the scale
@@ -316,7 +382,8 @@ fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Pan
     }
     *told = text.hover;
     let address = text.hover.and_then(|l| text.address(l)).unwrap_or("");
-    panes.tip = (String::new(), x, y, address.to_string());
+    let says = address.strip_prefix(output::INPUT).map_or_else(|| address.to_string(), |t| format!("To the input line: {t}"));
+    panes.tip = (String::new(), x, y, says);
     window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
 }
 
@@ -341,7 +408,10 @@ impl App {
                     self.input.set_masked(on);
                 }
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
-                CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
+                CoreEvent::Macros(m) => {
+                    self.shapes = m.iter().filter_map(|n| keys::Shape::read(n)).collect();
+                    self.macros = m.into_iter().collect();
+                }
                 CoreEvent::At(us) => self.text.out.now = us,
                 CoreEvent::Clear => {
                     let band = self.text.band;
@@ -369,16 +439,21 @@ impl App {
                 CoreEvent::State(state, s) => {
                     self.connected = matches!(state.as_str(), "login" | "playing");
                     self.asking &= self.connected || self.unsaved;
+                    // (With a menu over it: the next one who plays does not begin in a field of the last.)
+                    if !self.connected && self.panes.held.is_some() {
+                        self.leave_field();
+                    }
                     // The TypeScript core has said it in a line already.
                     if self.raw {
                         self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
                     }
                 }
                 CoreEvent::Anchor(id) => self.text.out.anchor(id),
+                CoreEvent::Append(id, more, links) => self.text.append(id, more, links),
                 CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Modal(on) => {
                     self.modal = on;
-                    self.panes.focus = None;
+                    if !on { self.give_back() } else if self.connected { self.panes.hold(&self.key_win) } else { self.leave_field() }
                     // What a pane said of the place that was pressed goes.
                     if on {
                         (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0, shift: false });
@@ -386,7 +461,7 @@ impl App {
                 }
                 CoreEvent::OwnModal(pane) => {
                     self.menu_pane = pane;
-                    self.panes.focus = None;
+                    if self.menu_pane.is_empty() { self.give_back() } else if self.menu_pane == self.key_win { self.panes.hold(&self.key_win) }
                 }
                 CoreEvent::Pick => {
                     let (to_core, check) = (self.to_core.clone(), !image::DIALOGS.load(std::sync::atomic::Ordering::Relaxed));
@@ -417,6 +492,8 @@ impl App {
                     None => self.tools_new.push((id, title, size)),
                 },
                 CoreEvent::Copy { text, primary } => self.copy(text, primary),
+                CoreEvent::Fill(s) if self.settling => self.kept_keys.push_back(Kept::Word(s)),
+                CoreEvent::Fill(s) => self.input.put_word(&s),
                 CoreEvent::ResetDead => {
                     for w in self.win.iter().chain(self.tools.values().map(|t| &t.1)) {
                         w.window.reset_dead_keys();
@@ -425,8 +502,12 @@ impl App {
                 CoreEvent::Browse(address) => self.open(address),
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
-                        let full = w.window.fullscreen().is_some();
-                        w.window.set_fullscreen((!full).then_some(winit::window::Fullscreen::Borderless(None)));
+                        fill_screen(&w.window);
+                    }
+                }
+                CoreEvent::FillOwn(pane) => {
+                    if let Some(w) = self.own_win(&pane) {
+                        fill_screen(&w.window);
                     }
                 }
                 CoreEvent::Look(l) => {
@@ -445,11 +526,58 @@ impl App {
                     self.closing = on.then_some(true);
                     self.asking &= !on || self.unsaved;
                 }
+                CoreEvent::Notice { key, title, body, urgent, unread } => self.notice(key, title, body, urgent, unread),
+                CoreEvent::Unnotice(key) => self.unnotice(key),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
+                CoreEvent::Settled(late) => {
+                    (self.settling, self.deaf) = (false, false);
+                    self.late |= late;
+                }
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
-                CoreEvent::Panel(p) => self.panes.take(p),
+                CoreEvent::Panel(p) => {
+                    // (The core says itself where the keys are: what was left there is past.)
+                    let field = matches!(&p, Panel::Focus(pane, ..) if !pane.is_empty());
+                    if let Panel::Focus(pane, ..) = &p {
+                        self.left.remove(&self.panes.window_of(pane));
+                    }
+                    self.panes.take(p);
+                    // (Asked for before the core hung: the player types in the input line by now.)
+                    if field && self.deaf {
+                        self.leave_field();
+                    }
+                }
             }
+        }
+    }
+
+    /// Somebody who looks elsewhere is told; the window has a mark until they are back.
+    fn notice(&mut self, key: String, title: String, body: String, urgent: bool, unread: u32) {
+        if let Some(w) = &self.win {
+            w.window.set_title(&format!("({unread}) {TITLE}"));
+            if !self.check {
+                w.window.request_user_attention(Some(if urgent { UserAttentionType::Critical } else { UserAttentionType::Informational }));
+            }
+        }
+        if self.check {
+            return println!("notice {key:?} {title:?} {body:?}{} ({unread})", if urgent { " urgent" } else { "" });
+        }
+        let proxy = &self.proxy;
+        self.notices.get_or_insert_with(|| {
+            let proxy = proxy.clone();
+            system::Notices::start(move |h| _ = proxy.send_event(AppEvent::Heard(h)))
+        }).tell(key, title, body, urgent);
+    }
+    /// '': the player is here again.
+    fn unnotice(&mut self, key: String) {
+        if key.is_empty() && let Some(w) = &self.win {
+            w.window.set_title(TITLE);
+            w.window.request_user_attention(None);
+        }
+        if self.check {
+            println!("no notice {key:?}");
+        } else if let Some(n) = &self.notices {
+            n.drop(key);
         }
     }
 
@@ -513,6 +641,19 @@ impl App {
             w.window.request_redraw();
             self.awaited = true;
         }
+    }
+
+    /// Only to say that the map's picture is on the screen there.
+    fn map_shown_in(&mut self, id: WindowId) -> bool {
+        let due = self.map_awaited.remove(&id);
+        if due && !self.unseen {
+            let window = self.own.get(&id).map(|o| &o.1.window).or(self.win.as_ref().map(|w| &w.window));
+            if let Some(hz) = window.and_then(|w| w.current_monitor()).and_then(|m| m.refresh_rate_millihertz()) {
+                map::SCREEN.store(hz, Relaxed);
+            }
+            map::shown();
+        }
+        due
     }
 
     fn copy(&self, t: String, primary: bool) {
@@ -588,7 +729,10 @@ impl App {
     fn tell_own(&self, pane: &str, win: &Win) {
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
-        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)] });
+        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)], px: [g.w, g.h], full: win.window.fullscreen().is_some() });
+    }
+    fn own_win(&self, pane: &str) -> Option<&Win> {
+        self.own.values().find(|o| o.0 == pane).map(|o| &o.1)
     }
 
     fn tell_tool(&self, id: &str, win: &Win) {
@@ -621,7 +765,8 @@ impl App {
         let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
         let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
         let pull = (self.text.pull() != 0).then(|| self.last_pull + PULL);
-        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let held = self.settling.then(|| self.held_since + HOLD);
+        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).chain(held).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -715,6 +860,7 @@ impl App {
             g.front();
         }
         scene::draw_menus(g, grid.w, grid.h);
+        self.asked = self.asking.then(|| self.asked.unwrap_or_else(Instant::now));
         if self.asking {
             notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
         }
@@ -732,19 +878,35 @@ impl App {
         }
         // The weather gets no further than the screen asks for: a window that nobody sees has none.
         let sky = std::mem::take(&mut self.sky_new);
-        if sky {
+        // Nor does what moves by itself on the map.
+        let map = std::mem::take(&mut win.gfx.map_drawn) && !map::SHOWN.load(Relaxed);
+        if sky || map {
             win.window.pre_present_notify();
         }
         win.surface.swap().expect("swap");
+        if picture != self.map_shown {
+            self.map_shown = picture;
+            trace::lag(picture.and_then(|p| p.of));
+        }
         // (Not after game text: what waits for this is what the next picture would have waited for.)
         if !text {
             win.surface.next_buffer();
+        }
+        if !played {
+            // (The weather keeps out of the text's way: core/sky2/reach.ts.)
+            sky::reach(self.shown.as_ref().unwrap_or(&self.text).reach(), win.gfx.cell.scale);
         }
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
         } else if sky {
             win.window.request_redraw();
             self.sky_awaited = true;
+        }
+        if map && self.playing {
+            map::shown();
+        } else if map {
+            win.window.request_redraw();
+            self.map_awaited.insert(win.window.id());
         }
         for (id, own) in self.own.values_mut() {
             own.surface.make_current().expect("make current");
@@ -756,8 +918,20 @@ impl App {
                 own.picture(&format!("{path}.{id}"));
             }
             // A check's windows are never shown: they would come up where somebody works.
-            if !self.playing {
-                own.surface.swap().expect("swap");
+            let map = std::mem::take(&mut own.gfx.map_drawn) && !map::SHOWN.load(Relaxed);
+            if self.playing {
+                if map {
+                    map::shown();
+                }
+                continue;
+            }
+            if map {
+                own.window.pre_present_notify();
+            }
+            own.surface.swap().expect("swap");
+            if map {
+                own.window.request_redraw();
+                self.map_awaited.insert(own.window.id());
             }
         }
         for (e, w, _) in self.editors.values_mut() {
@@ -787,7 +961,7 @@ impl App {
                 w.surface.swap().expect("swap");
             }
         }
-        if shot.is_some() {
+        if shot.is_some() && !std::mem::take(&mut self.snap) {
             // As a player's exit: everything is saved.
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
@@ -846,9 +1020,9 @@ impl App {
         // A window that goes takes the keys of its field along: neither the client nor a new window goes on in it.
         for (_, (id, _)) in self.own.extract_if(|_, (id, _)| !self.panes.own().any(|b| b.id == *id)).collect::<Vec<_>>() {
             self.left.remove(&id);
-            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id) {
+            if let Some(f) = self.panes.focus.take_if(|f| f.pane == id).or_else(|| self.panes.held.take_if(|h| h.1.pane == id).map(|h| h.1)) {
                 self.panes.seq += 1;
-                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "blur", text: f.input.text(), seq: self.panes.seq });
+                (self.to_core)(UiEvent::Field { pane: f.pane, id: f.id, what: "away", text: f.input.text(), seq: self.panes.seq });
             }
         }
         let (Some(screen), Some(cell)) = (&self.screen, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
@@ -1160,32 +1334,6 @@ impl App {
         }
     }
 
-    /// Another window has the keys (said by its focus, or by a key in it: either may come first): a field in the one
-    /// before loses them, and has them again when its own window does. What is typed in the client is never a pane's.
-    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
-        if self.key_win == win {
-            return;
-        }
-        self.key_win = win;
-        if let Some(f) = &self.panes.focus {
-            let home = self.panes.window_of(&f.pane);
-            if home != self.key_win {
-                let text = f.input.text();
-                self.tell_field("blur", text);
-                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
-            }
-        }
-        let back = self.left.remove(&self.key_win);
-        if self.panes.focus.is_none()
-            && let Some(f) = back
-            && !self.modal
-            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
-        {
-            self.panes.focus = Some(f);
-        }
-        self.draw_soon(el);
-    }
-
     /// Text for the line that has the keys: a pane's field, or the input line.
     fn paste(&mut self, t: &str) {
         let most = self.panes.focused().map(|f| f.6);
@@ -1208,6 +1356,8 @@ impl App {
         let Some(f) = &mut self.panes.focus else { return };
         let before = f.input.text();
         match key {
+            // (With Shift or Ctrl it may be another thing than to send.)
+            Key::Named(NamedKey::Enter) if name.as_ref().is_some_and(|n| more.contains(n)) => {}
             Key::Named(NamedKey::Enter) => return self.tell_field("submit", before),
             Key::Named(NamedKey::Escape) => return self.tell_field("cancel", String::new()),
             _ => {}
@@ -1325,7 +1475,27 @@ impl App {
         }
     }
 
+    /// The right button: a drag of the pane's own, as the left one's (it turns the map in 3D), or a click (a room's card).
+    fn on_right(&mut self, el: &ActiveEventLoop, down: bool) {
+        if down {
+            if self.pane_drag || self.on_menu() || !self.on_pane() {
+                return;
+            }
+            self.stir(true, 0.0);
+            self.pane_drag = true;
+            self.right = true;
+            self.tell_mouse("turn");
+        } else if std::mem::take(&mut self.right) {
+            self.pane_drag = false;
+            self.tell_mouse("up");
+        }
+        self.draw_soon(el);
+    }
+
     fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
+        if self.right {
+            return;
+        }
         let (x, y) = self.mouse;
         if down {
             self.count_click();
@@ -1401,7 +1571,12 @@ impl App {
                 self.copy(t.clone(), false);
                 self.copy(t, true);
             } else if let Some(address) = self.text.clicked(x, y) {
-                self.open(address);
+                match address.strip_prefix(output::INPUT) {
+                    Some(_) if self.modal || self.input.masked => {}
+                    // (Over what is marked, as if it were typed; the player sends it.)
+                    Some(t) => self.input.insert(t),
+                    None => self.open(address),
+                }
             } else if self.aside.is_some()
                 && let Some(at) = self.text.mark_at(y)
             {
@@ -1442,9 +1617,11 @@ impl App {
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
             Over(pane) => {
-                self.change_win(el, pane.clone());
+                self.keys_in(el, &pane);
                 self.over = pane;
             }
+            Held(on) => self.repeat = on,
+            Unsaved => self.on_core(vec![CoreEvent::Unsaved(true), CoreEvent::Quit]),
             Press { name, mods, key } => {
                 self.mods = mods;
                 self.on_press(el, Some(name), &key, key.to_text());
@@ -1455,9 +1632,16 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
+            Right(down) => self.on_right(el, down),
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
+                self.shot_after = Duration::ZERO;
+                self.shot = Some((path, Instant::now()));
+                self.draw();
+            }
+            Snap(path) => {
+                self.snap = true;
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
                 self.draw();
@@ -1471,12 +1655,20 @@ impl App {
                 }
             }
             To(win) => self.to = win,
-            Wait(_) => {}
+            Keys(on) => (self.to_core)(UiEvent::Keys(on)),
+            Until(words) => {
+                let out = &self.text.out;
+                if (out.first()..=out.end()).rev().take(200).any(|n| out.get(n).is_some_and(|l| l.text.iter().collect::<String>().contains(&words))) {
+                    play::FOUND.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Wait(_) | Pace(_) | Slow(_) | Hang(_) => {}
         }
     }
 
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
         self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
+        self.repeat = ev.repeat;
         if ev.state == ElementState::Pressed {
             let name = keys::name(ev.physical_key, self.mods);
             // (A modifier's own press is not the next key.)
@@ -1517,52 +1709,262 @@ impl App {
         }
     }
 
+    /// The next keys wait until the core has done with this one.
+    fn settle(&mut self) {
+        if !self.raw && !self.deaf {
+            (self.settling, self.held_since) = (true, Instant::now());
+            self.for_note = false;
+            (self.to_core)(UiEvent::Settle);
+        }
+    }
+    /// The line is the client's own, or says a word that opens something (core/openers.ts).
+    fn opens(&self, line: &str) -> bool {
+        // (Few players have any.)
+        if !self.shapes.is_empty() && line.split(';').any(|part| self.shapes.iter().any(|s| s.fits(part.trim()))) {
+            return true;
+        }
+        line.split(';').any(|part| {
+            let word = part.split_whitespace().next().unwrap_or("");
+            word.starts_with('#') || self.macros.contains(&format!("{word} ")) || word.eq_ignore_ascii_case("mapsearch") && self.macros.contains("mapsearch ")
+        })
+    }
+    /// The keys that waited, until one of them has the others wait again.
+    fn give_kept(&mut self, el: &ActiveEventLoop) {
+        if std::mem::take(&mut self.late) {
+            self.keep_unsent(el);
+        }
+        while !self.settling
+            && let Some(kept) = self.kept_keys.pop_front()
+        {
+            // (They were pressed before the question was seen: they are no answer to it.)
+            if self.asking && !matches!(kept, Kept::Window(_)) {
+                continue;
+            }
+            match kept {
+                Kept::Window(win) => self.change_win(el, win),
+                Kept::Paste(t) => self.paste(&t),
+                Kept::Word(w) => self.input.put_word(&w),
+                Kept::Key(name, mods, altgr, key, text) => {
+                    let mods = std::mem::replace(&mut self.mods, mods);
+                    self.altgr_then = Some(altgr);
+                    self.repeat = false;
+                    self.on_press(el, name, &key, text.as_deref());
+                    (self.mods, self.altgr_then) = (mods, None);
+                }
+            }
+            self.draw_soon(el);
+        }
+    }
+
+    /// The last menu is closed: the field that had the keys has them again. Where the caret is drawn is where they go.
+    fn give_back(&mut self) {
+        if self.in_menu() {
+            return;
+        }
+        if let Some((win, f)) = self.panes.held.take()
+            && self.panes.focus.is_none()
+        {
+            // (Its window may have changed, or be gone.)
+            let win = if win == self.key_win { win } else { self.panes.window_of(&f.pane) };
+            self.left.insert(win, f);
+        }
+        self.take_back();
+    }
+    /// The field that had the keys of this window has them again.
+    fn take_back(&mut self) {
+        if !self.in_menu()
+            && let Some(f) = self.left.remove(&self.key_win)
+            && self.panes.focus.is_none()
+            && self.panes.fields.get(&f.pane).is_some_and(|l| l.iter().any(|x| x.0 == f.id))
+        {
+            self.panes.focus = Some(f);
+        }
+    }
+    /// What is typed is a menu's.
+    fn in_menu(&self) -> bool {
+        self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win
+    }
+    /// The field that has the keys has them no more.
+    fn leave_field(&mut self) {
+        if let Some((_, f)) = self.panes.held.take() {
+            self.panes.focus.get_or_insert(f);
+        }
+        if let Some(text) = self.panes.focus.as_ref().map(|f| f.input.text()) {
+            self.tell_field("blur", text);
+            self.panes.focus = None;
+        }
+    }
+    fn say(&mut self, what: &str) {
+        self.text.line(Line::plain(&format!("[SYSTEM] {what}"), 6), true);
+    }
+
+    /// What was typed for something that did not come in time: it stands in the input line, and nothing of it is sent
+    /// (nor what a macro's key would send). The lines are parted as the client parts commands.
+    fn keep_unsent(&mut self, el: &ActiveEventLoop) {
+        self.leave_field();
+        let (mut new_line, mut any) = (true, false);
+        // The window that the last of it was typed in.
+        let mut typed_in = self.key_win.clone();
+        for kept in std::mem::take(&mut self.kept_keys) {
+            let text = match kept {
+                Kept::Window(win) => {
+                    new_line |= any && win != typed_in;
+                    self.change_win(el, win);
+                    continue;
+                }
+                Kept::Paste(t) | Kept::Word(t) => input::one_line(&t),
+                Kept::Key(_, _, _, Key::Named(NamedKey::Enter), _) => {
+                    new_line = true;
+                    continue;
+                }
+                Kept::Key(_, mods, _, Key::Named(NamedKey::Backspace), _) => {
+                    if !new_line {
+                        self.input.backspace(mods.control_key() || mods.alt_key());
+                    }
+                    continue;
+                }
+                Kept::Key(_, mods, altgr, _, Some(t)) if altgr || !(mods.control_key() || mods.alt_key()) => t.chars().filter(|c| !c.is_control()).collect(),
+                Kept::Key(..) => continue,
+            };
+            if !text.is_empty() {
+                self.input.put_unsent(&text, std::mem::take(&mut new_line));
+                any = true;
+                typed_in.clone_from(&self.key_win);
+            }
+        }
+        // (One who types on without looking begins a new line.)
+        if any && new_line {
+            self.input.put_unsent("", true);
+        }
+        any &= !self.input.text().is_empty();
+        // (With nothing typed yet only for a note's card: the next line may be the note. Else it is a command, and is sent.)
+        if any || self.for_note {
+            self.input.hold_enter();
+            self.gave_up = Some(Instant::now());
+        }
+        if any && !self.input.masked {
+            self.say("What you typed since then is in the input line, not sent. Enter marks it, Enter once more sends it.");
+        }
+        self.draw_soon(el);
+    }
+
+    /// A window has the keys (said by its focus, or by a key in it: either may come first, or twice). In turn
+    /// with the keys that wait: those typed before are for the window they were typed in.
+    fn keys_in(&mut self, el: &ActiveEventLoop, win: &str) {
+        if self.newest_win == win {
+            return;
+        }
+        self.newest_win = win.into();
+        if self.settling { self.kept_keys.push_back(Kept::Window(win.into())) } else { self.change_win(el, win.into()) }
+    }
+    /// Another window has the keys: a field in the one before loses them, and has them again when its own gets
+    /// them back. (Within one window nothing is asked: Ctrl+F in the client's types in the map's own.)
+    fn change_win(&mut self, el: &ActiveEventLoop, win: String) {
+        self.key_win = win;
+        if self.key_win == TOOL {
+            return;
+        }
+        if let Some(f) = &self.panes.focus {
+            let home = self.panes.window_of(&f.pane);
+            if home != self.key_win {
+                let text = f.input.text();
+                self.tell_field("away", text);
+                self.left.extend(self.panes.focus.take().map(|f| (home, f)));
+            }
+        }
+        self.take_back();
+        self.still = Instant::now();
+        self.draw_soon(el);
+    }
+
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
         if self.asking {
             match key {
+                // (Held since before, or on its way when the question came: no answer to it.)
+                Key::Named(NamedKey::Enter) if self.repeat || self.asked.is_none_or(|t| t.elapsed() < SEEN) => {}
                 Key::Named(NamedKey::Enter) => return el.exit(),
                 Key::Named(NamedKey::Escape) => self.asking = false,
                 _ => {}
             }
             return self.draw_soon(el);
         }
+        if self.settling {
+            return self.kept_keys.push_back(Kept::Key(name, self.mods, self.altgr.held(), key.clone(), text.map(String::from)));
+        }
         // A check's keys go to an open text, as the player's would.
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
-        if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
-            return self.menu_press("", name, key, text);
+        if self.in_menu() {
+            // (The same question, asked by the core.)
+            if self.closing == Some(true) && self.repeat && *key == Key::Named(NamedKey::Enter) {
+                return;
+            }
+            self.menu_press("", name, key, text);
+            return self.settle();
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
+            && keys::may_run(self.input.masked, self.altgr_then.unwrap_or_else(|| self.altgr.held()), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
                 w.window.reset_dead_keys();
             }
             self.dead_ran = matches!(key, Key::Dead(_));
-            return (self.to_core)(UiEvent::Key(name.clone()));
+            (self.to_core)(UiEvent::Key(name.clone()));
+            // (`!`: core/main.ts `tellMacros`.)
+            if self.macros.contains(&format!("{name}!")) {
+                self.settle();
+            }
+            return;
+        }
+        // Escape is the text's while it is scrolled or searched, then the map's search has it (core/main.ts `FREE_ESC`).
+        if name.as_deref() == Some("Escape") && self.macros.contains("Escape?") && self.panes.focus.is_none() && (self.own_win(&self.key_win).is_some() || self.find.is_none() && !self.text.scrolled()) {
+            return (self.to_core)(UiEvent::Key("Escape?".into()));
+        }
+        // In a pane's own window; a macro of the player's own went first, and an open card's Escape.
+        if let Some(w) = self.own_win(&self.key_win)
+            && (*key == Key::Named(NamedKey::F11) || *key == Key::Named(NamedKey::Escape) && self.panes.focus.is_none() && w.window.fullscreen().is_some())
+        {
+            return fill_screen(&w.window);
         }
         if self.panes.focus.is_some() {
             self.on_field_key(name, key, text);
+            if matches!(key, Key::Named(NamedKey::Enter | NamedKey::Escape)) {
+                self.settle();
+            }
             return self.draw_soon(el);
         }
         self.still = Instant::now();
+        if self.gave_up.take_if(|t| t.elapsed() > BLIND).is_some() {
+            self.input.forget_late();
+        }
         if self.find.is_some() {
             self.on_find_key(key, text);
             return self.draw_soon(el);
         }
-        // (The library's mapsearch has a macro on Ctrl+F, which goes first: with Shift it is always this.)
+        // (Ctrl+F is the search on the map, or a macro of the player's: with Shift it is always this.)
         if self.mods - ModifiersState::SHIFT == ModifiersState::CONTROL && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f")) && !self.input.masked {
             self.find = Some(Default::default());
             return self.draw_soon(el);
         }
         match key {
             Key::Named(NamedKey::Enter) => {
-                let (text, secret) = self.input.submit();
+                let enter = if self.repeat && self.input.waits() { return } else { self.input.enter(|t| t.trim_start().split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("#map"))) };
+                let input::Enter::Send(text, secret) = enter else {
+                    self.say("Not sent yet: Enter sends the marked line. What you type instead takes its place, and Arrow Up brings it back.");
+                    return self.draw_soon(el);
+                };
                 // Send first: nothing is drawn before the command is on its way.
+                let of_client = !secret && self.opens(&text);
+                // (With words after it no card comes.)
+                let note = text.rsplit(';').next().is_some_and(|t| t.split_whitespace().map(str::to_lowercase).eq(["#map", "note"]));
                 (self.to_core)(UiEvent::Submit { text, secret });
+                if of_client {
+                    self.settle();
+                    self.for_note = note;
+                }
                 // The split shows the answer already (ADR 0117).
             }
             Key::Named(NamedKey::ArrowUp) if !self.mods.shift_key() => self.input.older(),
@@ -1682,7 +2084,7 @@ impl ApplicationHandler<AppEvent> for App {
         if self.win.is_some() {
             return;
         }
-        let mut attrs = Window::default_attributes().with_title("MUME Cockpit");
+        let mut attrs = Window::default_attributes().with_title(TITLE);
         if let Some((w, h, _)) = SIZE.get() {
             attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(*w, *h));
         } else {
@@ -1716,6 +2118,17 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // (Here and not at once: from one of the app's windows to another it is lost and got in the same breath.)
+        if self.focused != self.told_keys && !self.playing {
+            self.told_keys = self.focused;
+            (self.to_core)(UiEvent::Keys(self.focused));
+        }
+        if self.settling && self.held_since.elapsed() >= HOLD {
+            self.say("The client was busy for too long.");
+            // (The core hangs. What comes now does not wait, and the field that had the keys has them no more.)
+            (self.settling, self.deaf) = (false, true);
+            self.keep_unsent(el);
+        }
         self.wait(el);
     }
 
@@ -1730,6 +2143,7 @@ impl ApplicationHandler<AppEvent> for App {
                 }
                 self.editor_windows(el);
                 self.tool_windows(el);
+                self.give_kept(el);
             }
             AppEvent::Map => {}
             AppEvent::Sky => self.sky_new = true,
@@ -1738,16 +2152,30 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::Unasked if self.closing == Some(false) => (self.closing, self.asking) = (None, true),
             AppEvent::Unasked => return,
             AppEvent::Look => return self.look(),
+            AppEvent::Heard(Ok(token)) => {
+                if let Some(w) = &self.win {
+                    system::bring_forward(&w.window, token);
+                }
+                return;
+            }
+            AppEvent::Heard(Err(why)) => {
+                log::say(&format!("the desktop took no notice: {why}"));
+                if !std::mem::replace(&mut self.no_notices, true) {
+                    self.text.line(Line::plain("[SYSTEM] The desktop shows no notices (Settings, Notices).", 6), true);
+                }
+            }
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
                 let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
                 let part = |of: &str| id.strip_prefix(of).and_then(|r| r.split('/').next());
-                let win = match (part("own/"), part("tool/")) {
+                // (A pane's id may have a `/` of its own.)
+                let within = |pane: &str| id.strip_prefix("own/").and_then(|r| r.strip_prefix(pane)).is_some_and(|r| r.starts_with('/'));
+                let win = match (id.starts_with("own/"), part("tool/")) {
                     (_, Some(tool)) => self.tools.values_mut().find(|t| t.0 == tool).map(|t| {
                         t.2 = true;
                         &mut t.1
                     }),
-                    (Some(pane), _) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
+                    (true, _) => self.own.values_mut().find(|(p, _)| within(p)).map(|o| &mut o.1),
                     _ => self.win.as_mut(),
                 };
                 if let Some(win) = win {
@@ -1757,7 +2185,11 @@ impl ApplicationHandler<AppEvent> for App {
                     win.gfx.sheet(s);
                 }
             }
-            AppEvent::Play(step) => return self.play(el, step),
+            AppEvent::Play(step, at) => {
+                trace::moved(Some(at));
+                self.play(el, step);
+                return trace::moved(None);
+            }
         }
         if self.quit {
             return el.exit();
@@ -1770,14 +2202,22 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        // A key that was down already when the window got the keys (X11, Windows) was pressed for another window: the Enter
+        // that started the app, or half of a word, in the case the letter has now.
+        if let WindowEvent::KeyboardInput { event: e, is_synthetic: true, .. } = &ev
+            && e.state == ElementState::Pressed
+        {
+            return self.altgr.key(e.physical_key, &e.logical_key, true);
+        }
         if let WindowEvent::Focused(on) = ev {
             // (Without the keys the caret stands.)
             (self.focused, self.still) = (on, Instant::now());
             if !self.playing {
                 let _ = self.to_sky.send(sky::SkyIn::Focus(on));
             }
-            if on && !self.editors.contains_key(&id) && !self.tools.contains_key(&id) {
-                self.change_win(el, self.own.get(&id).map_or(String::new(), |o| o.0.clone()));
+            if on {
+                let win = if self.editors.contains_key(&id) || self.tools.contains_key(&id) { TOOL.into() } else { self.own.get(&id).map_or(String::new(), |o| o.0.clone()) };
+                self.keys_in(el, &win);
             }
             if look::blink() {
                 self.draw_soon(el);
@@ -1796,7 +2236,7 @@ impl ApplicationHandler<AppEvent> for App {
         }
         if let Some((pane, win)) = self.own.get_mut(&id) {
             match &ev {
-                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3] }),
+                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3], px: [0.0; 2], full: false }),
                 WindowEvent::Resized(s) => {
                     win.resize(*s);
                     let (pane, win) = &self.own[&id];
@@ -1846,8 +2286,12 @@ impl ApplicationHandler<AppEvent> for App {
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
                 }
-                if std::mem::take(&mut self.sky_awaited) {
+                let map = self.map_shown_in(id);
+                let sky = std::mem::take(&mut self.sky_awaited);
+                if sky {
                     let _ = self.to_sky.send(sky::SkyIn::Shown);
+                }
+                if sky || map {
                     return; // it only says that the last picture is on the screen
                 }
                 self.draw();
@@ -1855,7 +2299,8 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::Occluded(on) => self.seen(!on),
             WindowEvent::ModifiersChanged(m) => self.set_mods(system::held(m.state())),
             WindowEvent::KeyboardInput { event, .. } => {
-                self.change_win(el, self.own.get(&id).map_or(String::new(), |o| o.0.clone()));
+                let win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                self.keys_in(el, &win);
                 self.on_key(el, event);
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -1874,6 +2319,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => self.on_right(el, state == ElementState::Pressed),
             WindowEvent::Focused(false) => {
                 self.altgr.lost();
                 if self.modal {
@@ -1887,7 +2333,7 @@ impl ApplicationHandler<AppEvent> for App {
                     return self.paste_primary("");
                 }
                 if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary()) {
-                    self.paste(&t);
+                    if self.settling { self.kept_keys.push_back(Kept::Paste(t)) } else { self.paste(&t) }
                     self.draw_soon(el);
                 }
             }
@@ -2015,7 +2461,7 @@ fn main() {
     }
     if let Some(steps) = play {
         let proxy = proxy.clone();
-        play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
+        play::run(steps, move |s, at| _ = proxy.send_event(AppEvent::Play(s, at)));
     }
     if cloud.as_ref().is_some_and(|c| c.beats) {
         let proxy = proxy.clone();
@@ -2043,6 +2489,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
+        let map_cache = folder::cache(&args, &dir).join("map");
         let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
         let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
         map_start = Some(Box::new(move |screen, win| {
@@ -2050,13 +2497,13 @@ fn main() {
                 let aside = screen.aside(&win.surface).expect("a context for the map");
                 move || aside.begin().expect("the map's context").gl()
             };
-            let (map_gl, sky_gl) = (gl(), gl());
-            let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let (map_gl, build_gl, sky_gl) = (gl(), gl(), gl());
+            let map = move || map::run(map_rx, &map_cache, core, shared, map_gl, build_gl, move || _ = map_proxy.send_event(AppEvent::Map));
             let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
-        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
+        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e, trace::moved_at())))
     };
     let mut app = App {
         dir: at.clone(),
@@ -2071,6 +2518,7 @@ fn main() {
         modal: false,
         menu_pane: String::new(),
         key_win: String::new(),
+        newest_win: String::new(),
         left: HashMap::new(),
         awaited: false,
         unseen: false,
@@ -2079,6 +2527,11 @@ fn main() {
         connected: false,
         unsaved: false,
         asking: false,
+        asked: None,
+        gave_up: None,
+        for_note: false,
+        repeat: false,
+        shapes: vec![],
         closing: None,
         proxy: later,
         over: String::new(),
@@ -2086,6 +2539,7 @@ fn main() {
         in_pane: false,
         rule_cursor: false,
         pane_drag: false,
+        right: false,
         in_field: false,
         game: [0.0; 4],
         line: [0.0; 4],
@@ -2093,10 +2547,12 @@ fn main() {
         map_start,
         map_threads: vec![],
         pictures,
+        map_shown: None,
         layers,
         to_sky: to_sky.clone(),
         sky_new: false,
         sky_awaited: false,
+        map_awaited: HashSet::new(),
         macros: HashSet::new(),
         clipboard: None,
         quit: false,
@@ -2115,6 +2571,12 @@ fn main() {
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
         dead_ran: false,
+        settling: false,
+        kept_keys: Default::default(),
+        held_since: Instant::now(),
+        late: false,
+        deaf: false,
+        altgr_then: None,
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         pressed: None,
@@ -2131,6 +2593,11 @@ fn main() {
         still: Instant::now(),
         lit: true,
         focused: false,
+        told_keys: true,
+        notices: None,
+        check: check && std::env::var_os("NOTICES_OF_ITS_OWN").is_none(),
+        no_notices: false,
+        snap: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
@@ -2144,6 +2611,9 @@ fn main() {
     }
     // The clipboard and the window go before their display does.
     app.clipboard = None;
+    if let Some(n) = app.notices.take() {
+        n.end();
+    }
     app.own.clear();
     app.editors.clear();
     app.tools.clear();

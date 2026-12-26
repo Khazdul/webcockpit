@@ -140,6 +140,12 @@ impl TextPane {
         std::mem::replace(&mut self.hover, on) != on
     }
 
+    /// More at the end of an older line: its places stay what they were.
+    pub fn append(&mut self, id: u32, more: Line, links: Vec<(u32, u32, String)>) {
+        self.linked |= !links.is_empty();
+        self.out.append(id, more, links);
+    }
+
     /// A line of ours after an older one: what is in view keeps its place.
     pub fn after(&mut self, id: u32, line: Line) {
         let Some(n) = self.out.after(id, line) else { return };
@@ -176,7 +182,6 @@ impl TextPane {
         self.share = Some(((self.rule.1 - y) / self.cell.1 / self.rows as f32).clamp(0.02, 0.95));
     }
 
-    #[cfg(test)]
     pub fn scrolled(&self) -> bool {
         self.top.is_some()
     }
@@ -385,6 +390,15 @@ impl TextPane {
                 col += 1;
             }
         }
+    }
+
+    /// Each row that was drawn last: the y of its middle and where its text ends, px.
+    pub fn reach(&self) -> impl Iterator<Item = [f32; 2]> {
+        self.drawn.iter().filter_map(|(y, r, _)| {
+            let text = &self.out.get(r.line)?.text[r.start..r.end];
+            let n = text.iter().rposition(|c| *c != ' ').map_or(0, |i| i + 1);
+            Some([y + self.cell.1 / 2.0, self.pad + n as f32 * self.cell.0])
+        })
     }
 
     /// Draws into the rectangle; text grows from the bottom.

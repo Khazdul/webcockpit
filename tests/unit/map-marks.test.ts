@@ -343,6 +343,13 @@ describe('scene geometry: marks', () => {
     expect(buildScene(scene([0, 1], 0), ctx()).tris.count).toBe(0);
   });
 
+  it('with `pointers` off, whoever is outside the picture has no arrow; marks have theirs', () => {
+    const mate: Scene = { ...EMPTY_SCENE, members: [{ id: 2, room: 1, text: 'Borin', color: 0x40a0ff, npc: false }] };
+    expect(buildScene(mate, ctx()).arrows.count).toBeGreaterThan(0);
+    expect(buildScene(mate, { ...ctx(), pointers: false }).arrows.count).toBe(0);
+    expect(buildScene(scene([1]), { ...ctx(), pointers: false }).arrows.count).toBeGreaterThan(0);
+  });
+
   it('small rooms also get a screen dot', () => {
     expect(buildScene(scene([0]), ctx(1)).points.count).toBe(0);
     const small = buildScene(scene([0]), ctx(0.1));

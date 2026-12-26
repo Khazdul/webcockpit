@@ -29,7 +29,7 @@ jobs:
           - { system: macos, on: macos-15, scenes: true }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -91,6 +91,10 @@ jobs:
       - name: Scenes
         if: matrix.scenes
         run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
+      # (No pixels are compared: that each map in 3D comes, in every weather, with this system's own compiler of shaders.)
+      - name: The maps in 3D
+        if: ${{ !cancelled() && matrix.scenes }}
+        run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/maps.mjs --out pictures/maps
       - name: Windows's installer, and what it leaves
         if: ${{ !cancelled() && matrix.system == 'windows' }}
         run: |

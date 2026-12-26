@@ -1,6 +1,9 @@
 # Native client: notes for Claude
 
-A native desktop client for MUME beside the web client in this repository.
+A native desktop client for MUME beside the web client in this repository, with a life
+of its own since 0.2.0: maps in 3D, its own sky, search and more (`notes/lab.md` says what the
+owner chose and why; read the part you touch). What must always work in both clients is in
+`../CLAUDE.md`, "The two clients".
 Read `intent.md` and `spec.md` (approved 2026-12-23),
 `progress.md` (where it stands) and `notes/brainstorm.md` (how it was decided). The web client's `intent.md` and `spec.md` do not apply here, but
 its rules on language, commits and the owner's time do (`../CLAUDE.md`).
@@ -37,7 +40,8 @@ for a system. `../CLAUDE.md` is read too; where the two
 differ this file holds. Its reading list is the web client's: here it is this
 file, `progress.md`, then what the task needs of `intent.md` and `spec.md`.
 What the web client has got since and the app has not is listed in `progress.md`
-("From the web, not in the app yet"): tell the owner when something waits there.
+("From the web, not in the app yet"): tell the owner when something waits there. What the app gets
+that a web player may expect too goes in the other list, "From the app, not in the web yet" in `../progress.md`.
 At the end: the log and "Start here" in `native/progress.md`, not the root's,
 and a commit.
 
@@ -77,3 +81,16 @@ their tests never hold up the work.
 - A `hyprctl` command that closes or focuses a window never runs with an
   empty address: it would take the owner's. Panes' own windows are checked
   with `platforms/linux/tools/own-windows.sh`, in a compositor of its own.
+
+## The owner's taste
+
+Calm first: what moves is barely noticed, soft and even; nothing that moves is taken back without asking them.
+The icons hop with the game, the land glides. The sky never stops by itself on the battery. The text is always easy to
+read and never waits. Choices of looks go to them as pictures or short films, with a recommendation.
+
+## Checks for what is drawn and typed
+
+- `tools/keys-kept.sh` (words for a field never reach the game), `platforms/linux/tools/own-windows.sh`, `tools/scenes.mjs`.
+- The card's load only through `tools/measure.sh`, on mains; battery with `platforms/linux/tools/battery.py`, the owner told first.
+- Shaders must also compile on Direct3D (Windows): `platforms/windows/`.
+- `native.yml` green on all three systems before a tag `native-v…`.

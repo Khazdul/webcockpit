@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "mumecockpit"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.4.4",
  "glow",
@@ -1544,6 +1544,8 @@ dependencies = [
  "pollster",
  "raw-window-handle",
  "smithay-clipboard",
+ "wayland-client",
+ "wayland-protocols",
  "winit",
  "zbus",
 ]

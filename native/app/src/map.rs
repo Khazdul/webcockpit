@@ -4,19 +4,25 @@
 
 use crate::js::*;
 use crate::js_core::CoreIn;
+use crate::running::Running;
+use crate::shelf::{self, keep, kept, unkeep};
+use crate::sky::on_mains;
 use glow::HasContext;
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU32;
 use std::path::{Component, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 static MAP_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/map.js"));
 
 pub enum MapIn {
-    /// From the core, packed.
-    Say(Vec<u8>),
+    /// From the core, packed; when the hand moved that it is of (checks only).
+    Say(Vec<u8>, Option<Instant>),
     Stop,
 }
 
@@ -26,6 +32,21 @@ pub struct Picture {
     pub tex: glow::NativeTexture,
     pub w: i32,
     pub h: i32,
+    /// The newest movement of the hand it shows (checks only).
+    pub of: Option<Instant>,
+}
+
+/// The map's last picture has been on the screen (the window says so, `main.rs`).
+pub static SHOWN: AtomicBool = AtomicBool::new(false);
+/// When that was, µs since the clock began (0: never), and the screen's pictures in a thousand seconds.
+static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
+pub static SCREEN: AtomicU32 = AtomicU32::new(0);
+/// It is on the screen now.
+pub fn shown() {
+    let now = clock().0.elapsed().as_micros() as u64;
+    let last = SHOWN_AT.swap(now, Relaxed);
+    crate::trace::lasted("mapGap", Duration::from_micros(now - last)); // (How evenly they come.)
+    SHOWN.store(true, Relaxed);
 }
 
 /// The picture the window shows and the one after it; neither is drawn in.
@@ -63,10 +84,12 @@ struct Slot {
 }
 
 struct Host {
-    gl: glow::Context,
+    gl: Rc<glow::Context>,
     slots: Vec<Slot>,
     /// The slot being drawn in, and the last one that was.
     at: usize,
+    heard: Option<Instant>,
+    begun: Instant,
     shared: Shared<Picture>,
     core: Sender<CoreIn>,
     assets: PathBuf,
@@ -78,14 +101,324 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
     HOST.with_borrow_mut(|h| f(h.as_mut().expect("the map's thread")))
 }
 
-/// Runs the map on this thread until told to stop. `gl` makes the context
-/// current here; `ready` says that there is a new picture.
-pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
-    // Nothing is started for a map that is never shown.
-    let Ok(MapIn::Say(first)) = rx.recv() else { return };
-    let gl = gl();
-    HOST.set(Some(Host { gl, slots: vec![], at: 0, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
+/// Programs for the map in 3D, built on a thread and a context of their own: a large one takes the
+/// driver up to some seconds the first time, and the map goes on living meanwhile.
+struct Builder {
+    /// Makes the context, until the first is asked for.
+    gl: Option<Box<dyn FnOnce() -> glow::Context + Send>>,
+    /// Where built ones lie from one start to the next (`Kept`).
+    shelf: PathBuf,
+    done: Arc<(Mutex<Built>, Condvar)>,
+}
+#[derive(Default)]
+struct Built {
+    /// Those to be built, the next first.
+    line: VecDeque<(glow::NativeProgram, String, String)>,
+    /// The map has ended.
+    over: bool,
+    /// What became of each: empty when it is well, or what the driver says.
+    said: HashMap<u32, String>,
+    /// Those nobody wants any more.
+    dropped: HashSet<u32>,
+    /// Those the driver never came back with: nothing more is asked of them, for that would be to wait.
+    stuck: HashSet<u32>,
+}
+thread_local!(static BUILDER: RefCell<Option<Builder>> = const { RefCell::new(None) });
 
+impl Drop for Builder {
+    fn drop(&mut self) {
+        self.done.0.lock().unwrap().over = true;
+        self.done.1.notify_all();
+    }
+}
+impl Builder {
+    fn build(&mut self, p: glow::NativeProgram, vs: String, fs: String) {
+        if let Some(gl) = self.gl.take() {
+            let (done, shelf) = (self.done.clone(), std::mem::take(&mut self.shelf));
+            std::thread::Builder::new().name("shaders".into()).stack_size(8 << 20).spawn(move || builds(&done, &gl(), shelf)).expect("the shaders' thread");
+        }
+        self.done.0.lock().unwrap().line.push_back((p, vs, fs));
+        self.done.1.notify_all();
+    }
+}
+/// So long a driver may be at one program; the map in 3D is given up then (styled.ts `fail`).
+const LONGEST: Duration = Duration::from_secs(60);
+fn builds(done: &(Mutex<Built>, Condvar), gl: &glow::Context, shelf: PathBuf) {
+    // SAFETY: as below.
+    let papers = unsafe { [(0, glow::RGBA8), (4, glow::RGBA8), (0, glow::RGBA16F)].map(|(samples, inks)| paper(gl, samples, inks)) };
+    // (ANGLE builds each on a thread of its own: some at a time, and some of the machine is left for the rest.)
+    let angle = unsafe { gl.get_parameter_string(glow::RENDERER) }.contains("ANGLE");
+    let most = if angle && aside(gl) { std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 4) } else { 1 };
+    let kept = unsafe { Kept::of(gl, angle, shelf) };
+    let mut going: VecDeque<Going> = VecDeque::new();
+    loop {
+        // SAFETY: the context is this thread's; nobody uses a program before it is said to be done.
+        unsafe {
+            while going.len() < most {
+                let mut b = done.1.wait_while(done.0.lock().unwrap(), |b| !b.over && b.line.is_empty() && going.is_empty()).unwrap();
+                if b.over {
+                    return;
+                }
+                let Some((p, vs, fs)) = b.line.pop_front() else { break };
+                if b.dropped.remove(&p.0.get()) {
+                    gl.delete_program(p);
+                    continue;
+                }
+                drop(b);
+                going.push_back(Going::begin(gl, &kept, p, &vs, &fs));
+            }
+            let mut any = false;
+            for i in (0..going.len()).rev() {
+                let late = going[i].begun.elapsed() > LONGEST;
+                if most > 1 && !late && !going[i].can_be_asked(gl) {
+                    continue;
+                }
+                any = true;
+                let g = going.remove(i).expect("it is there");
+                let p = g.p;
+                let stuck = late && !g.can_be_asked(gl);
+                let said = if stuck { "the graphics driver was not done with it after a minute".into() } else { g.end(gl, &kept, &papers) };
+                let mut b = done.0.lock().unwrap();
+                if stuck {
+                    b.stuck.insert(p.0.get());
+                }
+                if !b.dropped.remove(&p.0.get()) {
+                    b.said.insert(p.0.get(), said);
+                } else if !stuck {
+                    gl.delete_program(p);
+                }
+            }
+            if any {
+                done.1.notify_all();
+            } else {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+}
+/// Built programs, kept from one start to the next where the driver does not do that itself: ANGLE (Windows, macOS). A
+/// driver takes back only what it made itself; what it does not take is built again.
+struct Kept {
+    /// None: nothing is kept.
+    dir: Option<PathBuf>,
+    by: String,
+}
+impl Kept {
+    unsafe fn of(gl: &glow::Context, angle: bool, dir: PathBuf) -> Kept {
+        let (by, can) = unsafe { (format!("{} {} {}", gl.get_parameter_string(glow::VENDOR), gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)), gl.get_parameter_i32(glow::NUM_PROGRAM_BINARY_FORMATS) > 0) };
+        Kept { dir: (can && angle).then_some(dir), by }
+    }
+    fn name(&self, vs: &str, fs: &str) -> String {
+        format!("{}-programs-{}", env!("CARGO_PKG_VERSION"), shelf::short(format!("{}\0{vs}\0{fs}", self.by).as_bytes()))
+    }
+    fn read(&self, name: &str) -> Option<glow::ProgramBinary> {
+        let (b, at) = shelf::read(self.dir.as_ref()?, name)?;
+        let (format, buffer) = b[at..].split_first_chunk::<4>()?;
+        Some(glow::ProgramBinary { format: u32::from_le_bytes(*format), buffer: buffer.to_vec() })
+    }
+    fn write(&self, name: &str, b: &glow::ProgramBinary) {
+        let Some(dir) = &self.dir else { return };
+        shelf::clear(dir, name);
+        if let Err(e) = shelf::write(dir, name, &[&b.format.to_le_bytes()[..], &b.buffer].concat()) {
+            crate::log::note(&format!("a program of the map is not kept: {e}"));
+        }
+    }
+}
+/// A program that is being built.
+struct Going {
+    p: glow::NativeProgram,
+    shaders: Vec<glow::NativeShader>,
+    begun: Instant,
+    /// What it is kept as; empty: it came from there.
+    name: String,
+}
+impl Going {
+    unsafe fn begin(gl: &glow::Context, kept: &Kept, p: glow::NativeProgram, vs: &str, fs: &str) -> Going {
+        let begun = Instant::now();
+        unsafe {
+            let name = kept.name(vs, fs);
+            if let Some(b) = kept.read(&name) {
+                gl.program_binary(p, &b);
+                if linked(gl, p) {
+                    return Going { p, shaders: vec![], begun, name: String::new() };
+                }
+            }
+            let shaders = [(glow::VERTEX_SHADER, vs), (glow::FRAGMENT_SHADER, fs)].map(|(kind, source)| {
+                let s = gl.create_shader(kind).unwrap();
+                gl.shader_source(s, source);
+                gl.compile_shader(s);
+                gl.attach_shader(p, s);
+                s
+            });
+            if kept.dir.is_some() {
+                gl.program_binary_retrievable_hint(p, true);
+            }
+            gl.link_program(p);
+            Going { p, shaders: shaders.into(), begun, name }
+        }
+    }
+    /// It is done, well or not: to ask how it went is not to wait.
+    unsafe fn can_be_asked(&self, gl: &glow::Context) -> bool {
+        unsafe { !aside(gl) || gl.get_program_completion_status(self.p) }
+    }
+    /// What went wrong, or nothing.
+    unsafe fn end(self, gl: &glow::Context, kept: &Kept, papers: &[glow::NativeFramebuffer]) -> String {
+        let Going { p, shaders, begun, name } = self;
+        unsafe {
+            let mut said = String::new();
+            if !gl.get_program_link_status(p) {
+                for s in &shaders {
+                    said += &gl.get_shader_info_log(*s);
+                    said.push(' ');
+                }
+                said += &gl.get_program_info_log(p);
+                said.push(' ');
+            }
+            for s in shaders {
+                gl.detach_shader(p, s);
+                gl.delete_shader(s);
+            }
+            if said.is_empty() {
+                // (core/map3d/loops.ts `ONE`)
+                if let Some(one) = gl.get_uniform_location(p, "uOne") {
+                    gl.use_program(Some(p));
+                    gl.uniform_1_i32(Some(&one), 1);
+                }
+                try_out(gl, p, papers);
+                if kept.dir.is_some() && !name.is_empty() && let Some(b) = gl.get_program_binary(p).filter(|b| !b.buffer.is_empty()) {
+                    kept.write(&name, &b);
+                }
+            }
+            gl.finish();
+            if begun.elapsed() > Duration::from_secs(3) && kept.dir.is_some() {
+                crate::log::note(&format!("a program of the map{} took {:.1} s", if name.is_empty() { " that was kept" } else { "" }, begun.elapsed().as_secs_f32()));
+            }
+            said
+        }
+    }
+}
+/// A small picture with a depth, to try programs on.
+unsafe fn paper(gl: &glow::Context, samples: i32, inks: u32) -> glow::NativeFramebuffer {
+    unsafe {
+        let f = gl.create_framebuffer().unwrap();
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
+        for (at, what) in [(glow::COLOR_ATTACHMENT0, inks), (glow::DEPTH_ATTACHMENT, glow::DEPTH_COMPONENT24)] {
+            let r = gl.create_renderbuffer().unwrap();
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(r));
+            gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, samples, what, 8, 8);
+            gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, at, glow::RENDERBUFFER, Some(r));
+        }
+        f
+    }
+}
+/// A triangle on each paper: a driver makes the last of a program when it is first drawn with.
+unsafe fn try_out(gl: &glow::Context, p: glow::NativeProgram, papers: &[glow::NativeFramebuffer]) {
+    unsafe {
+        gl.use_program(Some(p));
+        // (Two kinds of texture must not be on one unit; the map says where they are before it draws.)
+        let kinds = [glow::SAMPLER_2D, glow::SAMPLER_2D_ARRAY, glow::SAMPLER_3D, glow::SAMPLER_CUBE, glow::INT_SAMPLER_2D, glow::UNSIGNED_INT_SAMPLER_2D, glow::UNSIGNED_INT_SAMPLER_2D_ARRAY];
+        for i in 0..gl.get_active_uniforms(p) {
+            let Some(u) = gl.get_active_uniform(p, i) else { continue };
+            if let Some(unit) = kinds.iter().position(|k| *k == u.utype) {
+                gl.uniform_1_i32(gl.get_uniform_location(p, &u.name).as_ref(), unit as i32);
+            }
+        }
+        let v = gl.create_vertex_array().unwrap();
+        gl.bind_vertex_array(Some(v));
+        gl.viewport(0, 0, 8, 8);
+        for f in papers {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(*f));
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        }
+        gl.delete_vertex_array(v);
+        gl.use_program(None);
+    }
+}
+/// The driver builds on threads of its own and says when it is done.
+fn aside(gl: &glow::Context) -> bool {
+    thread_local!(static CAN: std::cell::OnceCell<bool> = const { std::cell::OnceCell::new() });
+    CAN.with(|c| *c.get_or_init(|| gl.supported_extensions().contains("GL_KHR_parallel_shader_compile")))
+}
+/// Until the driver has done with a shader or a program: asked now and then, and slept between. To ask at once how it went is to wait
+/// within the call, and ANGLE (Windows, macOS) holds its one lock for all contexts meanwhile: the text would stand still for as
+/// long as a program takes, up to some seconds there.
+fn slept(gl: &glow::Context, done: impl Fn() -> bool) {
+    if !aside(gl) {
+        return;
+    }
+    let (begun, mut nap) = (Instant::now(), Duration::from_micros(100));
+    // (A driver that never says it is asked the other way.)
+    while !done() && begun.elapsed() < LONGEST {
+        std::thread::sleep(nap);
+        nap = (nap * 2).min(Duration::from_millis(3));
+    }
+}
+/// How it went, waited for as `slept` does.
+pub unsafe fn compiled(gl: &glow::Context, s: glow::NativeShader) -> bool {
+    unsafe {
+        slept(gl, || gl.get_shader_completion_status(s));
+        gl.get_shader_compile_status(s)
+    }
+}
+pub unsafe fn linked(gl: &glow::Context, p: glow::NativeProgram) -> bool {
+    unsafe {
+        slept(gl, || gl.get_program_completion_status(p));
+        gl.get_program_link_status(p)
+    }
+}
+/// `glBuild(vertex shader, fragment shader)`: a program that will be built.
+fn gl_build(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (vs, fs) = (s(scope, &a, 0), s(scope, &a, 1));
+    let p = host(|h| unsafe { h.gl.create_program().unwrap() });
+    // (The other context is to find it.)
+    host(|h| unsafe { h.gl.flush() });
+    BUILDER.with_borrow_mut(|b| b.as_mut().expect("the map's thread").build(p, vs, fs));
+    r.set_uint32(p.0.get());
+}
+/// `glBuilt(program, wait)`: null while it is being built, then empty or what went wrong.
+fn gl_built(scope: &mut Scope, a: Args, mut r: Ret) {
+    let p = a.get(0).uint32_value(scope).unwrap_or(0);
+    let done = BUILDER.with_borrow(|b| b.as_ref().expect("the map's thread").done.clone());
+    let mut b = done.0.lock().unwrap();
+    // (One that is waited for goes before all the others: the flat map's own, while a look's stand in line.)
+    if a.get(1).is_true() && let Some(i) = b.line.iter().position(|w| w.0.0.get() == p) {
+        let first = b.line.remove(i).expect("it is there");
+        b.line.push_front(first);
+    }
+    while a.get(1).is_true() && !b.said.contains_key(&p) {
+        b = done.1.wait(b).unwrap();
+    }
+    match b.said.get(&p) {
+        Some(said) => r.set(v8::String::new(scope, said).unwrap().into()),
+        None => r.set_null(),
+    }
+}
+/// `glDrop(program)`: it goes, built or not.
+fn gl_drop(scope: &mut Scope, a: Args, _: Ret) {
+    let Some(p) = NonZeroU32::new(a.get(0).uint32_value(scope).unwrap_or(0)) else { return };
+    let done = BUILDER.with_borrow(|b| b.as_ref().expect("the map's thread").done.clone());
+    let mut b = done.0.lock().unwrap();
+    if b.stuck.contains(&p.get()) {
+        // (It is left to the driver.)
+    } else if b.said.remove(&p.get()).is_some() {
+        host(|h| unsafe { h.gl.delete_program(glow::NativeProgram(p)) });
+    } else {
+        b.dropped.insert(p.get());
+    }
+}
+
+/// Runs the map on this thread until told to stop. `gl` makes the context
+/// current here, `build_gl` another that shares with it; `ready` says that there is a new picture.
+pub fn run(rx: Receiver<MapIn>, cache: &std::path::Path, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, build_gl: impl FnOnce() -> glow::Context + Send + 'static, ready: impl Fn() + 'static) {
+    // Nothing is started for a map that is never shown.
+    let Ok(MapIn::Say(first, _)) = rx.recv() else { return };
+    let gl = Rc::new(gl());
+    HOST.set(Some(Host { gl: gl.clone(), slots: vec![], at: 0, heard: None, begun: Instant::now(), shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
+
+    BUILDER.set(Some(Builder { gl: Some(Box::new(build_gl)), shelf: cache.with_file_name("programs"), done: Arc::default() }));
+
+    let beside = cache.parent().expect("a folder"); // (Not in it: what the shelf does not know goes.)
+    MAKING.set(crate::folder::make(beside).ok().map(|_| Running::named(beside, "making")));
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
     v8::scope!(let hs, isolate);
@@ -98,13 +431,14 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present "glBuild" gl_build "glBuilt" gl_built "glDrop" gl_drop "onMains" on_mains "mapShown" map_shown "mapScreen" map_screen "kept" kept "keep" keep "unkeep" unkeep "system" system "making" making "madeNot" made_not);
     let funcs = v8::Object::new(scope);
-    gl_functions(scope, funcs);
+    gl_functions(scope, funcs, gl);
     let k = v8::String::new(scope, "gl").unwrap();
     obj.set(scope, k.into(), funcs.into());
     let k = v8::String::new(scope, "host").unwrap();
     context.global(scope).set(scope, k.into(), obj.into());
+    shelf::open(cache, MAP_JS);
     load(scope, MAP_JS);
     let message = function(scope, "mapMessage");
     let tick = function(scope, "coreTick");
@@ -116,17 +450,51 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, g
         heap.look(scope, "mapHeap", "mapOutside");
         crate::trace::took("map", || call(scope, &tick, &[]));
         let wait = call(scope, &next, &[]);
-        let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
-        match got {
-            Ok(MapIn::Say(b)) => _ = call(scope, &message, &[Arg::Buffer(b)]),
-            Err(RecvTimeoutError::Timeout) => {}
-            Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+        let mut got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
+        // All that has come, before the next picture: one at a time, with a picture between, a hand on the mouse is
+        // faster than the map, and what it did waits in a longer and longer line.
+        loop {
+            match got {
+                Ok(MapIn::Say(b, of)) => {
+                    host(|h| h.heard = of.or(h.heard));
+                    crate::trace::took("map", || _ = call(scope, &message, &[Arg::Buffer(b)]));
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    MAKING.with_borrow(|m| m.as_ref().map(|m| m.0.set("")));
+                    return;
+                }
+            }
+            got = rx.try_recv().map_err(|e| if e == TryRecvError::Empty { RecvTimeoutError::Timeout } else { RecvTimeoutError::Disconnected });
         }
     }
 }
 
 fn post(_: &mut Scope, a: Args, _: Ret) {
+    crate::play::hold_answer();
     host(|h| _ = h.core.send(CoreIn::Map(ab(a.get(0)))));
+}
+// Which look in 3D is being made, on the disk: a start that finds one there knows that the app, or the graphics driver with it, went
+// away in the middle of that (core/map.ts).
+thread_local!(static MAKING: RefCell<Option<(Running, Option<String>)>> = const { RefCell::new(None) });
+fn making(scope: &mut Scope, a: Args, _: Ret) {
+    let name = s(scope, &a, 0);
+    MAKING.with_borrow(|m| m.as_ref().map(|m| m.0.set(&name)));
+}
+fn made_not(scope: &mut Scope, _: Args, mut r: Ret) {
+    let left = MAKING.with_borrow(|m| m.as_ref().and_then(|m| m.1.clone())).unwrap_or_default();
+    r.set(v8::String::new(scope, &left).unwrap().into());
+}
+fn system(scope: &mut Scope, _: Args, mut r: Ret) {
+    r.set(v8::String::new(scope, crate::system::NAME).unwrap().into());
+}
+fn map_shown(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(SHOWN.load(Relaxed));
+}
+fn map_screen(scope: &mut Scope, _: Args, mut r: Ret) {
+    let at = SHOWN_AT.load(Relaxed) as f64 / 1000.0 * speed_now();
+    let both = [at, SCREEN.load(Relaxed) as f64 / 1000.0].map(|n| v8::Number::new(scope, n).into());
+    r.set(v8::Array::new_with_elements(scope, &both).into());
 }
 fn sha256(scope: &mut Scope, a: Args, mut r: Ret) {
     let d = ring::digest::digest(&ring::digest::SHA256, &bytes(&a, 0));
@@ -200,19 +568,21 @@ fn drawing(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 
 /// Binds a texture of this size that the window does not have.
-fn begin(scope: &mut Scope, a: Args, _: Ret) {
+fn begin(scope: &mut Scope, a: Args, mut r: Ret) {
     let w = a.get(0).int32_value(scope).unwrap_or(1).max(1);
     let h = a.get(1).int32_value(scope).unwrap_or(1).max(1);
     host(|o| unsafe {
+        o.begun = Instant::now();
         let gl = &o.gl;
         while o.slots.len() < 4 {
-            let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0 };
+            let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0, of: None };
             o.slots.push(Slot { pic, fbo: gl.create_framebuffer().unwrap() });
         }
         let taken = o.shared.lock().unwrap().taken().map(|p| p.map(|p| p.tex));
         let n = o.slots.len();
         o.at = (1..=n).map(|i| (o.at + i) % n).find(|i| !taken.contains(&Some(o.slots[*i].pic.tex))).expect("two of four are free");
         let s = &mut o.slots[o.at];
+        s.pic.of = o.heard.take();
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(s.fbo));
         if (s.pic.w, s.pic.h) != (w, h) {
             (s.pic.w, s.pic.h) = (w, h);
@@ -224,19 +594,25 @@ fn begin(scope: &mut Scope, a: Args, _: Ret) {
             }
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(s.pic.tex), 0);
         }
+        r.set_uint32(s.fbo.0.get());
     });
 }
 /// The picture is done: the graphics card too, before the window hears of it.
 fn present(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
         unsafe { h.gl.finish() };
+        crate::trace::lasted("mapPicture", h.begun.elapsed());
+        SHOWN.store(false, Relaxed);
         h.shared.lock().unwrap().give(h.slots[h.at].pic);
         (h.ready)();
     });
 }
 
-/// The WebGL2 calls src/map/render makes; core/gl-shim.js fits the rest.
-fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
+thread_local!(static GL: RefCell<Option<Rc<glow::Context>>> = const { RefCell::new(None) });
+
+/// The WebGL2 calls src/map/render, core/map3d and core/sky2 make, into this thread's context; core/gl-shim.js fits the rest.
+pub fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>, gl: Rc<glow::Context>) {
+    GL.set(Some(gl));
     /// One call's arguments.
     struct A<'a, 's>(&'a Args<'s>);
     impl A<'_, '_> {
@@ -257,11 +633,11 @@ fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
             self.0.get(i).is_number().then(|| glow::NativeUniformLocation(self.u(i)))
         }
     }
-    use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
+    use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeRenderbuffer as Rbo, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
     macro_rules! gl { ($($name:ident |$g:pat_param, $a:pat_param, $s:pat_param, $r:pat_param| $body:expr;)*) => { $({
         fn $name(scope: &mut Scope, args: Args, mut ret: Ret) {
-            host(|h| {
-                let ($g, $a, $s, $r) = (&h.gl, A(&args), &mut *scope, &mut ret);
+            GL.with_borrow(|gl| {
+                let ($g, $a, $s, $r) = (gl.as_deref().expect("a thread that draws"), A(&args), &mut *scope, &mut ret);
                 // SAFETY: the context is this thread's; the renderer keeps to WebGL's rules.
                 #[allow(unused_unsafe)]
                 unsafe { $body }
@@ -278,53 +654,81 @@ fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
             attachShader |g, a, _, _| g.attach_shader(Prog(a.id(0).unwrap()), Shad(a.id(1).unwrap()));
             bindBuffer |g, a, _, _| g.bind_buffer(a.u(0), a.id(1).map(Buf));
             bindFramebuffer |g, a, _, _| g.bind_framebuffer(a.u(0), a.id(1).map(Fbo));
+            bindRenderbuffer |g, a, _, _| g.bind_renderbuffer(a.u(0), a.id(1).map(Rbo));
             bindTexture |g, a, _, _| g.bind_texture(a.u(0), a.id(1).map(Tex));
             bindVertexArray |g, a, _, _| g.bind_vertex_array(a.id(0).map(Vao));
+            blendEquation |g, a, _, _| g.blend_equation(a.u(0));
+            blendFunc |g, a, _, _| g.blend_func(a.u(0), a.u(1));
             blendFuncSeparate |g, a, _, _| g.blend_func_separate(a.u(0), a.u(1), a.u(2), a.u(3));
             blitFramebuffer |g, a, _, _| g.blit_framebuffer(a.i(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9));
             bufferData |g, a, _, _| g.buffer_data_u8_slice(a.u(0), &bytes(a.0, 1), a.u(2));
+            bufferSubData |g, a, _, _| g.buffer_sub_data_u8_slice(a.u(0), a.i(1), &bytes(a.0, 2));
+            checkFramebufferStatus |g, a, _, r| r.set_uint32(g.check_framebuffer_status(a.u(0)));
             clear |g, a, _, _| g.clear(a.u(0));
             clearColor |g, a, _, _| g.clear_color(a.f(0), a.f(1), a.f(2), a.f(3));
+            colorMask |g, a, _, _| g.color_mask(a.0.get(0).is_true(), a.0.get(1).is_true(), a.0.get(2).is_true(), a.0.get(3).is_true());
             compileShader |g, a, _, _| g.compile_shader(Shad(a.id(0).unwrap()));
             createBuffer |g, _, _, r| r.set_uint32(g.create_buffer().unwrap().0.get());
             createFramebuffer |g, _, _, r| r.set_uint32(g.create_framebuffer().unwrap().0.get());
             createProgram |g, _, _, r| r.set_uint32(g.create_program().unwrap().0.get());
+            createRenderbuffer |g, _, _, r| r.set_uint32(g.create_renderbuffer().unwrap().0.get());
             createShader |g, a, _, r| r.set_uint32(g.create_shader(a.u(0)).unwrap().0.get());
             createTexture |g, _, _, r| r.set_uint32(g.create_texture().unwrap().0.get());
             createVertexArray |g, _, _, r| r.set_uint32(g.create_vertex_array().unwrap().0.get());
+            cullFace |g, a, _, _| g.cull_face(a.u(0));
             deleteBuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_buffer(Buf(n)) };
             deleteFramebuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_framebuffer(Fbo(n)) };
             deleteProgram |g, a, _, _| if let Some(n) = a.id(0) { g.delete_program(Prog(n)) };
+            deleteRenderbuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_renderbuffer(Rbo(n)) };
             deleteTexture |g, a, _, _| if let Some(n) = a.id(0) { g.delete_texture(Tex(n)) };
             deleteVertexArray |g, a, _, _| if let Some(n) = a.id(0) { g.delete_vertex_array(Vao(n)) };
+            depthFunc |g, a, _, _| g.depth_func(a.u(0));
+            depthMask |g, a, _, _| g.depth_mask(a.0.get(0).is_true());
             disable |g, a, _, _| g.disable(a.u(0));
             drawArrays |g, a, _, _| g.draw_arrays(a.u(0), a.i(1), a.i(2));
             drawArraysInstanced |g, a, _, _| g.draw_arrays_instanced(a.u(0), a.i(1), a.i(2), a.i(3));
+            drawBuffers |g, a, _, _| g.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1, glow::COLOR_ATTACHMENT2, glow::COLOR_ATTACHMENT3][..(a.i(0).clamp(0, 4) as usize)]);
+            drawElements |g, a, _, _| g.draw_elements(a.u(0), a.i(1), a.u(2), a.i(3));
+            drawElementsInstanced |g, a, _, _| g.draw_elements_instanced(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4));
             enable |g, a, _, _| g.enable(a.u(0));
             enableVertexAttribArray |g, a, _, _| g.enable_vertex_attrib_array(a.u(0));
+            finish |g, _, _, _| g.finish();
+            // (Whole numbers only.)
+            getParameter |g, a, _, r| r.set_int32(g.get_parameter_i32(a.u(0)));
+            framebufferRenderbuffer |g, a, _, _| g.framebuffer_renderbuffer(a.u(0), a.u(1), a.u(2), a.id(3).map(Rbo));
             framebufferTexture2D |g, a, _, _| g.framebuffer_texture_2d(a.u(0), a.u(1), a.u(2), a.id(3).map(Tex), a.i(4));
             framebufferTextureLayer |g, a, _, _| g.framebuffer_texture_layer(a.u(0), a.u(1), a.id(2).map(Tex), a.i(3), a.i(4));
             generateMipmap |g, a, _, _| g.generate_mipmap(a.u(0));
             getProgramInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_program_info_log(Prog(a.id(0).unwrap()))).unwrap().into());
-            getProgramParameter |g, a, _, r| r.set_bool(g.get_program_link_status(Prog(a.id(0).unwrap())));
+            getProgramParameter |g, a, _, r| r.set_bool(linked(g, Prog(a.id(0).unwrap())));
             getShaderInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_shader_info_log(Shad(a.id(0).unwrap()))).unwrap().into());
-            getShaderParameter |g, a, _, r| r.set_bool(g.get_shader_compile_status(Shad(a.id(0).unwrap())));
+            getShaderParameter |g, a, _, r| r.set_bool(compiled(g, Shad(a.id(0).unwrap())));
             getUniformLocation |g, a, s, r| r.set_int32(g.get_uniform_location(Prog(a.id(0).unwrap()), &crate::js::s(s, a.0, 1)).map_or(-1, |u| u.0 as i32));
             linkProgram |g, a, _, _| g.link_program(Prog(a.id(0).unwrap()));
             pixelStorei |g, a, _, _| g.pixel_store_i32(a.u(0), a.i(1));
+            polygonOffset |g, a, _, _| g.polygon_offset(a.f(0), a.f(1));
+            renderbufferStorage |g, a, _, _| g.renderbuffer_storage(a.u(0), a.u(1), a.i(2), a.i(3));
+            renderbufferStorageMultisample |g, a, _, _| g.renderbuffer_storage_multisample(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4));
+            scissor |g, a, _, _| g.scissor(a.i(0), a.i(1), a.i(2), a.i(3));
             shaderSource |g, a, s, _| g.shader_source(Shad(a.id(0).unwrap()), &crate::js::s(s, a.0, 1));
             texImage2D |g, a, _, _| g.tex_image_2d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), 0, a.u(5), a.u(6), glow::PixelUnpackData::Slice(a.0.get(7).is_array_buffer_view().then(|| bytes(a.0, 7)).as_deref()));
             texParameteri |g, a, _, _| g.tex_parameter_i32(a.u(0), a.u(1), a.i(2));
             texStorage3D |g, a, _, _| g.tex_storage_3d(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4), a.i(5));
+            texSubImage2D |g, a, _, _| g.tex_sub_image_2d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.u(6), a.u(7), glow::PixelUnpackData::Slice(Some(&bytes(a.0, 8))));
             texSubImage3D |g, a, _, _| g.tex_sub_image_3d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9), glow::PixelUnpackData::Slice(Some(&bytes(a.0, 10))));
             uniform1f |g, a, _, _| g.uniform_1_f32(a.at(0).as_ref(), a.f(1));
             uniform1i |g, a, _, _| g.uniform_1_i32(a.at(0).as_ref(), a.i(1));
             uniform2f |g, a, _, _| g.uniform_2_f32(a.at(0).as_ref(), a.f(1), a.f(2));
+            uniform3f |g, a, _, _| g.uniform_3_f32(a.at(0).as_ref(), a.f(1), a.f(2), a.f(3));
             uniform4f |g, a, _, _| if a.0.get(1).is_array_buffer_view() {
                 let v: Vec<f32> = bytes(a.0, 1).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
                 g.uniform_4_f32_slice(a.at(0).as_ref(), &v);
             } else {
                 g.uniform_4_f32(a.at(0).as_ref(), a.f(1), a.f(2), a.f(3), a.f(4));
+            };
+            uniformMatrix4fv |g, a, _, _| {
+                let v: Vec<f32> = bytes(a.0, 1).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                g.uniform_matrix_4_f32_slice(a.at(0).as_ref(), false, &v);
             };
             useProgram |g, a, _, _| g.use_program(a.id(0).map(Prog));
             vertexAttribDivisor |g, a, _, _| g.vertex_attrib_divisor(a.u(0), a.u(1));
@@ -349,7 +753,7 @@ mod tests {
 
     #[test]
     fn the_window_keeps_its_picture_until_there_is_a_new_one() {
-        let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1 };
+        let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1, of: None };
         let mut p = super::Pictures::default();
         assert_eq!(p.show(), None);
         p.give(pic(1));

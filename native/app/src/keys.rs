@@ -85,6 +85,29 @@ fn writes(m: ModifiersState, key: &Key, text: Option<&str>) -> bool {
     }
 }
 
+/// An alias's pattern of plain text and `%1`: told by the core among the macros' names (core/openers.ts).
+pub struct Shape {
+    end: bool,
+    parts: Vec<String>,
+}
+impl Shape {
+    pub fn read(name: &str) -> Option<Self> {
+        let (end, parts) = name.strip_prefix('~')?.split_once('\0')?;
+        Some(Self { end: end == "$", parts: parts.split('\0').map(String::from).collect() })
+    }
+    pub fn fits(&self, line: &str) -> bool {
+        let (mut rest, last) = (line, self.parts.len() - 1);
+        for (i, part) in self.parts.iter().enumerate() {
+            if i == 0 && !rest.starts_with(&**part) || i == last && self.end && !rest.ends_with(&**part) {
+                return false;
+            }
+            let Some(at) = rest.find(&**part) else { return false };
+            rest = &rest[at + part.len()..];
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +173,14 @@ mod tests {
         assert_eq!(n(KeyCode::Numpad0, ModifiersState::empty()).as_deref(), Some("Numpad0"));
         assert_eq!(n(KeyCode::ArrowUp, ModifiersState::ALT).as_deref(), Some("Alt+ArrowUp"));
         assert_eq!(n(KeyCode::ShiftLeft, ModifiersState::SHIFT), None);
+    }
+
+    #[test]
+    fn a_pattern_fits_as_the_core_has_it() {
+        let fits = |shape: &str, line| Shape::read(shape).unwrap().fits(line);
+        assert!(fits("~\0\0 inn", "find inn") && fits("~\0\0 inn", "the inns"));
+        assert!(!fits("~\0\0 inn", "kill orc") && !fits("~\0\0 inn", "inn"));
+        assert!(fits("~$\0go\0 far", "go very far") && !fits("~$\0go\0 far", "go far off") && !fits("~$\0go\0 far", "ago far"));
+        assert!(Shape::read("F5").is_none());
     }
 }

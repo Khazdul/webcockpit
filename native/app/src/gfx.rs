@@ -56,12 +56,40 @@ CASES    }
   }
   if (c.a < 0.0) {
     ivec2 p = ivec2(uv);
-    o = texelFetch(map, ivec2(p.x, textureSize(map, 0).y - 1 - p.y), 0);
+    // (Beyond its edges, mirrored: a moment's strip at the side of a pane that grows.)
+    ivec2 s = textureSize(map, 0);
+    p = clamp(s - 1 - abs(s - 1 - abs(p)), ivec2(0), s - 1);
+    o = texelFetch(map, ivec2(p.x, s.y - 1 - p.y), 0);
     return;
   }
   float a = c.a * texelFetch(atlas, ivec2(uv), 0).r;
   o = vec4(c.rgb * a, a);
 }"#;
+
+/// A map's picture that differs more from its pane than rounding does, px.
+const OTHER_SIZE: f32 = 8.0;
+/// A frame's corners and sides, logical px: they are not stretched.
+const FRAME: f32 = 36.0;
+
+/// A frame of the size `from`, laid as `to`: its corners and its hood as they are, all between them drawn out.
+/// Gives boxes on the screen and what of the frame's picture goes in each (0..1).
+fn stretched(from: [f32; 2], to: [f32; 4], hood: [f32; 2], corner: f32) -> Vec<([f32; 4], [f32; 4])> {
+    let k = corner.min(from[0].min(to[2]) / 3.0).min(from[1].min(to[3]) / 3.0).floor();
+    // (The hood is as far from the middle in both.)
+    let off = (from[0] - to[2]) / 2.0;
+    let (h0, h1) = ((hood[0] - 4.0).floor(), (hood[1] + 4.0).ceil());
+    let clear = h1 > h0 + 8.0 && h0.min(h0 + off) > k && h1 < to[2] - k && h1 + off < from[0] - k;
+    let across: &[(f32, f32)] = if clear { &[(0.0, 0.0), (k, k), (h0 + off, h0), (h1 + off, h1), (from[0] - k, to[2] - k), (from[0], to[2])] } else { &[(0.0, 0.0), (k, k), (from[0] - k, to[2] - k), (from[0], to[2])] };
+    let down = [(0.0, 0.0), (k, k), (from[1] - k, to[3] - k), (from[1], to[3])];
+    let mut out = vec![];
+    for y in down.windows(2) {
+        for x in across.windows(2) {
+            let ((u0, x0), (u1, x1), (v0, y0), (v1, y1)) = (x[0], x[1], y[0], y[1]);
+            out.push(([to[0] + x0, to[1] + y0, x1 - x0, y1 - y0], [u0 / from[0], v0 / from[1], (u1 - u0) / from[0], (v1 - v0) / from[1]]));
+        }
+    }
+    out
+}
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -171,8 +199,12 @@ pub struct Gfx {
     /// Left, top, right, bottom: nothing is drawn outside.
     pub clip: Option<[f32; 4]>,
     pub cell: Cell,
+    /// The frames of the pane that is drawn, as they are to be.
+    pub awaited: Vec<crate::scene::Awaited>,
     /// The map as it is now.
     pub map: Option<Picture>,
+    /// It has been drawn since this was last taken.
+    pub map_drawn: bool,
     /// The weather, and its size on the screen.
     layers: (Layers, f32, f32),
     /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
@@ -215,7 +247,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, awaited: vec![], map: None, map_drawn: false, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -325,10 +357,15 @@ impl Gfx {
         self.quad([x, y, w, h], [1.0, 1.0, 0.0, 0.0], c);
     }
 
-    /// The map, dot for dot.
+    /// The map, dot for dot. While its pane is dragged larger or smaller its picture is that of a moment ago:
+    /// the middle is where the middle is now, and the pane is filled (`strip`).
     pub fn picture(&mut self, x: f32, y: f32) {
         if let Some(m) = self.map {
-            self.quad([x, y, m.w as f32, m.h as f32], [0.0, 0.0, m.w as f32, m.h as f32], [0.0, 0.0, 0.0, -1.0]);
+            self.map_drawn = true;
+            let (w, h) = (m.w as f32, m.h as f32);
+            let [bw, bh] = self.clip.map_or([w, h], |c| [c[2] - x, c[3] - y]);
+            let ([ax, u, w], [ay, v, h]) = (strip(bw, w), strip(bh, h));
+            self.quad([x + ax, y + ay, w, h], [u, v, w, h], [0.0, 0.0, 0.0, -1.0]);
         }
     }
 
@@ -461,6 +498,14 @@ impl Gfx {
         }
     }
 
+    /// How far the sheet that a box's fields lie on (`field:<id>` in its frames) is from where it is to be: the painter
+    /// may be behind. None: it is not there yet.
+    pub fn drift(&self, frames: &[crate::scene::Awaited]) -> Option<[f32; 2]> {
+        let Some((id, a)) = frames.iter().find_map(|a| a.0.strip_prefix("field:").map(|id| (id, a))) else { return Some([0.0; 2]) };
+        let (p, _) = self.sheets.iter().find(|s| s.0.id == id)?;
+        Some([(p.rect[0] - a.1) * self.cell.scale, (p.rect[1] - a.2) * self.cell.scale])
+    }
+
     /// Lays the sheets that `which` wants over what is drawn so far.
     pub fn lay(&mut self, which: impl Fn(&Place) -> bool) {
         for (p, tex) in &self.sheets {
@@ -471,6 +516,22 @@ impl Gfx {
             // The panes' and what stands by them (core/cockpit.ts) count from inside the padding, the bar and the menus from the window's corner.
             let (ox, oy) = if p.z < 0 || p.id.starts_with("tell/") { self.origin } else { (0.0, 0.0) };
             (r[0], r[1]) = (r[0] + ox, r[1] + oy);
+            let slot = (self.laid.len() % SHEETS) as f32;
+            if let Some(a) = self.awaited.iter().find(|a| a.0 == p.id && p.cut.is_none()) {
+                let t = [a.1, a.2, a.3, a.4].map(|v| (v * self.cell.scale).round());
+                let to = [t[0] + ox, t[1] + oy, t[2], t[3]];
+                if to[2] != r[2] || to[3] != r[3] {
+                    self.laid.push((self.data.len() / STRIDE, *tex));
+                    let hood = [a.5, a.6].map(|v| v * self.cell.scale);
+                    for (r, uv) in stretched([r[2], r[3]], to, hood, FRAME * self.cell.scale) {
+                        self.data.extend(r);
+                        self.data.extend(uv);
+                        self.data.extend([p.opacity, slot, 0.0, -2.0]);
+                    }
+                    continue;
+                }
+                r = to;
+            }
             let mut uv = [0.0, 0.0, 1.0, 1.0];
             if let Some(c) = p.cut {
                 let [l, t, right, b] = c.map(|v| (v * self.cell.scale).round());
@@ -482,7 +543,6 @@ impl Gfx {
                 uv = [(x0 - r[0]) / r[2], (y0 - r[1]) / r[3], (x1 - x0) / r[2], (y1 - y0) / r[3]];
                 r = [x0, y0, x1 - x0, y1 - y0];
             }
-            let slot = (self.laid.len() % SHEETS) as f32;
             self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
             self.data.extend(uv);
@@ -599,9 +659,31 @@ pub fn rgb(c: Color, default: u32) -> [f32; 4] {
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
 }
 
+/// Along one side of a pane, `pane` px, with a map's picture of `picture` px: where it begins, its first dot, and how many.
+/// A little that is missing at the ends is filled, mirrored. Much is left empty: a picture that is late (the
+/// card has much to do) would be another map, upside down and backwards.
+fn strip(pane: f32, picture: f32) -> [f32; 3] {
+    let off = ((pane - picture) / 2.0).round();
+    if (pane - picture).abs() <= OTHER_SIZE {
+        [0.0, 0.0, picture]
+    } else if off > picture / 8.0 {
+        [off, 0.0, picture]
+    } else {
+        [0.0, -off, pane]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_picture_of_the_map_fills_its_pane_only_when_little_is_missing() {
+        assert_eq!(strip(400.0, 400.0), [0.0, 0.0, 400.0]);
+        assert_eq!(strip(440.0, 400.0), [0.0, -20.0, 440.0]);
+        assert_eq!(strip(300.0, 400.0), [0.0, 50.0, 300.0]);
+        assert_eq!(strip(900.0, 400.0), [250.0, 0.0, 400.0]);
+    }
 
     /// The numbers of src/theme/cells.ts for Hack at 17 px (`nominalCell`).
     #[test]
@@ -613,5 +695,21 @@ mod tests {
         assert_eq!((c.w, c.h, c.caret()), (10.0, 19.0, 2.0));
         let c = measure(&font::current(), 17.0, 1.5);
         assert_eq!((c.w, c.h), (15.0, 28.0));
+    }
+
+    #[test]
+    fn a_frame_drawn_out_covers_its_place_and_keeps_its_hood() {
+        for (to, hood) in [([10.0, 20.0, 900.0, 700.0], [410.0, 490.0]), ([0.0, 0.0, 300.0, 200.0], [110.0, 190.0]), ([5.0, 5.0, 90.0, 60.0], [0.0, 0.0])] {
+            let parts = super::stretched([600.0, 400.0], to, hood, 72.0);
+            let all: f32 = parts.iter().map(|(r, _)| r[2] * r[3]).sum();
+            let of: f32 = parts.iter().map(|(_, u)| u[2] * u[3]).sum();
+            assert!((all - to[2] * to[3]).abs() < 1.0 && (of - 1.0).abs() < 1e-4);
+            assert!(parts.iter().all(|(r, u)| r[2] > 0.0 && r[3] > 0.0 && u[2] > 0.0 && u[3] > 0.0));
+        }
+        // The hood's own part: as wide as it is, from the middle of the old frame.
+        let parts = super::stretched([600.0, 400.0], [0.0, 0.0, 900.0, 700.0], [410.0, 490.0], 72.0);
+        let (r, u) = parts[2];
+        assert_eq!((r[0], r[2]), (406.0, 88.0));
+        assert!((u[0] * 600.0 - 256.0).abs() < 0.01 && (u[2] * 600.0 - 88.0).abs() < 0.01);
     }
 }

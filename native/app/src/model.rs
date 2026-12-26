@@ -2,18 +2,15 @@
 //! the core (`UiEvent`). Nothing here knows of a window system or of V8.
 
 /// A colour as the TypeScript core packs it (src/core/types.ts `Color`):
-/// 0-255 palette, `TRUECOLOR | rgb`, `ADAPTIVE | rgb`. `NONE` = default.
+/// 0-255 palette, `TRUECOLOR | rgb`. `NONE` = default.
 pub type Color = u32;
 pub const NONE: Color = u32::MAX;
 pub const TRUECOLOR: Color = 0x100_0000;
-pub const SHADE: Color = 0x200_0000;
-pub const ADAPTIVE: Color = 0x400_0000;
 
 pub const BOLD: u8 = 1;
 pub const ITALIC: u8 = 2;
 pub const UNDERLINE: u8 = 4;
 pub const INVERSE: u8 = 8;
-pub const BLINK: u8 = 16;
 
 /// Style of `[start, end)` in characters of the line. Sorted, not overlapping.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +55,8 @@ pub enum CoreEvent {
     ServerEcho(bool),
     /// A command was sent: show it.
     Echo(String),
+    /// A word for the input line (the Room pane).
+    Fill(String),
     /// The keys that are bound, by their names (src/script/keys.ts).
     Macros(Vec<String>),
     /// The connection's state (`ConnState`), and why it closed.
@@ -66,6 +65,8 @@ pub enum CoreEvent {
     Panel(crate::scene::Panel),
     /// The line just said may get lines after it later.
     Anchor(u32),
+    /// More at the end of that line (what the map knows of a room's exits), its links as in `Links`.
+    Append(u32, Line, Vec<(u32, u32, String)>),
     /// A line of ours after that one (a room's note).
     After(u32, Line),
     /// The live part's share of a split game window.
@@ -100,6 +101,8 @@ pub enum CoreEvent {
     Pick,
     /// Fullscreen, or not any more.
     Fullscreen,
+    /// The same of that pane's own window.
+    FillOwn(String),
     /// An address for the desktop's browser.
     Browse(String),
     /// The settings of how it looks.
@@ -108,8 +111,15 @@ pub enum CoreEvent {
     Restart,
     /// The start page, or the game, is painted with all the app has read.
     Ready,
+    /// The answer to `UiEvent::Settle`.
+    /// `true`: too late, and what was typed meanwhile is not to be sent.
+    Settled(bool),
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
+    /// Something for the desktop to tell the player (core/notices.ts): a new one with the same key takes the place of the last. `unread`: things they have not seen.
+    Notice { key: String, title: String, body: String, urgent: bool, unread: u32 },
+    /// That key's is no more true; '': the player is back, and all go.
+    Unnotice(String),
     /// `#exit`.
     Quit,
     /// The core asks about the window that is to close, or not any more.
@@ -133,6 +143,8 @@ pub enum UiEvent {
     Submit { text: String, secret: bool },
     /// A bound key.
     Key(String),
+    /// Answered with `CoreEvent::Settled` when all before it is done and told.
+    Settle,
     /// The window's size in cells, the input line's row among them;
     /// a cell's width and height in pixels, and the screen's scale; `px`: what the cells have in pixels, `whole`: the window.
     Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], whole: [f32; 2], full: bool },
@@ -148,11 +160,13 @@ pub enum UiEvent {
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
-    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
+    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], full: bool },
     /// The map file that was chosen, or why there is none ('' when the player changed their mind).
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).
     Seen(bool),
+    /// One of the app's windows has the keys, or none has.
+    Keys(bool),
     /// `--play`: as if the computer had slept (net.rs `Woke`).
     Woke,
     /// The divider was dragged.

@@ -20,8 +20,8 @@ import type { PaneGeom } from '../../src/weather/protocol';
 import { UI_COLORS } from '../../src/theme/presets';
 import { type Boundary, boundaryAt, dropPane } from './docking';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
-import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
-import type { Svg } from './ui/svg';
+import { type CellPx, Parts, type SceneSheet, Sheets, sheetRect } from './sheets';
+import type { Ground, Guest } from './views/map-box';
 import { parseColor } from './ui/color';
 import { type HotLine, type Patch, dockButtons, docksInWeather, drawDocks, headSheet, hotSheets } from './ui/dock';
 import { SKY } from './ui/dock-parts';
@@ -32,6 +32,10 @@ import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonRow,
 
 /** The Gear in a pane's own window, left of ↙: from its last column, cells. */
 const OWN_GEAR = { x: -3.5, w: 2 };
+/** And left of it the map's way to all of its screen. */
+const OWN_FULL = { x: -5.5, w: 2 };
+/** The key for it, in any pane's own window (app/src/main.rs `on_press`). */
+const FULL_KEY = 'F11';
 
 /** A pane as the cockpit sees it. */
 export interface Pane {
@@ -40,10 +44,16 @@ export interface Pane {
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void;
   onSize?(cols: number, rows: number): void;
   onField?(id: number, e: FieldEvent): void;
+  /** Another window has the keys, not this field; it has them again with its own. True: heard (else it is a `blur`). */
+  onAway?(id: number, text: string): boolean;
   /** Wheel in rows (positive down), and where; true when it must be drawn again. */
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
-  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
+  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift?: boolean): boolean;
+  /** The right button went down here; true: its drag comes as `onMouse`'s. */
+  onTurn?(x: number, y: number): boolean;
+  /** A click of the right button (where the pane takes it as a drag, it says itself whether it was one). */
+  onMenu?(x: number, y: number): void;
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
@@ -60,7 +70,8 @@ export interface Pane {
   readonly keepsFocus?: boolean;
   /** A list of its own is open over it: Escape and a press beside its places close it. */
   readonly listOpen?: boolean;
-  closeList?(): void;
+  /** `here`: by a press on the pane itself. */
+  closeList?(here?: boolean): void;
 }
 
 export interface TempSpec {
@@ -85,14 +96,18 @@ interface TempGroup {
 }
 
 type XYWH = [number, number, number, number];
+/** A frame's sheet as it is to be, before it is painted: its id, where, and where its hood is (px from its left side; 0, 0: none). The window stretches the old one to it. */
+type AwaitedFrame = [string, ...XYWH, number, number];
 /** To the window: see app/src/scene.rs. */
 export type CockpitWire =
-  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; blur?: XYWH; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
+  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; blur?: XYWH; frames?: AwaitedFrame[]; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
   | ['cursor', string]
   | ['copy', string, boolean]
+  /** That pane's own window fills its screen, or goes back. */
+  | ['fillOwn', string]
   | ['focus', string, number, boolean];
 
 /** A pane shown in a window of its own. */
@@ -114,6 +129,21 @@ const DIM = hex(UI_COLORS.body!);
 const ACCENT = hex(UI_COLORS.accent!);
 const xywh = (r: Rect): XYWH => [r.x, r.y, r.w, r.h];
 const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** A pane of the app's own: docked `under` that pane where it is and the dock is high enough, else over the game's text. */
+export type AppPlace = ScriptPanePlace & { under?: PaneId };
+/** So many of the game's last lines are seen under a pane that is over the text for a while. */
+const FREE_LINES = 6;
+/** So many rows has a dock where one pane more still leaves room for the others. */
+const DOCK_ROWS = 42;
+/** And so many it asks for there. */
+const DOCKED_ROWS = 9;
+
+/** The guest's name among the panes. */
+const GUEST = '#room' as PaneId;
+
+/** What the guest should rather not cover, against the map's 1: hits and moves stand there. */
+const MINDS: Partial<Record<PaneId, number>> = { character: 6, group: 2 };
+
 const groupKey = (key: string): string => `group:${key}`;
 
 export class Cockpit {
@@ -121,6 +151,12 @@ export class Cockpit {
   private rows = 0;
   private readonly panes = new Map<PaneId, Pane>();
   private readonly bare = new Set<PaneId>();
+  /**
+   * Panes of the app's own: a script pane to the shared settings (the web
+   * client keeps its place), but off, and not in them, until it is first
+   * turned on; then it gets this place.
+   */
+  readonly ofApp = new Map<PaneId, AppPlace>();
   private readonly temps = new Map<PaneId, Temp>();
   private readonly groups = new Map<string, TempGroup>();
   private seq = 0;
@@ -138,6 +174,8 @@ export class Cockpit {
   /** The client's window, and the cells of the panes' own ones that are open. */
   private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
   private readonly ownCells = new Map<string, CellPx>();
+  /** The panes' own windows: how big, logical px, and which has all of its screen. */
+  private readonly ownPx = new Map<string, { w: number; h: number; full: boolean }>();
   private sheets = new Sheets();
   /** Where each pane's content was laid last. */
   /** Shift is down: a dragged pane floats wherever it is. */
@@ -186,10 +224,11 @@ export class Cockpit {
 
   // ----------------------------------------------------------------- panes
 
-  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec } = {}): void {
+  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec; app?: AppPlace } = {}): void {
     if (this.panes.has(pane.id)) throw new Error(`pane ${pane.id} is already shown`);
     this.panes.set(pane.id, pane);
     if (o.bare) this.bare.add(pane.id);
+    if (o.app) this.ofApp.set(pane.id, o.app);
     if (o.temp) {
       const { group: g, at = 'center' } = o.temp;
       if (g && !this.groups.has(g.key)) {
@@ -265,17 +304,57 @@ export class Cockpit {
   }
 
   isOn(id: PaneId): boolean {
-    return this.temps.get(id)?.on ?? paneSettingsOf(this.settings.get().panes, id).on;
+    const { panes } = this.settings.get();
+    if (this.ofApp.has(id) && !(id in panes)) return false;
+    return this.temps.get(id)?.on ?? paneSettingsOf(panes, id).on;
   }
 
   setOn(id: PaneId, on: boolean): void {
     const t = this.temps.get(id);
+    const first = on ? this.ofApp.get(id) : undefined;
+    if (first) this.firstPlace(id as ScriptPaneId, first);
     if (t) {
       if (t.on === on) return;
       t.on = on;
       t.onPlace();
       this.relayout();
     } else if (this.isOn(id) !== on) this.settings.update(togglePatch(this.settings.get().panes, id, on));
+  }
+
+  /** A pane that has no room in the layout stands over the game's text for a while, where the settings have it none the less. */
+  private lifted: PaneId | null = null;
+  get isLifted(): boolean {
+    return this.lifted !== null;
+  }
+  /** Brings a pane that is on to be seen; false: there is no room for it at all. */
+  bring(id: PaneId): boolean {
+    this.layoutNow();
+    if (this.size(id).cols > 0) return true;
+    this.lifted = id;
+    this.relayout();
+    this.layoutNow();
+    if (this.size(id).cols > 0) return true;
+    this.lifted = null;
+    return false;
+  }
+  lower(): void {
+    if (this.lifted === null) return;
+    this.lifted = null;
+    this.relayout();
+  }
+  private liftedBox(r: LayoutResult): PaneBox[] {
+    const id = this.lifted;
+    const { game } = r;
+    if (id === null || !this.panes.has(id) || !this.isOn(id) || id in this.popped || r.panes.some((b) => b.id === id)) return [];
+    // Over the upper part only: the newest lines of the game are read all the while.
+    const [w, h] = [Math.min(game.w, 90), Math.min(32, game.h - FREE_LINES, Math.max(12, Math.round(0.6 * game.h)))];
+    if (w < 24 || h < 9) return [];
+    const rect = { x: game.x + game.w - w, y: game.y, w, h };
+    return [{ id, dock: 'float', track: 0, item: 0, part: null, index: 1000, rect, content: { x: rect.x + 1, y: rect.y + 1, w: w - 2, h: h - 2 }, framed: true }];
+  }
+  /** (It has no place of its own to be dragged from.) */
+  private isUp(b: PaneBox): boolean {
+    return b.id === this.lifted && b.index === 1000;
   }
 
   isOwn = (id: PaneId): boolean => id in this.popped;
@@ -312,6 +391,20 @@ export class Cockpit {
   }
 
   /** Gives a script pane its first place. */
+  private firstPlace(id: ScriptPaneId, at: AppPlace): void {
+    const s = this.settings.get();
+    if ((findPane(s.layout, id) || findFloat(s.layout, id) >= 0) && id in s.panes) return;
+    const next = at.under && this.isOn(at.under) && !(at.under in this.popped) ? findPane(s.layout, at.under) : null;
+    if (next && isSideDock(next.dock) && this.rows >= DOCK_ROWS) {
+      this.place(id, { ...at, dock: next.dock, rows: DOCKED_ROWS });
+      // (In the track, also when the other is one of two beside each other there.)
+      return this.settings.update({ layout: movePane(this.settings.get().layout, id, next.dock, { track: next.track }, next.item + 1) });
+    }
+    // At most half as wide as the game's text, and a third as high.
+    const { w, h } = this.game;
+    this.place(id, { ...at, cols: Math.min(at.cols, Math.max(24, Math.floor(w / 2))), rows: Math.min(at.rows, Math.max(6, Math.floor(h / 3))) });
+  }
+
   place(id: ScriptPaneId, at: ScriptPanePlace): void {
     const s = this.settings.get();
     if ((findPane(s.layout, id) || findFloat(s.layout, id) >= 0) && id in s.panes) return;
@@ -366,8 +459,13 @@ export class Cockpit {
   }
 
   /** A pane's own window took a size. */
-  resizeOwn(id: PaneId, cols: number, rows: number, cell: CellPx): void {
+  resizeOwn(id: PaneId, cols: number, rows: number, cell: CellPx, px = { w: (cols + 1) * cell.w, h: rows * cell.h, full: false }): void {
     const p = this.popped[id];
+    if (p && JSON.stringify(this.ownPx.get(id)) !== JSON.stringify(px)) {
+      this.ownPx.set(id, px);
+      this.dirty.add(id);
+      this.relayout();
+    }
     if (p && JSON.stringify(this.ownCells.get(id)) !== JSON.stringify(cell)) {
       if (!this.ownCells.has(id)) this.sheets.forget(`own/${id}`);
       this.ownCells.set(id, cell);
@@ -375,7 +473,8 @@ export class Cockpit {
     }
     if (!p || (p.cols === cols && p.rows === rows && this.sizes.get(id) === `${cols}x${rows}`)) return;
     Object.assign(p, { cols, rows });
-    this.savePopped();
+    // (A screen it fills is not the size it opens with.)
+    if (!px.full) this.savePopped();
     this.relayout();
   }
 
@@ -434,7 +533,7 @@ export class Cockpit {
     }
     const r = allocate({ layout, panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
     this.last = r;
-    this.boxes = r.tooSmall ? [] : [...r.panes, ...this.tempBoxes(r, layout)];
+    this.boxes = r.tooSmall ? [] : [...r.panes, ...this.liftedBox(r), ...this.tempBoxes(r, layout)];
     const seen = new Set<PaneId>();
     for (const b of this.boxes) {
       seen.add(b.id);
@@ -451,7 +550,9 @@ export class Cockpit {
       if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;
       seen.add(id);
       this.setSize(id, p.cols, p.rows);
-      this.panes.get(id)!.onFill?.(null);
+      // (A map goes to the window's edges.)
+      const px = this.ownPx.get(id);
+      this.panes.get(id)!.onFill?.(px ? { w: px.w, h: px.h } : null);
     }
     for (const id of this.panes.keys()) {
       if (!seen.has(id)) {
@@ -467,11 +568,13 @@ export class Cockpit {
       this.dirty.add(id);
       if (!first) this.panes.get(id)!.onTheme?.();
     }
-    for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id);
+    for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id), this.ownPx.delete(id);
     this.docks(r, s);
     this.chrome();
+    if (this.over) seen.add(GUEST);
     this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
     this.onLaid?.();
+    this.over?.onLaid();
     if (!this.drag) for (const fn of [...this.listeners]) fn();
   }
 
@@ -560,6 +663,33 @@ export class Cockpit {
     });
     return { W: view.W, H: view.H, cell: view, out: px(last.game), panes };
   }
+  /** Counts what the panes have drawn: the same number, the same words. */
+  drawn = 0;
+  /** What is written in the panes and where the map is, for what lives on their edges: [left, top, right, bottom, …], logical px. */
+  words(): number[] {
+    const out: number[] = [];
+    const { w, h } = this.view;
+    for (const b of this.boxes) {
+      const c = this.contentOf(b);
+      const put = (x: number, y: number, x1: number, y1: number): void => void out.push(Math.round((c.x + x) * w), Math.round((c.y + y) * h), Math.round((c.x + x1) * w), Math.round((c.y + y1) * h));
+      // (Its title, wherever that stands: the first row to the left.)
+      out.push(Math.round(b.rect.x * w), Math.round(b.rect.y * h), Math.round((b.rect.x + (this.panes.get(b.id)?.title() ?? '').length + 4) * w), Math.round((b.rect.y + 1.2) * h));
+      if (b.id === 'map') put(0, 0, c.w, c.h);
+      for (const f of this.scenes.get(b.id)?.fields ?? []) put(f.x, f.y, f.x + f.w, f.y + 1);
+      // The bars, the shields, the portrait: all that is painted, but not soft light or what lies under the whole pane.
+      for (const { svg, at, scale } of this.scenes.get(b.id)?.sheets ?? []) {
+        const [a, x, y] = [svg.area, c.x * w + (at?.x ?? 0), c.y * h + (at?.y ?? 0)];
+        if (scale === undefined && !(a.w > c.w * w * 0.9 && a.h > c.h * h * 0.6)) out.push(Math.round(x + a.x), Math.round(y + a.y), Math.round(x + a.x + a.w), Math.round(y + a.y + a.h));
+      }
+      for (const o of this.scenes.get(b.id)?.ops ?? []) {
+        if (o[0] === 't') o[3].trim() && put(o[1], o[2], o[1] + o[3].length, o[2] + 1);
+        else if (o[0] === 'i') put(o[1], o[2], o[1] + (o[3] * h) / w, o[2] + o[3]);
+        else if (o[0] === 'm') put(0, 0, c.w, c.h);
+        else if (o[0] === 'r' && !(o[3] > c.w * 0.9 && o[4] > c.h * 0.6)) put(o[1], o[2], o[1] + o[3], o[2] + o[4]);
+      }
+    }
+    return out;
+  }
   /** Over the weather a glass float shows no pane and no dock under it, but the text (src/layout/float-holes.ts). */
   private cutsOf(b: PaneBox): Op[] {
     const r = this.last!;
@@ -614,6 +744,12 @@ export class Cockpit {
         iron.push(this.sets.get(`rim/${b.id}`, `${state}${cover}`, () => rimSheet(frame, metal, view, cover)));
       } else if (!docked && look.glass) glass.push(this.sets.get(`window/${b.id}`, JSON.stringify([area, metal, view]), () => windowSheet(area, false, metal, view)));
       // What fills its frame would hide the hood: there the iron is laid over it.
+      const [glassIds, ironIds] = [glass.map((g) => [`pane/${b.id}/_window`, g] as const), iron.map((g) => [`${pane.onFill ? 'top' : 'pane'}/${b.id}/${pane.onFill ? '' : '_'}rim`, g] as const)];
+      const frames = frame ? [...glassIds, ...ironIds].map(([id, g]): AwaitedFrame => {
+        const r = sheetRect(g, x * view.w, y * view.h, view.dpr);
+        const [h0, h1] = frame.plate ? [frame.plate.x0, frame.plate.x1].map((v) => frame.g.l + v - g.svg.area.x) as [number, number] : [0, 0];
+        return [id, ...r, h0, h1];
+      }) : [];
       const over = pane.onFill ? iron.splice(0) : [];
       this.sheets.put(`frame/${b.id}`, `pane/${b.id}/`, [...glass.map((g) => ({ ...g, key: '_window', scale: 1 })), ...iron.map((g) => ({ ...g, key: '_rim' }))], x * view.w, y * view.h, view.dpr, -1200);
       const heads: SceneSheet[] = b.docked?.head ? [headSheet({ title, w: w * view.w, hot, until: set.length ? from : null }, settings, view, this.sky)] : [];
@@ -645,7 +781,7 @@ export class Cockpit {
       this.sheets.put(`top/${b.id}`, `top/${b.id}/`, [...over.map((m) => ({ ...m, key: 'rim' })), ...marks.map((m) => ({ ...m, key: 'set' }))], x * view.w, y * view.h, view.dpr, -500);
       const see = this.sky && !docked && look.glass;
       const hole = frame ? holeOf(frame) : area;
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b), blur: [x + hole.x / view.w, y + hole.y / view.h, hole.w / view.w, hole.h / view.h] } : {}), ops: [], top: top.ops });
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b), blur: [x + hole.x / view.w, y + hole.y / view.h, hole.w / view.w, hole.h / view.h] } : {}), ...(frames.length ? { frames } : {}), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;
@@ -656,16 +792,17 @@ export class Cockpit {
       const c = this.ownCells.get(id);
       const marks: SceneSheet[] = [];
       if (gear && c && this.hover?.win === id) {
-        const set: ButtonBox[] = [{ what: 'gear', x: p.cols + OWN_GEAR.x, w: OWN_GEAR.w }];
-        const ink: ButtonLook = { color: theme.ramp.label, accent: accentOn(settings.appearance.bg), shadow: { blur: 1, color: theme.bg }, tint: theme.fg, light: theme.light, settings: paneSettingsOf(settings.panes, id) };
-        marks.push({ key: '_gear', svg: buttonSheet(set, c, buttonRow(c, null, false), ink, this.gearAt(id, this.hover.x, this.hover.y) ? 'gear' : null) });
+        const set: ButtonBox[] = [...(id === 'map' ? [{ what: 'full' as const, x: p.cols + OWN_FULL.x, w: OWN_FULL.w }] : []), { what: 'gear', x: p.cols + OWN_GEAR.x, w: OWN_GEAR.w }];
+        const ink: ButtonLook = { color: theme.ramp.label, accent: accentOn(settings.appearance.bg), shadow: { blur: 1, color: theme.bg }, tint: theme.fg, light: theme.light, settings: paneSettingsOf(settings.panes, id), full: !!this.ownPx.get(id)?.full };
+        marks.push({ key: '_gear', svg: buttonSheet(set, c, buttonRow(c, null, false), ink, this.gearAt(id, this.hover.x, this.hover.y) ? 'gear' : this.fullAt(id, this.hover.x, this.hover.y) ? 'full' : null) });
       }
       this.sheets.put(`gear/${id}`, `own/${id}/`, marks, 0, 0, c?.dpr ?? 1, 5);
       if (this.hover?.win === id) {
-        s.rect(p.cols - (gear ? 1.5 + OWN_GEAR.w : 1.5), 0, gear ? 2.5 + OWN_GEAR.w : 2.5, 1, bg);
+        const more = (gear ? OWN_GEAR.w : 0) + (id === 'map' ? OWN_FULL.w : 0);
+        s.rect(p.cols - 1.5 - more, 0, 2.5 + more, 1, bg);
         s.text(p.cols - 0.5, 0, '↙', this.homeAt(id, this.hover.x, this.hover.y) ? ACCENT : DIM);
       }
-      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: [0.5, 0, p.cols, p.rows], bg: hex(this.panes.get(id)!.around?.() ?? theme.bg), ops: s.ops, top: [] });
+      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: xywh(this.ownContent(id)), bg: hex(this.panes.get(id)!.around?.() ?? theme.bg), ops: s.ops, top: [] });
     }
     if (this.dropAt && this.drag?.kind === 'pane' && !this.temps.has(this.drag.id)) {
       const d = this.dropAt;
@@ -675,6 +812,12 @@ export class Cockpit {
       o.rect(d.x, d.y, 0.25, d.h, ACCENT);
       o.rect(d.x + d.w - 0.25, d.y, 0.25, d.h, ACCENT);
       boxes.over = o.ops;
+    }
+    if (this.over) {
+      const { x, y, w, h } = this.over.rect;
+      const at: XYWH = [x / view.w, y / view.h, w / view.w, h / view.h];
+      // (Its fields go where the painter has it.)
+      boxes.boxes.push({ id: GUEST, title: '', win: false, rect: at, content: at, bg: null, frames: this.guestFrames(), ops: [], top: [] });
     }
     const line = this.hotLine();
     this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H, this.sky) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
@@ -697,6 +840,13 @@ export class Cockpit {
     return { x: b.rect.x + x / c.w, y: b.rect.y + y / c.h, w: w / c.w, h: h / c.h };
   }
 
+  /** The same in its own window: a map goes to the edges, what is written keeps half a cell from them. */
+  private ownContent(id: PaneId): Rect {
+    const [px, c, p] = [this.ownPx.get(id), this.ownCells.get(id), this.popped[id]];
+    if (px && c && this.panes.get(id)?.onFill) return { x: 0, y: 0, w: px.w / c.w, h: px.h / c.h };
+    return { x: 0.5, y: 0, w: p?.cols ?? 0, h: p?.rows ?? 0 };
+  }
+
   /** The button of a pane's own window that takes it back. */
   private homeAt(id: string, x: number, y: number): boolean {
     const p = this.popped[id];
@@ -706,6 +856,11 @@ export class Cockpit {
   private gearAt(id: string, x: number, y: number): boolean {
     const p = this.popped[id];
     return !!p && this.gears.has(id as PaneId) && y < 1 && x >= p.cols + OWN_GEAR.x && x < p.cols + OWN_GEAR.x + OWN_GEAR.w;
+  }
+
+  private fullAt(id: string, x: number, y: number): boolean {
+    const p = this.popped[id];
+    return !!p && id === 'map' && y < 1 && x >= p.cols + OWN_FULL.x && x < p.cols + OWN_FULL.x + OWN_FULL.w;
   }
 
   /** The hover buttons of a pane, none on a script's without a cross. */
@@ -721,6 +876,7 @@ export class Cockpit {
     if (what === 'close') return `${this.temps.has(id) ? 'Close' : 'Hide'} ${this.panes.get(id)!.title()}`;
     if (what === 'own') return 'Open in a window of its own';
     if (what === 'gear') return gearLabel(this.panes.get(id)!.title());
+    if (what === 'full') return '';
     return what === 'dock' ? DOCK_LABEL : lookLabel(what, paneSettingsOf(this.settings.get().panes, id));
   }
   private press(b: PaneBox, q: ButtonBox): void {
@@ -730,6 +886,8 @@ export class Cockpit {
     if (q.what === 'close') this.close(b.id);
     else if (q.what === 'own') this.popOut(b.id);
     else if (q.what === 'gear') this.onGear(b.id);
+    // ('full' is only in a pane's own window: `fullAt`.)
+    else if (q.what === 'full') return;
     else if (q.what === 'dock') this.onDock({ x: (b.rect.x + q.x) * this.view.w, y: b.rect.y * this.view.h, w: q.w * this.view.w, h: this.view.h });
     else this.settings.update(lookPatch(this.settings.get().panes, b.id, q.what));
   }
@@ -738,6 +896,10 @@ export class Cockpit {
   close(id: PaneId): void {
     const t = this.temps.get(id);
     if (t) t.onClose();
+    else if (id === this.lifted) {
+      this.panes.get(id)!.closeList?.();
+      this.lower();
+    }
     else this.setOn(id, false);
   }
 
@@ -756,8 +918,11 @@ export class Cockpit {
     // A pane may change its size wish or another pane while it draws.
     for (let i = 0; i < 4 && (this.layoutDirty || this.dirty.size > 0); i++) {
       this.layoutNow();
+      if (this.moved) this.chrome();
+      this.moved = false;
       const now = [...this.dirty];
       this.dirty.clear();
+      if (now.includes(GUEST)) this.drawGuest();
       for (const id of now) {
         const p = this.panes.get(id);
         const { cols, rows } = this.size(id);
@@ -769,24 +934,105 @@ export class Cockpit {
         const s = new Scene(cell ?? this.view, own ? 'own' : box?.dock === 'float' ? 'float' : 'dock', (at?.id === id && this.hotAt(at)?.name) || null, !!box?.framed, !!box && (box.framed || !!box.docked?.head), at?.id === id && !this.drag ? at : null);
         p.render(s, cols, rows, this.theme(id));
         this.scenes.set(id, s);
+        this.drawn++;
         if (own) {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
-          if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
-        } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
+          if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, this.ownContent(id).x * cell.w, 0, cell.dpr, -1000);
+        } else if (box) {
+          const c = this.contentOf(box);
+          this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, c.x * s.cell.w, c.y * s.cell.h, s.cell.dpr, -1000);
+        }
+        if (own && cell) this.sheets.put(`above/${id}`, `own/${id}/`, s.above, this.ownContent(id).x * cell.w, 0, cell.dpr, 8);
+        else if (box) {
+          const at = this.contentOf(box);
+          this.sheets.put(`above/${id}`, `top/${id}/`, s.above, at.x * s.cell.w, at.y * s.cell.h, s.cell.dpr, -600);
+        }
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
-        this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
+        this.tellFields(id, s);
       }
     }
     this.focus?.();
     this.focus = null;
   }
 
+  // ----------------------------------------------------------------- guest
+
+  /** What lies over all the panes for a while (a room's box, views/map-box.ts), in logical px of the client's window. */
+  private over: Guest | null = null;
+  /** It has come to another place: the window is to know. */
+  private moved = false;
+  guest(g: Guest | null): void {
+    if (!g && !this.over) return;
+    this.moved ||= JSON.stringify(g?.rect) !== JSON.stringify(this.over?.rect);
+    this.over = g;
+    this.dirty.add(GUEST);
+  }
+  private drawGuest(): void {
+    const g = this.over;
+    const { view } = this;
+    if (!g) {
+      this.sheets.put(`pane/${GUEST}`, '', [], 0, 0, 1, 0);
+      this.scenes.delete(GUEST);
+      this.sent.delete(GUEST);
+      this.sent.delete(`f:${GUEST}`);
+      return;
+    }
+    const at = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
+    const s = new Scene(view, 'float', (at?.id === GUEST && this.hotAt(at)?.name) || null);
+    g.render(s);
+    this.scenes.set(GUEST, s);
+    this.sheets.put(`pane/${GUEST}`, `pane/${GUEST}/`, s.sheets, g.rect.x, g.rect.y, view.dpr, -1000);
+    this.tellFields(GUEST, s);
+  }
+  /** Where the sheet that a guest's field lies on is to be (app/src/scene.rs `drift`). */
+  private guestFrames(): AwaitedFrame[] {
+    const { rect: r, anchor } = this.over!;
+    const { dpr } = this.view;
+    return [[`field:pane/${GUEST}/${anchor}`, Math.round(r.x * dpr) / dpr, Math.round(r.y * dpr) / dpr, 0, 0, 0, 0]];
+  }
+  private tellFields(id: PaneId, s: Scene): void {
+    this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
+  }
+  /** Where that pane's content is, and how far something may go out over what is beside it: over the game's text and the panes, not the line one types in. */
+  groundOf(id: PaneId): Ground | null {
+    if (id in this.popped) {
+      const [cell, px] = [this.ownCells.get(id), this.ownPx.get(id)];
+      const all = px && { x: 0, y: 0, w: px.w, h: px.h };
+      return cell && all ? { map: all, free: all, own: true, cell } : null;
+    }
+    const b = this.boxes.find((q) => q.id === id);
+    if (!b || this.away) return null;
+    const [c, { w, h, W, H }] = [this.contentOf(b), this.view];
+    const map = { x: c.x * w, y: c.y * h, w: c.w * w, h: c.h * h };
+    const line = this.last!.input.y * h;
+    const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
+    const mind = [[px(this.game), 0.7] as const, ...this.boxes.filter((q) => q !== b).map((q) => [px(q.rect), MINDS[q.id] ?? 1] as const)];
+    return { map, mind, free: { x: 0, y: 0, w: W, h: line >= map.y + map.h - h ? line : H }, own: false, cell: this.view };
+  }
+  /** All of the client's window but the line one types in, for a guest whose pane is not seen. */
+  spare(): Ground | null {
+    if (this.away || !this.last) return null;
+    const { h, W } = this.view;
+    const all = { x: 0, y: 0, w: W, h: this.last.input.y * h };
+    return { map: all, free: all, own: false, cell: this.view };
+  }
+  /** Whether a press at a place is on the guest, or on that pane. */
+  isAt(id: PaneId, win: string, x: number, y: number): boolean {
+    const u = this.under(win, x, y);
+    return u?.id === GUEST || u?.id === id;
+  }
+
   // ----------------------------------------------------------------- mouse
 
   /** The pane under the pointer, and the place in its content. */
   private under(win: string, x: number, y: number): { id: PaneId; box: PaneBox | null; x: number; y: number } | null {
-    if (win !== '') return this.has(win) ? { id: win, box: null, x: x - 0.5, y } : null;
+    if (win !== '') return this.has(win) ? { id: win, box: null, x: x - this.ownContent(win).x, y } : null;
+    if (this.over) {
+      const { rect: r } = this.over;
+      const [px, py] = [x * this.view.w - r.x, y * this.view.h - r.y];
+      if (px >= 0 && py >= 0 && px < r.w && py < r.h) return { id: GUEST, box: null, x: px / this.view.w, y: py / this.view.h };
+    }
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i]!;
       if (!inside(b.rect, x, y)) continue;
@@ -826,16 +1072,6 @@ export class Cockpit {
     this.out(['cursor', c]);
   }
 
-  /** A pane's own box over everything, about what the mouse is on: `draw` gets the pointer and the window in logical px. */
-  tell(id: PaneId, draw: ((x: number, y: number, v: { w: number; h: number; dpr: number }) => Svg) | null): void {
-    const at = this.hover;
-    const p = this.popped[id];
-    const c = p ? this.ownCells.get(id) : this.view;
-    const { W, H } = this.view;
-    const list = draw && at && c ? [{ key: 'tell', svg: draw(at.x * c.w, at.y * c.h, p ? { w: (p.cols + 1) * c.w, h: p.rows * c.h, dpr: c.dpr } : { w: W, h: H, dpr: c.dpr }) }] : [];
-    this.sheets.put(`tell/${id}`, p ? `own/${id}/` : `tell/${id}/`, list, 0, 0, c?.dpr ?? 1, 10);
-  }
-
   /** A pane's own words about what the mouse is on, in a tooltip. */
   say(id: PaneId, text: string): void {
     if (!this.hover) return;
@@ -857,7 +1093,7 @@ export class Cockpit {
 
   /** The edges of a floating pane at a place, or ''. */
   private edgesOf(b: PaneBox, x: number, y: number): string {
-    if (b.dock !== 'float') return '';
+    if (b.dock !== 'float' || this.isUp(b)) return '';
     const { x: l, y: t, w, h } = b.rect;
     if (!b.framed) {
       // No frame to take: 3 px of each side, 6 in the corners (layout.css).
@@ -880,7 +1116,7 @@ export class Cockpit {
   closeLists(at?: { win: string; x: number; y: number }): void {
     if (!this.listOpen) return;
     const u = at && this.under(at.win, at.x, at.y);
-    for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.();
+    for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.(u?.id === p.id);
   }
 
   /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
@@ -922,6 +1158,13 @@ export class Cockpit {
       if (what === 'down') this.popIn(win as PaneId);
       return;
     }
+    if (win !== '' && this.fullAt(win, x, y)) {
+      this.setCursor('pointer');
+      this.setTip(win, x, y, what === 'down' ? '' : this.ownPx.get(win)?.full ? `Leave the full screen (Esc or ${FULL_KEY})` : `Fill the screen (${FULL_KEY})`);
+      this.chromeSoon();
+      if (what === 'down') this.out(['fillOwn', win]);
+      return;
+    }
     if (win !== '' && this.gearAt(win, x, y)) {
       const id = win as PaneId;
       const tip = gearLabel(this.panes.get(id)!.title());
@@ -938,7 +1181,7 @@ export class Cockpit {
     const hot = u && this.hotAt(u);
     const button = u?.box ? this.buttonAt(u.box, x, y) : undefined;
     const edges = u?.box && !button ? this.edgesOf(u.box, x, y) : '';
-    const edge = win === '' && u?.box?.dock !== 'float' && !button ? this.edgeAt(x, y) : null;
+    const edge = win === '' && u?.id !== GUEST && u?.box?.dock !== 'float' && !button ? this.edgeAt(x, y) : null;
     this.edge = edge?.drag ?? null;
     const headed = !!u?.box && (u.box.framed || !!u.box.docked?.head);
     const title = headed && y < u!.box!.rect.y + 1;
@@ -978,14 +1221,26 @@ export class Cockpit {
       });
     }
     if (hot?.go && !edges) return hot.go();
-    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y)) {
+    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y, shift)) {
       this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
       this.setCursor(this.panes.get(u.id)?.cursorAt?.(u.x, u.y) ?? 'grabbing');
       return;
     }
     if (!u.box) return;
     if (edges) this.drag = { kind: 'edge', id: u.id, edges, x, y, from: u.box.rect };
-    else if (title || grip) move();
+    else if ((title || grip) && !this.isUp(u.box)) move();
+  }
+
+  /** The right button went down: a pane that can be turned has the drag from there (and says itself when it was a click); any other has a click. */
+  right(win: string, x: number, y: number): void {
+    const u = this.drag ? null : this.under(win, x, y);
+    if (!u || (u.box && !inside(this.contentOf(u.box), x, y))) return;
+    if (!this.panes.get(u.id)?.onTurn?.(u.x, u.y)) {
+      this.panes.get(u.id)?.onMenu?.(u.x, u.y);
+      return void this.dirty.add(u.id);
+    }
+    this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
+    this.setCursor('grabbing');
   }
 
   /** Buttons come and go with the pointer: only the chrome is made again. */
@@ -995,6 +1250,7 @@ export class Cockpit {
 
   wheel(win: string, x: number, y: number, dx: number, dy: number, shift = false): void {
     const u = this.under(win, x, y);
+    if (u?.id === GUEST) return void (this.over!.onWheel(dy) && this.setTip(win, x, y, ''));
     // Sideways, or turned so by Shift, is a script's to know.
     if (u && isBuiltinPaneId(u.id)) {
       if (dy === 0) return;
@@ -1093,16 +1349,25 @@ export class Cockpit {
   // ---------------------------------------------------------------- fields
 
   /** What the player does in a text field. */
-  field(pane: string, id: number, e: FieldEvent, seq: number): void {
+  field(pane: string, id: number, e: FieldEvent, seq: number, away = false): void {
     // The window takes our value only when it answers its latest word.
     this.fieldSeq = seq;
+    if (pane === GUEST) {
+      if (away) return this.over?.onAway(e.type === 'blur' ? e.text : '');
+      if (e.type === 'cancel' || e.type === 'submit') this.focusGame();
+      this.over?.onField(id, e);
+      return void this.dirty.add(GUEST);
+    }
     if (!this.has(pane)) return;
+    if (away && this.panes.get(pane)!.onAway?.(id, e.type === 'blur' ? e.text : '')) return;
     if (e.type === 'cancel' || (e.type === 'submit' && !this.panes.get(pane)!.keepsFocus)) this.focusGame();
     this.panes.get(pane)!.onField?.(id, e);
     this.dirty.add(pane);
   }
 
-  focusField(pane: PaneId, id: number, select: boolean): void {
+  /** `pane` null: the guest's. */
+  focusField(at: PaneId | null, id: number, select: boolean): void {
+    const pane = at ?? GUEST;
     // Its place first: the window must know the field.
     this.dirty.add(pane);
     this.focus = () => this.out(['focus', pane, id, select]);

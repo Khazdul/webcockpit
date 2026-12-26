@@ -58,6 +58,9 @@ pub fn may_open(address: &str) -> bool {
     (low.starts_with("http://") || low.starts_with("https://")) && address.len() <= 2000 && address.bytes().all(|b| (0x21..0x7f).contains(&b) && !b"\"<>\\^`{|}".contains(&b))
 }
 
+/// Before what a click puts in the input line. Only `append` gives such: `may_open` takes none from the game.
+pub const INPUT: &str = "input:";
+
 fn attach(line: &mut Line, text: &str) {
     if line.text.last().is_some_and(|c| !c.is_whitespace()) {
         line.text.push(' ');
@@ -110,6 +113,17 @@ impl Output {
         if self.anchors.len() > 8 {
             self.anchors.remove(0);
         }
+    }
+
+    /// Puts `more` at the end of an anchor's line, before anything came after it.
+    pub fn append(&mut self, id: u32, more: Line, links: Vec<(u32, u32, String)>) {
+        let Some(i) = self.anchors.iter().find(|a| a.0 == id).and_then(|a| a.1.checked_sub(self.dropped)) else { return };
+        let Some(l) = self.lines.get_mut(i as usize) else { return };
+        let n = l.text.len() as u32;
+        l.runs.extend(more.runs.into_iter().map(|r| Run { start: r.start + n, end: r.end + n, ..r }));
+        // (Plain ASCII, by core/exits-line.ts: its units are characters.)
+        l.links.extend(links.into_iter().filter(|k| k.2.starts_with(INPUT)).map(|(a, b, to)| (a + n, b + n, to)));
+        l.text.extend(more.text);
     }
 
     /// Puts `line` after an anchor's; the number it got.
@@ -217,6 +231,23 @@ mod tests {
         for no in ["https://a b", "https://a\n", "-x", "ftp://a", "https://\u{e5}", "https://a/\""] {
             assert!(!may_open(no), "{no}");
         }
+    }
+
+    #[test]
+    fn more_comes_at_the_end_of_an_older_line() {
+        let mut o = Output::default();
+        o.push(Line::plain("Exits: north.", 2), false);
+        o.anchor(1);
+        o.push(Line::plain("HP>", NONE), false);
+        o.append(1, Line::plain(" - W:trapdoor.", 3), vec![(5, 13, "input:open trapdoor west".into()), (0, 1, "https://mume.org".into())]);
+        o.append(9, Line::plain("no such line", 3), vec![]);
+        let l = o.get(0).unwrap();
+        assert_eq!(l.text.iter().collect::<String>(), "Exits: north. - W:trapdoor.");
+        assert_eq!(l.runs.iter().map(|r| (r.start, r.end, r.fg)).collect::<Vec<_>>(), [(0, 13, 2), (13, 27, 3)]);
+        assert_eq!(l.links, [(18, 26, "input:open trapdoor west".into())]);
+        // The note goes after it all the same.
+        assert_eq!(o.after(1, Line::plain("Note:", NONE)), Some(1));
+        assert!(!may_open("input:quit"));
     }
 
     #[test]

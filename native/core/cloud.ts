@@ -320,6 +320,8 @@ export class Cloud {
     if ((await this.engine.unsynced()).some((u) => this.writes.has(u.kind))) await this.sync();
   }
 
+  /** The account's things are here, as they were some time since the start. */
+  answered = false;
   async sync(): Promise<void> {
     if (!this.engine || this.paused) return;
     try {
@@ -335,6 +337,7 @@ export class Cloud {
       this.watcher();
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
+        this.answered = true;
         const stays = staysWords((await this.engine.unsynced()).filter((u) => !this.asked(u.kind, u.key)));
         const how = this.writes.size ? 'synced' : 'read';
         this.last = `${how} ${new Date().toTimeString().slice(0, 5)}${stays && `. ${stays}`}`;

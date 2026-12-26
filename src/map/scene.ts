@@ -46,6 +46,38 @@ export interface SceneTokens {
   colors: TokenColors;
 }
 
+/** The way to a room the player chose (the desktop app): drawn as a line, never walked by itself. */
+export interface SceneRoute {
+  /** Room indices from the player's room to the goal, both of them; two in a row are one step. */
+  rooms: readonly number[];
+  /** 0…1 while the line is lit once along its length (a new route), else absent. */
+  light?: number;
+}
+
+/** A pin of the player's own on a room (the desktop app). */
+export interface ScenePin {
+  room: number;
+  /** What is drawn (native/core/own-notes.ts `PINS`). */
+  pin: string;
+  /** 0xRRGGBB. */
+  color: number;
+}
+
+/** A room shown for a while, as a result under the pointer (the desktop app). */
+export interface SceneSpot {
+  room: number;
+  /** 0…1: it has just been shown … it stands. */
+  grown: number;
+}
+
+/** Rooms that a search found, all marked at once (the desktop app). */
+export interface SceneFound {
+  /** Room indices, the best first; a new array only when they have changed. */
+  rooms: readonly number[];
+  /** From here on in `rooms` the marks are weaker. */
+  weak: number;
+}
+
 export interface Scene {
   /** The player's room, or null before the first match. */
   room: number | null;
@@ -61,6 +93,13 @@ export interface Scene {
   marks?: readonly SceneMark[];
   /** Tokens (absent: today's boxes). */
   tokens?: SceneTokens;
+  /** The desktop app's own (absent on the web): the route, the player's pins, what a search found, the room pointed at. */
+  route?: SceneRoute;
+  pins?: readonly ScenePin[];
+  found?: SceneFound;
+  /** Rooms the player has marked (not in `found`); a new array only when they have changed. */
+  kept?: readonly number[];
+  spot?: SceneSpot;
 }
 
 export const EMPTY_SCENE: Scene = { room: null, located: false, color: 0xffff00, path: [], members: [] };

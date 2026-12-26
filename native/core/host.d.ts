@@ -14,7 +14,8 @@ interface Host {
   close(): void;
   /** Files under the app's own folder; `null` when missing. Writing replaces the file whole. */
   read(path: string): string | null;
-  write(path: string, text: string): void;
+  /** `soon`: this thread does not wait until the disk has it. */
+  write(path: string, text: string, soon?: boolean): void;
   list(dir: string): string[];
   remove(path: string): void;
   /** When a file was last written, ms since 1970; 0: not known. */
@@ -33,14 +34,32 @@ interface Host {
   inflate(b: Uint8Array, max: number): ArrayBuffer;
   /** SVG as premultiplied RGBA: width, height, pixels. */
   drawing(svg: string, w: number, h: number): [number, number, ArrayBuffer];
-  /** A texture of this size to draw in, and handing it to the window. */
-  glBegin(w: number, h: number): void;
+  /** A texture of this size to draw in (gives its framebuffer), and handing it to the window. */
+  glBegin(w: number, h: number): number;
   glPresent(): void;
   /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
   skyPlay(steps: Float32Array): void;
   skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array, premultiplied?: boolean): void;
   /** `sheet`: the balloons', so many px of it in use, and what lies where (balloons.ts `PLACE` numbers each). */
   skyPresent(back: number, front: number, page: boolean, sheet?: number, used?: number, places?: Float32Array): void;
+  /** For core/sky2: the framebuffers of the next picture, behind the text and over the panes, at these sizes; `skyPresent` with -1 for each hands them over (without it: the last picture again). */
+  skyBegin(w: number, h: number, frontW: number, frontH: number): [number, number];
+  /** The computer is on mains, or has no battery. */
+  onMains(): boolean;
+  /** The map's thread only: its last picture has been on the screen (false: its pane or the window is not seen). */
+  mapShown(): boolean;
+  /** When that was (as `now`; 0: never), and how many pictures a second the screen has (0: not known). */
+  mapScreen(): [number, number];
+  /** What the map has reckoned, from one start to the next (map3d/kept.ts): a copy, or undefined; to keep it. */
+  kept(name: string): unknown;
+  keep(name: string, v: unknown): void;
+  /** All that is kept of a map goes. */
+  unkeep(map: string): void;
+  /** Which look in 3D is being made ('': none), on the disk before the call ends; and which an earlier start began and never finished. */
+  making(name: string): void;
+  madeNot(): string;
+  /** How far the game's text reaches on each row, logical px: y, x, y, x …; null: as when it was last asked. */
+  textReach(): number[] | null;
   /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
   skyArt(id: number, svg: string, scale: number): void;
   /** The core's: a packed message to the weather. */
@@ -74,7 +93,7 @@ interface Host {
   fatal(why: string): void;
   /** One transaction. What the disk does not take is kept and tried again; `coreSaved` tells of it. */
   dbWrite(ops: DbOp[]): void;
-  /** What the system is called: "Linux", "macOS", "Windows". */
+  /** What the system is called: "Linux", "macOS", "Windows" (the core's and the map's threads). */
   system(): string;
   /** The account service's address, or null; the kinds that may be written there. */
   cloud(): string | null;

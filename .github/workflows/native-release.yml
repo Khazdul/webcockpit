@@ -121,7 +121,10 @@ jobs:
           page="https://github.com/$GH_REPO/releases/tag/$GITHUB_REF_NAME"
           files=$(find out -type f | sort); [ -n "$files" ]
           (cd out && find . -type f -exec sha256sum {} + | sed 's|  \./[^/]*/|  |') > SHA256SUMS
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "MUME Cockpit for the desktop ${GITHUB_REF_NAME#native-v}" --notes "The AppImage is for Linux, the setup for Windows, the .dmg for a Mac with Apple's processor. The .zip files are what the app updates itself with."
+          # (What is new for a player: native/releases/<version>.md, when there is one.)
+          news="native/releases/${GITHUB_REF_NAME#native-v}.md"
+          { [ ! -f "$news" ] || { cat "$news"; echo; }; echo "The AppImage is for Linux, the setup for Windows, the .dmg for a Mac with Apple's processor. The .zip files are what the app updates itself with."; } > news.md
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "MUME Cockpit for the desktop ${GITHUB_REF_NAME#native-v}" --notes-file news.md
           echo "$files" | tr '\n' '\0' | xargs -0 gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber
           echo "PAGE=$page" >> "$GITHUB_ENV"
       - name: The signed list, last

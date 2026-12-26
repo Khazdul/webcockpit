@@ -135,7 +135,8 @@ void main() {
     }
     ndc = p.xy / p.w;
   }
-  vec2 px = floor((ndc * 0.5 + 0.5) * uPhys);
+  // (A place that is a whole pixel comes out a hair below it on some cards: the word would stand one to the left there.)
+  vec2 px = floor((ndc * 0.5 + 0.5) * uPhys + 0.01);
   gl_Position = vec4((px + aOff) / uPhys * 2.0 - 1.0, 0.0, 1.0);
 }`;
 

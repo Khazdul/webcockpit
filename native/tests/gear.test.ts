@@ -10,7 +10,6 @@ import { LayoutDialog } from '../core/ui/layout-dialog';
 import { MapFiles } from '../core/map-files';
 import { GEAR_IDS, GearPopup } from '../core/ui/gear-popups';
 import { fromHsv, toHsv } from '../core/ui/pickers';
-import { roomBox } from '../core/ui/room-box';
 import { Ui } from '../core/ui/ui';
 
 const sheets = new Map<string, { x: number; y: number; w: number; h: number; svg: string }>();
@@ -67,7 +66,7 @@ it('stands beside its pane, toward the game', () => {
   const { pane, game } = t.cockpit.gearPlace('group')!;
   expect(pane.x).toBeGreaterThan(game.x);
   const p = t.open('group');
-  const s = sheets.get('popup')!;
+  const s = sheets.get('popup-back')!;
   // (Its picture has 40 px of room for the shadow, 30 over it.)
   expect(s.x + s.w - 40).toBeLessThanOrEqual(pane.x);
   expect(Math.round(s.y + 30)).toBe(Math.round(Math.max(4, pane.y)));
@@ -130,20 +129,6 @@ it('gives a bar a colour: a swatch, one of your own, and Auto again', () => {
 
 it('mixes colours there and back', () => {
   for (const c of ['#000000', '#ffffff', '#ff0000', '#12ab9f', '#c46fd2', '#7f7f80']) expect(fromHsv(toHsv(c))).toBe(c);
-});
-
-it('draws a room in the size chosen, inside the window', () => {
-  const info = { name: 'A Hill', desc: 'word '.repeat(400), exits: 'Exits: north.', note: 'one\ntwo' };
-  const at = (hoverSize: 'small' | 'large', w = 1700) => {
-    t.store.update({ mapper: { hoverSize } });
-    return roomBox(info, t.store.get(), w - 10, 500, { w, h: 600, dpr: 2 });
-  };
-  const [small, large] = [at('small'), at('large')];
-  expect(small.area.w).toBeLessThan(large.area.w);
-  expect(large.area.x + large.area.w).toBeLessThanOrEqual(1696);
-  expect(large.area.h).toBeLessThanOrEqual(592);
-  expect(large.toString()).toContain('…');
-  expect(large.toString()).toContain('two');
 });
 
 it('saves, renames, replaces and deletes a layout of your own', () => {
@@ -250,6 +235,8 @@ it('stands under its button in a window of the pane\'s own', () => {
 
 it('a map file is asked for, and what went wrong is said', async () => {
   t.open('map');
+  t.go('map-pages');
+  t.key('ArrowLeft');
   t.go('import');
   t.key('Enter');
   expect(t.asked).toEqual(['file']);

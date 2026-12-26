@@ -44,11 +44,18 @@ pub struct PaneBox {
     /// Glass: where all that is behind it is blurred.
     #[serde(default)]
     pub blur: Option<Rect>,
+    /// The sheets of its frame as they are to be: the painter is behind a frame that is dragged larger.
+    #[serde(default)]
+    pub frames: Vec<Awaited>,
     pub ops: Vec<Op>,
     /// Over its content, with the sheets `top/<id>/`.
     #[serde(default)]
     pub top: Vec<Op>,
 }
+
+/// A sheet's id, where it is to be, and its hood from its left side: logical px.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct Awaited(pub String, pub f32, pub f32, pub f32, pub f32, pub f32, pub f32);
 
 #[derive(Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct Layout {
@@ -126,8 +133,12 @@ pub struct Panes {
     scenes: HashMap<String, Vec<Op>>,
     pub fields: HashMap<String, Vec<Field>>,
     pub focus: Option<Focus>,
+    /// The field that a menu took the keys from, and the window they were in: it has them again when the menu is closed.
+    pub held: Option<(String, Focus)>,
     /// The last word to the core about a field.
     pub seq: u32,
+    /// The last word that it had heard when it told of the fields.
+    heard: u32,
     pub tip: (String, f32, f32, String),
 }
 
@@ -141,19 +152,28 @@ impl Panes {
             }
             Panel::Pane(id, ops) => _ = self.scenes.insert(id, ops),
             Panel::Fields(id, seq, list) => {
-                if let Some(f) = self.focus.as_mut().filter(|f| f.pane == id) {
-                    match list.iter().find(|x| x.0 == f.id) {
-                        None => self.focus = None,
-                        // An answer to an older word would undo what was typed since.
-                        Some(x) if seq == self.seq && x.4 != f.input.text() => f.input.set(&x.4),
-                        Some(_) => {}
+                self.heard = seq;
+                let seq = seq == self.seq;
+                let stays = |f: &mut Focus| {
+                    let Some(x) = (if f.pane == id { list.iter().find(|x| x.0 == f.id) } else { return true }) else { return false };
+                    // An answer to an older word would undo what was typed since.
+                    if seq && x.4 != f.input.text() {
+                        f.input.set(&x.4);
                     }
-                }
+                    true
+                };
+                self.focus.take_if(|f| !stays(f));
+                self.held.take_if(|h| !stays(&mut h.1));
                 self.fields.insert(id, list);
             }
             Panel::Tip(win, x, y, s) => self.tip = (win, x, y, s),
             Panel::Cursor(_) => {}
             Panel::Focus(pane, id, select) => {
+                self.held = None;
+                // (It has the keys already, and the core has not heard all that was typed: that would go.)
+                if !select && self.heard != self.seq && self.focus.as_ref().is_some_and(|f| f.pane == pane && f.id == id) {
+                    return;
+                }
                 self.focus = self.fields.get(&pane).and_then(|l| l.iter().find(|f| f.0 == id)).map(|f| {
                     let mut input = Input::default();
                     input.set(&f.4);
@@ -163,6 +183,13 @@ impl Panes {
                     Focus { pane, id, input, first: 0 }
                 });
             }
+        }
+    }
+
+    /// A menu takes the keys from the field that has them; `win`: the window they were in.
+    pub fn hold(&mut self, win: &str) {
+        if let Some(f) = self.focus.take() {
+            self.held = Some((win.into(), f));
         }
     }
 
@@ -228,8 +255,11 @@ impl Panes {
             if let Some([x, y, w, h]) = b.blur {
                 g.blur([x * grid.cw, grid.y0 + y * grid.ch, w * grid.cw, h * grid.ch]);
             }
+            g.awaited.clone_from(&b.frames);
             let mine = if b.win { "own/" } else { "pane/" };
-            g.lay(|p| p.id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
+            // (`over-…`: pictures over the pane's drawing, as the search on the map.)
+            let part = |id: &str| id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).and_then(|r| r.strip_prefix('/')).map(|r| r.starts_with("over-"));
+            g.lay(|p| part(&p.id) == Some(false));
             if !b.win {
                 draw_ops(g, &b.ops, 0.0, 0.0, grid);
             }
@@ -239,8 +269,10 @@ impl Panes {
             if let Some(ops) = self.scenes.get(&b.id) {
                 draw_ops(g, ops, c[0], c[1], grid);
             }
+            g.lay(|p| part(&p.id) == Some(true));
             let id = b.id.clone();
-            self.draw_fields(g, &id, c, grid);
+            let drift = g.drift(&b.frames);
+            self.draw_fields(g, &id, c, grid, drift);
             g.clip = None;
             let b = &self.layout.boxes[i];
             draw_ops(g, if b.win { &b.ops } else { &b.top }, 0.0, 0.0, grid);
@@ -248,16 +280,18 @@ impl Panes {
                 g.lay(|p| p.id.strip_prefix("top/").and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             }
         }
+        g.awaited.clear();
         if win.is_empty() {
             draw_ops(g, &self.layout.over, 0.0, 0.0, grid);
         }
         self.draw_tip(g, win, grid);
     }
 
-    fn draw_fields(&mut self, g: &mut Gfx, id: &str, c: Rect, grid: Grid) {
+    fn draw_fields(&mut self, g: &mut Gfx, id: &str, c: Rect, grid: Grid, drift: Option<[f32; 2]>) {
+        let Some([dx, dy]) = drift else { return };
         for f in self.fields.get(id).into_iter().flatten() {
             let Field(n, x, y, w, value, placeholder, _, fg, bg, _, ink) = f;
-            let (px, py) = (((c[0] + x) * grid.cw).round(), (grid.y0 + (c[1] + y) * grid.ch).round());
+            let (px, py) = (((c[0] + x) * grid.cw + dx).round(), (grid.y0 + (c[1] + y) * grid.ch + dy).round());
             g.rect(px, py, (w * grid.cw).round(), grid.ch, shaded(*bg));
             let focus = self.focus.as_mut().filter(|o| o.pane == id && o.id == *n);
             let mut put = |s: &[char], col: [f32; 4]| {
@@ -383,7 +417,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], blur: None, ops: vec![], top: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], blur: None, frames: vec![], ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![], None)]));
         p
@@ -398,6 +432,32 @@ mod tests {
         assert!(p.press("", 9.0, 2.5));
         let f = p.focus.as_ref().unwrap();
         assert_eq!((f.id, f.input.caret()), (7, 1));
+    }
+
+    #[test]
+    fn a_menu_holds_the_field_as_long_as_it_is_there() {
+        let mut p = pane();
+        let fields = |l: &[(u16, &str)]| Panel::Fields("b".into(), 0, l.iter().map(|&(id, s)| Field(id.into(), 2.0, 1.0, 5.0, s.into(), "".into(), 9, 0, 0, vec![], None)).collect());
+        p.press("", 9.0, 2.5);
+        p.hold("");
+        assert!(p.focus.is_none());
+        p.take(fields(&[(7, "orcs")]));
+        assert_eq!(p.held.as_ref().unwrap().1.input.text(), "orcs");
+        p.take(fields(&[]));
+        assert!(p.held.is_none());
+    }
+
+    #[test]
+    fn the_keys_given_again_take_no_letter() {
+        let mut p = pane();
+        p.press("", 12.0, 2.5);
+        p.focus.as_mut().unwrap().input.set("orcs");
+        p.seq = 1;
+        p.take(Panel::Focus("b".into(), 7, false));
+        assert_eq!(p.focus.as_ref().unwrap().input.text(), "orcs");
+        p.heard = 1;
+        p.take(Panel::Focus("b".into(), 7, false));
+        assert_eq!(p.focus.as_ref().unwrap().input.text(), "orc");
     }
 
     #[test]

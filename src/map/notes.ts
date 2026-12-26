@@ -29,8 +29,8 @@ import type { StyledRow } from '../ui/output-pane';
 
 /** Where the note rows go (the output pane). */
 export interface NoteSink {
-  /** Marks `line` as a possible anchor (before it is flushed). */
-  watchAnchor(line: Line): void;
+  /** Marks `line` as a possible anchor (before it is flushed): the exits line of the Room.Info `info` (its bus payload). */
+  watchAnchor(line: Line, info: object): void;
   /** Inserts `rows` after the row of `anchor`; false when it is gone. */
   insertAfter(anchor: Line, rows: readonly StyledRow[]): boolean;
 }
@@ -39,8 +39,8 @@ export interface NoteSink {
 export interface MapNotesPort {
   /** Whether Room.Info should be stamped for notes (setting on, a sink attached). */
   wanted(): boolean;
-  /** The worker located Room.Info `info` (the bus payload) in a room with this note. */
-  note(info: object, text: string): void;
+  /** The worker located Room.Info `info` (the bus payload) in a room with this note; `more`: rows of the app's own after it. */
+  note(info: object, text: string, more?: readonly StyledRow[]): void;
 }
 
 /** How long an exits line and a Room.Info wait for each other, ms. */
@@ -54,6 +54,7 @@ interface Pair {
   info: object;
   anchor: Line | null;
   note: string | null;
+  more?: readonly StyledRow[] | undefined;
   done: boolean;
 }
 
@@ -132,10 +133,11 @@ export class RoomNotes implements MapNotesPort {
     return this.sink !== null && this.opts.enabled();
   }
 
-  note(info: object, text: string): void {
+  note(info: object, text: string, more?: readonly StyledRow[]): void {
     const p = this.pairs.find((x) => x.info === info);
     if (!p || p.done) return;
     p.note = text;
+    p.more = more;
     this.show(p);
   }
 
@@ -170,15 +172,15 @@ export class RoomNotes implements MapNotesPort {
 
   private bind(p: Pair, anchor: Line): void {
     p.anchor = anchor;
-    this.sink?.watchAnchor(anchor);
+    this.sink?.watchAnchor(anchor, p.info);
     if (p.note !== null) this.show(p);
   }
 
   private show(p: Pair): void {
     if (p.done || p.anchor === null || p.note === null) return;
     p.done = true;
-    if (p.note === '' || !this.opts.enabled()) return;
-    const rows = noteRows(p.note);
+    if ((p.note === '' && !p.more?.length) || !this.opts.enabled()) return;
+    const rows = [...noteRows(p.note), ...(p.more ?? [])];
     const anchor = p.anchor;
     if (rows.length > 0) this.defer(() => void this.sink?.insertAfter(anchor, rows));
   }

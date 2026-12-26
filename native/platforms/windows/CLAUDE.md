@@ -55,4 +55,12 @@ What to know of it:
   therefore compiled with `ANGLE_FORCE_CONTEXT_CHECK_EVERY_CALL` (`../../.cargo/config.toml`; `build.rs` asks for it).
 - It and V8 both hold `std::exception_ptr`; ANGLE's has another name (same file), else nothing links.
 - The window's size is seen at a swap, or when `eglWaitNative` is called (`resize`).
+- Microsoft's shader compiler (fxc) writes out every turn of a loop whose number of turns it knows, and then works on the whole. The
+  Landscape's programs took it 10 to 40 s so, and one ended the graphics process (seen in Edge, on ANGLE, 2026-12-26). On Windows
+  `../../core/map3d/loops.ts` therefore multiplies the number by a uniform that is always 1. It knows only
+  `for (int i = 0; i < N; i++)` in fragment shaders of `core/map3d/`: write loops like that, call a large function at one place
+  (in a small loop) and not at three, and do not lean on a texture's own level of detail (`texture()`) in a loop with `break`.
+  The same picture both ways: `tools/map3d/look.mjs`, with and without `LOOSE=1`.
+- Built programs are kept by `app/src/map.rs` (`Kept`) in `cache/programs`: ANGLE keeps none by itself. One that takes over a
+  minute is given up, and the map is flat. What a program took, when over 3 s, is in `log.txt`.
 - `examples/probe.rs` tells what a machine can do and measures the wait: `cargo run --release --example probe`.

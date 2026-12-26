@@ -8,6 +8,7 @@ import { COMPACT_ICONS, tankIcon } from '../../../src/panes/group-model';
 import { ringDash } from '../../../src/panes/icons';
 import type { Face } from '../looks';
 import { lch } from './ink';
+import { sight } from './map-card';
 import { type PaneInk, cinzel, hack, line, mixSrgb, sign, thin } from './pane';
 import { type Font, type Layer, type Rect, type Shadow, Svg, width } from './svg';
 
@@ -29,16 +30,16 @@ export interface GroupInk {
 }
 
 const FOE_NAME = { dark: '#ff9b8f', light: '#a01c1c' };
-const foeInk = (k: GroupInk): string => (k.c.light ? FOE_NAME.light : FOE_NAME.dark);
-const pad = (k: GroupInk): number => k.cw * 0.4;
+export const foeInk = (k: GroupInk): string => (k.c.light ? FOE_NAME.light : FOE_NAME.dark);
+export const pad = (k: GroupInk): number => k.cw * 0.4;
 /** A sheet of the pane at `r`, cut at its sides, with `m` round it. */
-const sheet = (k: GroupInk, r: Rect, m = 0): Svg => {
+export const sheet = (k: GroupInk, r: Rect, m = 0): Svg => {
   const x = Math.max(0, Math.floor(r.x - m));
   const y = Math.floor(r.y - m);
   return new Svg({ x, y, w: Math.max(1, Math.min(k.w, Math.ceil(r.x + r.w + m)) - x), h: Math.max(1, Math.ceil(r.y + r.h + m) - y) }, 1, k.dpr);
 };
 /** `text-overflow: ellipsis`: the first letter stays, cut if it must be. */
-function cut(f: Font, text: string, w: number): string {
+export function cut(f: Font, text: string, w: number): string {
   if (width(f, text) <= w + 0.01) return text;
   let n = text.length;
   while (n > 0 && width(f, `${text.slice(0, n)}…`) > w) n--;
@@ -50,14 +51,14 @@ const whole = (b: Rect): Rect => {
   return { x, y, w: Math.round(b.x + b.w) - x, h: Math.round(b.y + b.h) - y };
 };
 /** Where an icon stands in its box: a browser puts a drawing on whole px. */
-const middle = (b: Rect, size: number): [number, number, number] => [Math.round(b.x + (b.w - size) / 2), Math.round(b.y + (b.h - size) / 2), size];
+export const middle = (b: Rect, size: number): [number, number, number] => [Math.round(b.x + (b.w - size) / 2), Math.round(b.y + (b.h - size) / 2), size];
 
 // ----------------------------------------------------------------- the cards
 
 const card = (k: GroupInk, hot: boolean): string => (k.c.light ? mixSrgb(hot ? '#ffffff' : '#fffdf8', hot ? 1 : 0.92, k.back) : mixSrgb(k.c.lamp, hot ? 0.13 : 0.08, k.back));
 const rim = (k: GroupInk, p: number): string => (k.c.light ? 'rgba(0,0,0,0.06)' : thin(k.c.lamp, p));
 const frostEdge = (k: GroupInk): string => (k.c.light ? thin(k.c.lo, 0.45) : thin(k.c.lamp, 0.24));
-function rowCard(s: Svg, k: GroupInk, h: number, one: boolean, hot: boolean): void {
+export function rowCard(s: Svg, k: GroupInk, h: number, one: boolean, hot: boolean): void {
   const shadow: Shadow[] = k.c.light
     ? [{ spread: 1, color: 'rgba(60,40,10,0.05)', inset: true }, { y: 1, blur: 2, color: 'rgba(60,40,10,0.22)' }, { y: 2, blur: 5, color: 'rgba(60,40,10,0.08)' }]
     : [{ y: 1, color: thin(k.c.lamp, 0.26), inset: true }, { spread: 1, color: rim(k, 0.05), inset: true }, { y: 1, blur: 2, color: 'rgba(0,0,0,0.45)' }];
@@ -74,8 +75,8 @@ export interface Bar {
   num?: Rect;
 }
 /** A tube of `h` px in the middle of `b`. */
-const tube = (b: Rect, h: number, r = 3): Bar => ({ b: { x: b.x, y: b.y + (b.h - h) / 2, w: b.w, h }, r });
-function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView | null, dim: number): void {
+export const tube = (b: Rect, h: number, r = 3): Bar => ({ b: { x: b.x, y: b.y + (b.h - h) / 2, w: b.w, h }, r });
+export function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView | null, dim: number): void {
   const b = whole(at);
   const { light, track, lo, lamp } = k.c;
   const draw = (): void => {
@@ -99,8 +100,10 @@ function bar(s: Svg, k: GroupInk, { b: at, r, foe, num }: Bar, v: BarView | null
 
 // ------------------------------------------------------------------ the icons
 
+/** The sight that the map's own buttons have, for whom it follows. */
+export interface SightView extends IconView { sight: true }
 /** One of the pane's icons in `b`; `size`: of the font's line. */
-function icon(s: Svg, k: GroupInk, b: Rect, v: Pick<IconView, 'icon' | 'color' | 'ring'>, size: number, hot = false): void {
+export function icon(s: Svg, k: GroupInk, b: Rect, v: Pick<IconView, 'icon' | 'color' | 'ring'>, size: number, hot = false): void {
   if (hot) s.box(b, { r: 3, fill: [thin(k.c.ink, 0.07)] });
   if (v.ring) {
     const q = Math.min(b.w, b.h) / 24;
@@ -112,7 +115,9 @@ function icon(s: Svg, k: GroupInk, b: Rect, v: Pick<IconView, 'icon' | 'color' |
       else s.raw(`<circle cx="12" cy="12" r="10" stroke="${v.color}" stroke-linecap="round" stroke-dasharray="${ringDash(frac)}"/>`);
     });
   }
-  sign(s, ...middle(b, k.ch * size), v.icon, v.color, 2);
+  const at = middle(b, k.ch * size);
+  if ('sight' in v) sight(s, at[0] + at[2] / 2, at[1] + at[2] / 2, at[2], v.color);
+  else sign(s, ...at, v.icon, v.color, 2);
 }
 
 // ------------------------------------------------------------------ a member

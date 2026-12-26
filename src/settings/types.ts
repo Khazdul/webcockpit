@@ -570,6 +570,8 @@ export interface WeatherSettings {
    * worker category: the balloons are main-thread DOM (src/weather/balloons/).
    */
   balloons: boolean;
+  /** Written by a later version (stage 109); here only kept, never set nor read. */
+  apart?: boolean;
 }
 
 /** The six categories, in the Options page's order. */

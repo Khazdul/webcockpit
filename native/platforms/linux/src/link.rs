@@ -13,6 +13,22 @@ pub fn open_link(address: &str) -> Result<(), String> {
     }
 }
 
+/// A supply that is no battery and is on, or no battery of the computer's own that runs down.
+pub fn on_mains() -> bool {
+    let Ok(all) = std::fs::read_dir("/sys/class/power_supply") else { return true };
+    let mut battery = false;
+    for d in all.flatten() {
+        let read = |name| std::fs::read_to_string(d.path().join(name)).unwrap_or_default().trim().to_owned();
+        match read("type").as_str() {
+            "Mains" | "USB" if read("online") == "1" => return true,
+            // (A mouse has one too: `scope` Device.)
+            "Battery" if read("scope") != "Device" => battery |= read("status") == "Discharging",
+            _ => {}
+        }
+    }
+    !battery
+}
+
 pub fn slept() -> Duration {
     let clock = |id| {
         let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };

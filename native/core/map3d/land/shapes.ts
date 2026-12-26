@@ -1,0 +1,259 @@
+// The small things that stand in the landscape, as triangles made here: trees
+// of several kinds, bushes, rocks, caves, bridges and boats. Pure. (What is
+// built: dusk/.)
+//
+// A corner is 7 numbers: place, normal, part (what it is made of: P). A thing
+// stands on z = 0 and is about 1 high; walls lie along x from -0.5 to 0.5.
+
+import type { Kind, Wood } from './grow';
+import { type Trio, trio } from './rank';
+
+export const P = { BARK: 0, LEAF: 1, STONE: 2, WOOD: 3, BLADE: 4, HEAD: 5 } as const;
+export type V = readonly [number, number, number];
+
+const rand = (seed: number): (() => number) => {
+  let s = seed * 7919 + 13;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+};
+
+export class Shape {
+  readonly d: number[] = [];
+  tri(a: V, b: V, c: V, na: V, nb: V, nc: V, part: number): this {
+    for (const [p, n] of [[a, na], [b, nb], [c, nc]] as const) this.d.push(...p, ...n, part);
+    return this;
+  }
+  flat(a: V, b: V, c: V, part: number): this {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+    const l = Math.hypot(...n) || 1;
+    const m: V = [n[0] / l, n[1] / l, n[2] / l];
+    return this.tri(a, b, c, m, m, m, part);
+  }
+  quad(a: V, b: V, c: V, d: V, part: number): this {
+    return this.flat(a, b, c, part).flat(a, c, d, part);
+  }
+  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, part: number): this {
+    this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], part);
+    this.quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], part);
+    this.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], part);
+    this.quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], part);
+    return this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], part);
+  }
+  /** A round lump, uneven by `rough`; its normals are the ball's: foliage. */
+  lump(c: V, r: V, fine: number, rough: number, seed: number, part: number, edged = false): this {
+    const g = (1 + Math.sqrt(5)) / 2;
+    const v: V[] = ([[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]] as V[])
+      .map((p) => norm(p));
+    let f: number[][] = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    for (let i = 0; i < fine; i++) {
+      const mid = new Map<number, number>();
+      const half = (a: number, b: number): number => {
+        const k = Math.min(a, b) * 4096 + Math.max(a, b);
+        let m = mid.get(k);
+        if (m === undefined) mid.set(k, (m = v.push(norm([v[a]![0] + v[b]![0], v[a]![1] + v[b]![1], v[a]![2] + v[b]![2]])) - 1));
+        return m;
+      };
+      f = f.flatMap(([a, b, d]) => {
+        const [x, y, z] = [half(a!, b!), half(b!, d!), half(d!, a!)];
+        return [[a!, x, z], [b!, y, x], [d!, z, y], [x, y, z]];
+      });
+    }
+    const next = rand(seed);
+    const k = v.map(() => 1 + (next() - 0.5) * 2 * rough);
+    const at = (i: number): V => [c[0] + v[i]![0] * r[0] * k[i]!, c[1] + v[i]![1] * r[1] * k[i]!, c[2] + v[i]![2] * r[2] * k[i]!];
+    for (const [a, b, d] of f) {
+      // What is under the ground is left out.
+      if (c[2] + r[2] * Math.max(v[a!]![2], v[b!]![2], v[d!]![2]) < 0.02) continue;
+      if (edged) this.flat(at(a!), at(b!), at(d!), part);
+      else this.tri(at(a!), at(b!), at(d!), v[a!]!, v[b!]!, v[d!]!, part);
+    }
+    return this;
+  }
+  /** A skirt of branches: a cone with an uneven hem. */
+  skirt(z0: number, z1: number, r: number, sides: number, seed: number, part: number): this {
+    const next = rand(seed);
+    const hem: V[] = [];
+    for (let i = 0; i < sides; i++) {
+      const a = ((i + next() * 0.4) / sides) * 2 * Math.PI;
+      const q = r * (0.82 + 0.36 * next());
+      hem.push([Math.cos(a) * q, Math.sin(a) * q, z0 + next() * 0.05]);
+    }
+    const up = r / (z1 - z0);
+    const nz = (p: V): V => norm([p[0], p[1], Math.hypot(p[0], p[1]) * up + 0.05]);
+    for (let i = 0; i < sides; i++) {
+      const [a, b] = [hem[i]!, hem[(i + 1) % sides]!];
+      this.tri(a, b, [0, 0, z1], nz(a), nz(b), [0, 0, 1], part);
+    }
+    return this;
+  }
+  stem(r0: number, r1: number, z: number, part: number, dx = 0, dy = 0, sides = 5): this {
+    for (let i = 0; i < sides; i++) {
+      const [a, b] = [(i / sides) * 2 * Math.PI, ((i + 1) / sides) * 2 * Math.PI];
+      const p = (t: number, r: number, h: number): V => [Math.cos(t) * r + dx * (h / z), Math.sin(t) * r + dy * (h / z), h];
+      const [na, nb]: [V, V] = [[Math.cos(a), Math.sin(a), 0], [Math.cos(b), Math.sin(b), 0]];
+      this.tri(p(a, r0, 0), p(b, r0, 0), p(b, r1, z), na, nb, nb, part).tri(p(a, r0, 0), p(b, r1, z), p(a, r1, z), na, nb, na, part);
+    }
+    return this;
+  }
+  get data(): Float32Array {
+    return new Float32Array(this.d);
+  }
+}
+function norm(p: V): V {
+  const l = Math.hypot(...p) || 1;
+  return [p[0] / l, p[1] / l, p[2] / l];
+}
+
+export type Shapes = Readonly<Record<Kind, Trio<Float32Array>>>;
+/** Those made here; the rest: woods.ts. */
+export type Common = Omit<Shapes, Wood>;
+
+/** A crown seen as some dots: a tent of four sides, its light a ball's. */
+const crown = (r: number, z0: number, z1: number, part: number): Float32Array => {
+  const s = new Shape();
+  const at = (i: number): V => [Math.cos(i * Math.PI / 2 + 0.6) * r, Math.sin(i * Math.PI / 2 + 0.6) * r, z0];
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [at(i), at(i + 1)];
+    s.tri(a, b, [0, 0, z1], norm([a[0], a[1], 0.35 * r]), norm([b[0], b[1], 0.35 * r]), [0, 0, 1], part);
+  }
+  return s.data;
+};
+/** And of a tree with leaves: round, as it was a moment nearer (a tent there made firs of a whole wood in one step of the zoom). */
+export const ball = (r: number, z0: number, z1: number): Float32Array => {
+  const s = new Shape();
+  const ring = (i: number, f: number, h: number): V => [Math.cos(i * Math.PI / 1.5 + f) * r * h, Math.sin(i * Math.PI / 1.5 + f) * r * h, 0];
+  const low = (i: number): V => { const p = ring(i, 0.6, 1.1); return [p[0], p[1], z0 + (z1 - z0) * 0.3]; };
+  const high = (i: number): V => { const p = ring(i, 0.6 + Math.PI / 3, 0.75); return [p[0], p[1], z0 + (z1 - z0) * 0.92]; };
+  const out = (p: V, up: number): V => norm([p[0], p[1], up * r]);
+  for (let i = 0; i < 3; i++) {
+    const [a, b, c, d] = [low(i), low(i + 1), high(i), high(i + 1)];
+    s.tri(a, b, c, out(a, 0.15), out(b, 0.15), out(c, 0.9), P.LEAF).tri(b, d, c, out(b, 0.15), out(d, 0.9), out(c, 0.9), P.LEAF);
+  }
+  const top = [0, 1, 2].map(high) as [V, V, V];
+  s.tri(top[0], top[1], top[2], out(top[0], 0.9), out(top[1], 0.9), out(top[2], 0.9), P.LEAF);
+  return s.data;
+};
+/** A wall along x: its two sides and its top, in `n` pieces that follow the ground. */
+const bar = (n: number, half: number, z0: number, z1: number, part: number): Float32Array => {
+  const s = new Shape();
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [-0.5 + i / n, -0.5 + (i + 1) / n];
+    s.quad([a, -half, z0], [b, -half, z0], [b, -half, z1], [a, -half, z1], part).quad([b, half, z0], [a, half, z0], [a, half, z1], [b, half, z1], part).quad([a, -half, z1], [b, -half, z1], [b, half, z1], [a, half, z1], part);
+  }
+  return s.data;
+};
+
+export function shapes(): Common {
+  const oak = new Shape().stem(0.075, 0.045, 0.45, P.BARK)
+    // (Clumps, as its tufts lie quite near: no ball.)
+    .lump([0.05, 0.02, 0.76], [0.22, 0.21, 0.2], 0, 0.14, 3, P.LEAF).lump([-0.15, 0.13, 0.64], [0.22, 0.22, 0.19], 0, 0.14, 4, P.LEAF).lump([0.1, -0.2, 0.62], [0.22, 0.2, 0.19], 0, 0.14, 6, P.LEAF).lump([0.1, 0.24, 0.56], [0.19, 0.18, 0.16], 0, 0.14, 7, P.LEAF)
+    .lump([0.24, 0.1, 0.48], [0.22, 0.22, 0.2], 0, 0.1, 5, P.LEAF)
+    .lump([-0.18, -0.2, 0.5], [0.22, 0.22, 0.2], 0, 0.1, 8, P.LEAF).data;
+  const oak2 = new Shape().lump([0, 0, 0.56], [0.4, 0.4, 0.42], 0, 0.14, 3, P.LEAF).data;
+  const pine = new Shape().stem(0.05, 0.03, 0.25, P.BARK, 0, 0, 4)
+    .skirt(0.13, 0.55, 0.29, 8, 2, P.LEAF).skirt(0.36, 0.78, 0.22, 7, 4, P.LEAF).skirt(0.6, 1.05, 0.14, 6, 6, P.LEAF).data;
+  const pine2 = new Shape().skirt(0.08, 0.68, 0.28, 5, 2, P.LEAF).skirt(0.48, 1.05, 0.17, 4, 4, P.LEAF).data;
+  const birch = new Shape().stem(0.03, 0.02, 0.5, P.BARK, 0.04, 0, 4)
+    .lump([0.04, 0.02, 0.84], [0.14, 0.14, 0.18], 0, 0.14, 11, P.LEAF).lump([-0.04, 0.05, 0.62], [0.16, 0.16, 0.19], 0, 0.14, 12, P.LEAF).lump([0.1, -0.04, 0.56], [0.15, 0.15, 0.18], 0, 0.14, 14, P.LEAF).lump([0, -0.06, 0.4], [0.13, 0.13, 0.12], 0, 0.14, 15, P.LEAF).data;
+  const birch2 = new Shape().lump([0, 0, 0.6], [0.23, 0.23, 0.42], 0, 0.1, 11, P.LEAF).data;
+  const gnarl = new Shape().stem(0.1, 0.05, 0.5, P.BARK, 0.1, 0.05).stem(0.05, 0.02, 0.62, P.BARK, -0.24, -0.1, 4)
+    .lump([0.12, 0.2, 0.67], [0.26, 0.24, 0.17], 0, 0.16, 21, P.LEAF).lump([0.3, -0.04, 0.63], [0.25, 0.24, 0.15], 0, 0.16, 22, P.LEAF).lump([0.03, -0.18, 0.66], [0.25, 0.23, 0.16], 0, 0.16, 24, P.LEAF).lump([0.06, 0.02, 0.76], [0.22, 0.22, 0.13], 0, 0.16, 25, P.LEAF).lump([-0.24, -0.12, 0.62], [0.24, 0.25, 0.14], 0, 0.16, 23, P.LEAF).data;
+  const gnarl2 = new Shape().lump([0, 0, 0.6], [0.48, 0.45, 0.32], 0, 0.18, 21, P.LEAF).data;
+  const bush = new Shape().lump([0, 0, 0.35], [0.5, 0.45, 0.5], 0, 0.16, 31, P.LEAF).lump([0.42, 0.16, 0.24], [0.32, 0.3, 0.36], 0, 0.14, 33, P.LEAF).data;
+  const bush2 = new Shape().lump([0.1, 0, 0.3], [0.6, 0.5, 0.5], 0, 0.16, 31, P.LEAF).data;
+  const rock = new Shape().lump([0, 0, 0.3], [0.5, 0.42, 0.62], 0, 0.24, 41, P.STONE, true).lump([0.4, -0.2, 0.12], [0.26, 0.24, 0.3], 0, 0.2, 43, P.STONE, true).data;
+  const rock2 = new Shape().lump([0, 0, 0.25], [0.55, 0.45, 0.6], 0, 0.22, 41, P.STONE, true).data;
+
+  // Walls in pieces along their length, so that they can follow the ground.
+  // A wall in a hall: a foot, the wall, a ledge on top.
+  const hewn = new Shape();
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [-0.5 + i / 4, -0.25 + i / 4];
+    hewn.box(a, b, -0.4, 0.4, 0, 0.88, P.STONE).box(a, b, -0.55, 0.55, 0.88, 1, P.STONE).box(a, b, -0.55, 0.55, -0.3, 0.12, P.STONE);
+  }
+  // Eight-sided, with a foot and a head; as wide as from -1 to 1.
+  const pillar = new Shape().box(-1, 1, -1, 1, -0.2, 0.1, P.STONE).stem(0.78, 0.66, 0.86, P.STONE, 0, 0, 8).box(-0.95, 0.95, -0.95, 0.95, 0.86, 1, P.STONE);
+  const crag = new Shape();
+  const n = 6;
+  const ring = [[-0.5, -0.4], [-0.44, 0.45], [-0.2, 0.95], [0.18, 1], [0.44, 0.5], [0.5, -0.4]] as const;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j + 1 < ring.length; j++) {
+      const [a, b] = [ring[j]!, ring[j + 1]!];
+      const [x, y] = [-0.5 + i / n, -0.5 + (i + 1) / n];
+      crag.quad([x, a[0], a[1]], [x, b[0], b[1]], [y, b[0], b[1]], [y, a[0], a[1]], P.STONE);
+    }
+  }
+  const turned = new Float32Array(crag.d.length);
+  // (Wound the other way: outwards.)
+  for (let t = 0; t < crag.d.length; t += 21) {
+    for (let v = 0; v < 3; v++) for (let q = 0; q < 7; q++) turned[t + v * 7 + q] = crag.d[t + (2 - v) * 7 + q]! * (q > 2 && q < 6 ? -1 : 1);
+  }
+  const door = new Shape().box(-0.5, -0.36, -0.7, 0.7, -0.2, 1.15, P.STONE).box(0.36, 0.5, -0.7, 0.7, -0.2, 1.15, P.STONE)
+    .box(-0.36, 0.36, -0.28, 0.28, -0.2, 0.98, P.WOOD).box(-0.52, 0.52, -0.6, 0.6, 1.02, 1.2, P.WOOD).data;
+
+  // A rowing boat, its stem towards +x; the water is at z = 0.
+  const boat = new Shape();
+  const ribs = [-0.5, -0.36, -0.12, 0.14, 0.34, 0.5];
+  const wide = [0.09, 0.17, 0.21, 0.19, 0.11, 0.0];
+  for (let i = 0; i + 1 < ribs.length; i++) {
+    const [a, b] = [ribs[i]!, ribs[i + 1]!];
+    const [u, v] = [wide[i]!, wide[i + 1]!];
+    const rim = (x: number): number => 0.17 + 0.32 * x * x;
+    for (const s of [1, -1]) {
+      const q = (p: V, r: V, t: V, w: V): Shape => (s > 0 ? boat.quad(p, r, t, w, P.WOOD) : boat.quad(w, t, r, p, P.WOOD));
+      q([b, s * v * 0.7, -0.06], [a, s * u * 0.7, -0.06], [a, s * u, rim(a)], [b, s * v, rim(b)]);
+      // The rail, and the side from within.
+      q([b, s * v, rim(b)], [a, s * u, rim(a)], [a, s * u * 0.82, rim(a)], [b, s * v * 0.82, rim(b)]);
+      q([b, s * v * 0.82, rim(b)], [a, s * u * 0.82, rim(a)], [a, s * u * 0.66, 0.11], [b, s * v * 0.66, 0.11]);
+    }
+    // (Its floor is well over the water: a boat is small.)
+    boat.quad([a, -u * 0.67, 0.11], [b, -v * 0.67, 0.11], [b, v * 0.67, 0.11], [a, u * 0.67, 0.11], P.BARK);
+  }
+  boat.quad([-0.5, 0.09, -0.06], [-0.5, -0.09, -0.06], [-0.5, -0.09, 0.25], [-0.5, 0.09, 0.25], P.WOOD);
+  // The stern from within; a small deck over the bow, and the stem.
+  boat.quad([-0.49, -0.074, 0.11], [-0.49, 0.074, 0.11], [-0.49, 0.074, 0.25], [-0.49, -0.074, 0.25], P.WOOD);
+  boat.flat([0.34, -0.1, 0.2], [0.5, 0, 0.243], [0.34, 0.1, 0.2], P.WOOD).quad([0.34, 0.09, 0.11], [0.34, -0.09, 0.11], [0.34, -0.1, 0.2], [0.34, 0.1, 0.2], P.WOOD).box(0.478, 0.516, -0.014, 0.014, -0.06, 0.262, P.BARK);
+  for (const x of [-0.27, 0.03]) boat.box(x - 0.035, x + 0.035, -0.17, 0.17, 0.155, 0.178, P.WOOD);
+  // The rock round a cave, plainer: its foot, its shoulders, its back.
+  const rock3 = new Shape();
+  for (let i = 0; i < 2; i++) {
+    const [a, b] = [-0.5 + i / 2, i / 2];
+    const side = [[-0.5, -0.4], [-0.36, 0.72], [0.36, 0.74], [0.5, -0.4]] as const;
+    for (let j = 0; j < 3; j++) {
+      const [p, q] = [side[j]!, side[j + 1]!];
+      rock3.quad([a, p[0], p[1]], [b, p[0], p[1]], [b, q[0], q[1]], [a, q[0], q[1]], P.STONE);
+    }
+  }
+  // Reeds: blades that lean out and end in a point, some with a brown head.
+  const reeds = (n: number, heads: number, wide: number): Float32Array => {
+    const s = new Shape();
+    const next = rand(41);
+    const up: V = [0, 0, 1];
+    for (let i = 0; i < n; i++) {
+      const [t, out] = [(i / n) * 2 * Math.PI + next(), 0.1 + 0.34 * next()];
+      const [x, y, h] = [Math.cos(t) * out, Math.sin(t) * out, 0.72 + 0.3 * next()];
+      const lean = i < heads ? 0.1 : 0.55;
+      const [a, w] = [next() * Math.PI, (i < heads ? 0.6 : 1) * wide];
+      const [u, v] = [Math.cos(a) * w, Math.sin(a) * w];
+      const [mx, my] = [x * (1 + 0.35 * lean), y * (1 + 0.35 * lean)];
+      const tip: V = [x * (1 + 1.6 * lean), y * (1 + 1.6 * lean), h];
+      s.tri([x - u, y - v, -0.1], [x + u, y + v, -0.1], [mx + u, my + v, h * 0.6], up, up, up, P.BLADE).tri([x - u, y - v, -0.1], [mx + u, my + v, h * 0.6], [mx - u, my - v, h * 0.6], up, up, up, P.BLADE);
+      s.tri([mx - u, my - v, h * 0.6], [mx + u, my + v, h * 0.6], tip, up, up, up, P.BLADE);
+      if (i < heads) for (const k of [0, 1]) {
+        const [p, q] = k ? [0.034, 0] : [0, 0.034];
+        s.quad([tip[0] - p, tip[1] - q, h - 0.05], [tip[0] + p, tip[1] + q, h - 0.05], [tip[0] + p, tip[1] + q, h + 0.17], [tip[0] - p, tip[1] - q, h + 0.17], P.HEAD);
+      }
+    }
+    return s.data;
+  };
+  const door2 = new Shape().box(-0.5, 0.5, -0.4, 0.4, -0.2, 1.1, P.WOOD).data;
+  return {
+    boat: trio(boat.data),
+    oak: trio(oak, oak2, ball(0.44, 0.16, 0.98)), pine: trio(pine, pine2, crown(0.27, 0.08, 1.05, P.LEAF)), birch: trio(birch, birch2, ball(0.25, 0.18, 1.02)), gnarl: trio(gnarl, gnarl2, ball(0.52, 0.28, 0.92)),
+    bush: trio(bush, bush2, crown(0.62, 0, 0.82, P.LEAF)), rock: trio(rock, rock2, crown(0.55, 0, 0.85, P.STONE)),
+    crag: trio(turned, rock3.data, bar(1, 0.42, -0.4, 0.72, P.STONE)), hewn: trio(hewn.data, bar(2, 0.5, -0.3, 0.98, P.STONE), bar(1, 0.5, -0.3, 0.98, P.STONE)),
+    reed: trio(reeds(10, 2, 0.030), reeds(6, 0, 0.055)),
+    door: trio(door, door2), pillar: trio(pillar.data, pillar.data, new Shape().box(-0.85, 0.85, -0.85, 0.85, -0.2, 1, P.STONE).data),
+  };
+}

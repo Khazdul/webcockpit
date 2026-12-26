@@ -14,9 +14,13 @@ pub struct Running(Option<File>);
 impl Running {
     /// The file, and the name an earlier start left in it.
     pub fn open(dir: &Path) -> (Running, Option<String>) {
-        let f = crate::system::private(OpenOptions::new().read(true).write(true).create(true).truncate(false)).open(dir.join("running"));
+        Running::named(dir, "running")
+    }
+    /// The same for something else that may take the app with it: a file of its own.
+    pub fn named(dir: &Path, file: &str) -> (Running, Option<String>) {
+        let f = crate::system::private(OpenOptions::new().read(true).write(true).create(true).truncate(false)).open(dir.join(file));
         if let Err(e) = &f {
-            crate::log::say(&format!("running: {e}"));
+            crate::log::say(&format!("{file}: {e}"));
         }
         let left = f.as_ref().ok().and_then(|mut f| {
             let mut n = [0; 4];

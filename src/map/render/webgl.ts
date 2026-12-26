@@ -29,8 +29,8 @@ import type { AssetResolver } from '../assets';
 import type { MapData } from '../model';
 import { EMPTY_SCENE, type Scene } from '../scene';
 import type { View } from '../view';
-import { buildScene, type SceneGeometry } from './characters';
-import { buildConnections, type ConnectionLayer, type MapText } from './connections';
+import { type SceneContext, type SceneGeometry, buildScene } from './characters';
+import { buildConnections, type ConnectionLayer, type ConnectionShare, type MapText } from './connections';
 import { type FontMetrics, FontVerts, FONT_STRIDE, fontFntPath, fontPagePath, fontSizeForDpr, layoutText, parseFnt } from './font';
 import { COLOR_STRIDE } from './geometry';
 import { buildInfomarks, type InfomarkLayer } from './infomarks';
@@ -46,6 +46,7 @@ import {
   WHITE,
   clearRgba,
   fadeRgba,
+  LOWER_LAYER_FADE,
   hexRgba,
   isLightBackground,
   isTransparentBackground,
@@ -54,7 +55,7 @@ import {
 import { buildRoomMeshes, type Category, CATEGORY_TEX, roomsByLayer, type RoomLayerMesh } from './rooms';
 import * as S from './shaders';
 import { ARRAY_FILES, arraySize, CHAR_ARROWS_FILE, dottedWallImages, mipLevels, TEX } from './textures';
-import type { Renderer, TileStyle } from './renderer';
+import type { LoadedTiles, Renderer, TileStyle } from './renderer';
 import { uploadLayer } from './upload';
 import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from './tokens';
 
@@ -221,6 +222,12 @@ export class WebGLMapRenderer implements Renderer {
   private streamsAsIs = false;
   /** The style of the newest tile source, applied when its tiles are swapped in. */
   private style: TileStyle;
+  /** What is loaded, for another renderer in the same context. */
+  get tiles(): LoadedTiles | null {
+    const [a128, a64] = [this.arrays[TEX.A128], this.arrays[TEX.A64]];
+    return a128 && a64 ? { a128, a64, streamsAsIs: this.streamsAsIs, dark: this.tints[0], noSundeath: this.tints[1] } : null;
+  }
+  private tints: readonly [RGBA, RGBA] = [NAMED_COLORS[NC.ROOM_DARK]!, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!];
   /** Every tile array of the newest tile source and the current font are loaded (or the font failed). */
   get complete(): boolean {
     return this.texturesLoaded && this.tileGenLoaded === this.tileGen && (this.fontTex !== null || this.fontFailed);
@@ -339,10 +346,10 @@ export class WebGLMapRenderer implements Renderer {
     const gl = this.gl;
     const named = new Float32Array(S.MAX_NAMED_COLORS * 4);
     NAMED_COLORS.forEach((c, i) => named.set(c, i * 4));
-    if (tints) {
-      named.set(hexRgba(tints.dark, NAMED_COLORS[NC.ROOM_DARK]!), NC.ROOM_DARK * 4);
-      named.set(hexRgba(tints.noSundeath, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!), NC.ROOM_NO_SUNDEATH * 4);
-    }
+    const [dark, noSundeath] = [NAMED_COLORS[NC.ROOM_DARK]!, NAMED_COLORS[NC.ROOM_NO_SUNDEATH]!];
+    this.tints = tints ? [hexRgba(tints.dark, dark), hexRgba(tints.noSundeath, noSundeath)] : [dark, noSundeath];
+    named.set(this.tints[0], NC.ROOM_DARK * 4);
+    named.set(this.tints[1], NC.ROOM_NO_SUNDEATH * 4);
     gl.useProgram(this.room.p);
     gl.uniform4fv(this.room.u.uNamed!, named);
   }
@@ -454,13 +461,14 @@ export class WebGLMapRenderer implements Renderer {
 
   setMap(map: MapData | null): void {
     this.freeLayers();
+    this.setConnections(this.everyConnection, null);
     this.sceneMeshes = this.freeScene();
     this.map = map;
     if (!map) return;
     const t0 = performance.now();
     const byLayer = roomsByLayer(map);
     const rooms = buildRoomMeshes(map, byLayer);
-    const conns = buildConnections(map, byLayer);
+    const conns = buildConnections(map, byLayer, this.shareOf(map));
     const marks = buildInfomarks(map);
     this.buildMs = performance.now() - t0;
 
@@ -504,7 +512,7 @@ export class WebGLMapRenderer implements Renderer {
       this.deleteMesh(l.doorNameMesh);
       this.deleteMesh(l.markTextMesh);
       l.doorNameMesh = l.markTextMesh = null;
-      if (!fm) continue;
+      if (!fm || this.ways.texts) continue;
       const mk = (texts: MapText[]) => {
         if (!texts.length) return null;
         const v = new FontVerts();
@@ -545,6 +553,52 @@ export class WebGLMapRenderer implements Renderer {
 
   // ------------------------------------------------------------ render
 
+  private everyConnection = true;
+  private someConnections: FloatMesh | null = null;
+  /** Whether every connection is drawn, and `some` (buildConnectionsOf, of the layer in view) over them (the desktop app); all and none on the web. */
+  setConnections(every: boolean, some: Float32Array | null): void {
+    this.everyConnection = every;
+    this.deleteMesh(this.someConnections);
+    this.someConnections = some?.length ? this.floatMesh(some, COLOR_STRIDE, COLOR_LAYOUT) : null;
+  }
+
+  /** What the desktop app has in its own way, by a subclass; here as MMapper has it. */
+  protected readonly ways = {
+    /** The door names and the signs' texts are drawn by `drawLetters`, not here. */
+    texts: false,
+    /** How much is seen of the layers over the one in view: their rooms, and their lines. */
+    above: 1,
+    /** Under the ground: how much is seen of the land (layer 0), as it is, under everything else; 0: it is drawn as any layer over the one in view. */
+    land: 0,
+    /** The arrow to one who is outside the picture keeps so far out of its corners, where buttons lie, CSS px. */
+    corner: 0,
+    /** Arrows to the characters outside the picture, with their names, are drawn here. */
+    pointers: true,
+  };
+  /** How much of each connection is drawn; null: all of it. */
+  protected shareOf(_map: MapData): ConnectionShare | null {
+    return null;
+  }
+  /** The letters of the map's texts, once they are loaded. */
+  protected get letters(): FontMetrics | null {
+    return this.fontTex ? this.fontMetrics : null;
+  }
+  /** The door names of every layer, where they lie. */
+  protected get doorTexts(): MapText[] {
+    return this.layers.flatMap((l) => l.doorNames);
+  }
+  /** Lays out the characters' names and the marks' labels (SceneContext.say); null: as MMapper has them. */
+  protected sayNames: NonNullable<SceneContext['say']> | null = null;
+  private ownLetters: FloatMesh | null = null;
+  /** Texts laid out as `layoutText` does, in the view last rendered; null: those of last time. */
+  protected drawLetters(verts: Float32Array | null): void {
+    if (verts) this.ownLetters = this.floatMesh(verts, FONT_STRIDE, FONT_LAYOUT, this.gl.DYNAMIC_DRAW, this.ownLetters ?? undefined);
+    if (this.ownLetters) this.drawFont(this.ownLetters, this.fontTex, false);
+  }
+
+  /** Drawn over the finished map and under all that stands on it (the desktop app's fog); null on the web. */
+  shroud: ((view: View) => void) | null = null;
+
   render(view: View): void {
     const gl = this.gl;
     if (this.disposed || gl.isContextLost()) return;
@@ -576,18 +630,31 @@ export class WebGLMapRenderer implements Renderer {
     const cur = view.layer;
     // A light background (ADR 0085 addendum): the white lines turn dark.
     const ink = isLightBackground(this.bg) ? LIGHT_BG_INK : 0;
+    const land = cur < 0 && this.ways.land > 0 ? this.layers.find((l) => l.z === 0 && l.rooms) : undefined;
+    if (land) {
+      this.drawLayer(land, view, kx, ky, true);
+      this.fade(1 - this.ways.land);
+    }
     for (const l of this.layers) {
+      if (land && l.z > cur) continue;
       if (l.z === cur && l.rooms) this.fade();
-      if (l.rooms) this.drawLayer(l, cur);
+      if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
-        if (l.conn) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, 0.1), l.z === cur ? ink : 0);
-        if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh) this.drawFont(l.doorNameMesh, this.fontTex, false);
+        if (l.z === cur) for (const m of [this.everyConnection ? l.conn : null, this.someConnections]) if (m) this.underLines(gl, view, kx, ky, m, ink > 0);
+        if (l.conn && this.everyConnection) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, l.z > cur ? 0.1 * this.ways.above : 0.1), l.z === cur ? ink : 0);
+        if (l.z === cur && this.someConnections) this.drawColor(this.someConnections, WHITE, ink);
+        if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh && !this.ways.texts) this.drawFont(l.doorNameMesh, this.fontTex, false);
       }
     }
+    this.overLayers(gl, view, kx, ky);
     if (view.zoom >= INFOMARK_ZOOM) {
       const l = this.layers.find((x) => x.z === cur);
       if (l?.marks) this.drawColor(l.marks, WHITE, ink);
-      if (l?.markTextMesh) this.drawFont(l.markTextMesh, this.fontTex, false);
+      if (l?.markTextMesh && !this.ways.texts) this.drawFont(l.markTextMesh, this.fontTex, false);
+    }
+    if (this.shroud) {
+      this.shroud(view);
+      blendOver(gl);
     }
     this.drawScene(view, cssW, cssH);
   }
@@ -598,11 +665,11 @@ export class WebGLMapRenderer implements Renderer {
    * the drawn pixels the same way toward the pane's colour, keeping their
    * alpha, and leaves the empty space clear.
    */
-  private fade(): void {
+  private fade(f = LOWER_LAYER_FADE): void {
     const gl = this.gl;
     const clear = isTransparentBackground(this.bg);
     if (clear) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    this.fullScreen(fadeRgba(this.bg));
+    this.fullScreen(fadeRgba(this.bg, f));
     if (clear) blendOver(gl);
   }
 
@@ -615,15 +682,28 @@ export class WebGLMapRenderer implements Renderer {
     this.drawCalls++;
   }
 
-  /** LayerMeshes::render. */
-  private drawLayer(l: LayerGL, cur: number): void {
+  /** For a renderer with more to draw: over the ground of the layer in view, under its walls and signs. True when it drew. */
+  protected overGround(_gl: GL, _view: View, _kx: number, _ky: number): boolean {
+    return false;
+  }
+  /** Under the lines of the layer in view (coloured triangles, as geometry.ts has them); `dark`: they are drawn dark. */
+  protected underLines(_gl: GL, _view: View, _kx: number, _ky: number, _lines: { vao: WebGLVertexArrayObject; count: number }, _dark: boolean): void {}
+  /** Over every layer's rooms, under the infomarks, the player and the group. */
+  protected overLayers(_gl: GL, _view: View, _kx: number, _ky: number): void {}
+
+  /** LayerMeshes::render. `own`: with its own tiles though it lies over the layer in view. */
+  private drawLayer(l: LayerGL, view: View, kx: number, ky: number, own = false): void {
     const gl = this.gl;
+    const cur = view.layer;
     const r = l.rooms!;
-    const noTex = l.z > cur;
-    const color: RGBA = l.z <= cur ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2);
-    gl.useProgram(this.room.p);
-    gl.bindVertexArray(l.roomVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, l.roomVbo);
+    const noTex = l.z > cur && !own;
+    const color: RGBA = !noTex ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2 * this.ways.above);
+    const begin = (): void => {
+      gl.useProgram(this.room.p);
+      gl.bindVertexArray(l.roomVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, l.roomVbo);
+    };
+    begin();
     const draw = (cat: Category, c: RGBA, white = false) => {
       const range = r.ranges[cat];
       if (!range.count) return;
@@ -637,7 +717,7 @@ export class WebGLMapRenderer implements Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, range.count);
       this.drawCalls++;
     };
-    if (noTex) draw('terrain', withAlpha(WHITE, 0.2), true);
+    if (noTex) draw('terrain', withAlpha(WHITE, 0.2 * this.ways.above), true);
     else {
       // MMapper draws the terrain at 90 % over the background. On a transparent
       // one, put the pane's colour under the rooms first, so they look the same
@@ -649,6 +729,7 @@ export class WebGLMapRenderer implements Renderer {
     draw('tintDark', WHITE, true);
     draw('tintNoSundeath', WHITE, true);
     blendOver(gl);
+    if (l.z === cur && this.overGround(gl, view, kx, ky)) begin();
     if (!noTex) {
       // MMapper tints its white flow arrows with the river colour; a set's own coloured marks draw as is (ADR 0088).
       const stream: RGBA = this.streamsAsIs ? color : [WATER[0] * color[0], WATER[1] * color[1], WATER[2] * color[2], color[3]];
@@ -661,9 +742,9 @@ export class WebGLMapRenderer implements Renderer {
     draw('doors', color);
     draw('walls', color);
     draw('dotted', color);
-    if (l.z !== cur) {
+    if (l.z !== cur && !own) {
       const d = Math.abs(cur - l.z);
-      const alpha = Math.min(1, Math.max(0, (l.z < cur ? 0.5 : 0.1) + 0.03 * d));
+      const alpha = Math.min(1, Math.max(0, (l.z < cur ? 0.5 : 0.1) + 0.03 * d)) * (l.z > cur ? this.ways.above : 1);
       draw('terrain', withAlpha(l.z < cur || noTex ? BLACK : WHITE, alpha), true);
     }
     gl.bindVertexArray(null);
@@ -776,7 +857,7 @@ export class WebGLMapRenderer implements Renderer {
     }
     if (!this.sceneMeshes || !this.sceneCurrent(view, cssW, cssH)) {
       if (!this.sceneMeshes) this.sceneCurrent(view, cssW, cssH);
-      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics });
+      const g: SceneGeometry = buildScene(s, { map, view, w: cssW, h: cssH, dpr: this.dpr, font: this.fontMetrics, corner: this.ways.corner, pointers: this.ways.pointers, say: this.sayNames });
       const old = this.sceneMeshes;
       const dyn = this.gl.DYNAMIC_DRAW;
       this.sceneMeshes = {
@@ -818,6 +899,8 @@ export class WebGLMapRenderer implements Renderer {
   dispose(): void {
     this.disposed = true;
     this.freeLayers();
+    this.setConnections(true, null);
+    this.deleteMesh(this.ownLetters);
     this.sceneMeshes = this.freeScene();
     const gl = this.gl;
     for (const t of [...this.arrays, this.charArrows, this.fontTex]) if (t) gl.deleteTexture(t);

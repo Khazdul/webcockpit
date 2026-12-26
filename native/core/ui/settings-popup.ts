@@ -2,18 +2,20 @@
 // that this app has.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
-import { BALLOONS_ROW, DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS } from '../../../src/chrome/weather-model';
+import { BALLOONS_ROW } from '../../../src/chrome/weather-model';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES, type WeatherSettings } from '../../../src/settings/types';
+import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
 import { inputHex } from '../look';
-import type { Cockpit } from '../cockpit';
 import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { dockRows } from './dock-look';
-import { mapperRows } from './mapper-rows';
+import type { NoticeKind } from '../lab';
+import { lab } from '../lab-now';
+import { type Own, weatherOwn } from '../weather-own';
+import { MAP_PAGES, type MapPage, mapperRows } from './mapper-rows';
 import { HexField, Mixer } from './pickers';
 import { type Option, Pen, Popup, alpha } from './popup';
 import { type Rect, Svg, width, wrap } from './svg';
@@ -21,10 +23,11 @@ import type { Ui } from './ui';
 
 const TABS = [
   { value: 'appearance', label: 'Appearance' },
-  { value: 'input', label: 'Text input' },
+  { value: 'text', label: 'Text' },
   { value: 'mapper', label: 'Mapper' },
   { value: 'docks', label: 'Docks' },
-  { value: 'weather', label: 'Weather effects' },
+  { value: 'weather', label: 'Weather' },
+  { value: 'notices', label: 'Notices' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 /** The tab chosen last. */
@@ -52,7 +55,7 @@ export class SettingsPopup extends Popup {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
 
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles, private readonly events: EventLines, private readonly updates: EventLines | null = null) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly files: MapFiles, private readonly events: EventLines, private readonly updates: EventLines | null = null) {
     super(ui, bar, store);
   }
 
@@ -64,15 +67,20 @@ export class SettingsPopup extends Popup {
 
   protected override fixed(p: Pen): void {
     const { e, sf } = p;
-    const f = p.font();
     const h = e(0.46 + 1.23 + 0.54) + 1;
+    // In a narrow popup they stand closer, then in smaller letters.
+    const names = TABS.reduce((w, t) => w + width(p.font(), t.label), 0);
+    const room = p.at.w - 2 * e(0.615) - 2 * (TABS.length - 1);
+    const pad = Math.max(e(0.25), Math.min(e(0.615), (room - names) / (2 * TABS.length)));
+    const k = Math.min(1, (room - 2 * TABS.length * pad) / names);
+    const f = p.font(k);
     let x = p.at.x + e(0.615);
     p.rule(p.y + h - 1);
     const from = x;
     for (const t of TABS) {
-      const r = { x, y: p.y, w: width(f, t.label) + 2 * e(0.615), h };
+      const r = { x, y: p.y, w: width(f, t.label) + 2 * pad, h };
       const on = t.value === tab;
-      p.text(x + e(0.615), p.y + e(0.46), e(1.23), t.label, on ? sf.hot : p.hot(`tab-${t.value}`) ? sf.fg : mix(sf.faint, sf.dim, 0.5));
+      p.text(x + pad, p.y + e(0.46), e(1.23), t.label, on ? sf.hot : p.hot(`tab-${t.value}`) ? sf.fg : mix(sf.faint, sf.dim, 0.5), { k });
       if (on) p.s.box({ x, y: p.y + h - 1, w: r.w, h: 1 }, { fill: [sf.fg] });
       p.hots.push({ id: `tab-${t.value}`, rect: r, press: () => (this.pressed('tabs'), this.go(t.value)) });
       if (on) p.ring('tabs', { ...r, x: r.x + 1, w: r.w - 2, y: r.y + 1, h: r.h - 2 });
@@ -83,13 +91,14 @@ export class SettingsPopup extends Popup {
     p.y += h;
   }
 
-  private page(t: Tab, p: Pen): void {
+  private page(t: Tab, p: Pen, only?: MapPage): void {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
-    else if (t === 'input') this.input(p);
-    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files);
+    else if (t === 'text') this.text(p);
+    else if (t === 'mapper') mapperRows(p, this.store, this.files, only);
     else if (t === 'docks') this.docks(p);
-    else this.weather(p);
+    else if (t === 'weather') this.weather(p);
+    else this.notices(p);
     p.y += p.e(0.46);
   }
 
@@ -97,16 +106,16 @@ export class SettingsPopup extends Popup {
     // As high as its highest page, so that a tab never moves it.
     const of = `${p.em}|${p.at.w}`;
     if (this.heights.of !== of) {
-      const most = TABS.map((t) => {
+      const pages = TABS.flatMap((t): { value: Tab; only?: MapPage }[] => (t.value === 'mapper' ? MAP_PAGES.map((only) => ({ value: t.value, only })) : [t]));
+      const most = pages.map((t) => {
         const q = new Pen(new Svg(p.at), this, { ...p.at, y: 0 }, p.em, p.sf, p.light);
-        this.page(t.value, q);
+        this.page(t.value, q, t.only);
         return q.y;
       });
       this.heights = { of, most: Math.max(...most) };
     }
-    const top = p.y;
+    this.least = this.heights.most;
     this.page(tab, p);
-    p.y = top + this.heights.most;
   }
 
   // ---------------------------------------------------------- appearance
@@ -150,7 +159,6 @@ export class SettingsPopup extends Popup {
     const cur = all.output.scrollback;
     const lines = SCROLLBACK_CHOICES.includes(cur) ? SCROLLBACK_CHOICES : [...SCROLLBACK_CHOICES, cur].sort((q, r) => q - r);
     p.setting('Scrollback', (x, m) => p.dropdown('scrollback', x, m, lines.map((n) => ({ value: n, label: `${groupDigits(n)} lines` })), cur, (scrollback) => this.store.update({ output: { scrollback } })));
-    p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports in the game text' });
     const { updates } = this;
     if (updates) p.setting('Look for updates', (x, m) => p.toggle('updates', x, m, updates.get(), (on) => (updates.set(on), this.ui.changed())), { help: 'Asks GitHub now and then for a new version of the app' });
     const help = this.sel === null ? 'Click a colour to change it' : `${this.sel} ${capital(ANSI_NAMES[this.sel]!)}`;
@@ -245,10 +253,19 @@ export class SettingsPopup extends Popup {
     p.y = r.y + r.h + e(0.15 * k);
   }
 
-  // --------------------------------------------------------------- input
+  // ---------------------------------------------------------------- text
 
-  private input(p: Pen): void {
-    const { input, appearance: a } = this.store.get();
+  /** What the app adds to the game text, and the line one types on. */
+  private text(p: Pen): void {
+    const { input, appearance: a, mapper } = this.store.get();
+    const { hiddenExits, exitWarnings } = lab.get().text;
+    const say = (text: { hiddenExits?: boolean; exitWarnings?: boolean }): void => (lab.update({ text }), this.ui.changed());
+    p.sub('In the game text', 0);
+    p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports' });
+    p.setting('Hidden exits', (x, m) => p.toggle('hidden-exits', x, m, hiddenExits, (on) => say({ hiddenExits: on })), { help: 'The exits line names those the map knows' });
+    p.setting('Exit warnings', (x, m) => p.toggle('exit-warnings', x, m, exitWarnings, (on) => say({ exitWarnings: on })), { help: 'Deadly, no way back and the like, after the exit' });
+    p.setting('Room notes', (x, m) => p.toggle('notes', x, m, mapper.notes, (notes) => this.store.update({ mapper: { notes } })), { help: "The map's note on a room, while the Map pane is open" });
+    p.sub('Where you type');
     p.setting('Auto-clear input', (x, m) => p.toggle('autoclear', x, m, input.autoClear, (autoClear) => this.store.update({ input: { autoClear } })));
     p.setting('Autosuggest', (x, m) => p.toggle('autosuggest', x, m, input.autosuggest, (autosuggest) => this.store.update({ input: { autosuggest } })));
     p.setting('Cursor style', (x, m) =>
@@ -273,19 +290,38 @@ export class SettingsPopup extends Popup {
 
   // ----------------------------------------------------------- weather
 
+  /** Three switches, none under another (weather-own.ts). */
   private weather(p: Pen): void {
-    const { weather: w } = this.store.get();
-    const row = (key: keyof WeatherSettings, label: string, help: string, dim: boolean, from = 0): void => {
-      const draw = (): void =>
-        p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, w[key], (on) => this.store.update((d) => void (d.weather[key] = on))), { help, ...(from ? { from: p.at.x + from, wide: p.at.w - from } : {}) });
-      if (dim) p.s.group('opacity="0.45"', draw);
-      else draw();
+    const w = this.store.get().weather;
+    const own = weatherOwn.get(w);
+    const row = (key: 'enabled' | keyof Own, label: string, help: string, on: boolean, set: (on: boolean) => void): void =>
+      p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, on, set), { help });
+    // (The two others stay as they are whatever is done with this one.)
+    row('enabled', 'Weather behind the text', 'Behind the panes too. The map always has its weather.', w.enabled, (on) => (weatherOwn.fix(w), this.store.update((d) => void (d.weather.enabled = on))));
+    const rowOwn = (key: keyof Own, label: string, help: string): void => row(key, label, help, own[key], (on) => (weatherOwn.set(w, key, on), this.ui.changed()));
+    rowOwn('body', 'Character effects', 'What befalls your character: asleep, stunned, dying');
+    rowOwn('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game');
+  }
+
+  // ----------------------------------------------------------- notices
+
+  private notices(p: Pen): void {
+    const { on, kinds } = lab.get().notices;
+    p.setting('Notices', (x, m) => p.toggle('notices', x, m, on, (v) => (lab.update({ notices: { on: v } }), this.ui.changed())), { help: BY_DESKTOP() ? 'From your desktop, while the app has not the keys' : "The number in the window's title, while the app has not the keys. Notices from the system itself come on Linux only so far" });
+    const rows = (): void => {
+      for (const [k, label, help] of NOTICES)
+        p.setting(label, (x, m) => p.toggle(`notice-${k}`, x, m, kinds[k], (v) => (lab.update({ notices: { kinds: { [k]: v } } }), this.ui.changed())), { help });
     };
-    row('enabled', 'Weather effects', MASTER_HELP, false);
-    for (const r of WEATHER_ROWS) {
-      row(r.key, r.label, r.help, !w.enabled);
-      if (r.key === 'sky') row('daySky', 'Blue day sky', DAY_SKY_HELP, !w.enabled || !w.sky, p.e(1.2));
-    }
-    row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game.', !w.enabled);
+    if (on) rows();
+    else p.s.group('opacity="0.45"', rows);
   }
 }
+/** Whether the system shows them itself: not made on Windows and macOS (platforms/<system>/src/notices.rs). */
+const BY_DESKTOP = (): boolean => typeof host === 'undefined' || typeof host.system !== 'function' || host.system() === 'Linux';
+const NOTICES: readonly [NoticeKind, string, string][] = [
+  ['comm', 'Words to you', 'Tells, whispers, questions and emotes to you, and your name in a channel'],
+  ['character', 'Your character', 'Attacked, under a third of your HP, stunned, poisoned, dead; a level, an achievement'],
+  ['group', 'Your group', 'Somebody is badly hurt, joins, leaves or dies'],
+  ['timers', 'Timers', 'What the Timers pane shows as ending soon, and what has ended'],
+  ['client', 'The client', 'The connection is lost, a text from the game, words from scripts, a new version'],
+];

@@ -1,6 +1,6 @@
 // Moving panes with the mouse: where they land, and the docks' boundaries.
 
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { type PaneId, scriptPaneId } from '../../src/layout/types';
 import { floatPane, splitPane } from '../../src/layout/model';
 import { SettingsStore } from '../../src/settings/store';
@@ -163,4 +163,101 @@ it('shows the hand on the top row of a floating pane without a border, also over
     c.mouse('', 'move', content.x + 10, content.y + 3.5);
     expect(c['cursor']).toBe(id === 'comm' ? 'text' : 'default');
   }
+});
+
+it("a pane of the app's own is off and not in the settings until it is turned on", () => {
+  const id = scriptPaneId('desktop', 'room');
+  const before = JSON.stringify(store.get());
+  cockpit.add({ id, title: () => 'Room', render: () => void drawn.push(id) }, { app: { dock: 'float', rows: 10, cols: 30 } });
+  cockpit.flush();
+  expect(cockpit.isOn(id)).toBe(false);
+  cockpit.setOn(id, false);
+  expect(JSON.stringify(store.get())).toBe(before);
+  expect(drawn).not.toContain(id);
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  expect(drawn).toContain(id);
+  expect(box(id)).toMatchObject({ w: 32, h: 12 });
+  cockpit.setOn(id, false);
+  expect(cockpit.isOn(id)).toBe(false);
+});
+
+it('the map in a window of its own goes to its edges, and its button fills the screen', () => {
+  const said: unknown[][] = [];
+  const saved = vi.fn();
+  cockpit = new Cockpit(store, { map: { cols: 60, rows: 20 }, comm: { cols: 60, rows: 20 } }, saved, (w) => void said.push(w as unknown[]), () => {}, () => {}, new Set());
+  const holes: unknown[] = [];
+  for (const id of IDS) cockpit.add({ id, title: () => id, render: () => {}, ...(id === 'map' ? { onFill: (s) => void holes.push(s) } : {}) });
+  cockpit.resize(170, 58, { w: 10, h: 18, dpr: 1, W: 1700, H: 1044 });
+  const cell = { w: 10, h: 18, dpr: 1 };
+  for (const id of ['map', 'comm'] as const) cockpit.resizeOwn(id, 60, 20, cell, { w: 617, h: 371, full: false });
+  cockpit.flush();
+  const own = (id: string) => (said.filter((w) => w[0] === 'layout').at(-1)![1] as { boxes: { id: string; content: number[] }[] }).boxes.find((b) => b.id === id)!.content;
+  expect(holes.at(-1)).toEqual({ w: 617, h: 371 });
+  expect(own('map')).toEqual([0, 0, 61.7, 371 / 18]);
+  expect(own('comm')).toEqual([0.5, 0, 60, 20]);
+
+  // Its button is left of the Gear; another pane's window has none.
+  const tip = () => said.filter((w) => w[0] === 'tip').at(-1)?.[4];
+  cockpit.mouse('comm', 'down', 55, 0.5);
+  cockpit.mouse('comm', 'up', 55, 0.5);
+  expect(said.some((w) => w[0] === 'fillOwn')).toBe(false);
+  cockpit.mouse('map', 'move', 55, 0.5);
+  expect(tip()).toBe('Fill the screen (F11)');
+  cockpit.mouse('map', 'down', 55, 0.5);
+  expect(said.at(-1)).toEqual(['fillOwn', 'map']);
+
+  // The screen's size is not the one it opens with next time.
+  const times = saved.mock.calls.length;
+  cockpit.resizeOwn('map', 191, 60, cell, { w: 1920, h: 1080, full: true });
+  cockpit.flush();
+  expect(saved.mock.calls.length).toBe(times);
+  cockpit.mouse('map', 'move', 186, 0.5);
+  expect(tip()).toBe('Leave the full screen (Esc or F11)');
+});
+
+it("a pane of the app's own opens docked under its neighbour where there is room, and else small", () => {
+  const id = scriptPaneId('desktop', 'room');
+  const at = { dock: 'float', rows: 20, cols: 46, under: 'group' } as const;
+  cockpit.add({ id, title: () => 'Room', render: () => {} }, { app: at });
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  // (Group is one of two beside each other: under both.)
+  expect(shape()).toEqual(['character (group | timers) desktop/room map comm ui']);
+
+  store = new SettingsStore({ win: null });
+  cockpit = new Cockpit(store, {}, () => {}, () => {}, () => {}, () => {}, new Set());
+  for (const q of IDS) cockpit.add({ id: q, title: () => q, render: () => {} });
+  cockpit.add({ id, title: () => 'Room', render: () => {} }, { app: at });
+  cockpit.resize(90, 31, { w: 10, h: 19, dpr: 1, W: 900, H: 589 });
+  cockpit.flush();
+  cockpit.setOn(id, true);
+  cockpit.flush();
+  const b = box(id);
+  expect(store.get().layout.floating.map((f) => f.id)).toContain(id);
+  expect(b.w).toBeLessThanOrEqual(26);
+  expect(b.h).toBeLessThanOrEqual(12);
+});
+
+it('a pane that has no room in a small window can stand over the text for a while', () => {
+  const small = (cols: number, rows: number): void => (cockpit.resize(cols, rows, { w: 10, h: 18, dpr: 1, W: cols * 10, H: rows * 18 }), cockpit.flush());
+  const { layout } = store.get();
+  small(60, 26);
+  expect(cockpit.size('map').cols).toBe(0);
+  expect(cockpit.bring('map')).toBe(true);
+  cockpit.flush();
+  expect([cockpit.isLifted, cockpit.size('map').cols > 20]).toEqual([true, true]);
+  // The newest lines are seen under it.
+  expect(cockpit.game.y + cockpit.game.h - box('map').y - box('map').h).toBeGreaterThanOrEqual(6);
+  // It is not dragged about, and the settings do not hear of it.
+  drag(title('map'), [10, 20]);
+  expect(store.get().layout).toEqual(layout);
+  cockpit.lower();
+  cockpit.flush();
+  expect(cockpit.size('map').cols).toBe(0);
+  small(28, 8);
+  expect(cockpit.bring('map')).toBe(false);
+  small(170, 58);
+  expect(cockpit.bring('map')).toBe(true);
+  expect(cockpit.isLifted).toBe(false);
 });

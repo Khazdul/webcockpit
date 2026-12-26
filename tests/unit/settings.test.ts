@@ -1653,3 +1653,13 @@ describe('the caret does not blink by default (ADR 0191, settings version 13)', 
     await s.dispose();
   });
 });
+
+describe('a later version\'s mark on the weather (stage 109)', () => {
+  it('is kept when it is there, and never made up', () => {
+    const later = migrateSettings({ ...defaultSettings(), weather: { ...defaultSettings().weather, apart: true } });
+    expect(later.weather.apart).toBe(true);
+    expect(migrateSettings(JSON.parse(JSON.stringify(later))).weather).toEqual(later.weather);
+    for (const apart of [undefined, false, 1, 'true']) expect(migrateSettings({ ...defaultSettings(), weather: { ...defaultSettings().weather, apart } }).weather).toEqual(defaultSettings().weather);
+    expect('apart' in defaultSettings().weather).toBe(false);
+  });
+});
