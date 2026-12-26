@@ -8,7 +8,7 @@
 // ring and the signs at every frame (a few places to work out).
 
 import type { Scene } from '../../../src/map/scene';
-import { WEAK, inkOf, threadOf } from '../map-over';
+import { WEAK, inkOf, threadOf } from '../../../src/map/render/over';
 import { FOUND_INK, signSvg } from '../../../src/map/pins';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
