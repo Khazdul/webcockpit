@@ -8,7 +8,7 @@ import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../map-find';
 import { PIN_COLOR } from '../own-notes';
 import { type CommInk, type Corner, cut } from './comm';
 import { cinzel, hack, line, mixSrgb, sign, thin } from './pane';
-import { TICK, pinMark, signMark } from './pins';
+import { TICK, pinMark, signMark } from '../../../src/map/pins';
 import { type Rect, type Shadow, Svg, width } from './svg';
 
 /** Hack's letters, em. */

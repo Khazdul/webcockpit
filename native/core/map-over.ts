@@ -23,7 +23,7 @@ import { GroupNames } from './map-render/group-names';
 import { KIND, type Mark } from './map-render/marks';
 import { badgesOf } from './map3d/badges';
 import { Symbols } from './map3d/symbols';
-import { FOUND_INK, signSvg } from './ui/pins';
+import { FOUND_INK, signSvg } from '../../src/map/pins';
 
 type GL = WebGL2RenderingContext;
 

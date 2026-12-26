@@ -10,7 +10,7 @@ import { badgeSvg } from '../map3d/badges';
 import { type OwnNote, PINS, PIN_COLOR, PIN_COLORS } from '../own-notes';
 import { themeColors } from '../../../src/theme/apply';
 import { isLight, lineHighlight, mix } from '../../../src/theme/color';
-import { pinMark } from './pins';
+import { pinMark } from '../../../src/map/pins';
 import { type BoxStyle, type Font, type Rect, Svg, baseline, fit, width, wrap } from './svg';
 
 export type Part = 'text' | 'foot';

@@ -9,7 +9,7 @@
 
 import type { Scene } from '../../../src/map/scene';
 import { WEAK, inkOf, threadOf } from '../map-over';
-import { FOUND_INK, signSvg } from '../ui/pins';
+import { FOUND_INK, signSvg } from '../../../src/map/pins';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Drawing } from './labels';
