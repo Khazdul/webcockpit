@@ -29,7 +29,7 @@ map editing); no Qt types; data kept in typed arrays.
 | `src/map/search.ts` | `mapdata/roomfilter.cpp`, `mapdata/shortestpath.cpp`, `parser/abstractparser.cpp` (`compressDirections`), `parser/AbstractParser-Commands.cpp` (flag names) | Script map search, paths and room details; one Dijkstra over the whole map (2026-10-05) |
 | `native/core/exits-line.ts` | `map/Map.cpp` (`getExitKeywords`, `enhanceExits`) | What the map knows of a room's exits, for the desktop app's game text; two switches, own colours (2026-12-24) |
 | `native/core/map3d/board-parts.ts` | `display/Connections.cpp`, by way of `src/map/render/connections.ts` | Which connections the desktop app's Board draws, and where they begin and end; numbers for instanced meshes (2026-12-24) |
-| `native/core/map-find.ts` | uses `src/map/search.ts` above | The desktop app's own search and its way to a room (2026-12-24) |
+| `src/map/find.ts` | uses `src/map/search.ts` above | The search on the map and its way to a room, made for the desktop app (2026-12-24) |
 | `native/core/map-over.ts` | uses `src/map/render/shaders.ts` above | The way, pins and marks over the desktop app's flat map (2026-12-24) |
 | `src/map/path.ts` | `parser/AbstractParser-Commands.cpp`, `parser/Abbrev.cpp`, `parser/abstractparser.cpp`, `parser/mumexmlparser.cpp`, `parser/AbstractParser-Actions.cpp` | Prespam queue and path walk only |
 | `src/map/group.ts` | `group/mmapper2group.cpp`, `group/CGroupChar.cpp`, `group/ColorGenerator.cpp` | GMCP group table and colours only |

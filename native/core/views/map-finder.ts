@@ -7,7 +7,7 @@ import type { FieldEvent } from '../../../src/panes/script-pane';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
-import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../map-find';
+import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../../../src/map/find';
 import type { FromGuide, ToGuide } from '../map-guide';
 import { lab } from '../lab-now';
 import { QUALITIES, titled } from '../map3d/levels';

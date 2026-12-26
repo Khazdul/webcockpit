@@ -2,16 +2,16 @@
 // Copyright (C) 2026 The WebCockpit Authors
 // Uses the search and the shortest paths derived from MMapper 26.06.0
 // (https://github.com/MUME/MMapper), Copyright (C) 2019-2026 The MMapper
-// Authors; see ../../src/map/search.ts and THIRD_PARTY_NOTICES.md
+// Authors; see search.ts and THIRD_PARTY_NOTICES.md
 // "MMapper-derived code".
 //
 // The Map pane's own search: names, contents, notes, area, flags, door
 // names and the player's own notes at once, every word of the query in any
 // of them. And the way to a room, step by step. Pure; in the map's thread.
 
-import { DIR_COUNT, DIR_NAMES, DOOR_FLAG, EXIT_FLAG, LOAD_FLAGS, MOB_FLAGS, TERRAIN, type MapData, foldAscii } from '../../src/map/model';
-import { DOOR_NAMES, EXIT_NAMES, type PathTree, compressDirs, matchRooms, pathTo, pathTree } from '../../src/map/search';
-import type { OwnNote } from '../../src/map/own-notes';
+import { DIR_COUNT, DIR_NAMES, DOOR_FLAG, EXIT_FLAG, LOAD_FLAGS, MOB_FLAGS, TERRAIN, type MapData, foldAscii } from './model';
+import { DOOR_NAMES, EXIT_NAMES, type PathTree, compressDirs, matchRooms, pathTo, pathTree } from './search';
+import type { OwnNote } from './own-notes';
 
 // ------------------------------------------------------------- quick choices
 

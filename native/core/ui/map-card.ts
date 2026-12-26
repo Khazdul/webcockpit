@@ -4,7 +4,7 @@
 // round it, as Comm's round buttons.
 
 import { type Flag, badgeSvg } from '../map3d/badges';
-import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../map-find';
+import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../../../src/map/find';
 import { PIN_COLOR } from '../../../src/map/own-notes';
 import { type CommInk, type Corner, cut } from './comm';
 import { cinzel, hack, line, mixSrgb, sign, thin } from './pane';

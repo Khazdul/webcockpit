@@ -17,7 +17,7 @@ import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
 import type { Drawing } from '../../core/map3d/labels';
-import { findRooms, placeOf, wayTo } from '../../core/map-find';
+import { findRooms, placeOf, wayTo } from '../../../src/map/find';
 import { PINS, PIN_COLORS } from '../../../src/map/own-notes';
 import { signSvg } from '../../../src/map/pins';
 import { pxPerRoom } from '../../../src/map/view';
