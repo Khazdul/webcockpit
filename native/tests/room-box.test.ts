@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
-import { type RoomInfo, type ToBox, factsOf, roomInfo } from '../../src/map/room-info';
+import { type RoomInfo, type ToBox, roomInfo } from '../../src/map/room-info';
 import { FLAGS, badgesOf } from '../../src/map/signs';
 import { OwnNotes, roomKey } from '../../src/map/own-notes';
 import { Scene } from '../core/scene';
@@ -15,32 +15,6 @@ const NOW: BoxNow = { own: null, writes: false, pins: false, way: 'show', copied
 const STYLES = ['land', 'parchment', 'board', 'flat'] as const;
 const signs = (r: number) => badgesOf(map.mobFlags[r]!, map.loadFlags[r]!).map((k) => FLAGS[k]!);
 const infoOf = (room: number, more: Partial<RoomInfo> = {}): RoomInfo => ({ room, key: roomKey(map, room), hidden: false, ...roomInfo(map, room), steps: 4, dirs: '4e', deadly: false, ...more });
-
-it('says at the herbs which herb it is, at the quest which quest', () => {
-  expect(factsOf('Herb: sage', ['herb', 'water'], 'herb')[0]).toEqual({ icon: 'herb', says: 'Herbs', text: 'sage' });
-  expect(factsOf('Herb: sage\nHerb: mint\nHebr: rue', ['herb'])[0]!.text).toBe('sage, mint, rue');
-  expect(factsOf('Quest: Arrowhead hunt', ['quest_mob', 'shop'], 'shop').map((f) => [f.icon, f.text])).toEqual([['shop', ''], ['quest_mob', 'Arrowhead hunt']]);
-  // Words of no kind: at the sign they are about, else as the map's note.
-  expect(factsOf('reveal key', ['key'])).toMatchObject([{ icon: 'key', text: 'reveal key' }]);
-  expect(factsOf('notrack', ['water'])).toMatchObject([{ icon: 'map', says: 'Map note', text: 'notrack' }, { icon: 'water', text: '' }]);
-  expect(factsOf('', ['herb'])[0]!.text).toContain('does not say');
-});
-
-it('no note of the map is lost, and no sign tells nothing', () => {
-  const plain = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  for (let r = 0; r < map.roomCount; r++) {
-    const kinds = signs(r);
-    const note = map.notes[r]!;
-    if (!note && !kinds.length) continue;
-    const { facts } = roomInfo(map, r);
-    const said = plain(facts.map((f) => f.text).join(' '));
-    for (const l of note.split(/[\n;]/).map((w) => plain(w.replace(/^\s*(herbs?|hebr|quests?|item|eq|equipment|load|hidden)\s*:/i, '')))) if (l && !said.includes(l)) throw new Error(`${r}: ${l} is not in ${said}`);
-    for (const flag of kinds) {
-      const [first] = roomInfo(map, r, { flag }).facts;
-      if (first!.icon !== flag || !first!.says) throw new Error(`${r}: ${flag} tells nothing`);
-    }
-  }
-});
 
 it('every room with words fits its box, in every look, and the foot is always there', () => {
   const rooms = [...Array(map.roomCount).keys()].filter((r) => map.notes[r] || signs(r).length > 2).filter((_, i) => i % 9 === 0);

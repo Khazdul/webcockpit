@@ -1,0 +1,107 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { DIR_COUNT, type MapData } from '../../src/map/model';
+import { readMm2 } from '../../src/map/mm2';
+import { farWord, findRooms, placeOf, stepOf, wayFrom, wayTo } from '../../src/map/find';
+import { type OwnNote, roomKey } from '../../src/map/own-notes';
+
+const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
+const here = map.names.indexOf('Sign of the Prancing Pony Inn');
+const none = new Map<number, OwnNote>();
+const find = (text: string, more: object = {}, own = none) => findRooms(map, { text, ...more }, here, own);
+
+it('finds names, notes, doors, contents and flags at once, the nearest first', () => {
+  expect(find('smith').hits.slice(0, 2).map((h) => h.name)).toEqual(['Armour Shop', 'Weapon Shop']);
+  expect(find('trapdoor').hits[0]!.why).toMatchObject({ k: 'door' });
+  const steps = find('trapdoor').hits.filter((h) => h.why?.k === 'door').map((h) => h.steps ?? Infinity);
+  expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  // Every word, each in any of them.
+  expect(find('bree inn').hits.map((h) => h.name)).toContain('Sign of the Prancing Pony Inn');
+  expect(find('xyzzy')).toMatchObject({ hits: [], total: 0 });
+  expect(find(' ')).toMatchObject({ hits: [], total: 0 });
+});
+it('finds the rooms where a herb grows, not every passage', () => {
+  const f = find('sage');
+  // (Seventeen steps nearer there is a "Stone Passage".)
+  expect(f.hits.slice(0, 10).every((h) => h.why?.k === 'note' && h.why.text === 'Herb: sage')).toBe(true);
+  expect(f.hits[0]!.why!.at).toEqual([6, 10]);
+  expect(f.hits.some((h) => /passage/i.test(h.name) && !h.why)).toBe(false);
+  expect(f.by).toMatchObject({ all: f.total, note: 27, name: 2 });
+  // Every one of them is given for the map, those of descriptions last and weaker.
+  expect(f.rooms).toHaveLength(f.total);
+  expect(f.weak).toBeLessThan(f.total);
+  expect(f.rooms.slice(f.weak).every((r) => /sage/i.test(map.descs[r]!))).toBe(true);
+  // The middle of a word is found when no word begins so.
+  expect(find('rancing').hits[0]!.name).toBe('Sign of the Prancing Pony Inn');
+});
+it('looks in one place when that is asked for', () => {
+  const all = find('sage').by!;
+  for (const scope of ['name', 'note', 'herb', 'text'] as const) expect(find('sage', { scope }).total).toBe(all[scope]);
+  expect(find('sage', { scope: 'name' }).hits.every((h) => /sage/i.test(h.name))).toBe(true);
+  expect(find('sage', { scope: 'text' }).hits.every((h) => h.why?.k === 'desc' || h.why?.k === 'contents')).toBe(true);
+  expect(find('', { scope: 'herb' }).total).toBeGreaterThan(900);
+  expect(find('', { scope: 'name' }).total).toBe(0);
+  expect(placeOf('note:sage')).toEqual({ scope: 'note', text: 'sage' });
+  expect(placeOf('Herbs: ')).toEqual({ scope: 'herb', text: '' });
+  expect(placeOf('sage')).toBe(null);
+  expect(placeOf('to:sage')).toBe(null);
+});
+it("looks at doors and the map's flags when that is written", () => {
+  const doors = find('exit:trapdoor');
+  expect(doors.total).toBeGreaterThan(5);
+  expect(doors.hits.every((h) => h.why?.k === 'door' && /trapdoor/i.test(h.why.text))).toBe(true);
+  expect(find('door:trapdoor').total).toBe(doors.total);
+  expect(find('flag:climb').hits[0]!.why).toMatchObject({ k: 'flag', text: expect.stringMatching(/^climb, /) });
+  // Not the rooms one cannot ride in; both words when there are two; none without a word.
+  expect(find('flag:ride').total + find('flag:noride').total).toBeLessThanOrEqual(map.roomCount);
+  expect(find('flag:climb hidden').total).toBeLessThan(find('flag:climb').total);
+  expect(find('flag:')).toMatchObject({ total: 0 });
+  expect(find('flag:shop').hits[0]!.why?.k).toBe('flag');
+});
+it('has the descriptions last', () => {
+  expect(find('magnificent scenery overwhelms').hits[0]!.why?.k).toBe('desc');
+});
+it('takes a quick choice with or without words', () => {
+  const inn = find('', { pick: 'inn' });
+  expect(inn.hits[0]).toMatchObject({ name: 'Lodging Foyer', steps: 2 });
+  expect(find('river', { pick: 'inn' }).total).toBeLessThan(inn.total);
+});
+it("finds the player's own notes, and says that they are", () => {
+  const n: OwnNote = { id: 1, text: 'Grim ale', pin: 'star', color: 1, ...roomKey(map, here) };
+  const own = new Map([[here, n]]);
+  expect(find('grim', {}, own).hits[0]).toMatchObject({ room: here, why: { k: 'own', text: 'Grim ale' } });
+  expect(find('', { scope: 'note' }, own).total).toBe(1);
+  expect(find('grim', { scope: 'note' }, own).hits[0]!.why).toEqual({ k: 'own', text: 'Grim ale', at: [0, 4] });
+  expect(find('sage', { scope: 'herb' }, new Map([[here, { ...n, text: 'Herb: sage' }]])).hits[0]!.room).toBe(here);
+});
+it('works without a place to stand', () => {
+  const f = findRooms(map, { text: 'prancing' }, null, none);
+  expect(f.total).toBeGreaterThan(0);
+  expect(f.hits[0]).toMatchObject({ steps: null });
+});
+it('gives a way whose every step is an exit, and follows it', () => {
+  const shop = find('weapon shop').hits[0]!;
+  const way = wayTo(map, here, shop.room)!;
+  expect(way.dirs).toBe('5s w');
+  expect(way.rooms).toHaveLength(way.steps.length + 1);
+  way.rooms.slice(1).forEach((r, i) => expect(stepOf(map, way.rooms[i]!, r)?.dir).toBe(way.steps[i]!.dir));
+  expect(wayFrom(map, way, here)).toBe(way);
+  expect(wayFrom(map, way, way.rooms[2]!)!.dirs).toBe('3s w');
+  // Beside it: a new one from there.
+  const off = [...Array(DIR_COUNT).keys()].flatMap((d) => Array.from(map.outTo.slice(map.outStart[way.rooms[2]! * DIR_COUNT + d]!, map.outStart[way.rooms[2]! * DIR_COUNT + d + 1]!))).find((r) => !way.rooms.includes(r))!;
+  const again = wayFrom(map, way, off)!;
+  expect([again.rooms[0], again.to]).toEqual([off, shop.room]);
+  expect(wayFrom(map, way, shop.room)!.steps).toEqual([]);
+});
+it('a quick choice written out has its rooms first, then all others with the word', () => {
+  const inns = find('', { pick: 'inn' });
+  const f = find('inn');
+  expect(f.hits.slice(0, 20)).toMatchObject(inns.hits.slice(0, 20).map((h) => ({ room: h.room })));
+  expect(new Set(f.rooms).size).toBe(f.rooms.length);
+  expect(f.rooms.slice(0, inns.total)).toEqual(inns.rooms);
+  expect(f.total).toBeGreaterThan(inns.total);
+  expect(f.by!.all).toBe(f.total);
+});
+it('says how far in a word', () => {
+  expect([1, 15, 16, 60, 61, 200, 201, 800].map(farWord)).toEqual(['Very near', 'Very near', 'Near', 'Near', 'Far away', 'Far away', 'Very far away', 'Very far away']);
+});

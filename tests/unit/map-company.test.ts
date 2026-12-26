@@ -3,12 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import type { SceneMember } from '../../src/map/scene';
-import type { View } from '../../src/map/view';
+import type { Rect, View } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { layPlates, roomy, shortNames, whoIs } from '../../src/map/beacons';
 import { type Beacon, DOUBT_MS, LEFT_MS, LOST_MS, outsideFlat } from '../../src/map/company';
 import { type FromGuide, MapGuide } from '../../src/map/guide';
-import type { Rect } from '../core/ui/svg';
 
 const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
 const here = map.names.indexOf('Sign of the Prancing Pony Inn');
