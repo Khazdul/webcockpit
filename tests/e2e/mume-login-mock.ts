@@ -34,6 +34,10 @@ export interface LoginMock {
   /** The lines each socket was sent, in order (pings, negotiation and the width commands left out). */
   sent: string[][];
   opened(): number;
+  /** Every frame the page sent on any socket but the pings, as latin1: GMCP and negotiation too. */
+  raw: string[];
+  /** GMCP from the game. */
+  gmcp(pkg: string, data?: unknown): void;
   /** The newest socket. */
   server(): WebSocketRoute;
   /** Whether pings are answered (a dead link does not). */
@@ -64,6 +68,8 @@ export async function loginMock(page: Page, opts: LoginMockOptions = {}): Promis
   let server: WebSocketRoute | null = null;
   const m: LoginMock = {
     sent: [],
+    raw: [],
+    gmcp: (pkg, data) => server!.send(gmcp(pkg, data)),
     opened: () => m.sent.length,
     server: () => server!,
     answer: true,
@@ -93,6 +99,7 @@ export async function loginMock(page: Page, opts: LoginMockOptions = {}): Promis
         if (m.answer) ws.send(gmcp('Core.Ping'));
         return;
       }
+      m.raw.push(t);
       if (t.startsWith('\xff')) return;
       for (const line of t.split(/\r?\n/).slice(0, -1)) {
         if (line.startsWith('change width')) continue;
