@@ -236,8 +236,8 @@ Each session ends tested and merged to `main`; a push or release is the owner's 
 | 7 | **The app** (started in `native/`): notes from the account, the file taken in, the switches from the settings | M | 6b released |
 | 8 | **The large map on phone and tablet** | L | 6b; question 2 |
 
-**Before any web release from `main`:** it carries the count of the app's system (migration 0014) with a new line on the privacy page. The owner's yes to
-that line and its release is asked for in another session (2026-12-26): see that it has come first.
+**A web release from `main`** also carries the count of the app's system (migration 0014) with its line on the privacy page; the owner has said yes to
+those words (2026-12-26, `108-desktop-in-admin.md`). The release itself still needs the owner's own yes, when it is ready.
 
 Releases I would make: after 4 (switches, box, following), after 5b (search), after 6b (notes), then the app, then the phone. Session 1 and 6a may each run beside another in a worktree of its own; 3, 4, 5 and 6b all change `src/panes/map.ts` and go one after the other.
 
