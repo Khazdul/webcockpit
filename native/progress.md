@@ -2,10 +2,19 @@
 
 ## Start here
 
-**The lab (2026-12-24)** is on branch `native/lab`, worktree `../webcockpit-lab`: not on `main`, not pushed. `notes/lab.md` has what the
-owner chose, `notes/lab/<track>.md` what each part does and what it lacks. The owner tries it with `tools/lab-try.sh` (a copy of
-their data, no account). Next: their word on what goes to `main`; then the official latency series, Windows and macOS (notices are
-stubs there, the 3D maps and the new sky have only run on Linux with an Intel card), and an evening on the real MUME.
+**The lab is the app's own (0.2.0, 2026-12-26).** All of `native/lab` is on `main`: Landscape, Board and Parchment beside Flat, the new sky,
+the room's box, following, the search. `notes/lab.md` has what the owner chose and the rules that still hold; `notes/lab/<track>.md` each
+part. `releases/<version>.md` is the text a release shows. What happened on the way is under 2026-12-26 below. Next, in this order:
+
+1. What disturbs the owner in daily play.
+2. Battery, measured with the owner: under the latency series the machine took 16-17 W with the 3D map as in play, against 8-10 W for 0.1.0.
+3. The owner's word on trees, caves and platforms that move when they open (they said: later).
+4. Small and known: Windows builds two or three of Landscape's programs anew each start; Parchment made slowly while Landscape is drawn on
+   a computer without a graphics card (81 s); a campfire's light on the ground ends in a hard edge at night near room #242; without OpenGL
+   ES 3 the app ends with a line in `log.txt` and no window. No real Windows PC or Mac has been tried with 0.2.0, only GitHub's machines
+   and a virtual one.
+5. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
+   started in the root goes on with it.
 
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
@@ -58,6 +67,19 @@ is built, or when the owner says the app shall not have it.
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
 | Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2 built 2026-12-23, 0.1.0 published the same day: the update and Linux's AppImage; Windows (`platforms/windows/progress.md`); macOS (`platforms/macos/progress.md`) |
+
+Official, 0.2.0's code, 2026-12-26 (M71's script, 3 performance blocks, 3 runs a cell, a build of 34f81bf6; seeded from 0.1.0's template, so
+Landscape and the new sky are on; ms, median / p90):
+
+| | text | reply |
+|---|---|---|
+| powwow through MMapper | 1.65 / 1.81 | 1.09 / 1.30 |
+| the app, weather off | 0.95 / 1.13 | 0.95 / 1.14 |
+| the app, a day sky | 0.90 / 1.08 | 0.88 / 1.04 |
+| the app, as in play (every pane fed, a new room each reply, cloudy, Landscape) | 1.03 / 1.24 | 1.01 / 1.23 |
+
+The uneven p90 of 0.1.0 as in play is gone. The app connects directly and powwow goes through MMapper: not the same route, so no
+"faster than powwow" from this table. The site still tells 0.1.0's figures; new ones there need a web release.
 
 Official, the released 0.1.0, 2026-12-23 (M71, `notes/research/latency/series-107-m71.sh`, web stage 107, ADR 0215; direct by
 WebSocket, mains, performance, 4 runs a cell; ms, median / p90), as told on mumecockpit.com/latency.html:
@@ -356,3 +378,16 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - With a pane in a window of its own and the caret in its field, going to the client without a click left the keys in the field: a
   command went out as a tell. Each window now keeps its own field (`change_win`), and a window that closes takes its field along.
 - `own-windows.sh` has it with real keys: it fails on 0.1.1's code, 34 of 34 pass now. 223 native and 73 Rust tests and the six scenes pass on Linux.
+
+### 2026-12-26 (0.2.0: the lab becomes the app)
+
+- The room's box, following, the hopping icons and the three weather switches merged; `CLAUDE.md` at the root has how the web and the app live
+  side by side.
+- Windows (a virtual machine and GitHub's): Direct3D wrote loops out. One program of Landscape never ended, another was refused; both are
+  written anew, and `tests/loops.test.ts` looks for the pattern. A program that takes over 60 s, or a start after one that died while a map
+  was first made, gives Flat and a line. Text never waits for the programs.
+- `tools/maps.mjs`, new in `native.yml`: every 3D map in every weather in the built app on all three systems, with a hard end between two
+  starts. The six scenes had shown only Flat, which is why the Windows fault passed them.
+- A late picture in a pane that grew was mirrored all over it: mended. A name on Flat a pixel off on macOS: mended in `src/`, so the web has it
+  at its next release.
+- Not done: following and the names on the arrows with a real group, any real Windows PC or Mac, battery.

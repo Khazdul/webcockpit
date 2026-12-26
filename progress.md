@@ -126,6 +126,8 @@ Stays in the app alone (the owner, 2026-12-26): the maps in 3D, the new sky, not
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
+| 108 | The desktop app on the admin page | Built on `web/admin-desktop`, waits for the owner's yes to a web release (new privacy words) | `docs/stages/108-*.md` on that branch |
+| 109 | From the desktop app to the web | Planned, 10 sessions, nothing built | `docs/stages/109-from-the-desktop-app.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
