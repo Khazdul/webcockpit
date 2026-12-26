@@ -9,6 +9,10 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
 1. What disturbs the owner in daily play.
 2. Battery, measured with the owner: under the latency series the machine took 16-17 W with the 3D map as in play, against 8-10 W for 0.1.0.
 3. The owner's word on trees, caves and platforms that move when they open (they said: later).
+**Before an app from `main` is tried in the owner's folder:** since stage 109 session 6a the database is version 13. An app that has opened a folder
+once with it leaves 0.2.0 and older unable to save there (`src/core/db.ts`, `VersionError`). Try it with `--dir` till the next release is out;
+going back to an older release after that needs the folder as it was before.
+
 4. Small and known: Windows builds two or three of Landscape's programs anew each start; Parchment made slowly while Landscape is drawn on
    a computer without a graphics card (81 s); a campfire's light on the ground ends in a hard edge at night near room #242; without OpenGL
    ES 3 the app ends with a line in `log.txt` and no window. No real Windows PC or Mac has been tried with 0.2.0, only GitHub's machines
