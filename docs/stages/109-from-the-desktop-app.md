@@ -286,9 +286,10 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
   imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
   gives the guide's another name or an envelope.
-- [ ] Session 3, the room's box and the home button (`web/109-box`): ADR 0218. Built; unit tests pass. **Not yet run:** the browser
-  specs (`map-box`, `map-notes`, `phone-map`, `settings-popup`, `player`), the app's Linux scenes, and the pictures for answer 1
-  (`WC_BOX_SHOTS=<folder> npx playwright test map-box -g pictures`)
+- [x] Session 3, the room's box and the home button (2026-12-26, `web/109-box`): ADR 0218. The pictures for answer 1, among them the box with
+  and without the area's name (the app's box has no area), are made by
+  `WC_BOX_SHOTS=<folder> npx playwright test map-box -g pictures --project=chromium`. The map's worker grew from 102.8 to 129.6 kB (36.8 to 46.6 gzip):
+  the guide's search, ways and following came along with the box
   - For 4 and 5a: the guide is wired (`src/map/worker/guided.ts`); `isForGuide` lists its messages. Following needs `company.outside` and
     `heard` set there. `found`, `way`, `company` and the rest reach `MapPane.onWorker` and fall through
   - For 5b: the foot's `.wc-rbox-acts` is where the button that draws the way goes, beside Copy
