@@ -287,6 +287,15 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
   imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
   gives the guide's another name or an envelope.
+- [x] Session 3, the room's box and the home button (2026-12-26, `web/109-box`): ADR 0218. The pictures for answer 1, among them the box with
+  and without the area's name (the app's box has no area), are made by
+  `WC_BOX_SHOTS=<folder> npx playwright test map-box -g pictures --project=chromium`. The map's worker grew from 102.8 to 129.6 kB (36.8 to 46.6 gzip):
+  the guide's search, ways and following came along with the box
+  - For 4 and 5a: the guide is wired (`src/map/worker/guided.ts`); `isForGuide` lists its messages. Following needs `company.outside` and
+    `heard` set there. `found`, `way`, `company` and the rest reach `MapPane.onWorker` and fall through
+  - For 5b: the foot's `.wc-rbox-acts` is where the button that draws the way goes, beside Copy
+  - For 6b: the player's own note goes between `.wc-rbox-exits` and `.wc-rbox-foot`, its buttons in `.wc-rbox-acts`. In a saved run there
+    is no foot. A note's field needs `data-wc-own-keys`, and Esc then goes to it and not to the box
 - [x] Session 6a, the notes' kind (2026-12-26, `web/109-notes`): ADR 0220. Built: shape and merge (`src/map/map-notes.ts`), store and API
   (`map-notes-store.ts`), `DB_VERSION` 13, the sync kind, spaces, last push, the worker's two lists. Checked with 0.36.0
   merged in: the full unit and native suites, all of `tests/e2e-worker` with the new `notes-worker.spec.ts`, the cloud, sync and account e2e, the app's core built
@@ -300,4 +309,4 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
   - **Delete account** hands the notes back to the device (the owner's answer): merged by uid with those the device has; the dialog and the message name them
   - **What session 7 needs.** `mapNotes` in `KINDS`, a word in `PLAIN`, `noteSynced` for it, and `onStored`'s list in `native/core/cloud.ts`. A note taken in from the file: `uid`
     a hash of its room and words, and a **fixed low `at`** (1, not the time of the import), so that a change or a deletion in the account wins over a second import.
-- [ ] Sessions 3 to 5b, 6b, 7 and 8 as in the table
+- [ ] Sessions 4, 5a, 5b, 6b, 7 and 8 as in the table

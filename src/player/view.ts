@@ -1316,6 +1316,8 @@ export class PlayerView {
     e.stopPropagation();
     this.quiet = false;
     this.touch();
+    // A room's box on the map closes itself (src/panes/room-box.ts), before anything else.
+    if (e.key === 'Escape' && this.o.root.querySelector('.wc-rbox:not([data-going])')) return;
     // Esc closes an open popup before anything else.
     if (e.key === 'Escape' && this.openPop && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();

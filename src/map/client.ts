@@ -31,6 +31,7 @@ import {
   type TokenState,
   type WorkerToMain,
 } from './protocol';
+import type { ToGuide } from './guide';
 import { spawnMapWorker } from './spawn-worker';
 
 export interface MapClientOptions {
@@ -203,9 +204,9 @@ export class MapClient {
     this.post({ t: 'unmark', id });
   }
 
-  /** The room under (x, y) CSS px for the hover box (ADR 0077); answered by `roomAt`. */
-  roomAt(req: number, x: number, y: number, full: boolean): void {
-    this.post({ t: 'roomAt', req, x, y, full });
+  /** What is asked of the guide beside the core (guide.ts): the room's box, the way home. */
+  guide(m: ToGuide): void {
+    this.post(m);
   }
 
   /** The tokens (stage 80, ADR 0171): sent by the TokenFeed only when they changed. */

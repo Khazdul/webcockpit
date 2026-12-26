@@ -10,8 +10,6 @@
 //                            under Appearance's height, ADR 0118)
 //   NPC visibility           Off|Labeled|All      mapper.npcMode (stage 80
 //                            part G: the Group pane's choice, for the map)
-//   Room info on hover       Off|Minimal|Full       mapper.hover (ADR 0080)
-//   Hover text size          Small|Medium|Large     mapper.hoverSize
 //   Background colour        [dropdown]   mapper.background (ADR 0085)
 //   Map file                 [Import map file…] [Use bundled map]
 //     arda.mm2 (bundled)  or  my.mm2 · 30 074 rooms · 5.8 MB · imported <date>
@@ -19,6 +17,9 @@
 //   Tileset            credit · now Autumn   mapper.tileset (ADR 0082, 0088)
 //   [Shimrod][Spring][Summer][Autumn][Winter]   the picker (ADR 0118):
 //   [Default][Desert][Gefe & Rik][Gray's Map]   a preview card a choice
+//
+// (`mapper.hover` and `mapper.hoverSize` stay in the settings for older pages
+// and the desktop app; nothing here reads them since ADR 0218.)
 //
 // Every change goes straight to the settings store (ADR 0010). A tileset
 // drawn for a light map switches the background to its own and leaving it
@@ -35,7 +36,6 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { MAP_BACKGROUNDS, MAP_BG_TRANSPARENT } from '../../map/backgrounds';
 import { type CurrentMap, mapAssetBase } from '../../map/store';
 import { TILESET_CARDS, type TilesetFamily, chooseTileset, tilesetChoice, tilesetPreviewPath } from '../../map/tilesets';
-import type { MapHoverMode, MapHoverSize } from '../../settings';
 import { useServices, useSettings } from '../kit/hooks';
 import { NPC_MODE_CHOICES } from '../pane-options-model';
 import {
@@ -53,12 +53,6 @@ import {
 } from '../mapper-model';
 import { type CardOption, CardGrid, type Choice, Dropdown, GhostButton, Row, Segmented, Toggle } from './controls';
 
-export const HOVER_CHOICES: readonly Choice<MapHoverMode>[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'full', label: 'Full' },
-];
-
 /** The two token settings as one choice: off, on, on with the HP arc. */
 export type TokenMode = 'off' | 'on' | 'hp';
 export const TOKEN_CHOICES: readonly Choice<TokenMode>[] = [
@@ -73,12 +67,6 @@ export function tokenMode(m: { tokens: boolean; tokenHp: boolean }): TokenMode {
 export function tokenPatch(mode: TokenMode): { tokens: boolean; tokenHp?: boolean } {
   return mode === 'off' ? { tokens: false } : { tokens: true, tokenHp: mode === 'hp' };
 }
-
-export const HOVER_SIZE_CHOICES: readonly Choice<MapHoverSize>[] = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-];
 
 /** A see-through swatch for Transparent: the checkerboard of image editors. */
 const TRANSPARENT_SWATCH = 'repeating-conic-gradient(var(--sf-off) 0 25%, var(--sf-field) 0 50%) 50% / 6px 6px';
@@ -190,17 +178,6 @@ export function MapperSettings(): VNode {
       </Row>
       <Row label="NPC visibility">
         <Segmented label="NPC visibility" value={m.npcMode} options={NPC_MODE_CHOICES} onChange={(npcMode) => settings.update({ mapper: { npcMode } })} />
-      </Row>
-      <Row label="Room info on hover">
-        <Segmented label="Room info on hover" value={m.hover} options={HOVER_CHOICES} onChange={(hover) => settings.update({ mapper: { hover } })} />
-      </Row>
-      <Row label="Hover text size">
-        <Segmented
-          label="Hover text size"
-          value={m.hoverSize}
-          options={HOVER_SIZE_CHOICES}
-          onChange={(hoverSize) => settings.update({ mapper: { hoverSize } })}
-        />
       </Row>
       <Row label="Background colour">
         <Dropdown

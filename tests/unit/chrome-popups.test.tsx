@@ -19,7 +19,7 @@ import {
   snapValue,
   stepIndex,
 } from '../../src/chrome/popups/controls';
-import { HOVER_CHOICES, TILESET_COLS, mapFileLine } from '../../src/chrome/popups/mapper-settings';
+import { TILESET_COLS, TOKEN_CHOICES, mapFileLine } from '../../src/chrome/popups/mapper-settings';
 import { seasonNow } from '../../src/chrome/mapper-model';
 import { TILESET_CARDS } from '../../src/map/tilesets';
 import { tabbables } from '../../src/chrome/popups/panel';
@@ -104,7 +104,7 @@ describe('control kit helpers', () => {
     expect(scrollbackOptions(20000).map((o) => o.label)).toEqual(['5 000 lines', '10 000 lines', '20 000 lines', '50 000 lines']);
     expect(scrollbackOptions(7000).map((o) => o.value)).toEqual([5000, 7000, 10000, 20000, 50000]);
     expect(CURSOR_CHOICES.map((c) => c.label)).toEqual(['Block', 'Bar', 'Underline']);
-    expect(HOVER_CHOICES.map((c) => c.value)).toEqual(['off', 'minimal', 'full']);
+    expect(TOKEN_CHOICES.map((c) => c.value)).toEqual(['off', 'on', 'hp']);
     expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather']);
   });
 
@@ -131,7 +131,12 @@ describe('control kit', () => {
 
   it('Segmented: a click or ←→ picks; only the chosen one is tabbable', () => {
     const pick = vi.fn();
-    const host = mount(<Segmented value="minimal" options={HOVER_CHOICES} onChange={pick} label="Hover" />);
+    const HOVERS = [
+      { value: 'off', label: 'Off' },
+      { value: 'minimal', label: 'Minimal' },
+      { value: 'full', label: 'Full' },
+    ];
+    const host = mount(<Segmented value="minimal" options={HOVERS} onChange={pick} label="Hover" />);
     const btns = [...host.querySelectorAll<HTMLElement>('.wc-ck-sg')];
     expect(btns.map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
     expect(btns[1]!.getAttribute('aria-checked')).toBe('true');
@@ -653,10 +658,6 @@ describe('Settings popup tabs', () => {
     const on0 = t.s().panes.map.on;
     click(map.querySelector('.wc-ck-tg[aria-label="Show map pane"]'));
     expect(t.s().panes.map.on).toBe(!on0);
-    click(map.querySelector('[aria-label="Room info on hover"] .wc-ck-sg[data-value="off"]'));
-    expect(t.s().mapper.hover).toBe('off');
-    click(map.querySelector('[aria-label="Hover text size"] .wc-ck-sg[data-value="large"]'));
-    expect(t.s().mapper.hoverSize).toBe('large');
     click(map.querySelector('.wc-ck-dd[aria-label="Background colour"]'));
     click([...map.querySelectorAll('.wc-ck-list .wc-ck-opt')].find((o) => o.textContent === 'Navy')!);
     expect(t.s().mapper.background).toBe('#101c3c');
@@ -667,7 +668,7 @@ describe('Settings popup tabs', () => {
     const order = [...map.querySelectorAll('.wc-ck-row > .wc-ck-l, .wc-sp-thead > .wc-ck-l')].map((l) => l.firstChild!.textContent);
     // Stage 80 part B: the token row (Off|On|With HP arc) after Room notes; part G: the NPC row after it,
     // and Show map pane and Room notes share one row.
-    expect(order).toEqual(['Show map pane', 'Room notes', 'Tokens', 'NPC visibility', 'Room info on hover', 'Hover text size', 'Background colour', 'Map file', 'Tileset']);
+    expect(order).toEqual(['Show map pane', 'Room notes', 'Tokens', 'NPC visibility', 'Background colour', 'Map file', 'Tileset']);
     expect(map.querySelectorAll('.wc-sp-pair > .wc-ck-row')).toHaveLength(2);
     expect(t.s().mapper.npcMode).toBe('labeled');
     click(map.querySelector('[aria-label="NPC visibility"] .wc-ck-sg[data-value="all"]'));

@@ -21,8 +21,8 @@ export type ToGuide =
   | { t: 'spot'; room: number | null; free?: Rect; still?: boolean; near?: boolean; home?: boolean }
   /** Draws the view out in `free`, till it holds the nearest of what was found. */
   | { t: 'wide'; free?: Rect }
-  /** What was found is no longer lit. */
-  | { t: 'unmark' }
+  /** What was found is no longer lit. (Not `unmark`: that is a script's mark, protocol.ts.) */
+  | { t: 'unseek' }
   /** The rooms the player has marked, all of them. */
   | { t: 'marks'; rooms: readonly number[] }
   /** The way to a room from here on; null: no more. `look`: the whole of it is shown for a moment, in `free`. */
@@ -33,7 +33,13 @@ export type ToGuide =
   | ToCompany
   | { t: 'own'; notes: readonly OwnNote[]; drawn: boolean }
   /** The box of a room (room-info.ts). */
-  | ToBox;
+  | ToBox
+  /** The player wants nothing to move (`prefers-reduced-motion`): the view is there at once. */
+  | { t: 'calm'; on: boolean };
+
+/** The messages that are the guide's and not the map's worker's: a key each, so that a new one cannot be forgotten. */
+const GUIDES: Readonly<Record<ToGuide['t'], true>> = { seek: true, spot: true, wide: true, unseek: true, marks: true, way: true, home: true, company: true, own: true, box: true, boxFree: true, unbox: true, calm: true };
+export const isForGuide = (m: { t: string }): m is ToGuide => Object.hasOwn(GUIDES, m.t);
 
 export type FromGuide =
   | FromCompany
@@ -105,6 +111,7 @@ export class MapGuide {
   private lit0 = 0;
   private moved = -Infinity;
   private running = false;
+  private calm = false;
   private back: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly core: MapWorkerCore, private readonly post: (m: FromGuide) => void, private readonly now: () => number) {
@@ -124,7 +131,7 @@ export class MapGuide {
       }
       case 'wide':
         return this.widen(m.free);
-      case 'unmark':
+      case 'unseek':
         return this.mark(null);
       case 'marks':
         this.kept = m.rooms;
@@ -149,6 +156,9 @@ export class MapGuide {
         return this.makeRoom(m.free);
       case 'unbox':
         return this.unbox();
+      case 'calm':
+        this.calm = m.on;
+        return;
       default:
     }
   }
@@ -433,9 +443,9 @@ export class MapGuide {
     const s = Math.sqrt(pxPerRoom(to.zoom, to.layer) * pxPerRoom(from.zoom, to.layer));
     const d = (Math.max(Math.abs(from.x - to.x) / this.size.w, Math.abs(from.y - to.y) / this.size.h) * s) / GLIDE_FAR;
     const near = d <= 1 && from.layer === to.layer;
-    if (!near) this.over(from);
+    if (!near && !this.calm) this.over(from);
     // (What is there already only has its room lit.)
-    const ms = near ? GLIDE_MS[0] + (GLIDE_MS[1] - GLIDE_MS[0]) * d - (this.lens() ? LAG_MS : 0) : 0;
+    const ms = this.calm ? 0 : near ? GLIDE_MS[0] + (GLIDE_MS[1] - GLIDE_MS[0]) * d - (this.lens() ? LAG_MS : 0) : 0;
     this.moves = { from, to, t0: this.now(), ms };
     this.run();
     return near ? ms : OVER_MS;
@@ -558,11 +568,11 @@ export class MapGuide {
     this.show();
   }
 
-  /** Set by native/core/map.ts: the hit test of the renderer that draws (flat: hover.ts `roomAt`). */
+  /** Set by who has the map's thread (native/core/map.ts, worker/guided.ts), as the next ones: the hit test of the renderer that draws (flat: hover.ts `roomAt`). */
   under: (x: number, y: number, w: number, h: number) => Under | null = () => null;
-  /** Set by native/core/map.ts: that room's ground is lit, with its connections and all its signs (null: none is). */
+  /** That room is lit (null: none is); in the app its ground, with its connections and all its signs. */
   lights: (room: number | null) => void = () => {};
-  /** Set by native/core/map.ts: the next picture fades over from the one of `view` (native/core/map3d/styled.ts `leap`). */
+  /** The next picture fades over from the one of `view` (the app: native/core/map3d/styled.ts `leap`). */
   over: (view: View) => void = () => {};
   /** Set by native/core/map.ts: a room in the fog. */
   hides: (room: number) => boolean = () => false;

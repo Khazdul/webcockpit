@@ -211,80 +211,81 @@
   }
 }
 
-/* Map hover box (src/panes/map-hover.ts, ADR 0077 and its round 1): the
- * room under a resting pointer, in the tooltip look of the script panes.
- * Fixed in the cockpit, near the pointer, so it may extend past the Map
- * pane's edges; the script keeps it inside the viewport. Width capped in
- * `ch` of its own text size, long lines wrap. Text size: Options → Mapper "Hover text size"
- * (Small / Medium / Large = 0.72 / 0.85 / 1 of the cockpit font, round 2). */
-.wc-map-hover {
-  position: fixed;
-  z-index: 250;
-  box-sizing: border-box;
-  max-width: min(36ch, calc(100vw - 8px));
-  max-height: calc(100vh - 8px);
-  overflow: hidden;
-  padding: 0 1ch;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  /* Medium (the default): 0.85 of the cockpit font (round 2). */
-  font-size: calc(var(--font-size) * 0.85);
-  line-height: calc(var(--cell-h) * 0.85);
-  letter-spacing: normal;
-  color: var(--c-body, var(--term-fg));
-  background: var(--c-line-hl, #303030);
+/* The way back to the character (src/panes/map.ts, ADR 0218): there only
+ * while the view stands elsewhere, clear of a floating pane's corner grip.
+ * `--up`: over the room's box where that lies on its place. */
+.wc-map-home {
+  position: absolute;
+  right: max(8px, calc(var(--cell-w) + 2px));
+  bottom: max(8px, calc(var(--cell-h) * 0.4 + 4px));
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-panel, #1c1c1c) 92%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  color: var(--c-accent, #ffaf00);
+  cursor: pointer;
+  opacity: 1;
+  transform: translateY(calc(-1px * var(--up, 0)));
+  transition: opacity 0.15s ease;
+}
+
+.wc-map-home > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.wc-map-home:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 30%, var(--c-panel, #1c1c1c));
+}
+
+.wc-map-home:not([data-on]) {
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: opacity 0.15s ease, visibility 0s 0.15s;
 }
 
-.wc-map-hover[data-size="small"] {
-  font-size: calc(var(--font-size) * 0.72);
-  line-height: calc(var(--cell-h) * 0.72);
+.wc-touch .wc-map-home {
+  width: 44px;
+  height: 44px;
 }
 
-.wc-map-hover[data-size="large"] {
-  font-size: var(--font-size);
-  line-height: var(--cell-h);
+.wc-touch .wc-map-home > svg {
+  width: 26px;
+  height: 26px;
 }
 
-.wc-map-hover.is-full {
-  max-width: min(56ch, calc(100vw - 8px));
+/* The picture as it stood, fading over into the one of a place far away. */
+.wc-map-leap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  animation: wc-map-leap 0.35s ease-in-out forwards;
 }
 
-.wc-map-hover[hidden] {
-  display: none;
+@keyframes wc-map-leap {
+  to {
+    opacity: 0;
+  }
 }
 
-/* The room name in green, as the game shows it (Cockpit: ANSI green);
- * `--c-ok` is the theme's green, kept readable on dark and light
- * backgrounds (ADR 0041). */
-.wc-map-hover-name {
-  color: var(--c-ok, var(--term-fg));
-  font-weight: bold;
-}
-
-/* Contents: italic, as MMapper's room preview. */
-.wc-map-hover-contents {
-  font-style: italic;
-}
-
-.wc-map-hover-exits {
-  color: var(--c-item, var(--term-fg));
-}
-
-.wc-map-hover-note {
-  color: var(--c-hint, var(--term-fg));
-  font-style: italic;
-}
-
-.wc-map-hover-label {
-  color: var(--c-body, var(--term-fg));
-  font-style: normal;
-  font-weight: bold;
-}
-
-.wc-map-hover-more {
-  color: var(--c-hint, var(--term-fg));
+@media (prefers-reduced-motion: reduce) {
+  .wc-map-home,
+  .wc-map-home:not([data-on]) {
+    transition: none;
+  }
 }
 
 /* Script panes (src/panes/script-pane.ts, ADR 0053): a link's hint, one

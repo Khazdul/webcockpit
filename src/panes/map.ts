@@ -45,15 +45,17 @@
 // - Room notes (ADR 0077): with a `PaneContext.mapNotes` that wants them,
 //   Room.Info goes to the worker with a sequence number; the worker's
 //   `roomNotes` answer is handed back with that Room.Info's bus payload.
-// - Hover box (ADR 0077, src/panes/map-hover.ts): the mouse resting 3 s
-//   on a room (also after a click), or a long press, asks the worker
-//   (`roomAt`) and shows the room's name and note (Options → Mapper "Room
-//   info on hover: Full": MMapper's room preview) in a fixed box in the
-//   cockpit, near the pointer (it may extend past the pane). The mouse is
-//   followed on the whole pane, not only the canvas: a borderless pane's
-//   title grip lies over the canvas's top row (feedback round 1). A drag,
-//   wheel, leave, player move, map load, or the pane hiding or moving
-//   hides it.
+// - The room's box (ADR 0218, src/panes/room-box.ts): a press and release
+//   within TAP_PX (a finger: TOUCH_TAP_PX) on the canvas asks the worker
+//   for the room there (`box`). A drag begins past that distance, and the
+//   map then follows from where it was taken. A borderless pane's title
+//   grip lies over the canvas's top row: a press on it that moves nothing
+//   counts too. Resting the pointer does nothing.
+// - The way home (ADR 0218): a button at the lower right while the worker
+//   says that the view stands elsewhere than at the character (`away`).
+//   From far away the picture fades over (`leap`: a copy of the canvas over
+//   it for OVER_MS). With `prefers-reduced-motion` nothing glides or fades
+//   (`calm`).
 // - Tileset (ADR 0082, Options → Mapper): resolved here from the setting
 //   and the game clock (an alternating set follows MUME's season) and
 //   sent with the asset source; a change swaps the worker's tiles live.
@@ -78,8 +80,8 @@
 //   an error hides it and shows the notice.
 // - Lens (ADR 0136 §4, `setLens`): the phone's layout in the live game
 //   shows this pane as its round map lens. While a lens is set the pane
-//   draws Shimrod (alternating) on black, shows no hover box and takes no
-//   pan, pinch or wheel, whatever the Mapper settings say; the settings
+//   draws Shimrod (alternating) on black, has no room's box and no way
+//   home, and takes no pan, pinch or wheel, whatever the Mapper settings say; the settings
 //   themselves are never written, so the desktop keeps its own. `zoomTo`
 //   sets an absolute zoom (kept and sent again when the worker starts or
 //   loads a map). Set by the phone's layout in the game and over a replay,
@@ -106,14 +108,19 @@ import type { TokenFeed } from '../map/tokens-feed';
 import { isLight } from '../theme/color';
 import { type PinchPoint, pinchStep } from '../map/pinch';
 import { BUNDLED_MAP_BYTES } from '../map/progress';
+import { copyText } from '../chrome/kit/clipboard';
 import type { AssetSource, MapPaneHost, MapSource, WorkerToMain } from '../map/protocol';
+import { covers } from '../map/beside';
+import { OVER_MS, type Rect } from '../map/view';
+import type { Flag } from '../map/signs';
 import { mumeMonth, resolveTileset, type Tileset, tilesetOverlay } from '../map/tilesets';
 import { MAP_BG_TRANSPARENT, mapBgEffective } from '../map/backgrounds';
 import { paneContentBg } from '../theme/color';
 import { paneLook } from '../settings/types';
-import { MapHover } from './map-hover';
 import { MapLoading } from './map-loading';
 import { PaneShell, type PaneContext } from './pane';
+import { type Ground, RoomBox } from './room-box';
+import { signPath } from './sign-pictures';
 
 /** Set to `true` by the HTML replay build (vite.config.ts `bundleReplay`). */
 declare const __WC_REPLAY__: boolean | undefined;
@@ -169,6 +176,16 @@ export const LENS_SEASON_DELAY_MS = 5000;
 /** How often the pane checks whether MUME's season (and so an alternating tileset) changed. */
 const TILESET_CHECK_MS = 60_000;
 
+/** A press that has moved no further than this is one on a room, not a drag, CSS px: the mouse, a finger. */
+export const TAP_PX = 4;
+export const TOUCH_TAP_PX = 8;
+
+/** What a room's box is not to lie over, beside the map itself (1): as in the desktop app. */
+const MINDS: Readonly<Record<string, number>> = { character: 6, group: 2 };
+const GAME_MINDS = 0.7;
+/** The button needs a map of at least this, px. */
+const HOME_LEAST = 90;
+
 const NOTICE_SUFFIX = '\nThe map needs WebGL2, OffscreenCanvas and module workers\n(current Chrome, Firefox or Safari 17+).';
 
 export class MapPane extends PaneShell {
@@ -185,10 +202,13 @@ export class MapPane extends PaneShell {
   private starting = false;
   private failed = false;
   private sizeKey = '';
-  private drag: { id: number; x: number; y: number } | null = null;
+  /** The mouse's press; `far`: it has become a drag. */
+  private drag: { id: number; x: number; y: number; far: boolean } | null = null;
+  /** The finger's press that is still one on a room: where it began. */
+  private tap: { id: number; x: number; y: number } | null = null;
   /** Touch only: the pointers down on the canvas (client px), in down order. */
   private readonly touches = new Map<number, PinchPoint>();
-  /** Without the touch flag: the last press on the canvas was a finger's (its long press opens no menu). */
+  /** Without the touch flag: the last press on the canvas was a finger's (holding it opens no menu). */
   private touchPressed = false;
   /** The lens's pending season swap (`onClock`), or null. */
   private seasonTimer: ReturnType<typeof setTimeout> | null = null;
@@ -200,14 +220,19 @@ export class MapPane extends PaneShell {
   /** Detaches the mark port (ADR 0057). */
   private unmarks: (() => void) | null = null;
   private readonly liveMarks = new Set<number>();
-  /** The hover box (ADR 0077). */
-  private readonly hover: MapHover;
-  private hoverReq = 0;
-  private hoverScale = { x: 1, y: 1 };
+  /** The box of a room (ADR 0218). */
+  private readonly box: RoomBox;
+  private readonly homeEl: HTMLButtonElement;
+  /** The view stands elsewhere than at the character. */
+  private away = false;
+  private located = false;
+  private leapEl: HTMLCanvasElement | null = null;
+  private leapTimer: ReturnType<typeof setTimeout> | null = null;
+  private relaid = false;
   private placeKey = '';
   /** The pane's box size in CSS px as last placed (null while hidden). */
   private boxPx: { w: number; h: number } | null = null;
-  /** The phone's map lens (ADR 0136 §4): fixed look, no hover, no pan or zoom by hand. Null elsewhere. */
+  /** The phone's map lens (ADR 0136 §4): fixed look, no room's box, no pan or zoom by hand. Null elsewhere. */
   private lens: MapLens | null = null;
   /** The lens's absolute zoom, sent to the worker when it starts and after a map load. */
   private lensZoom: number | null = null;
@@ -227,25 +252,18 @@ export class MapPane extends PaneShell {
     this.notice.className = 'wc-map-notice';
     this.notice.hidden = true;
     this.loading = new MapLoading(doc);
-    this.content.append(this.canvas, this.loading.el, this.notice);
-    this.hover = new MapHover({
+    this.homeEl = this.makeHome();
+    this.content.append(this.canvas, this.homeEl, this.loading.el, this.notice);
+    this.box = new RoomBox({
       doc,
       host: () => this.el.parentElement,
-      frame: () => this.canvas.getBoundingClientRect(),
-      size: () => this.ctx.settings.get().mapper.hoverSize,
-      enabled: () => this.lens === null && this.ctx.settings.get().mapper.hover !== 'off',
-      ask: (x, y) => {
-        const c = this.client;
-        if (!c || !this.loaded || !this.visible || this.drag || this.touches.size > 1) return null;
-        // The worker's canvas size is the cell grid's; the element may be
-        // stretched a little (phone): scale the point to the worker's px.
-        const r = this.canvas.getBoundingClientRect();
-        const { w, h } = this.cssSize();
-        this.hoverScale = { x: r.width > 0 ? w / r.width : 1, y: r.height > 0 ? h / r.height : 1 };
-        const req = ++this.hoverReq;
-        c.roomAt(req, x * this.hoverScale.x, y * this.hoverScale.y, this.ctx.settings.get().mapper.hover === 'full');
-        return req;
-      },
+      ground: () => this.ground(),
+      say: (m) => this.client?.guide(m),
+      ways: () => !ctx.player && this.located,
+      picture: (flag) => this.signUrl(flag),
+      copy: (text) => copyText(text),
+      mapPress: (e) => e.target === this.canvas || this.onGrip(e),
+      changed: () => this.syncHome(),
     });
 
     const flags = device();
@@ -291,7 +309,7 @@ export class MapPane extends PaneShell {
       c.addEventListener('pointerup', this.onTouchEnd);
       c.addEventListener('pointercancel', this.onTouchEnd);
       c.addEventListener('lostpointercapture', this.onTouchEnd);
-      // A long press shows the hover box, not the browser's menu.
+      // Holding a finger opens no browser menu.
       c.addEventListener('contextmenu', (e) => e.preventDefault());
     } else {
       // A finger still pans and pinches (a touch screen on a desktop): its pointers take the touch path.
@@ -301,21 +319,13 @@ export class MapPane extends PaneShell {
       c.addEventListener('pointerup', end);
       c.addEventListener('pointercancel', end);
       c.addEventListener('lostpointercapture', end);
-      // A long press shows the hover box, not the browser's menu.
+      // Holding a finger opens no browser menu.
       c.addEventListener('contextmenu', (e) => this.touchPressed && e.preventDefault());
-      // The hover follows the mouse over the whole pane: a borderless pane's
-      // title grip covers the canvas's top row (the grip is the pane's child,
-      // so its moves bubble here; a point off the canvas cancels).
-      const el = this.el;
-      el.addEventListener('pointermove', this.onHoverMove);
-      el.addEventListener('pointerdown', this.onHoverDown);
-      el.addEventListener('pointerleave', this.onHoverLeave);
-      this.own(() => {
-        el.removeEventListener('pointermove', this.onHoverMove);
-        el.removeEventListener('pointerdown', this.onHoverDown);
-        el.removeEventListener('pointerleave', this.onHoverLeave);
-      });
     }
+    // (The grip over the canvas's top row is the pane's child: its press comes by here.)
+    const el = this.el;
+    el.addEventListener('pointerdown', this.onGripDown);
+    this.own(() => el.removeEventListener('pointerdown', this.onGripDown));
     // The canvas never takes the focus from the input line.
     c.addEventListener('mousedown', (e) => e.preventDefault());
     c.addEventListener('wheel', this.onWheel, { passive: false });
@@ -333,7 +343,8 @@ export class MapPane extends PaneShell {
     if (lens?.tileset === this.lens?.tileset && lens?.background === this.lens?.background && (lens === null) === (this.lens === null)) return;
     this.lens = lens;
     if (lens === null) this.lensZoom = null;
-    this.hover.cancel();
+    this.box.close();
+    this.syncHome();
     this.content.toggleAttribute('data-map-lens', lens !== null);
     this.applyBackground(true);
     if (this.host.assets.kind === 'base') this.syncTileset();
@@ -346,13 +357,14 @@ export class MapPane extends PaneShell {
     this.client?.zoomTo(zoom);
   }
 
-  /** A pane moved, resized or hidden by the layout takes the hover box with it. */
+  /** A pane moved or resized by the layout takes the room's box with it; hidden, it closes it. */
   override place(p: Parameters<PaneShell['place']>[0], cell: Parameters<PaneShell['place']>[1]): void {
     const r = p?.rect;
     const key = r ? `${r.x},${r.y},${r.w},${r.h}|${cell.w}x${cell.h}` : '';
     if (key !== this.placeKey) {
       this.placeKey = key;
-      this.hover.cancel();
+      if (p) this.relay();
+      else this.box.close();
     }
     this.boxPx = p ? { w: p.rect.w * cell.w, h: p.rect.h * cell.h } : null;
     super.place(p, cell);
@@ -384,7 +396,9 @@ export class MapPane extends PaneShell {
   }
 
   override dispose(): void {
-    this.hover.dispose();
+    this.box.dispose();
+    this.leapt();
+    this.gripped?.();
     this.loading.dispose();
     this.unmarks?.();
     this.unmarks = null;
@@ -459,7 +473,7 @@ export class MapPane extends PaneShell {
     if (!shown) {
       if (this.sizeKey !== 'hidden') {
         this.sizeKey = 'hidden';
-        this.hover.cancel();
+        this.box.close();
         this.client?.visible(false);
         this.watchDpr(false);
         this.forward(false);
@@ -473,6 +487,8 @@ export class MapPane extends PaneShell {
     const wasHidden = this.sizeKey === 'hidden' || this.sizeKey === '';
     this.sizeKey = key;
     this.watchDpr(true);
+    this.relay();
+    this.syncHome();
     if (this.client) {
       if (wasHidden) this.client.visible(true);
       this.client.resize(w, h, dpr);
@@ -521,6 +537,7 @@ export class MapPane extends PaneShell {
         onMessage: this.onWorker,
       });
       if (this.lensZoom !== null) this.client.zoomTo(this.lensZoom);
+      this.watchCalm();
       this.client.npcs(this.ctx.settings.get().mapper.npcMode);
       const looks = this.ctx.looks;
       if (feed && looks) {
@@ -675,7 +692,6 @@ export class MapPane extends PaneShell {
         if (this.content.dataset.mapState === 'starting') this.content.dataset.mapState = 'ready';
         return;
       case 'loaded':
-        this.hover.cancel();
         this.content.dataset.mapState = 'loaded';
         this.content.dataset.mapRooms = String(m.info.rooms);
         this.content.dataset.mapLoad = JSON.stringify({ ms: m.info.ms, ...m.info.stages });
@@ -699,12 +715,16 @@ export class MapPane extends PaneShell {
         this.content.dataset.mapTokens = `${m.tokens}/${m.plus}/${m.arcs}`;
         this.content.dataset.mapTokenHp = String(m.hp);
         return;
-      case 'roomAt':
-        {
-          const s = this.hoverScale;
-          const r = m.rect && { x: m.rect.x / s.x, y: m.rect.y / s.y, w: m.rect.w / s.x, h: m.rect.h / s.y };
-          this.hover.answer(m.req, m.room, r, m.info);
-        }
+      case 'box':
+      case 'boxAt':
+        this.box.take(m);
+        return;
+      case 'away':
+        this.away = m.on;
+        this.syncHome();
+        return;
+      case 'leap':
+        this.leap();
         return;
       case 'roomNotes':
         for (const n of m.notes) {
@@ -723,8 +743,7 @@ export class MapPane extends PaneShell {
         this.ctx.mapMarks?.ended(m.id);
         return;
       case 'status': {
-        // The player moved: the view follows, the room under the pointer changes.
-        this.hover.cancel();
+        this.located = m.located;
         const d = this.content.dataset;
         d.mapLocated = m.located ? '1' : '0';
         d.mapRoom = m.room === null ? '' : String(m.room);
@@ -773,10 +792,8 @@ export class MapPane extends PaneShell {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     this.touchPressed = false;
-    this.hover.cancel();
     if (e.button !== 0 || !this.client || this.lens) return;
-    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    this.canvas.dataset.dragging = '';
+    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -784,26 +801,14 @@ export class MapPane extends PaneShell {
     }
   };
 
-  /** Mouse over the pane (canvas, or the grip over its top row): the hover rest. */
-  private readonly onHoverMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch' || this.drag) return;
-    const p = this.local(e);
-    const { width, height } = this.canvas.getBoundingClientRect();
-    if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height) this.hover.cancel();
-    else this.hover.move(p.x, p.y, e.buttons);
-  };
-
-  private readonly onHoverDown = (e: PointerEvent): void => {
-    if (e.pointerType !== 'touch') this.hover.cancel();
-  };
-
-  private readonly onHoverLeave = (e: PointerEvent): void => {
-    if (e.pointerType !== 'touch') this.hover.cancel();
-  };
-
   private readonly onPointerMove = (e: PointerEvent): void => {
     const d = this.drag;
     if (!d || e.pointerId !== d.id) return;
+    if (!d.far) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= TAP_PX) return;
+      d.far = true;
+      this.canvas.dataset.dragging = '';
+    }
     this.acc.dx += e.clientX - d.x;
     this.acc.dy += e.clientY - d.y;
     d.x = e.clientX;
@@ -812,16 +817,189 @@ export class MapPane extends PaneShell {
   };
 
   private readonly onPointerEnd = (e: PointerEvent): void => {
-    if (!this.drag || e.pointerId !== this.drag.id) return;
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
     this.drag = null;
     delete this.canvas.dataset.dragging;
-    // A click (or a drag) ended with the pointer on the map: it rests here.
-    if (e.type === 'pointerup') {
-      const p = this.local(e);
-      const { width, height } = this.canvas.getBoundingClientRect();
-      if (p.x >= 0 && p.y >= 0 && p.x < width && p.y < height) this.hover.up(p.x, p.y);
-    }
+    if (e.type === 'pointerup' && !d.far) this.pressed(d.x, d.y);
   };
+
+  /** A press on the map (client px): the box of the room there. */
+  private pressed(x: number, y: number): void {
+    if (!this.client || !this.loaded || !this.visible || this.lens) return;
+    const p = this.inPicture(x, y);
+    if (p) this.box.ask(p);
+  }
+
+  /** A place of the page in the worker's picture; null: beside it. */
+  private inPicture(x: number, y: number): { x: number; y: number } | null {
+    const r = this.canvas.getBoundingClientRect();
+    if (x < r.left || y < r.top || x >= r.right || y >= r.bottom) return null;
+    // (The canvas may be stretched a little: the worker's size is the cell grid's.)
+    const { w, h } = this.cssSize();
+    return { x: ((x - r.left) * w) / r.width, y: ((y - r.top) * h) / r.height };
+  }
+
+  /** On the title grip, where it lies over the canvas. */
+  private onGrip(e: PointerEvent): boolean {
+    const t = e.target as HTMLElement;
+    return t.classList?.contains('wc-pane-grip') === true && this.el.contains(t) && this.inPicture(e.clientX, e.clientY) !== null;
+  }
+  /** Stops waiting for the end of a press on the grip. */
+  private gripped: (() => void) | null = null;
+  private readonly onGripDown = (e: PointerEvent): void => {
+    this.gripped?.();
+    if (e.button !== 0 || this.lens || !this.onGrip(e)) return;
+    const win = this.win();
+    const { pointerId: id, clientX: x, clientY: y } = e;
+    const most = e.pointerType === 'touch' ? TOUCH_TAP_PX : TAP_PX;
+    // (The cockpit has the pointer: a press that travels moves the pane.)
+    const far = (q: PointerEvent): boolean => Math.hypot(q.clientX - x, q.clientY - y) > most;
+    const on = (q: PointerEvent): void => {
+      if (q.pointerId !== id || (q.type === 'pointermove' && !far(q))) return;
+      this.gripped?.();
+      if (q.type === 'pointerup' && !far(q)) this.pressed(x, y);
+    };
+    const types = ['pointermove', 'pointerup', 'pointercancel'] as const;
+    for (const type of types) win?.addEventListener(type, on, true);
+    this.gripped = () => {
+      this.gripped = null;
+      for (const type of types) win?.removeEventListener(type, on, true);
+    };
+  };
+
+  // ------------------------------------------- the room's box, the way home
+
+  /** The window as it is for the box. */
+  private ground(): Ground | null {
+    const host = this.el.parentElement;
+    if (!host || !this.visible || !this.loaded || this.lens) return null;
+    const px = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+    const map = px(this.canvas.getBoundingClientRect());
+    if (map.w < 1 || map.h < 1) return null;
+    const root = this.ctx.doc.documentElement;
+    const [vw, vh] = [root.clientWidth, root.clientHeight];
+    const all = px(host.getBoundingClientRect());
+    // Not over the line one types in, unless the map lies beside or under it.
+    const line = host.querySelector('.wc-input-slot')?.getBoundingClientRect();
+    const top = Math.max(0, all.y);
+    const foot = line && line.height > 0 && line.top >= map.y + map.h - 1 ? line.top : Math.min(vh, all.y + all.h);
+    return {
+      map,
+      k: map.w / this.cssSize().w,
+      free: { x: 0, y: top, w: vw, h: Math.max(0, foot - top) },
+      mind: () => {
+        const out: [Rect, number][] = [];
+        for (const p of host.querySelectorAll<HTMLElement>(':scope > .wc-pane')) if (p !== this.el && !p.hidden) out.push([px(p.getBoundingClientRect()), MINDS[p.dataset.pane ?? ''] ?? 1]);
+        const game = host.querySelector('.wc-game');
+        if (game) out.push([px(game.getBoundingClientRect()), GAME_MINDS]);
+        return out;
+      },
+    };
+  }
+
+  /** The box is placed anew when the panes have been laid out, once a frame. */
+  private relay(): void {
+    if (!this.box?.open || this.relaid) return;
+    this.relaid = true;
+    this.ctx.requestFrame(() => {
+      this.relaid = false;
+      this.box.laid();
+    });
+  }
+
+  private readonly signs = new Map<string, string>();
+  /** MMapper's own picture of a sign; a replay has those its map shows. */
+  private signUrl(flag: Flag): string | null {
+    const path = signPath(flag);
+    const a = this.host.assets;
+    if (a.kind === 'base') return `${a.url}${path}`;
+    const f = Object.hasOwn(a.files, path) ? a.files[path]! : null;
+    if (f === null || typeof f === 'string') return f;
+    let url = this.signs.get(path);
+    if (url === undefined) {
+      url = URL.createObjectURL(f);
+      this.signs.set(path, url);
+      this.own(() => URL.revokeObjectURL(url!));
+    }
+    return url;
+  }
+
+  private makeHome(): HTMLButtonElement {
+    const doc = this.ctx.doc;
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.className = 'wc-map-home';
+    b.title = 'Back to your character';
+    b.setAttribute('aria-label', b.title);
+    const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+    // A sight: a ring, its four marks and the point in it.
+    p.setAttribute('d', 'M12 5.500a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M12 2v5M12 17v5M2 12h5M17 12h5M12 11.900v.2');
+    svg.append(p);
+    b.append(svg);
+    // The keys stay the game's.
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => this.client?.guide({ t: 'home' }));
+    return b;
+  }
+
+  /** The button is there while the view stands elsewhere, over the room's box where that lies on its place. */
+  private syncHome(): void {
+    const { w, h } = this.cssSize();
+    const b = this.homeEl;
+    let on = this.away && this.loaded && this.lens === null && w >= HOME_LEAST && h >= HOME_LEAST;
+    let up = 0;
+    const box = on ? this.box.where : null;
+    if (box) {
+      const c = this.canvas.getBoundingClientRect();
+      const s = getComputedStyle(b);
+      const [bw, bh] = [b.offsetWidth, b.offsetHeight];
+      const at = { x: c.right - parseFloat(s.right) - bw, y: c.bottom - parseFloat(s.bottom) - bh, w: bw, h: bh };
+      if (covers(box, at) > 0) {
+        up = Math.round(at.y - (box.y - 7 - bh));
+        on = at.y - up >= c.top + 6;
+      }
+    }
+    b.toggleAttribute('data-on', on);
+    if (up > 0) b.style.setProperty('--up', String(up));
+    else b.style.removeProperty('--up');
+  }
+
+  /** The next picture is of a place far away: this one fades over into it. */
+  private leap(): void {
+    this.leapt();
+    const from = this.canvas;
+    const c = this.ctx.doc.createElement('canvas');
+    c.className = 'wc-map-leap';
+    c.width = from.width;
+    c.height = from.height;
+    const g = c.getContext('2d');
+    if (!g || c.width === 0 || c.height === 0) return;
+    g.drawImage(from, 0, 0);
+    from.after(c);
+    this.leapEl = c;
+    this.leapTimer = setTimeout(() => this.leapt(), OVER_MS + 30);
+  }
+  private leapt(): void {
+    if (this.leapTimer !== null) clearTimeout(this.leapTimer);
+    this.leapTimer = null;
+    this.leapEl?.remove();
+    this.leapEl = null;
+  }
+
+  /** Tells the worker whether the player wants nothing to glide, now and when it changes. */
+  private watchCalm(): void {
+    const q = this.win()?.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!q) return;
+    const tell = (): void => this.client?.guide({ t: 'calm', on: q.matches });
+    if (q.matches) tell();
+    q.addEventListener?.('change', tell);
+    this.own(() => q.removeEventListener?.('change', tell));
+  }
 
   // Touch (ADR 0075 §3.3): one finger pans, two pan and pinch-zoom.
 
@@ -830,9 +1008,8 @@ export class MapPane extends PaneShell {
     this.touchPressed = true;
     if (!this.client || this.lens) return;
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const p = this.local(e);
-    this.hover.press(p.x, p.y, this.touches.size === 1);
-    this.canvas.dataset.dragging = '';
+    // (A second finger: they pinch.)
+    this.tap = this.touches.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -844,8 +1021,11 @@ export class MapPane extends PaneShell {
     const prev = this.touches.get(e.pointerId);
     if (!prev) return;
     const next = { x: e.clientX, y: e.clientY };
-    const lp = this.local(e);
-    this.hover.pressMove(lp.x, lp.y);
+    if (this.tap) {
+      if (Math.hypot(next.x - this.tap.x, next.y - this.tap.y) <= TOUCH_TAP_PX) return;
+      this.tap = null;
+    }
+    this.canvas.dataset.dragging = '';
     const [a, b] = [...this.touches.keys()];
     const other = a === e.pointerId ? b : b === e.pointerId ? a : undefined;
     this.touches.set(e.pointerId, next);
@@ -876,13 +1056,14 @@ export class MapPane extends PaneShell {
 
   private readonly onTouchEnd = (e: PointerEvent): void => {
     if (!this.touches.delete(e.pointerId)) return;
-    this.hover.release();
+    const { tap } = this;
+    this.tap = null;
+    if (tap && e.type === 'pointerup') this.pressed(tap.x, tap.y);
     if (this.touches.size === 0) delete this.canvas.dataset.dragging;
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.hover.cancel();
     if (!this.client || this.lens || e.deltaY === 0) return;
     // A notch is 100 px, 3 lines or 1/3 page. A trackpad pinch (Ctrl, small
     // pixel deltas, about -100·ln(scale) in total) uses 40 px so that

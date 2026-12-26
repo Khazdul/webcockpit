@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Stage 51c (ADR 0136 §4): the map pane as the phone's lens: `setLens`
-// fixes the tileset and the background, turns off the hover box and every
+// fixes the tileset and the background, turns off the room's box and every
 // pan, pinch and wheel zoom, and `zoomTo` sends an absolute zoom (again
 // when the worker starts and after a map load); `setLens(null)` gives all
 // of it back. The stored settings are never written. A hidden lens stops
@@ -12,8 +12,7 @@ import { Bus } from '../../src/core/bus';
 import { setDeviceForTest } from '../../src/core/device';
 import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { createPaneContext } from '../../src/panes/context';
-import { LONG_PRESS_MS } from '../../src/panes/map-hover';
-import { LENS_SEASON_DELAY_MS, MapPane } from '../../src/panes/map';
+import { LENS_SEASON_DELAY_MS, MapPane, TOUCH_TAP_PX } from '../../src/panes/map';
 import { type Tileset, resolveTileset } from '../../src/map/tilesets';
 import { SettingsStore } from '../../src/settings';
 
@@ -213,7 +212,7 @@ describe('MapPane as the lens', () => {
     h.pane.dispose();
   });
 
-  it('touch: no one-finger pan, no pinch and no long-press hover with a lens; all three work without it', async () => {
+  it('touch: no one-finger pan, no pinch and no box of a room with a lens; without it a tap opens one, a drag, a pinch and holding do not', async () => {
     vi.useFakeTimers();
     const h = setup({ touch: true });
     h.pane.setLens(LENS);
@@ -233,24 +232,29 @@ describe('MapPane as the lens', () => {
       pointer(h.canvas, 'pointerup', 20, 50, 1, 'touch');
       pointer(h.canvas, 'pointerup', 80, 50, 2, 'touch');
     };
-    const longPress = (): void => {
+    const tap = (dx = 0): void => {
       pointer(h.canvas, 'pointerdown', 30, 30, 3, 'touch');
-      vi.advanceTimersByTime(LONG_PRESS_MS + 100);
-      pointer(h.canvas, 'pointerup', 30, 30, 3, 'touch');
+      if (dx) pointer(h.canvas, 'pointermove', 30 + dx, 30, 3, 'touch');
+      pointer(h.canvas, 'pointerup', 30 + dx, 30, 3, 'touch');
     };
+    // The pane is 160 x 160 px on the page.
+    h.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 160, 160);
     drag();
     pinch();
-    longPress();
+    tap();
     expect(h.of('pan')).toEqual([]);
     expect(h.of('zoom')).toEqual([]);
-    expect(h.of('roomAt')).toEqual([]);
+    expect(h.of('box')).toEqual([]);
     h.pane.setLens(null);
     drag();
     expect(h.of('pan').length).toBeGreaterThan(0);
     pinch();
     expect(h.of('zoom').length).toBeGreaterThan(0);
-    longPress();
-    expect(h.of('roomAt')).toHaveLength(1);
+    expect(h.of('box')).toEqual([]);
+    tap(TOUCH_TAP_PX);
+    expect(h.of('box')).toMatchObject([{ t: 'box', at: { x: 30, y: 30 } }]);
+    tap(TOUCH_TAP_PX + 1);
+    expect(h.of('box')).toHaveLength(1);
     h.pane.dispose();
   });
 
