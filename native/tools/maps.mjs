@@ -47,6 +47,13 @@ const freePort = () => new Promise((done) => {
 });
 const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 
+/** The look whose making the next start would take for what ended this one (app/src/running.rs). */
+function mark(dir) {
+  const f = path.join(dir, 'cache/making');
+  const b = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(4);
+  return b.subarray(4, 4 + b.readUInt32LE(0)).toString();
+}
+
 /** Of the map's part of a picture: how many colours (of 4096), and the share of the commonest. */
 function look({ w, h, px }) {
   const seen = new Map();
@@ -146,13 +153,14 @@ async function run(name) {
     return false;
   } finally {
     game.kill();
+    // (Hard, as when the power goes: a map that has stood must be there at the next start, `again`.)
     if (o.via) {
       // (The script is not the app, whose steps are its alone.)
-      spawnSync('pkill', ['-f', '--', steps]);
-    } else it.kill();
+      spawnSync('pkill', ['-KILL', '-f', '--', steps]);
+    } else it.kill('SIGKILL');
     fs.closeSync(logged);
     await sleep(1000);
-    fs.writeFileSync(path.join(out, `map-${name}.log`), `${read(log)}\n---- log.txt\n${read(path.join(dir, 'log.txt'))}`);
+    fs.writeFileSync(path.join(out, `map-${name}.log`), `${read(log)}\n---- log.txt\n${read(path.join(dir, 'log.txt'))}\n---- lab.json\n${read(path.join(dir, 'lab.json'))}\n---- being made when it was ended: ${mark(dir) || 'nothing'}\n`);
     fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }

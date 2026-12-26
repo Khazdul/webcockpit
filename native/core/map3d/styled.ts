@@ -241,7 +241,8 @@ export class StyledRenderer implements Renderer {
     this.cancel();
     const { name, map } = this;
     if (name === 'flat' || !map || (this.on?.name === name && this.on.fine === this.fineFor(name))) return;
-    this.h.making?.(name);
+    // (Another level of a look that stands is no trial of the card, nor a look that has stood: the app may end meanwhile for any reason.)
+    if (this.on?.name !== name && !this.stood.has(name)) this.h.making?.(name);
     const free: (() => void)[] = [];
     const work = (this.work = { steps: this.make(name, map, free, (s) => (work.made = s)), free, made: null as Side | null });
     const a = this.h.now();
@@ -254,6 +255,8 @@ export class StyledRenderer implements Renderer {
     this.push();
   }
   private proving: ReturnType<typeof setTimeout> | undefined;
+  /** The looks that have been well since the start. */
+  private readonly stood = new Set<MapStyle>();
   /** When the piece now at work began. */
   private begun = 0;
   private cancel(): void {
@@ -270,7 +273,11 @@ export class StyledRenderer implements Renderer {
       const a = (this.begun = performance.now());
       try {
         if (!some(work.steps, WORK_MS)) this.push(performance.now() - a < 1 ? WAIT_MS : 0); // (Stopped so soon: it waits for something.)
-        else this.h.onChange();
+        else {
+          // (Nothing is at work until a picture is asked for, and nobody may be looking.)
+          this.h.making?.('');
+          this.h.onChange();
+        }
       } catch (e) {
         if (this.anew(e)) return;
         this.fail(e);
@@ -371,7 +378,11 @@ export class StyledRenderer implements Renderer {
     this.work = null;
     clearTimeout(this.timer);
     // (A driver may also fall over the first pictures.)
-    this.proving = setTimeout(() => this.h.making?.(''), PROVED_MS);
+    clearTimeout(this.proving);
+    if (to && !this.stood.has(to.name)) {
+      this.h.making?.(to.name);
+      this.proving = setTimeout(() => (this.stood.add(to.name), this.h.making?.('')), PROVED_MS);
+    }
     if (to) {
       this.cam.setGround(to.ground, to.style.top ?? to.world.top, to.style.tilt);
       this.fresh = true;
