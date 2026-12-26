@@ -137,6 +137,8 @@ pub struct Panes {
     pub held: Option<(String, Focus)>,
     /// The last word to the core about a field.
     pub seq: u32,
+    /// The last word that it had heard when it told of the fields.
+    heard: u32,
     pub tip: (String, f32, f32, String),
 }
 
@@ -150,6 +152,7 @@ impl Panes {
             }
             Panel::Pane(id, ops) => _ = self.scenes.insert(id, ops),
             Panel::Fields(id, seq, list) => {
+                self.heard = seq;
                 let seq = seq == self.seq;
                 let stays = |f: &mut Focus| {
                     let Some(x) = (if f.pane == id { list.iter().find(|x| x.0 == f.id) } else { return true }) else { return false };
@@ -167,6 +170,10 @@ impl Panes {
             Panel::Cursor(_) => {}
             Panel::Focus(pane, id, select) => {
                 self.held = None;
+                // (It has the keys already, and the core has not heard all that was typed: that would go.)
+                if !select && self.heard != self.seq && self.focus.as_ref().is_some_and(|f| f.pane == pane && f.id == id) {
+                    return;
+                }
                 self.focus = self.fields.get(&pane).and_then(|l| l.iter().find(|f| f.0 == id)).map(|f| {
                     let mut input = Input::default();
                     input.set(&f.4);
@@ -438,6 +445,19 @@ mod tests {
         assert_eq!(p.held.as_ref().unwrap().1.input.text(), "orcs");
         p.take(fields(&[]));
         assert!(p.held.is_none());
+    }
+
+    #[test]
+    fn the_keys_given_again_take_no_letter() {
+        let mut p = pane();
+        p.press("", 12.0, 2.5);
+        p.focus.as_mut().unwrap().input.set("orcs");
+        p.seq = 1;
+        p.take(Panel::Focus("b".into(), 7, false));
+        assert_eq!(p.focus.as_ref().unwrap().input.text(), "orcs");
+        p.heard = 1;
+        p.take(Panel::Focus("b".into(), 7, false));
+        assert_eq!(p.focus.as_ref().unwrap().input.text(), "orc");
     }
 
     #[test]
