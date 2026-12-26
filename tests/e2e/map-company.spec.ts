@@ -104,8 +104,8 @@ async function login(page: Page, o: { url?: string; touch?: boolean; panes?: Rec
   return w;
 }
 /** Where the map pane is; the others leave the docks it is put in. */
-const place = (page: Page, where: 'float' | 'bare' | 'docked', o: { w?: number; h?: number } = {}) =>
-  page.evaluate(
+async function place(page: Page, where: 'float' | 'bare' | 'docked', o: { w?: number; h?: number } = {}): Promise<void> {
+  await page.evaluate(
     ([where, w, h]) =>
       window.__wc!.settings.update((d) => {
         for (const k of ['left', 'right', 'top', 'bottom'] as const) {
@@ -123,6 +123,10 @@ const place = (page: Page, where: 'float' | 'bare' | 'docked', o: { w?: number; 
       }),
     [where, o.w ?? 64, o.h ?? 26] as const,
   );
+  // (Laid out: a place measured before that is of where the pane was.)
+  const at = async (): Promise<string> => JSON.stringify(await canvas(page).boundingBox());
+  for (let was = ''; was !== (was = await at()); ) await page.waitForTimeout(200);
+}
 const FOUR = [['Borin', 60, 8], ['Elanor', -50, 30], ['Halbarad', 12, -60], ['Bofur', -70, -6]] as const;
 const TEN = [['Borin', 60, 8], ['Bofur', 62, 14], ['Bombur', 58, -9], ['Elanor', -50, 30], ['Halbarad', 12, -60], ['Gimli', -70, -6], ['Gloin', -66, -20], ['Thorin', 5, 55], ['Mirabelle', 20, 62], ['Celeborn', -30, -58]] as const;
 
