@@ -7,14 +7,12 @@
 // (../../src/map/scene.ts), so every renderer can draw them.
 
 import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
-import { type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
+import { OVER_MS, type Rect, type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
 import { Company, type FromCompany, type Outside, type ToCompany } from './map-company';
 import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from './map-box';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from '../../src/map/find';
 import { type OwnNote, findRoom, pinOf, roomKey } from '../../src/map/own-notes';
-import type { Rect } from './ui/svg';
-import { OVER_MS } from './map3d/leap';
 
 /** What the pane asks (core/views/map-finder.ts). */
 export type ToGuide =

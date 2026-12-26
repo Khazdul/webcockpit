@@ -3,7 +3,7 @@
 // other and beside all else that lies on the map. Pure.
 
 import type { Beacon } from './map-company';
-import type { Rect } from './ui/svg';
+import type { Rect } from '../../src/map/view';
 
 /** From the picture's edge, and between two plates, px. */
 const EDGE = 5;

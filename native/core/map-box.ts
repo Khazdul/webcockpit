@@ -6,7 +6,7 @@ import type { MapData } from '../../src/map/model';
 import { hoverInfo } from '../../src/map/hover';
 import { FLAGS, type Flag, SAYS, badgesOf } from '../../src/map/signs';
 import type { RoomKey } from '../../src/map/own-notes';
-import type { Rect } from './ui/svg';
+import type { Rect } from '../../src/map/view';
 
 /** What lies under a point of the map: whose room, and what of it was hit. */
 export interface Under {

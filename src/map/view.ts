@@ -27,6 +27,17 @@ export interface View {
   layer: number;
 }
 
+/** A place in the picture, CSS px from its upper left corner. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** To a place far away the view does not fly: the picture fades over into the other place's, so long, ms, from when that one is whole. */
+export const OVER_MS = 350;
+
 export const defaultView = (): View => ({ x: 0, y: 0, zoom: 1, layer: 0 });
 
 /** CSS px per room on layer `z`. */

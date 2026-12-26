@@ -5,8 +5,7 @@
 
 import { Screen } from '../../src/map/render/characters';
 import type { SceneMember } from '../../src/map/scene';
-import type { View } from '../../src/map/view';
-import { OVER_MS } from './map3d/leap';
+import { OVER_MS, type View } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 
 /** The player's own number here (the group's begin at 1). */
