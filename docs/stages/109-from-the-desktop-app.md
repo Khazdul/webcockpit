@@ -273,6 +273,7 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 
 ### Answers
 
+- 1 (2026-12-26): **the box's look is approved** from the pictures of session 3, **with the area's name** in it.
 - 2 (2026-12-26): **yes, a large map on phone and tablet**, last; a fight closes it.
 - 4 (2026-12-26): **the finer rows stay** under Weather, dimmed when it is off.
 - 5 (2026-12-26): **Ctrl+F is ours only while the pointer is over the map**; else the browser's.
@@ -283,7 +284,8 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 
 - [x] The plan
 - [x] The owner's answers to 2, 4, 5 and 6
-- [ ] The owner's answers to 1 (pictures in session 3) and 7 (session 7)
+- [x] The owner's answer to 1
+- [ ] The owner's answer to 7 (session 7)
 - [x] Session 1, three switches (2026-12-26, `web/109-switches`): ADR 0217. Also: Sky off now draws no night gradient; `#weather balloon`
   flies with every switch off; an app built from this code leaves its record unmarked for session 7
 - [x] Session 2, the shared core in `src/map/` (2026-12-26): `find`, `guide`, `company`, `beacons`, `room-info`, `signs`, `own-notes`, `pins`, `render/over`
