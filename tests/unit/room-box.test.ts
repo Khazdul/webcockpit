@@ -122,3 +122,24 @@ it('a press beside it closes it, one in it or on the map does not; so does a roo
   expect(h.el()).toBeNull();
   h.box.dispose();
 });
+
+it('the text says that there is more of it, over and under what is seen', () => {
+  const h = setup();
+  const sizes = { scrollHeight: 300, clientHeight: 100 };
+  for (const [k, v] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get(this: HTMLElement) { return this.className === 'wc-rbox-text' ? v : 0; } });
+  try {
+    h.open();
+    const text = h.el()!.querySelector<HTMLElement>('.wc-rbox-text')!;
+    const ends = () => [text.hasAttribute('data-above'), text.hasAttribute('data-below')];
+    expect(ends()).toEqual([false, true]);
+    text.scrollTop = 50;
+    text.dispatchEvent(new Event('scroll'));
+    expect(ends()).toEqual([true, true]);
+    text.scrollTop = 200;
+    text.dispatchEvent(new Event('scroll'));
+    expect(ends()).toEqual([true, false]);
+  } finally {
+    for (const k of Object.keys(sizes)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+  }
+  h.box.dispose();
+});

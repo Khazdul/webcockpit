@@ -4,6 +4,7 @@ import { Bus } from '../../src/core/bus';
 import { GroupModel } from '../../src/gmcp/group';
 import { GameState } from '../../src/gmcp/state';
 import { createPaneContext } from '../../src/panes/context';
+import { MapFollow } from '../../src/map/following';
 import { GroupPane } from '../../src/panes/group';
 import {
   FIGHT_CELLS,
@@ -303,6 +304,34 @@ describe('GroupPane', () => {
     { id: 2, type: 'ally', name: 'Gibur', hp: 132, maxhp: 160 },
     { id: 3, type: 'ally', name: 'Taube', hp: 37, maxhp: 158, sanctuary: true },
   ];
+
+  it("a player's name is a button while the map is shown: it asks the map to go with them, and says when it does", () => {
+    const t = setup();
+    const follow = new MapFollow();
+    const asked: (number | null)[] = [];
+    let shown = false;
+    follow.attach({ follow: (id) => asked.push(id), shown: () => shown });
+    const p = new GroupPane({ ...t.ctx, mapFollow: follow });
+    place(p, 40, 8);
+    t.bus.emit('gmcp', { pkg: 'Group.Set', data: [...set, { id: 9, type: 'npc', name: 'a pony', label: 'MIN' }] });
+    t.flush();
+    const go = () => [...p.content.querySelectorAll<HTMLElement>('.wc-gp-go')];
+    expect(go()).toHaveLength(0);
+    expect(p.content.textContent).toContain('Gibur');
+    shown = true;
+    follow.changed();
+    t.flush();
+    // (Not the pony.)
+    expect(go().map((b) => b.textContent)).toEqual(['Gibur', 'Taube']);
+    expect(go()[0]!.tabIndex).toBe(-1);
+    go()[0]!.click();
+    follow.say({ id: 2, name: 'Gibur', color: 1 }, 'with');
+    t.flush();
+    expect(go().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    go()[0]!.click();
+    expect(asked).toEqual([2, null]);
+    p.dispose();
+  });
 
   it('two-line rows, then one line when crowded, then the more row', () => {
     const t = setup();

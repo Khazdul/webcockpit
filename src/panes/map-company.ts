@@ -103,6 +103,7 @@ export class MapCompany {
   private scheduled = false;
   /** The picture is another now: nothing slides there from where it stood. */
   private cut = false;
+  private boxed = '';
   private readonly tip: PaneTooltip;
   private untip: (() => void) | null = null;
   private readonly widths = new Map<string, number>();
@@ -156,6 +157,10 @@ export class MapCompany {
     const host = (this.host ??= this.makeHost());
     if (!host.isConnected) this.o.after.after(host);
     setProp(host, 'font-size', `${g.font}px`);
+    // (The pane has another size or place: nothing slides there from outside it.)
+    const box = `${g.box.x},${g.box.y},${g.box.w},${g.box.h}`;
+    if (box !== this.boxed) this.cut = true;
+    this.boxed = box;
     const h = g.touch ? TOUCH : Math.round(1.75 * g.font);
     setProp(host, '--h', `${h}px`);
     const taken = [...g.taken];
