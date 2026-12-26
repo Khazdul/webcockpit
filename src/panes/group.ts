@@ -35,6 +35,11 @@
 //   that opens the look picker for the member; nothing else in a row is
 //   clickable. The disc is the shared token (token.ts, also Comm's, ADR
 //   0174); the arc and the button are this pane's.
+// - A player's name is a button (stage 109 session 4, ADR 0218 addendum):
+//   the map goes to them and with them (`ctx.mapFollow`), and once more ends
+//   it; a sight among their icons says so meanwhile. The token keeps the look
+//   picker. While the Map pane is not shown the name is text, and its tooltip
+//   says why.
 // - One-line rows are marker (or token), name, up to three icons and `+n`,
 //   then the three mini bars at the right edge, so the bars line up in
 //   every row.
@@ -74,12 +79,16 @@ import {
   tokenSig,
   tokenView,
 } from './group-model';
+import { gripPress } from './grip-press';
 import { SVG_NS, ringDash, iconSvg, ringSvg } from './icons';
 import { type GroupColors, groupColors, resolveColor } from './palette';
 import { PaneShell } from './pane';
 import { type PaneTooltip, installPaneTooltip, setTip } from './pane-tooltip';
 import { paneShade } from './shade';
 import { paintToken } from './token';
+
+/** A press on the grip that has moved no further than this is one on what lies under it, CSS px. */
+const GRIP_PRESS_PX = 4;
 
 // ------------------------------------------------------------------ DOM
 
@@ -149,8 +158,23 @@ function markerEl(doc: Document, v: MemberView): HTMLElement {
   return mk;
 }
 
-function nameEl(doc: Document, v: MemberView): HTMLElement {
-  const n = el(doc, 'span', v.player ? 'wc-gp-name is-player' : 'wc-gp-name', v.name);
+/** The name; with `follow` it is a button that takes the map to them, or ends that. */
+function nameEl(doc: Document, v: MemberView, follow: Followed | null): HTMLElement {
+  const n = el(doc, 'span', v.player ? 'wc-gp-name is-player' : 'wc-gp-name', follow ? undefined : v.name);
+  if (follow) {
+    const b = el(doc, 'button', 'wc-gp-go', v.name);
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.setAttribute('aria-pressed', String(follow.on));
+    b.setAttribute('aria-label', `Follow ${v.name} on the map`);
+    // The keys stay the game's.
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      follow.press();
+    });
+    n.append(b);
+  }
   setTip(n, v.nameTip, v.title, `${v.key}:name`);
   return n;
 }
@@ -235,6 +259,12 @@ function tokenEl(doc: Document, v: MemberView, t: TokenView, d: number, upd: Upd
   return tk;
 }
 
+/** The map can go with this member; `on`: it does. */
+interface Followed {
+  on: boolean;
+  press: () => void;
+}
+
 /** How a member row is built: the layout, the token (null: the marker icon) and the click. */
 interface RowOpts {
   gold: string;
@@ -243,13 +273,15 @@ interface RowOpts {
   pick: ((name: string) => void) | null;
   /** The member's name as the looks key it (`Member.name`). */
   lookName: string;
+  /** Null or absent: the name is not pressed. */
+  follow?: Followed | null;
 }
 
 /** The statuses and the position of a name line (two lines and more). */
 function nameLine(doc: Document, v: MemberView, o: RowOpts, upd: Upd<MemberView>): HTMLElement {
   const l1 = el(doc, 'div', 'wc-gp-l1');
   if (!o.token) l1.append(markerEl(doc, v));
-  l1.append(nameEl(doc, v));
+  l1.append(nameEl(doc, v, o.follow ?? null));
   if (v.tag) l1.append(el(doc, 'span', 'wc-gp-tag', v.tag));
   if (v.room) {
     const where = el(doc, 'span', 'wc-gp-where');
@@ -316,7 +348,7 @@ export function memberRow1(doc: Document, v: MemberView, o: RowOpts, upd: Upd<Me
     lead.append(tokenEl(doc, v, o.token, o.rows.token, upd, o.pick, o.lookName));
     row.classList.add('has-tk');
   } else lead = markerEl(doc, v);
-  row.append(lead, nameEl(doc, v), sts, mini);
+  row.append(lead, nameEl(doc, v, o.follow ?? null), sts, mini);
   return row;
 }
 
@@ -480,6 +512,15 @@ export class GroupPane extends PaneShell {
     // The looks: a choice (or the picker's preview) and the manifest's load (NPCs match by name).
     if (ctx.looks) this.own(ctx.looks.subscribe(() => this.markDirty()));
     this.own(onLibrary(() => this.markDirty()));
+    if (ctx.mapFollow) this.own(ctx.mapFollow.subscribe(() => this.markDirty()));
+    // (Borderless and floating, the pane's grip lies over the first row.)
+    this.own(gripPress(this.el, () => true, (x, y) => this.under(x, y)?.click(), () => GRIP_PRESS_PX));
+  }
+
+  /** The name's button at a place that the grip covers. */
+  private under(x: number, y: number): HTMLElement | null {
+    const at = this.ctx.doc.elementsFromPoint?.(x, y).find((e) => e.classList.contains('wc-gp-go') && this.content.contains(e));
+    return (at as HTMLElement | undefined) ?? null;
   }
 
   /** The rows' sizes as the content's custom properties (every row the same; set on a change only). */
@@ -527,6 +568,17 @@ export class GroupPane extends PaneShell {
     this.sizes(layout);
     const shown = members.slice(0, layout.shown);
     const views = shown.map((m) => memberView(m, env));
+    // Whom the map follows (stage 109 session 4): the names are its buttons while it is shown. Animals and hirelings are only known in your own room.
+    const map = this.ctx.mapFollow;
+    const seen = map?.shown === true;
+    const led = seen ? map!.follows : null;
+    if (map) {
+      for (const v of views) {
+        if (!v.player) continue;
+        if (v.id === led) v.statuses.unshift({ icon: 'sight', color: 'var(--gp-text)', title: 'On the map', tip: 'The map follows them. Press the name to go back to yourself.' });
+        v.nameTip += !seen ? ' Turn on the Map pane to follow them on it.' : v.id === led ? ' The map follows: press to end it.' : ' Press to follow on the map.';
+      }
+    }
     // Tokens (stage 80 §8): with the switch on, where looks are drawn (the live app; not the log player or a test).
     const looks = this.ctx.looks && !this.ctx.player && s.group.tokens ? this.ctx.looks : null;
     const library = libraryNow();
@@ -543,7 +595,8 @@ export class GroupPane extends PaneShell {
     views.forEach((v, i) => {
       const m = shown[i]!;
       const token = looks ? tokenView(m, tokenEnv) : null;
-      const o: RowOpts = { gold: colors.gold, rows: layout, token, pick, lookName: m.name };
+      const follow = seen && v.player ? { on: v.id === led, press: () => map!.press(m.id) } : null;
+      const o: RowOpts = { gold: colors.gold, rows: layout, token, pick, lookName: m.name, follow };
       const build = layout.lines === 1 ? memberRow1 : memberRowN;
       if (v.statuses.some((st) => st.ring !== undefined && st.ring.frac !== null)) ticking = true;
       const sig = memberSig(v, lkey, colors.gold) + (token ? `|${tokenSig(token)}` : '');

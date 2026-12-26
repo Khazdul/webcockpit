@@ -1,0 +1,183 @@
+/* The plates that point to those of the group who are outside the map's
+ * picture, and the sign that says whom it follows (map-company.ts). In the
+ * colours of the room's box and the way home, over the canvas; only their
+ * `transform` moves. `--h`: their height; `--c`: the member's colour. */
+.wc-mates {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: normal;
+  white-space: pre;
+  user-select: none;
+}
+
+.wc-mate,
+.wc-mate-sign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--h);
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  border-radius: 3px;
+  background: var(--c-panel, #1c1c1c);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  color: var(--c-item, var(--term-fg));
+  font: inherit;
+  pointer-events: auto;
+}
+
+html[data-light] :is(.wc-mate, .wc-mate-sign) {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* ------------------------------------------------------------- a plate */
+
+.wc-mate {
+  contain: layout style;
+  padding-right: 0.55em;
+  cursor: pointer;
+}
+
+.wc-mate[data-right] {
+  flex-direction: row-reverse;
+  padding: 0 0 0 0.55em;
+}
+
+.wc-mate:hover {
+  border-color: var(--c-item, var(--term-fg));
+}
+
+.wc-mate:hover,
+.wc-mate-end:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 30%, var(--c-panel, #1c1c1c));
+}
+
+:where(.wc-mate, .wc-mate-sign) svg {
+  display: block;
+  flex: none;
+}
+
+.wc-mate-to {
+  width: 1.75em;
+  height: 1.75em;
+}
+
+.wc-mate-to > path {
+  fill: var(--c);
+  stroke: #fff;
+  stroke-opacity: 0.75;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+html[data-light] .wc-mate-to > path {
+  stroke: #1c1c1c;
+}
+
+.wc-mate-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+/* On a layer over (or under) the one in view. */
+.wc-mate > .wc-mate-up {
+  display: none;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.2em;
+  fill: none;
+  stroke: var(--c-body, currentColor);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-mate[data-right] > .wc-mate-up {
+  margin: 0 0.2em 0 0;
+}
+
+.wc-mate[data-up] > .wc-mate-up {
+  display: block;
+}
+
+.wc-mate[data-up='-1'] > .wc-mate-up {
+  transform: rotate(180deg);
+}
+
+/* -------------------------------------------------------------- the sign */
+
+/* (Over the plates: one that slides past it goes under.) */
+.wc-mate-sign {
+  z-index: 1;
+  border-color: var(--c);
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-mate-sign[data-none] {
+  display: none;
+}
+
+.wc-mate-sign:not([data-state='with']) {
+  border-color: color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-mate-says {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-left: 0.6em;
+}
+
+.wc-mate-dot {
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.wc-mate-end {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: calc(var(--h) - 2px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--c-body, var(--term-fg));
+  cursor: pointer;
+}
+
+.wc-mate-end:hover {
+  color: var(--c-item, var(--term-fg));
+}
+
+.wc-mate-end > svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}

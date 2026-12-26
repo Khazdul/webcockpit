@@ -56,6 +56,11 @@
 //   From far away the picture fades over (`leap`: a copy of the canvas over
 //   it for OVER_MS). With `prefers-reduced-motion` nothing glides or fades
 //   (`calm`).
+// - The group (stage 109 session 4, src/panes/map-company.ts): plates at the
+//   edge for who is outside the picture, and the sign that says whom the map
+//   follows. The worker then draws no arrows to them (`plates`). Not in a
+//   lens and not in a saved run: there its arrows stay. `ctx.mapFollow` tells
+//   the Group pane whom it is, and brings its presses on a name.
 // - Tileset (ADR 0082, Options → Mapper): resolved here from the setting
 //   and the game clock (an alternating set follows MUME's season) and
 //   sent with the asset source; a change swaps the worker's tiles live.
@@ -119,6 +124,8 @@ import { paneContentBg } from '../theme/color';
 import { paneLook } from '../settings/types';
 import { MapLoading } from './map-loading';
 import { PaneShell, type PaneContext } from './pane';
+import { gripPress } from './grip-press';
+import { MapCompany, type MateGround } from './map-company';
 import { type Ground, RoomBox } from './room-box';
 import { signPath } from './sign-pictures';
 
@@ -229,6 +236,12 @@ export class MapPane extends PaneShell {
   private leapEl: HTMLCanvasElement | null = null;
   private leapTimer: ReturnType<typeof setTimeout> | null = null;
   private relaid = false;
+  /** The group: plates at the edge and whom the map follows. */
+  private readonly mates: MapCompany;
+  /** What was measured of the page since the panes were laid out; null: to be measured when it is asked for. */
+  private spots: { home: Rect; font: number; family: string } | null = null;
+  private canvasAt: Rect | null = null;
+  private wantsCalm = false;
   private placeKey = '';
   /** The pane's box size in CSS px as last placed (null while hidden). */
   private boxPx: { w: number; h: number } | null = null;
@@ -265,6 +278,20 @@ export class MapPane extends PaneShell {
       mapPress: (e) => e.target === this.canvas || this.onGrip(e),
       changed: () => this.syncHome(),
     });
+    this.mates = new MapCompany({
+      doc,
+      after: this.homeEl,
+      ground: () => this.mateGround(),
+      follow: (id) => this.client?.guide({ t: 'company', id }),
+      names: () => ctx.game.group.displayed({ showPlayers: true, npcMode: 'off' }).map((m) => m.name),
+      requestFrame: (cb) => ctx.requestFrame(cb),
+      calm: () => this.wantsCalm,
+      wheel: this.onWheel,
+    });
+    const follow = ctx.mapFollow;
+    if (follow) {
+      this.own(follow.attach({ follow: (id) => this.client?.guide({ t: 'company', id }), shown: () => this.visible && this.loaded && this.client !== null && this.cols > 0 && this.lens === null }));
+    }
 
     const flags = device();
     if (flags.phone) {
@@ -279,6 +306,13 @@ export class MapPane extends PaneShell {
     this.applyBackground();
     // Transparent follows the pane's background too (the theme, the pane's tint).
     this.own(ctx.settings.subscribe(() => this.applyBackground(true)));
+    this.own(
+      ctx.settings.subscribe((next, prev) => {
+        if (next.appearance === prev.appearance) return;
+        this.spots = null;
+        this.mates.laid();
+      }),
+    );
     // Which grouped NPCs the map draws (stage 80 part G).
     this.own(ctx.settings.subscribe((next, prev) => next.mapper.npcMode !== prev.mapper.npcMode && this.client?.npcs(next.mapper.npcMode)));
 
@@ -323,9 +357,7 @@ export class MapPane extends PaneShell {
       c.addEventListener('contextmenu', (e) => this.touchPressed && e.preventDefault());
     }
     // (The grip over the canvas's top row is the pane's child: its press comes by here.)
-    const el = this.el;
-    el.addEventListener('pointerdown', this.onGripDown);
-    this.own(() => el.removeEventListener('pointerdown', this.onGripDown));
+    this.own(gripPress(this.el, (e) => !this.lens && this.onGrip(e), (x, y) => this.pressed(x, y), (e) => (e.pointerType === 'touch' ? TOUCH_TAP_PX : TAP_PX)));
     // The canvas never takes the focus from the input line.
     c.addEventListener('mousedown', (e) => e.preventDefault());
     c.addEventListener('wheel', this.onWheel, { passive: false });
@@ -345,6 +377,8 @@ export class MapPane extends PaneShell {
     if (lens === null) this.lensZoom = null;
     this.box.close();
     this.syncHome();
+    this.client?.plates(this.plated);
+    this.ctx.mapFollow?.changed();
     this.content.toggleAttribute('data-map-lens', lens !== null);
     this.applyBackground(true);
     if (this.host.assets.kind === 'base') this.syncTileset();
@@ -361,7 +395,8 @@ export class MapPane extends PaneShell {
   override place(p: Parameters<PaneShell['place']>[0], cell: Parameters<PaneShell['place']>[1]): void {
     const r = p?.rect;
     const key = r ? `${r.x},${r.y},${r.w},${r.h}|${cell.w}x${cell.h}` : '';
-    if (key !== this.placeKey) {
+    const moved = key !== this.placeKey;
+    if (moved) {
       this.placeKey = key;
       if (p) this.relay();
       else this.box.close();
@@ -369,6 +404,10 @@ export class MapPane extends PaneShell {
     this.boxPx = p ? { w: p.rect.w * cell.w, h: p.rect.h * cell.h } : null;
     super.place(p, cell);
     this.fitFrame();
+    this.canvasAt = null;
+    if (!moved) return;
+    this.spots = null;
+    this.mates.laid();
   }
 
   /**
@@ -398,7 +437,7 @@ export class MapPane extends PaneShell {
   override dispose(): void {
     this.box.dispose();
     this.leapt();
-    this.gripped?.();
+    this.mates.dispose();
     this.loading.dispose();
     this.unmarks?.();
     this.unmarks = null;
@@ -427,6 +466,8 @@ export class MapPane extends PaneShell {
       for (const off of offs) off();
     };
     f.resync();
+    // The group as it is: what `Group.*` said while the worker heard nothing (its map loading, the pane off).
+    if (!this.ctx.player) f.onGmcp({ pkg: 'Group.Set', data: this.ctx.game.groupTable.told() });
     // Phone: what happened before the map ran (Char.StatusVars first, then
     // the room, located as a LOOK).
     for (const k of ['char.statusvars', 'room.info']) {
@@ -444,6 +485,7 @@ export class MapPane extends PaneShell {
     const on = this.visible && this.loaded && this.client !== null;
     this.forward(on);
     this.tokens?.setActive(on);
+    this.ctx.mapFollow?.changed();
   }
 
   private win(): (Window & typeof globalThis) | null {
@@ -478,6 +520,7 @@ export class MapPane extends PaneShell {
         this.watchDpr(false);
         this.forward(false);
         this.tokens?.setActive(false);
+        this.ctx.mapFollow?.changed();
       }
       return;
     }
@@ -486,6 +529,7 @@ export class MapPane extends PaneShell {
     if (key === this.sizeKey) return;
     const wasHidden = this.sizeKey === 'hidden' || this.sizeKey === '';
     this.sizeKey = key;
+    this.spots = this.canvasAt = null;
     this.watchDpr(true);
     this.relay();
     this.syncHome();
@@ -538,6 +582,7 @@ export class MapPane extends PaneShell {
       });
       if (this.lensZoom !== null) this.client.zoomTo(this.lensZoom);
       this.watchCalm();
+      if (this.plated) this.client.plates(true);
       this.client.npcs(this.ctx.settings.get().mapper.npcMode);
       const looks = this.ctx.looks;
       if (feed && looks) {
@@ -679,6 +724,10 @@ export class MapPane extends PaneShell {
 
   private fail(state: 'unsupported' | 'error', text: string): void {
     this.failed = state === 'unsupported' || this.failed;
+    if (!this.client) {
+      this.mates.clear();
+      this.ctx.mapFollow?.say(null, 'with');
+    }
     this.loading.abort();
     this.content.dataset.mapState = state;
     this.notice.textContent = text;
@@ -715,8 +764,16 @@ export class MapPane extends PaneShell {
         this.content.dataset.mapTokens = `${m.tokens}/${m.plus}/${m.arcs}`;
         this.content.dataset.mapTokenHp = String(m.hp);
         return;
+      case 'beacons':
+        if (this.plated) this.mates.take(m);
+        return;
+      case 'company':
+        if (this.plated) this.mates.take(m);
+        this.ctx.mapFollow?.say(m.led, m.state);
+        return;
       case 'box':
       case 'boxAt':
+        if (m.t === 'box') this.canvasAt = null;
         this.box.take(m);
         return;
       case 'away':
@@ -794,6 +851,7 @@ export class MapPane extends PaneShell {
     this.touchPressed = false;
     if (e.button !== 0 || !this.client || this.lens) return;
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
+    this.client.hold();
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -845,28 +903,6 @@ export class MapPane extends PaneShell {
     const t = e.target as HTMLElement;
     return t.classList?.contains('wc-pane-grip') === true && this.el.contains(t) && this.inPicture(e.clientX, e.clientY) !== null;
   }
-  /** Stops waiting for the end of a press on the grip. */
-  private gripped: (() => void) | null = null;
-  private readonly onGripDown = (e: PointerEvent): void => {
-    this.gripped?.();
-    if (e.button !== 0 || this.lens || !this.onGrip(e)) return;
-    const win = this.win();
-    const { pointerId: id, clientX: x, clientY: y } = e;
-    const most = e.pointerType === 'touch' ? TOUCH_TAP_PX : TAP_PX;
-    // (The cockpit has the pointer: a press that travels moves the pane.)
-    const far = (q: PointerEvent): boolean => Math.hypot(q.clientX - x, q.clientY - y) > most;
-    const on = (q: PointerEvent): void => {
-      if (q.pointerId !== id || (q.type === 'pointermove' && !far(q))) return;
-      this.gripped?.();
-      if (q.type === 'pointerup' && !far(q)) this.pressed(x, y);
-    };
-    const types = ['pointermove', 'pointerup', 'pointercancel'] as const;
-    for (const type of types) win?.addEventListener(type, on, true);
-    this.gripped = () => {
-      this.gripped = null;
-      for (const type of types) win?.removeEventListener(type, on, true);
-    };
-  };
 
   // ------------------------------------------- the room's box, the way home
 
@@ -947,6 +983,27 @@ export class MapPane extends PaneShell {
     return b;
   }
 
+  /** Plates point to those outside the picture: not in a lens, not in a saved run. */
+  private get plated(): boolean {
+    return this.lens === null && !this.ctx.player && !IN_REPLAY;
+  }
+
+  private measured(): NonNullable<MapPane['spots']> {
+    if (this.spots) return this.spots;
+    const b = this.homeEl;
+    const s = getComputedStyle(this.content);
+    const home = { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
+    return (this.spots = { home, font: Math.max(11, Math.round(0.8 * (parseFloat(s.fontSize) || 15) * 2) / 2), family: s.fontFamily || 'monospace' });
+  }
+  /** The canvas in the window, as the panes were last laid out. */
+  private canvasRect(): Rect {
+    if (this.canvasAt) return this.canvasAt;
+    const c = this.canvas.getBoundingClientRect();
+    return (this.canvasAt = { x: c.left, y: c.top, w: c.width, h: c.height });
+  }
+
+  /** How far the button has given way to the room's box, px up. */
+  private homeUp = 0;
   /** The button is there while the view stands elsewhere, over the room's box where that lies on its place. */
   private syncHome(): void {
     const { w, h } = this.cssSize();
@@ -955,18 +1012,47 @@ export class MapPane extends PaneShell {
     let up = 0;
     const box = on ? this.box.where : null;
     if (box) {
-      const c = this.canvas.getBoundingClientRect();
-      const s = getComputedStyle(b);
-      const [bw, bh] = [b.offsetWidth, b.offsetHeight];
-      const at = { x: c.right - parseFloat(s.right) - bw, y: c.bottom - parseFloat(s.bottom) - bh, w: bw, h: bh };
+      const c = this.canvasRect();
+      const { home } = this.measured();
+      const at = { ...home, x: c.x + home.x, y: c.y + home.y };
       if (covers(box, at) > 0) {
-        up = Math.round(at.y - (box.y - 7 - bh));
-        on = at.y - up >= c.top + 6;
+        up = Math.round(at.y - (box.y - 7 - at.h));
+        on = at.y - up >= c.y + 6;
       }
     }
+    this.homeUp = up;
     b.toggleAttribute('data-on', on);
     if (up > 0) b.style.setProperty('--up', String(up));
     else b.style.removeProperty('--up');
+    this.mates?.laid();
+  }
+
+  /**
+   * Where the plates may stand: clear of the pane's title, its buttons and
+   * the grip (the top row; docked they are in the heading), of a floating
+   * pane's edges, by which it is resized, of the way home and the room's box.
+   */
+  private mateGround(): MateGround | null {
+    if (!this.plated || !this.visible || !this.loaded) return null;
+    const { w, h } = this.cssSize();
+    const cell = this.ctx.cells.get();
+    const g = this.frameLine;
+    const { font, family, home } = this.measured();
+    let [left, top, right, foot] = [0, 0, 0, 0];
+    if (g) {
+      left = Math.max(0, cell.w - g.l - g.t);
+      top = Math.max(0, cell.h - g.top - g.t);
+      right = Math.max(0, cell.w - g.r - g.t);
+      foot = Math.max(0, cell.h - g.b - g.t);
+    } else if (!this.docked) top = cell.h;
+    // (Its place is kept free also when it is not there, so that nothing jumps when it comes.)
+    const taken: Rect[] = w >= HOME_LEAST && h >= HOME_LEAST ? [{ ...home, y: home.y - this.homeUp }] : [];
+    const box = this.box.where;
+    if (box) {
+      const c = this.canvasRect();
+      taken.push({ ...box, x: box.x - c.x, y: box.y - c.y });
+    }
+    return { box: { x: left, y: top, w: w - left - right, h: h - top - foot }, taken, font, family, touch: device().touch };
   }
 
   /** The next picture is of a place far away: this one fades over into it. */
@@ -995,7 +1081,10 @@ export class MapPane extends PaneShell {
   private watchCalm(): void {
     const q = this.win()?.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (!q) return;
-    const tell = (): void => this.client?.guide({ t: 'calm', on: q.matches });
+    const tell = (): void => {
+      this.wantsCalm = q.matches;
+      this.client?.guide({ t: 'calm', on: q.matches });
+    };
     if (q.matches) tell();
     q.addEventListener?.('change', tell);
     this.own(() => q.removeEventListener?.('change', tell));
@@ -1010,6 +1099,7 @@ export class MapPane extends PaneShell {
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     // (A second finger: they pinch.)
     this.tap = this.touches.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    if (this.tap) this.client.hold();
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {

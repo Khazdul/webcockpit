@@ -204,9 +204,19 @@ export class MapClient {
     this.post({ t: 'unmark', id });
   }
 
-  /** What is asked of the guide beside the core (guide.ts): the room's box, the way home. */
+  /** What is asked of the guide beside the core (guide.ts): the room's box, the way home, whom it follows. */
   guide(m: ToGuide): void {
     this.post(m);
+  }
+
+  /** The page has plates for who is outside the picture, and the worker draws no arrows to them. */
+  plates(on: boolean): void {
+    this.post({ t: 'plates', on });
+  }
+
+  /** The hand is on the map. */
+  hold(): void {
+    this.post({ t: 'hold' });
   }
 
   /** The tokens (stage 80, ADR 0171): sent by the TokenFeed only when they changed. */

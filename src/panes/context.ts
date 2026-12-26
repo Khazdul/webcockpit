@@ -16,6 +16,7 @@ import { Bus } from '../core/bus';
 import { openDeviceDb, openWebcockpitDb } from '../core/db';
 import type { ConnState, Sender } from '../core/types';
 import { GameState } from '../gmcp/state';
+import type { MapFollow } from '../map/following';
 import type { MapMarkHub } from '../map/marks';
 import type { MapNotesPort } from '../map/notes';
 import type { MapPaneHost } from '../map/protocol';
@@ -91,6 +92,8 @@ export interface PaneContext {
   readonly map?: MapPaneHost;
   /** Script map marks (ADR 0057): the Map pane attaches to it once its map is loaded. */
   readonly mapMarks?: MapMarkHub;
+  /** Whom the map follows (stage 109 session 4): the Map pane has it, the Group pane's names ask for it. Absent (a saved run, a phone, tests): names are not pressed. */
+  readonly mapFollow?: MapFollow;
   /** Room notes in the game window (ADR 0077): the Map pane hands the worker's notes to it. */
   readonly mapNotes?: MapNotesPort;
   /**
@@ -212,6 +215,7 @@ export function createPaneContext(p: Partial<PaneContext> & { doc: Document }): 
     game: p.game ?? new GameState({ now }),
     ...(p.map ? { map: p.map } : {}),
     ...(p.mapMarks ? { mapMarks: p.mapMarks } : {}),
+    ...(p.mapFollow ? { mapFollow: p.mapFollow } : {}),
     ...(p.mapNotes ? { mapNotes: p.mapNotes } : {}),
     ...(p.player ? { player: true } : {}),
     ...(p.focusGame ? { focusGame: p.focusGame } : {}),

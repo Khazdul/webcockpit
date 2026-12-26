@@ -111,6 +111,7 @@ import { CellMetrics } from '../theme/cells';
 import { Cockpit } from '../layout/cockpit';
 import type { WeatherHook, WeatherHookDeps } from '../weather/hook';
 import { type Settings, SettingsStore, viewSnapshot } from '../settings';
+import { MapFollow } from '../map/following';
 import { MapMarkHub } from '../map/marks';
 import { RoomNotes } from '../map/notes';
 import { type LookTarget, type StatsPaneView, createPaneContext, defaultRequestFrame, lazyDb } from '../panes/context';
@@ -577,6 +578,8 @@ export class App {
       ...(player ? { localStorage: null, sessionStorage: null, player: true } : {}),
       ...(opts.map ? { map: opts.map } : {}),
       ...(player ? {} : { mapMarks: this.mapMarks }),
+      // (A phone's map is a lens: nobody is followed on it.)
+      ...(player || device().phone ? {} : { mapFollow: new MapFollow() }),
       mapNotes: this.mapNotes,
       focusGame: () => this.input.focus(),
       ...(this.looks ? { looks: this.looks } : {}),

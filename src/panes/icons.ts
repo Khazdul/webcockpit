@@ -39,6 +39,7 @@ export type IconName =
   | 'debuff'
   | 'herb'
   | 'pin'
+  | 'sight'
   | 'player'
   | 'enemy'
   | 'npc'
@@ -113,6 +114,8 @@ export const ICONS: Readonly<Record<IconName, string>> = {
   debuff: 'M12 5v14 M6 13l6 6 6-6',
   /** A herblore buff or debuff: a leaf. */
   herb: 'M5 19c0-8 5-14 14-14 0 9-6 14-14 14z M5 19l8-8',
+  /** Whom the map follows: the sight of the map's way home. */
+  sight: 'M12 5.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M12 2v5 M12 17v5 M2 12h5 M17 12h5 M12 11.9v.2',
   /** Elsewhere (the room name): a map pin. */
   pin: 'M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z M12 8a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
   /** A player member (ally, neutral): a person. */

@@ -167,6 +167,30 @@
   font-weight: bold;
 }
 
+/* A player's name takes the map to them (group.ts): only the letters take the press. */
+.wc-gp-go {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: inherit;
+  cursor: pointer;
+}
+
+.wc-gp-go:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .wc-gp-tag {
   flex: none;
   padding: 0 0.4em;
