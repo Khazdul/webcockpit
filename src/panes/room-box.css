@@ -17,7 +17,7 @@
   line-height: 1.4;
   letter-spacing: normal;
   color: var(--c-item, var(--term-fg));
-  background: color-mix(in srgb, var(--c-panel, #1c1c1c) 97%, transparent);
+  background: var(--c-panel, #1c1c1c);
   border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   overflow: hidden;

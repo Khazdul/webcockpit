@@ -137,16 +137,15 @@ test('a drag opens nothing, takes the box along, and the button goes back to the
   await page.mouse.move(p.x + 30, p.y + 40, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => (await box(page).boundingBox())!.y).not.toBe(before.y);
-  // Out of the picture the box closes.
-  for (let i = 0; i < 6; i++) {
-    await page.mouse.move(p.x - 60, p.y);
+  // Out of the picture the box closes. (Taken at the right half of the map: the box lies over the left.)
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(p.x + 90, p.y - 40);
     await page.mouse.down();
-    await page.mouse.move(p.x + 60, p.y, { steps: 4 });
+    await page.mouse.move(p.x + 90, p.y + 60, { steps: 4 });
     await page.mouse.up();
   }
   await expect(page.locator('.wc-rbox')).toHaveCount(0);
   await expect(home(page)).toHaveAttribute('data-on', '');
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/home-button.png` });
   await home(page).click();
   await expect(home(page)).not.toHaveAttribute('data-on');
   await expect(line(page)).toBeFocused();
@@ -168,9 +167,10 @@ test('the top row of a borderless map, under the title grip, opens a box as well
 
 test('a small window: the box is inside it', async ({ page }) => {
   await open(page);
-  for (const size of [{ width: 700, height: 420 }, { width: 420, height: 620 }]) {
+  for (const size of [{ width: 700, height: 420 }, { width: 620, height: 640 }]) {
     await page.setViewportSize(size);
-    if (!(await canvas(page).isVisible())) continue;
+    await expect.poll(async () => (await page.locator('.wc-cockpit').boundingBox())!.width).toBe(size.width);
+    await page.waitForTimeout(500);
     const p = await middle(page);
     await page.mouse.click(p.x, p.y);
     await expect(box(page)).toBeVisible();
@@ -183,6 +183,41 @@ test('a small window: the box is inside it', async ({ page }) => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.wc-rbox')).toHaveCount(0);
   }
+});
+
+test('a saved run in the player: the box says nothing of how far or the way, and Esc closes it before the player', async ({ page }) => {
+  const r = map.names.indexOf(INN);
+  await page.setViewportSize(VIEW);
+  await page.goto('/');
+  // (The start page's first show would cover the player.)
+  await expect(page.locator('.wc-start .wc-sm-item').first()).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.__wc!.settings.update({ panes: { map: { on: true } } }));
+  const text = Array.from({ length: 60 }, (_, i) =>
+    [
+      formatGmcpRecord(T0 + i * 1_000_000, 'Room.Info', JSON.stringify({ id: map.serverId[r], name: map.names[r], desc: map.descs[r], exits: {} })),
+      formatInbound(T0 + i * 1_000_000, map.names[r]!),
+    ].join('\n'),
+  ).join('\n') + '\n';
+  const opened = await page.evaluate((text) => {
+    const w = window as unknown as { __wc: { shell: { openPlayerChain(c: unknown[], e: unknown[], i: { character: string }): Promise<{ ok: boolean }> } } };
+    const meta = { runId: 'Box/1', character: 'Box', startedUs: Number(text.slice(0, 16)), endedUs: null, sealed: true, bytes: text.length, lines: 0 };
+    return w.__wc.shell.openPlayerChain([{ meta, text }], [], { character: 'Box' });
+  }, text);
+  expect(opened.ok).toBe(true);
+  const player = page.locator('.wc-player');
+  await expect(player.locator('.wc-pane-map .wc-pane-content')).toHaveAttribute('data-map-room', String(r), { timeout: 30_000 });
+  const c = (await player.locator('.wc-map-canvas').boundingBox())!;
+  const p = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+  await page.mouse.click(p.x, p.y);
+  await expect(box(page).locator('.wc-rbox-name')).toHaveText(map.names[r]!);
+  await expect(box(page).locator('.wc-rbox-exits')).toBeVisible();
+  await expect(box(page).locator('.wc-rbox-foot')).toHaveCount(0);
+  await wellPlaced(page, p);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.wc-rbox')).toHaveCount(0);
+  await expect(player).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(player).toBeHidden();
 });
 
 test.describe('a finger', () => {
@@ -199,32 +234,91 @@ test.describe('a finger', () => {
   });
 });
 
-// The pictures for the owner: only when asked for.
-test('pictures', async ({ page }) => {
-  test.skip(!SHOTS, 'WC_BOX_SHOTS is not set');
-  test.setTimeout(180_000);
-  const has = (w: RegExp) => (i: number) => w.test(map.notes[i]!) && map.descs[i] !== '' && map.serverId[i] !== 0;
-  const first = (f: (i: number) => boolean): number => {
-    for (let i = 0; i < map.roomCount; i++) if (f(i)) return i;
-    throw new Error('no room');
-  };
-  const rooms = {
-    plain: first((i) => map.notes[i] === '' && map.mobFlags[i] === 0 && map.loadFlags[i] === 0 && map.descs[i] !== '' && map.serverId[i] !== 0),
-    shop: map.names.indexOf('Weapon Shop'),
-    herb: first(has(/herb/i)),
-  };
-  const looks = { dark: { bg: '#000000', fg: '#d0d0d0' }, light: { bg: '#ffffff', fg: '#202020' } };
-  await open(page);
-  for (const [look, appearance] of Object.entries(looks)) {
-    await page.evaluate((a) => window.__wc!.settings.update({ appearance: a }), appearance);
-    for (const [name, r] of Object.entries(rooms)) {
-      await walk(page, r);
+// The pictures for the owner, twice as large: only when asked for.
+test.describe('pictures', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('pictures', async ({ page }) => {
+    test.skip(!SHOTS, 'WC_BOX_SHOTS is not set');
+    test.setTimeout(240_000);
+    const known = (i: number): boolean => map.descs[i] !== '' && map.serverId[i] !== 0 && map.z[i] === 0;
+    const first = (f: (i: number) => boolean): number => {
+      for (let i = 0; i < map.roomCount; i++) if (known(i) && f(i)) return i;
+      throw new Error('no room');
+    };
+    const rooms = {
+      plain: first((i) => map.notes[i] === '' && map.mobFlags[i] === 0 && map.loadFlags[i] === 0 && map.areas[i] !== '' && /Road/.test(map.names[i]!)),
+      shop: map.names.indexOf('Weapon Shop'),
+      herb: first((i) => /herb/i.test(map.notes[i]!) && map.areas[i] !== ''),
+    };
+    const looks = { dark: { bg: '#000000', fg: '#d0d0d0' }, light: { bg: '#ffffff', fg: '#202020' } };
+    /** The player a few rooms off, so that the box has a way; the room pressed is `r`. */
+    const press = async (r: number): Promise<void> => {
+      const n = neighbour(r);
+      await walk(page, n.room);
       const p = await middle(page);
-      await page.mouse.click(p.x, p.y);
-      await expect(box(page)).toBeVisible();
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `${SHOTS}/${name}-${look}.png` });
+      await page.mouse.click(p.x - n.dx * step(r), p.y + n.dy * step(r));
+      await expect(box(page).locator('.wc-rbox-name')).toHaveText(map.names[r]!);
+      // (Chromium without a graphics card draws the map's next frame late.)
+      await page.waitForTimeout(1800);
+    };
+    /** The box and its map alone. */
+    const shot = async (name: string): Promise<void> => {
+      const [a, b] = [(await box(page).boundingBox())!, (await page.locator('.wc-pane-map').boundingBox())!];
+      const [x, y] = [Math.max(0, Math.min(a.x, b.x) - 24), Math.max(0, Math.min(a.y, b.y) - 24)];
+      const [right, foot] = [Math.min(VIEW.width, Math.max(a.x + a.width, b.x + b.width) + 24), Math.min(VIEW.height, Math.max(a.y + a.height, b.y + b.height) + 24)];
+      await page.screenshot({ path: `${SHOTS}/${name}.png`, clip: { x, y, width: right - x, height: foot - y } });
+    };
+    const place = (where: 'float' | 'docked') =>
+      page.evaluate((where) => {
+        window.__wc!.settings.update((d) => {
+          for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+            const D = d.layout.docks[k];
+            D.tracks = D.tracks.flatMap((t) => {
+              const items = t.items.filter((i) => 'parts' in i || i.id !== 'map');
+              return items.length > 0 ? [{ ...t, items }] : [];
+            });
+          }
+          d.layout.floating = d.layout.floating.filter((f) => f.id !== 'map');
+          if (where === 'float') d.layout.floating.push({ id: 'map', x: 44, y: 3, w: 64, h: 26 });
+          else d.layout.docks.right.tracks[0]!.items.unshift({ id: 'map', desired: 12 });
+        });
+      }, where);
+    await open(page);
+    await place('float');
+    await page.waitForTimeout(800);
+    for (const [look, appearance] of Object.entries(looks)) {
+      await page.evaluate((a) => window.__wc!.settings.update({ appearance: a }), appearance);
+      for (const [name, r] of Object.entries(rooms)) {
+        await press(r);
+        await shot(`${name}-${look}`);
+        if (name === 'herb') {
+          // The same without the area's name: the owner's choice.
+          await page.locator('.wc-rbox-area').evaluateAll((els) => els.forEach((e) => (e.style.display = 'none')));
+          await shot(`${name}-${look}-without-area`);
+        }
+        await page.keyboard.press('Escape');
+      }
+    }
+    // The way home, while the view stands elsewhere.
+    const p = await middle(page);
+    for (const look of ['light', 'dark'] as const) {
+      await page.evaluate((a) => window.__wc!.settings.update({ appearance: a }), looks[look]);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(p.x - 160, p.y - 90, { steps: 5 });
+      await page.mouse.up();
+      await expect(home(page)).toHaveAttribute('data-on', '');
+      await page.waitForTimeout(1800);
+      await page.locator('.wc-pane-map').screenshot({ path: `${SHOTS}/home-${look}.png` });
+      await home(page).click();
+    }
+    await place('docked');
+    await page.waitForTimeout(800);
+    for (const look of ['dark', 'light'] as const) {
+      await page.evaluate((a) => window.__wc!.settings.update({ appearance: a }), looks[look]);
+      await press(rooms.shop);
+      await shot(`docked-${look}`);
       await page.keyboard.press('Escape');
     }
-  }
+  });
 });
