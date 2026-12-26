@@ -23,6 +23,9 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowAttributes};
 
+/// What the system is called, for the player: "Linux", "macOS", "Windows".
+pub const NAME: &str = here::NAME;
+
 // ------------------------------------------------------------------ files
 
 /// What `~` stands for in a path the player writes.

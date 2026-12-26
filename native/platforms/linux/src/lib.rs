@@ -1,6 +1,8 @@
 //! What the app asks of Linux, whatever the desktop: `app/src/system.rs` is
 //! the list, and says what each of these is for. Nothing here knows the app.
 
+pub const NAME: &str = "Linux";
+
 mod choose;
 mod clipboard;
 mod ending;

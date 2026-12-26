@@ -408,6 +408,11 @@ fn cloud_address(scope: &mut Scope, _: Args, mut r: Ret) {
         None => r.set_null(),
     }
 }
+fn system_name(scope: &mut Scope, _: Args, mut r: Ret) {
+    if let Some(n) = v8::String::new(scope, crate::system::NAME) {
+        r.set(n.into());
+    }
+}
 fn cloud_writes(scope: &mut Scope, _: Args, mut r: Ret) {
     let kinds = host(|h| h.cloud.as_ref().map(|c| c.writes.clone()).unwrap_or_default());
     let v: Vec<v8::Local<v8::Value>> = kinds.iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
@@ -623,7 +628,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
         "updates" updates "updateLook" update_look "updateFetch" update_fetch "updateStop" update_stop "updateSoFar" update_so_far
-        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "leftRunning" left_running "setRunning" set_running "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
+        "system" system_name "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "leftRunning" left_running "setRunning" set_running "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256);
