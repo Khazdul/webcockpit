@@ -1,7 +1,9 @@
 // The app among those online (src/cloud/beat.ts, ADR 0147): the web client's
 // own heartbeat, `POST /api/beat` with its five fields and no cookie. The
 // device id is a random one of this folder's (`wc.device`), the same through
-// restarts and accounts, and tied to none.
+// restarts and accounts, and tied to none. The five fields have no word for
+// the app (`other`): the site knows it, and its version, by the name each of
+// its requests gives (app/src/cloud.rs; the web's ADR 0216).
 //
 // Only with `--cloud`, never to the real service from a check
 // (`may_beat` in app/src/cloud.rs), and only with the service's flag `stats`.
