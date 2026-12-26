@@ -32,11 +32,33 @@ See `progress.md` for the current stage and the last session's handoff.
 - `notes/research/` — research notes. `cockpit-inventory.md` is the
   normative appendix to `spec.md` ("Inv §n").
 
-## The native client
+## The two clients
 
-`native/` is a desktop app that uses this client's code in `src/`. It has its
-own `CLAUDE.md`, intent, spec and progress, and sessions of its own started
-there. The web client never imports from it and never waits for it.
+The web client (this file, `intent.md`, `spec.md`) and the desktop app in `native/`
+(its own `CLAUDE.md`, intent, spec and progress) are two products that live side by
+side (the owner, 2026-12-26). The app uses this client's code in `src/` and has a life
+of its own beside it: maps in 3D, a sky of its own and more. Each is released by
+itself: the web by a tag `v…`, the app by `native-v…`. The web client never imports
+from `native/` and never waits for it.
+
+**What must always work in both**, whichever was released last:
+
+- Login: one account, the same words and rules; a session of the one never harms the other.
+- Sync: profiles, scripts, characters, looks and saved runs made in one are there in the other. Panes
+  and settings are separate items for each, on purpose (`native/intent.md`, goal 4).
+- Scripts, Lua, rules, timers and commands behave the same: they are the same code in `src/`.
+- Older releases of the app are out there and are not all updated. What the account
+  service or a synced item gets new must leave them working: a new field is kept by who
+  does not know it, never a new version of a settings item without a plan for them.
+- A change to `worker/`, `shared/cloud/`, `src/cloud/` or a synced shape is tried with the
+  other client too, and names in its stage file what an old one does with it.
+
+**Who builds where.** Start `claude` in the root for the web client and the account
+service, in `native/` for the app. Both may go on at the same time, each session in a
+worktree of its own; `src/` and `shared/` are common ground: change them in small commits
+of their own, to `main` soon. What one gets that the other may want is one line in a
+list: "From the web, not in the app yet" in `native/progress.md`, "From the app, not in
+the web yet" in `progress.md`.
 
 What a session on the web client owes it:
 
