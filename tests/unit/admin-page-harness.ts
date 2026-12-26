@@ -283,7 +283,7 @@ export function graphs(over: Partial<AdminGraphs> = {}): AdminGraphs {
     range: '30d', now: NOW, bucketMinutes: 5,
     online: Array.from({ length: 24 }, (_, i) => ({ ts: NOW - (24 - i) * 300_000, online: 3 + (i % 4), playing: 1 + (i % 2), app: i < 4 ? null : i % 2 })),
     days: graphDays(30),
-    split: { type: { desktop: 71, phone: 22, tablet: 7 }, browser: { chrome: 90, firefox: 10 }, version: { '0.33.1': 1 } },
+    split: { type: { desktop: 71, phone: 22, tablet: 7 }, browser: { chrome: 90, firefox: 10 }, version: { '0.33.1': 1 }, system: {} },
     storage: { accounts: 12, itemBytes: MB, runBytes: 100 * MB, pubBytes: 20 * MB, lookBytes: MB },
     largest: [{ name: 'moria-runner', itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }],
     sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2, reportedThings: 1 },

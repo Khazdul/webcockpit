@@ -7570,4 +7570,4 @@ Newest first.
 - A press on a room opens its box, hovering is gone; a home button when the view stands elsewhere (ADR 0218). The guide runs in the web's map
   worker, which grew from 102.8 to 129.6 kB (36.8 to 46.6 gzip). Its `unmark` is `unseek`: in the app a script's own `unmark` works again (since 0.2.0 it did not).
 - Checked: native 649; e2e of map, player, phone and settings 227 passed; the app's scenes on Linux the same. Touch only simulated.
-- Waits for the owner: the box's look, and whether it names the area (pictures sent). Next: session 4.
+- The owner approved the box's look from the pictures, with the area's name in it. Next: session 4.

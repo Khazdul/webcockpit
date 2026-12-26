@@ -1340,7 +1340,8 @@ ADR 0147.
   `stat_daily`; a Cron every 5 minutes samples, and at 00:10 UTC rolls
   up and prunes.
 - **The desktop app** (ADR 0216) sends the same beat; the Worker knows it by its
-  `User-Agent` and counts it apart from the browsers.
+  `User-Agent` and counts it apart from the browsers. After 0.2.0 the beat also has the
+  header `mumecockpit-system` (Linux, macOS or Windows).
 - `GET /api/stats/public` → `{online, playing}`, cached 60 s (with
   `gallery` on also `listed`, the guests' Community counter, §7.8).
 - **Start page:** no number online. Stage 59's "N online" by the

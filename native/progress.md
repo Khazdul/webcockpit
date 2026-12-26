@@ -421,3 +421,11 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   `~/.cache/webcockpit-lab-pictures/unmerged-branches.bundle`. The owner's copy of their data from the lab is still in `~/.cache/webcockpit-lab-app/data`
   (their notes and runs from those evenings may be only there): theirs to delete.
 - X11's key check was red once ("gittan" for "Gittan") and green on the same commit after. Not explained; the check now says what X sent.
+
+### 2026-12-26 (the system is counted; GitHub's `native-linux` red twice)
+
+- The heartbeat says Linux, macOS or Windows in a header (`app/src/cloud.rs`; the web's ADR 0216, addendum). For the version after 0.2.0; the
+  web release with its privacy line comes first.
+- `native-linux.yml` on 988a1549: red once for "what is marked is copied", then for `play` on Ubuntu 22.04, each green in the other run.
+  The second lacks the answer to `#weather off`, typed 1.2 s after the login: a word lost under load, known, not mended. The first
+  is not explained: the check now waits up to 5 s and says how long it took.

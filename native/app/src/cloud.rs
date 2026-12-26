@@ -135,6 +135,10 @@ pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>
             for (k, v) in &headers {
                 req = req.header(k, v);
             }
+            // Which system, with the heartbeat alone (`APP_SYSTEM_HEADER` in shared/cloud/api.ts; the privacy page says so).
+            if url.ends_with("/api/beat") {
+                req = req.header("mumecockpit-system", std::env::consts::OS);
+            }
             let res = match &body {
                 Some(b) => agent.run(req.body(b.as_slice()).map_err(|e| (false, e.to_string()))?),
                 None => agent.run(req.body(()).map_err(|e| (false, e.to_string()))?),

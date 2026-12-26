@@ -63,9 +63,10 @@ function graphs(range: string, kind: Kind): AdminGraphs {
   });
   return {
     range: range as AdminGraphs['range'], now: NOW, bucketMinutes, online, days,
-    split: empty ? { type: {}, browser: {}, version: {} } : {
+    split: empty ? { type: {}, browser: {}, version: {}, system: {} } : {
       type: { desktop: 710, phone: 220, tablet: 70 }, browser: { chrome: 390, firefox: 260, safari: 120, edge: 50, app: 150, other: 30 },
       version: { 'app 0.1.2': 110, 'app 0.1.1': 28, 'app 0.1.0': 12, '0.33.1': 370, '0.33.0': 240, '0.32.1': 90, '0.32.0': 60, '0.31.2': 40, '0.31.1': 30, '0.31.0': 15, '0.30.4': 5 },
+      system: { windows: 62, linux: 41, macos: 9, unknown: 38 },
     },
     storage: empty ? { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 } : { accounts: 7, itemBytes: 19 * MB, runBytes: 342 * MB, pubBytes: 71 * MB, lookBytes: 4 * MB },
     largest: empty ? [] : ACCOUNTS.map((a) => ({ name: a.name, itemBytes: a.itemBytes, runBytes: a.runBytes, pubBytes: a.pubBytes, lookBytes: a.lookBytes })).sort((a, b) => b.runBytes - a.runBytes),

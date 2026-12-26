@@ -32,11 +32,16 @@ posts tell of no client. There is no export and no list of faults.
 - [x] The app: a test that holds the name, the system's real name in the account's list
 - [x] Real apps (built as 0.1.0, 0.1.2 and this branch) against a local service: each counted as the app with its version
 - [x] Merge; release
-- [ ] The owner looks
+- [x] The owner looks: they will not (2026-12-26); taken as it is
+
+## After 0.36.0: the app's system (the owner, 2026-12-26)
+
+Built, not released: Numbers → Desktop app systems, a line on the privacy page, migration 0014 and a header on the app's heartbeat (ADR
+0216, addendum). Goes out with the next web release, then the next app; the owner said yes to the privacy words on 2026-12-26, for the next web release; that release and the app's are asked for by themselves. An app built from this,
+against a local service, was stored as `app`, `linux`.
 
 ## Not built
 
-- **The app's system** (Linux, Windows, macOS): not known today, see ADR 0216.
 - **Downloads:** GitHub counts them for each file, in public. The site does not ask GitHub; the counts on `native-latest` start
   again at each release, as the files are replaced.
 

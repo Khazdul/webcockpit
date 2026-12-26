@@ -7,6 +7,8 @@
 import {
   APP,
   APP_AGENT,
+  APP_SYSTEMS,
+  type AppSystem,
   type AdminDailyMetric,
   type AdminGraphDay,
   type AdminGraphRange,
@@ -47,7 +49,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 /** `0.9.3`, `1.0.0-rc.1`: three numbers and an optional short pre-release tag. */
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,15})?$/;
 /** A beat as it is stored: the app is told from the browsers. */
-export type StoredBeat = Omit<Beat, 'browser'> & { browser: Beat['browser'] | typeof APP };
+export type StoredBeat = Omit<Beat, 'browser'> & { browser: Beat['browser'] | typeof APP; system?: AppSystem };
 const BEAT_KEYS = ['browser', 'device', 'state', 'type', 'version'];
 
 /**
@@ -56,8 +58,9 @@ const BEAT_KEYS = ['browser', 'device', 'state', 'type', 'version'];
  * The device id is a UUID (lowercase, as `crypto.randomUUID()` makes it).
  * `agent`: the request's User-Agent, looked at for the desktop app's name and
  * nothing else (ADR 0216): every released app has it, so none need say more.
+ * `system`: the app's header, believed from the app alone; an odd one is passed over.
  */
-export function parseBeat(body: unknown, agent: string | null = null): StoredBeat | null {
+export function parseBeat(body: unknown, agent: string | null = null, system: string | null = null): StoredBeat | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   const keys = Object.keys(b).sort();
@@ -67,7 +70,7 @@ export function parseBeat(body: unknown, agent: string | null = null): StoredBea
   if (typeof version !== 'string' || version.length > MAX_VERSION_LENGTH || !VERSION.test(version)) return null;
   if (!isOneOf(DEVICE_TYPES, type) || !isOneOf(BROWSERS, browser) || !isOneOf(BEAT_STATES, state)) return null;
   const app = agent?.startsWith(APP_AGENT) ? agent.slice(APP_AGENT.length) : '';
-  if (VERSION.test(app)) return { device, version: app, type, browser: APP, state };
+  if (VERSION.test(app)) return { device, version: app, type, browser: APP, state, ...(isOneOf(APP_SYSTEMS, system) ? { system } : {}) };
   return { device, version, type, browser, state };
 }
 
@@ -124,14 +127,15 @@ export async function readBytesCapped(request: Request, max: number): Promise<Ui
  * caller whether this was the device's first beat of the day.
  */
 const UPSERT = `
-INSERT INTO presence (device, first_seen, last_seen, state, type, browser, version, day, beats, play_beats)
-VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8)
+INSERT INTO presence (device, first_seen, last_seen, state, type, browser, version, day, beats, play_beats, system)
+VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
 ON CONFLICT (device) DO UPDATE SET
   last_seen = excluded.last_seen,
   state = excluded.state,
   type = excluded.type,
   browser = excluded.browser,
   version = excluded.version,
+  system = excluded.system,
   prev_day = CASE WHEN day = excluded.day THEN prev_day ELSE day END,
   prev_beats = CASE WHEN day = excluded.day THEN prev_beats ELSE beats END,
   prev_play_beats = CASE WHEN day = excluded.day THEN prev_play_beats ELSE play_beats END,
@@ -150,7 +154,7 @@ export async function recordBeat(db: D1, beat: StoredBeat, now: number): Promise
   const day = utcDay(now);
   const res = await db
     .prepare(UPSERT)
-    .bind(beat.device, now, beat.state, beat.type, beat.browser, beat.version, day, beat.state === 'playing' ? 1 : 0)
+    .bind(beat.device, now, beat.state, beat.type, beat.browser, beat.version, day, beat.state === 'playing' ? 1 : 0, beat.system ?? null)
     .run<{ beats: number }>();
   let written = res.meta.rows_written ?? 0;
   if (res.results[0]?.beats === 1) {
@@ -302,20 +306,21 @@ function appFigures(f: DayFigures): Record<string, number> {
   return { ...f.app, ...(f.peakApp === null ? {} : { peak_online_app: f.peakApp }) };
 }
 
-/** The splits of a day's devices by type, browser and version (as their presence rows say now). */
-async function daySplits(db: D1, day: string): Promise<Record<'type' | 'browser' | 'version', AdminSplit>> {
-  const q = (key: string) =>
+/** The splits of a day's devices by type, browser and version, and the app's by system (as their presence rows say now). */
+async function daySplits(db: D1, day: string): Promise<Record<(typeof SPLITS)[number], AdminSplit>> {
+  const q = (key: string, where = '1') =>
     db
-      .prepare(`SELECT ${key} AS key, COUNT(*) AS n FROM device_day d JOIN presence p ON p.device = d.device WHERE d.day = ?1 GROUP BY 1`)
+      .prepare(`SELECT ${key} AS key, COUNT(*) AS n FROM device_day d JOIN presence p ON p.device = d.device WHERE d.day = ?1 AND ${where} GROUP BY 1`)
       .bind(day);
-  const [type, browser, version] = await db.batch<{ key: string; n: number }>([
+  const [type, browser, version, system] = await db.batch<{ key: string; n: number }>([
     q('p.type'),
     q('p.browser'),
     // The app has versions of its own, which are not the web client's.
     q(`CASE WHEN p.${IS_APP} THEN '${APP} ' || p.version ELSE p.version END`),
+    q("COALESCE(p.system, 'unknown')", `p.${IS_APP}`),
   ]);
   const split = (r: typeof type): AdminSplit => Object.fromEntries((r?.results ?? []).map((x) => [x.key, x.n]));
-  return { type: split(type), browser: split(browser), version: split(version) };
+  return { type: split(type), browser: split(browser), version: split(version), system: split(system) };
 }
 
 /** The `stat_daily` metrics of a plain number (key ''). */
@@ -405,7 +410,7 @@ export async function rollUp(db: D1, day: string): Promise<number> {
     beats: f.beats,
   };
   const rows: [string, string, number][] = Object.entries(plain).map(([m, v]) => [m, '', v]);
-  for (const metric of ['type', 'browser', 'version'] as const) for (const [k, v] of Object.entries(s[metric])) rows.push([metric, k, v]);
+  for (const metric of SPLITS) for (const [k, v] of Object.entries(s[metric])) rows.push([metric, k, v]);
   const insert = 'INSERT INTO stat_daily (day, metric, key, value) VALUES (?1, ?2, ?3, ?4)';
   await db.batch([db.prepare('DELETE FROM stat_daily WHERE day = ?1').bind(day), ...rows.map(([m, k, v]) => db.prepare(insert).bind(day, m, k, v))]);
   return rows.length;
@@ -532,7 +537,7 @@ export function dayOf(day: string, final: boolean, stored: Record<string, number
 /** An account's bytes in all (A7: one definition; worker/panel.ts uses it too). */
 export const ACCOUNT_BYTES = 'item_bytes + run_bytes + pub_bytes + look_bytes';
 
-const SPLITS = ['type', 'browser', 'version'] as const;
+const SPLITS = ['type', 'browser', 'version', 'system'] as const;
 
 /** The online graph's points of the last `ms` before `now`: the highest of each bucket. */
 function onlinePoints(db: D1, ms: number, bucketMs: number, now: number): D1Statement {
@@ -609,7 +614,7 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
         ).bind(today)
       : onlinePoints(db, r.ms, bucketMs, now),
     db.prepare("SELECT day, metric, value FROM stat_daily WHERE day >= ?1 AND day < ?2 AND key = '' ORDER BY day").bind(since, today),
-    db.prepare("SELECT metric, key, SUM(value) AS n FROM stat_daily WHERE day >= ?1 AND day < ?2 AND metric IN ('type', 'browser', 'version') GROUP BY metric, key").bind(since, today),
+    db.prepare("SELECT metric, key, SUM(value) AS n FROM stat_daily WHERE day >= ?1 AND day < ?2 AND metric IN ('type', 'browser', 'version', 'system') GROUP BY metric, key").bind(since, today),
     db.prepare(`SELECT name, item_bytes, run_bytes, pub_bytes, look_bytes FROM account WHERE ${ACCOUNT_BYTES} > 0 ORDER BY ${ACCOUNT_BYTES} DESC, name_key LIMIT 10`),
     db.prepare(
       `SELECT (SELECT COUNT(*) FROM publication WHERE state IN ('active', 'hidden')) AS pubs,
@@ -650,7 +655,7 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
     }),
   );
 
-  const split: AdminGraphs['split'] = { type: {}, browser: {}, version: {} };
+  const split: AdminGraphs['split'] = { type: {}, browser: {}, version: {}, system: {} };
   for (const row of splits?.results ?? []) {
     const m = row.metric as (typeof SPLITS)[number];
     if (SPLITS.includes(m)) split[m][String(row.key)] = n(row.n);

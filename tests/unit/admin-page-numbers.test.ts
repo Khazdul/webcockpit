@@ -83,7 +83,7 @@ describe('the admin page: Numbers', () => {
   it('the desktop app beside the browsers: from the day it is known, never a guess for the days before', async () => {
     serve({
       days: graphDays(30, (back) => ({ m: { devices: 10, devices_30d: 30, ...(back < 5 ? { devices_app: back === 0 ? 0 : 4, devices_30d_app: 6 } : {}) } })),
-      split: { type: { desktop: 90 }, browser: { chrome: 200, app: 16, other: 84 }, version: { 'app 0.1.2': 12, 'app 0.1.1': 4, '0.35.1': 284 } },
+      split: { type: { desktop: 90 }, browser: { chrome: 200, app: 16, other: 84 }, version: { 'app 0.1.2': 12, 'app 0.1.1': 4, '0.35.1': 284 }, system: { unknown: 9, windows: 5, linux: 2 } },
     });
     await boot('#numbers');
     expect(rowOf('online').textContent).toContain('2 in a browser, 1 in the desktop app');
@@ -101,10 +101,13 @@ describe('the admin page: Numbers', () => {
     expect(browsers.textContent).toContain('it stands under Other');
     expect(textsOf('.t', await openRow('split-version'))).toEqual(['0.35.1']);
     expect(textsOf('.t', await openRow('split-app'))).toEqual(['0.1.2', '0.1.1']);
+    const systems = await openRow('split-system');
+    expect(textsOf('.t', systems)).toEqual(['Not known', 'Windows', 'Linux']);
+    expect(systems.textContent).toContain('older ones are Not known');
   });
 
   it('storage: the total with its parts, what is stored, the largest accounts as links; hostile names as text', async () => {
-    serve({ largest: [{ name: HOSTILE, itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }], split: { type: {}, browser: { [HOSTILE]: 1 }, version: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`0.${i}.0`, 9 - i])) } });
+    serve({ largest: [{ name: HOSTILE, itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }], split: { type: {}, browser: { [HOSTILE]: 1 }, version: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`0.${i}.0`, 9 - i])), system: {} } });
     await boot('#numbers');
     const rows = await table('storage-total');
     expect(rows[0]).toEqual([`${iso(NOW)}, so far`, '100 MB', '20 MB', '1 MB', '1 MB', '122 MB']);
@@ -119,7 +122,7 @@ describe('the admin page: Numbers', () => {
   });
 
   it('before any day is added: no figures made up, and why', async () => {
-    serve({ online: [], days: [], split: { type: {}, browser: {}, version: {} }, storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 }, largest: [] });
+    serve({ online: [], days: [], split: { type: {}, browser: {}, version: {}, system: {} }, storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 }, largest: [] });
     await boot('#numbers');
     expect(rowOf('devices').textContent).toBe('Devices a day–');
     expect((await openRow('devices')).textContent).toContain('No history yet. The first day is added after midnight UTC.');
