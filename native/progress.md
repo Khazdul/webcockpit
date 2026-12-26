@@ -17,7 +17,8 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
    and all before have it). With software drawing the app sometimes crashed when it was closed while the map was made (about 1 in 10, inside
    LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
 6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
-   started in the root goes on with it.
+   started in the root goes on with it. Draft 4 (2026-12-26) waits for the owner's word: from the Ford west to Bree, no Moria,
+   the client with a large map. Before the last takes: the map's uneven motion in the client's takes (the manuscript, "Later").
 
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
