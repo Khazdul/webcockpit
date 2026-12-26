@@ -219,7 +219,7 @@ async function measure(t: Target, scene: string): Promise<Sample> {
     const ok = await page.evaluate(async (s) => {
       const ctl = await window.__wcBench!.app!.weather?.settled();
       if (!ctl) return false;
-      await ctl.engine.ready;
+      await ctl.engine!.ready;
       ctl.pin(s as never);
       return true;
     }, state);
@@ -227,10 +227,10 @@ async function measure(t: Target, scene: string): Promise<Sample> {
   }
   await page.evaluate(() => window.__wcBench!.connectFake());
   await pause(Math.max(SETTLE_MS, SCENE_SETTLE[scene] ?? 0));
-  const stats = () => page.evaluate(() => window.__wcBench!.app!.weather?.controller?.engine.stats() ?? null);
+  const stats = () => page.evaluate(() => window.__wcBench!.app!.weather?.controller?.engine?.stats() ?? null);
   // The intervals counted from here (each stats call starts a new count).
   if (state) await stats();
-  for (const e of SCENE_EVENTS[scene] ?? []) await page.evaluate((e) => window.__wcBench!.app!.weather?.controller?.engine.emit(e as never), e);
+  for (const e of SCENE_EVENTS[scene] ?? []) await page.evaluate((e) => window.__wcBench!.app!.weather?.controller?.engine?.emit(e as never), e);
   const pin = SCENE_PINS[scene];
   if (pin) await page.evaluate((p) => window.__wcBench!.app!.weather?.controller?.pin(p as never, { smooth: true }), pin);
   const s0 = state ? await stats() : null;

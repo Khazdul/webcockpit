@@ -289,7 +289,7 @@ describe('the demo runner', () => {
     expect(h.pins.at(-1)).toEqual({ p: null, smooth: true });
     expect(h.cats()).toMatchObject({ fog: false, daySky: false });
     expect(settings.get().weather).toMatchObject({ enabled: false, fog: false, daySky: false });
-    expect(said.at(-1)).toBe('Weather demo done; the effects are off again.');
+    expect(said.at(-1)).toBe('Weather demo done; the weather is off again.');
     await vi.advanceTimersByTimeAsync(500);
     expect(root.querySelector('.wc-wdemo')).toBeNull();
   });
@@ -375,7 +375,7 @@ describe('the demo runner', () => {
     expect(h.log.at(-2)).toBe(`speed ${DEMO_TURN_SPEED}`);
     settings.update({ weather: { enabled: false } });
     expect(demo.ended).toBe('off');
-    expect(h.log.at(-1)).toBe('speed 1');
+    expect(h.log.slice(-3)).toEqual(['speed 1', 'cats 1', 'unpin']);
   });
 
   it('keeps the effects on when they were on', async () => {
@@ -409,7 +409,7 @@ describe('the demo runner', () => {
     expect(said.at(-1)).toBe('No weather demo is running.');
   });
 
-  it('switching the effects off ends it without touching anything else', async () => {
+  it('switching the weather off ends it; what still runs (the character effects) is the game\'s again, once', async () => {
     const h = fakeHost();
     const demo = await start(h);
     await vi.advanceTimersByTimeAsync(5_000);
@@ -417,8 +417,20 @@ describe('the demo runner', () => {
     settings.update({ weather: { enabled: false } });
     expect(demo.ended).toBe('off');
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(h.log.length).toBe(n);
-    expect(settings.get().weather.enabled).toBe(false);
+    expect(h.log.slice(n)).toEqual(['cats 1', 'unpin']);
+    expect(h.cats()).toMatchObject({ sky: false, body: true });
+    expect(settings.get().weather).toMatchObject({ enabled: false, body: true });
+  });
+
+  it('the weather switched off with nothing but balloons left: no engine to touch, the pins still go', async () => {
+    const h = fakeHost();
+    const demo = await start(h);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const n = h.log.length;
+    (h.ctl as { engine: unknown }).engine = null;
+    settings.update({ weather: { enabled: false } });
+    expect(demo.ended).toBe('off');
+    expect(h.log.slice(n)).toEqual(['unpin']);
   });
 
   it('ends when the effects go away under it', async () => {

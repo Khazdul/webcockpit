@@ -113,7 +113,8 @@ has turned the weather off. Therefore one mark is added:
 interface WeatherSettings { enabled; sky; …; body; balloons; /** body and balloons stand by themselves. */ apart: true }
 ```
 
-`migrateWeather`: a record without `apart` becomes `body: enabled && body`, `balloons: enabled && balloons`, `apart: true`. New players: as today's defaults, `apart: true`.
+`migrateWeather`: a record without `apart` becomes `body: enabled && body`, `balloons: enabled && balloons`, `apart: true`. New players: as today's defaults, `apart: true`; on a phone, where the weather
+starts off, `body` is off too, so that a new phone shows what it did.
 
 - **No new `SETTINGS_VERSION`.** A higher one reads as "newer" in every released app and older tab, and their settings would stop following.
 - **An older client reading it** (0.1.x, 0.2.0, an old tab) sees the same three fields and shows the same as long as the weather is on; with the weather off it shows nothing, as it always did.
@@ -121,8 +122,11 @@ interface WeatherSettings { enabled; sky; …; body; balloons; /** body and ball
   are updated. (Two fields more, with values of their own, would lose the same.)
 - **The web's settings and the app's are two items** (`desktop`, `phone` … and `native`) and do not follow each other today. "Shared" here is the meaning and the code, and that the app's choice follows
   **between the player's computers**. One choice for both clients would be another decision (not proposed: they look different).
+- **An app built between this and session 7** shares `migrateWeather` but does not read the two. Its store is opened with `weatherApart: false`: it neither folds them nor sets the mark, and it takes
+  the mark off the web's settings when it copies them at an account's first start. So its record still has no `apart` when session 7 comes (ADR 0217).
 - **The app after 0.2.0** (session 7): it reads `body` and `balloons` from the settings instead of `weather.json`. Once, when the record has no `apart` and the account's settings have come, the pair in `weather.json` for that account is
-  taken into the settings. The file is left for a downgrade and not read again. `weather-own.ts` goes. With several computers the first to update decides; the next change anywhere wins.
+  taken into the settings. The file is left for a downgrade and not read again. `weather-own.ts` and `weatherApart: false` go. **The mark is not enough to go by:** 0.2.0 copies the web's settings with their mark at an account's first start, so a folder first started with it after the web's
+  release has a mark, and a pair that was never taken. Session 7 needs a note of its own in the folder that the pair has been taken, and a rule for a marked record in a folder with a pair and no note. With several computers the first to update decides; the next change anywhere wins.
 
 **In the code.** `src/weather/hook.ts` loads the controller when any of the three is on; the controller gives the engine only what is on (`categoriesOf` with `enabled`), and with balloons alone it starts no engine, no worker, no sky: `geometry()`,
 which the balloons need, must then come without the engine. `#weather` and its demo keep working on `enabled`. On a phone: Weather and Character effects; no balloons, as now.
@@ -276,8 +280,10 @@ Pictures come with the session it belongs to; nothing here stops session 1 or 2.
 - [x] The plan
 - [x] The owner's answers to 2, 4, 5 and 6
 - [ ] The owner's answers to 1 (pictures in session 3) and 7 (session 7)
+- [x] Session 1, three switches (2026-12-26, `web/109-switches`): ADR 0217. Also: Sky off now draws no night gradient; `#weather balloon`
+  flies with every switch off; an app built from this code leaves its record unmarked for session 7
 - [x] Session 2, the shared core in `src/map/` (2026-12-26): `find`, `guide`, `company`, `beacons`, `room-info`, `signs`, `own-notes`, `pins`, `render/over`
   (`OverLayer`: `setMap`, `resize`, `setScene`, `draw(view)`; it asks for a sign's picture by its name); `Rect` and `OVER_MS` in `view.ts`. Nothing on the web
   imports them yet. The guide's messages are **not** in `MainToWorker` and `WorkerToMain`: `unmark` is there already, for a script's mark, with an `id`. Session 3 or 5a
   gives the guide's another name or an envelope.
-- [ ] Sessions 1 and 3 to 8 as in the table
+- [ ] Sessions 3 to 8 as in the table

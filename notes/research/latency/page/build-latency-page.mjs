@@ -833,7 +833,7 @@ ${item('app', DESKTOP)}
 ${item('ff', 'Firefox')}
 ${item('cr', 'Chromium')}
 </ul>
-<p>Settings &#8594; Weather effects &#8594; Weather effects turns them all off, which also saves power.</p>`;
+<p>Settings &#8594; Weather turns them off, which also saves power: Weather and Character effects each have a switch.</p>`;
 })();
 
 // The power section: balanced against performance, from the series.

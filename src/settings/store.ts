@@ -73,6 +73,8 @@ export interface SettingsStoreOptions {
    * nothing stored are the phone's.
    */
   tablet?: boolean;
+  /** False: the desktop app's store, which never sets the mark `weather.apart` (`MigrateOptions.weatherApart`, ADR 0217). */
+  weatherApart?: boolean;
   /** Longest delay from a change to the IndexedDB write, ms (default 200). */
   debounceMs?: number;
 }
@@ -135,6 +137,7 @@ export class SettingsStore {
   private readonly safe: boolean;
   private readonly phone: boolean;
   private readonly tablet: boolean;
+  private readonly weatherApart: boolean;
 
   private db: IDBDatabase | null = null;
   private loadPromise: Promise<void> | null = null;
@@ -157,6 +160,7 @@ export class SettingsStore {
     this.safe = opts.safe ?? false;
     this.phone = opts.phone ?? false;
     this.tablet = opts.tablet ?? false;
+    this.weatherApart = opts.weatherApart ?? true;
     this.holdWrites = this.safe;
 
     const s = this.defaults();
@@ -196,7 +200,13 @@ export class SettingsStore {
 
   /** A fresh copy of this device's defaults (the phone's on a phone, ADR 0081). */
   defaults(): Settings {
-    return this.phone ? phoneDefaultSettings() : defaultSettings();
+    const s = this.phone ? phoneDefaultSettings() : defaultSettings();
+    if (!this.weatherApart) delete s.weather.apart;
+    return s;
+  }
+
+  private migrate(raw: unknown, phone: boolean): Settings {
+    return migrateSettings(raw, { phone, weatherApart: this.weatherApart });
   }
 
   /** True in `?safe` mode. */
@@ -238,7 +248,7 @@ export class SettingsStore {
     const prev = this.current;
     let next: Settings;
     if (stored !== undefined) {
-      next = migrateSettings(stored, { phone: this.phone && !this.tablet });
+      next = this.migrate(stored, this.phone && !this.tablet);
       if (this.safe) next.appearance = this.defaults().appearance;
     } else {
       next = clone(prev) as Settings;
@@ -307,7 +317,7 @@ export class SettingsStore {
       return 'local';
     }
     if (stored === undefined) return 'same';
-    const next = migrateSettings(stored, { phone: this.phone && !this.tablet });
+    const next = this.migrate(stored, this.phone && !this.tablet);
     if (this.holdWrites) next.appearance = this.defaults().appearance;
     const prev = this.current;
     if (same(prev, next)) return 'same';
@@ -345,7 +355,7 @@ export class SettingsStore {
       await this.flush();
       return 'local';
     }
-    const next = migrateSettings(record, { phone: this.phone && !this.tablet });
+    const next = this.migrate(record, this.phone && !this.tablet);
     if (this.holdWrites) next.appearance = this.defaults().appearance;
     const prev = this.current;
     if (same(prev, next)) return 'same';
@@ -372,7 +382,7 @@ export class SettingsStore {
     } else {
       mergeInto(draft as unknown as Obj, u as Obj);
     }
-    return migrateSettings(draft, { phone: this.phone });
+    return this.migrate(draft, this.phone);
   }
 
   private changed(prev: Readonly<Settings>): void {

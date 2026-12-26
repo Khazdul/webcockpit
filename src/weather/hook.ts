@@ -1,16 +1,18 @@
 // The app's one hook into the weather effects (stage 28 D, ADR 0091). This
-// file is in the main bundle and stays tiny: it follows Options → Weather
-// effects (`settings.weather.enabled`) and, only while that is on,
-// dynamically imports the controller (engine, bridge, worker, CSS), which
-// is a separate chunk. Off destroys it: worker terminated, canvases and
-// `data-weather` removed, every listener gone.
+// file is in the main bundle and stays tiny: it follows Settings → Weather's
+// three switches, none under another (stage 109, ADR 0217: Weather,
+// Character effects, Balloons) and, only while one of them is on,
+// dynamically imports the controller (engine, bridge, worker, balloons,
+// CSS), which is a separate chunk. All off destroys it: worker terminated,
+// canvases and `data-weather` removed, every listener gone.
 
 import type { Bus } from '../core/bus';
 import type { GameState } from '../gmcp/state';
 import type { Cockpit } from '../layout/cockpit';
 import type { RunEvent } from '../runs/events';
-import type { Settings, SettingsStore } from '../settings';
-import type { WeatherController } from './controller';
+import type { Settings, SettingsStore, WeatherSettings } from '../settings';
+import type { Balloons } from './balloons/notices';
+import type { ControllerHost, WeatherController } from './controller';
 import { weatherAvailable } from './support';
 
 export { weatherAvailable };
@@ -39,10 +41,12 @@ export interface WeatherRuns {
 }
 
 export interface WeatherHook {
-  /** The running effects, or null (off, loading, unsupported). */
+  /** What runs of the effects, or null (all off, loading, unsupported). */
   readonly controller: WeatherController | null;
   /** Resolves once the current on/off state has been applied (the chunk loaded). */
   settled(): Promise<WeatherController | null>;
+  /** The balloon notices whatever the switches say (`#weather balloon`), until those shown are gone; null where they cannot fly. */
+  balloons(): Promise<Balloons | null>;
   /**
    * `#weather …`, the trial's client command (`demo`, `stop`): runs
    * in its own lazy chunk (demo.ts); `say` prints a line for the user.
@@ -53,54 +57,77 @@ export interface WeatherHook {
   dispose(): void;
 }
 
+/** The engine draws the weather, the character effects or both. */
+const engineOn = (w: Readonly<WeatherSettings>): boolean => w.enabled || w.body;
+
 export function installWeather(d: WeatherHookDeps): WeatherHook {
   let ctl: WeatherController | null = null;
   let loading: Promise<void> | null = null;
   let disposed = false;
-  /** Set after a failure, so a broken browser is not retried until the switch is flipped. */
+  /** The engine cannot run here, or broke: not tried again until one of its switches is turned on. The balloons do without it. */
   let failed = false;
-  const wanted = (): boolean => !disposed && !failed && d.settings.get().weather.enabled;
+  /** The controller's chunk did not load: not tried again until a switch is turned on. */
+  let missing = false;
+  /** `#weather balloon`, the demo: balloons with their switch off, until those asked for are gone. */
+  let asked = false;
+  const weather = (): WeatherSettings => d.settings.get().weather;
+  const wantsEngine = (): boolean => !failed && engineOn(weather());
+  // (The phone's layout has no balloons, ADR 0159.)
+  const wantsBalloons = (): boolean => (asked || weather().balloons) && !d.cockpit.isPhoneGame;
+  const wanted = (): boolean => !disposed && !missing && (wantsEngine() || wantsBalloons());
+
+  const fail = (text: string): void => {
+    failed = true;
+    d.notify?.(text);
+  };
+  const host: ControllerHost = {
+    wantsEngine,
+    wantsBalloons,
+    ask(on) {
+      if (asked === on || disposed) return;
+      asked = on;
+      apply();
+    },
+    engineFailed(msg) {
+      fail(msg === null ? 'Weather effects could not start in this browser.' : `Weather effects stopped: ${msg}`);
+      apply();
+    },
+  };
 
   const apply = (): void => {
+    if (!disposed && wantsEngine() && !weatherAvailable()) fail('Weather effects need a browser that can draw in a worker (OffscreenCanvas); they stay off.');
     if (!wanted()) {
-      ctl?.destroy();
+      const old = ctl;
       ctl = null;
+      old?.destroy();
       return;
     }
-    if (ctl || loading) return;
-    if (!weatherAvailable()) {
-      failed = true;
-      d.notify?.('Weather effects need a browser that can draw in a worker (OffscreenCanvas); they stay off.');
+    if (ctl) {
+      ctl.sync();
       return;
     }
-    loading = import('./controller')
+    // (What is wanted when the chunk has come is what counts: the switches may flip while it loads.)
+    loading ??= import('./controller')
       .then((m) => {
         loading = null;
         if (!wanted() || ctl) return;
-        ctl = m.startWeather(d, (msg) => {
-          ctl = null;
-          failed = true;
-          d.notify?.(`Weather effects stopped: ${msg}`);
-        });
-        if (!ctl) {
-          failed = true;
-          d.notify?.('Weather effects could not start in this browser.');
-        }
+        ctl = m.startWeather(d, host);
+        ctl.sync();
       })
       .catch((err: unknown) => {
         loading = null;
-        failed = true;
+        missing = true;
         console.warn('weather: the module could not be loaded', err);
-      })
-      .then(() => {
-        // The switch may have flipped while loading.
-        if (!wanted() && ctl) apply();
       });
   };
 
   const unsub = d.settings.subscribe((next: Readonly<Settings>, prev: Readonly<Settings>) => {
-    if (next.weather.enabled === prev.weather.enabled) return;
-    if (!next.weather.enabled) failed = false;
+    const w = next.weather, was = prev.weather;
+    const on = (k: 'enabled' | 'body' | 'balloons'): boolean => w[k] && !was[k];
+    if (w.enabled === was.enabled && w.body === was.body && w.balloons === was.balloons) return;
+    if (on('enabled') || on('body') || !engineOn(w)) failed = false;
+    if (on('enabled') || on('body') || on('balloons')) missing = false;
+    if (was.balloons && !w.balloons) asked = false;
     apply();
   });
   apply();
@@ -112,6 +139,12 @@ export function installWeather(d: WeatherHookDeps): WeatherHook {
     async settled() {
       while (loading) await loading;
       return ctl;
+    },
+    async balloons() {
+      host.ask(true);
+      const c = await hook.settled();
+      if (!c) host.ask(false);
+      return c?.balloons(true) ?? null;
     },
     async command(args, say) {
       if (disposed) return;

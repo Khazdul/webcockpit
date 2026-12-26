@@ -1,5 +1,5 @@
 // Stage 69 (ADR 0159): balloon notices. The Balloons switch under Settings →
-// Weather effects loads and unloads them live; `#weather balloon …` shows
+// Weather loads and unloads them live; `#weather balloon …` shows
 // one without a fight; a real kill and an achievement (a fake MUME) send
 // balloons up. Round 2: the balloons are under every pane, docked or
 // floating, in every phase; a level up, a death and an achievement have
@@ -27,20 +27,24 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-test('Settings → Weather effects → Balloons loads them live; #weather balloon shows one; off unloads', async ({ page }) => {
+test('Settings → Weather → Balloons loads them live; #weather balloon shows one; off unloads', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/?replay');
   await expect(page.locator('.wc-app')).toBeVisible();
 
-  // The effects off: the command says how to turn them on.
+  // Every switch off: the command flies one all the same, without the weather's engine, and says so.
   await type(page, '#weather balloon great');
-  await expect(rows(page).filter({ hasText: 'turn on Settings → Weather effects first' })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: 'Balloons are off in Settings → Weather; this one flies anyway.' })).toHaveCount(1);
+  await expect(balloon(page)).toHaveCount(1);
+  await expect(page.locator('.wc-cockpit[data-weather], canvas.wc-weather-back')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.wc-app')).toBeVisible();
 
   await page.locator('.wc-mb[data-mb="settings"]').click();
   await page.locator('.wc-ck-tab[data-tab="weather"]').click();
   await expect(toggle(page, 'Balloons')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.wc-sp-wx-balloons')).toContainText('Desktop only');
-  await toggle(page, 'Weather effects').click();
+  await toggle(page, 'Weather').click();
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
   // Weather on, Balloons off: nothing of the balloons is there.
   await expect(layers(page)).toHaveCount(0);

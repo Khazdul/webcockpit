@@ -26,7 +26,7 @@ import { type FlowErrorCode, createAccountFlows, defaultFlowDeps } from '../../s
 import { createAccountStore } from '../../src/cloud/account/store';
 import { onDoesNotFit } from '../../src/cloud/runs-view';
 import type { PageRuns } from '../../src/cloud/space/runtime';
-import { NativeSettings, nativeSettingsSpec } from './settings';
+import { NativeSettings, nativeSettingsSpec, withoutApart } from './settings';
 import { backup } from './backup';
 import { Downloads } from './downloads';
 import { type Runs, runUploads } from './runs';
@@ -360,7 +360,7 @@ export class Cloud {
         const d = await this.codec!.open(spec, i.id, i.blob);
         const item = d.ok ? (d.body as unknown as SettingsItem) : null;
         if (item?.type !== 'desktop') continue;
-        await this.h.settings.reload({ force: true, record: item.record });
+        await this.h.settings.reload({ force: true, record: withoutApart(item.record) });
         this.h.sys('The settings are copied from the web client, this once.');
       }
       if (!page.more) break;

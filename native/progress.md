@@ -16,6 +16,8 @@ part. `releases/<version>.md` is the text a release shows. What happened on the 
 5. On `main`, not pushed and not released: a key that is already down when the window gets the keys is no longer typed (X11 and Windows; 0.2.0
    and all before have it). With software drawing the app sometimes crashed when it was closed while the map was made (about 1 in 10, inside
    LLVM; a real card not tried). Under heavy load a word typed just after the start may not reach the game (in 0.1.2 too).
+   Read in the code, not tried (2026-12-26): a script that takes its own mark off the map takes the search's marks instead, since `core/map.ts`
+   gives every `unmark` to the guide. Stage 109 session 3 gives the guide's message another name, which mends it.
 6. The film is on `video/desktop-film` (`video/manuscript-desktop.md`, `video/desktop/`), its takes in `~/.cache/webcockpit-film`. A session
    started in the root goes on with it.
 
@@ -47,7 +49,11 @@ Written by sessions on the web client (`../CLAUDE.md`), one line each: date, wha
 changed, the web's commit or stage. A session here takes the line away when it
 is built, or when the owner says the app shall not have it.
 
-(Nothing noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
+- 2026-12-26, stage 109 session 1 (ADR 0217): the web's Character effects and Balloons no longer hang on its weather, marked by
+  `weather.apart` in the settings. The app's store is opened with `weatherApart: false` and does not set that mark. Session 7 takes the pair in
+  `weather.json` into the settings and that option away; read "Left for session 7" in the ADR first (folders begun with 0.2.0).
+
+(Older differences: `notes/second-look.md`.)
 
 ## Status
 

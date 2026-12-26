@@ -105,7 +105,7 @@ describe('control kit helpers', () => {
     expect(scrollbackOptions(7000).map((o) => o.value)).toEqual([5000, 7000, 10000, 20000, 50000]);
     expect(CURSOR_CHOICES.map((c) => c.label)).toEqual(['Block', 'Bar', 'Underline']);
     expect(HOVER_CHOICES.map((c) => c.value)).toEqual(['off', 'minimal', 'full']);
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather effects']);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather']);
   });
 
   it('describes the map file', () => {
@@ -692,7 +692,7 @@ describe('Settings popup tabs', () => {
 
     const wx = t.page('weather');
     const en0 = t.s().weather.enabled;
-    click(wx.querySelector('.wc-ck-tg[aria-label="Weather effects"]'));
+    click(wx.querySelector('.wc-ck-tg[aria-label="Weather"]'));
     expect(t.s().weather.enabled).toBe(!en0);
     expect(wx.querySelector('.wc-sp-wx-fog')!.classList.contains('is-dim')).toBe(en0);
     // In this test browser there is no OffscreenCanvas: the master row says so.

@@ -356,8 +356,8 @@ export class App {
   /** The live run for Statistics and Exit with rating (src/runs/live.ts). */
   readonly runs: LiveRuns;
   /**
-   * Options → Weather effects (stage 28 trial, ADR 0091): loads the engine
-   * only while it is on. None in a log player.
+   * Settings → Weather (stage 28, ADR 0091): its three switches; loads what
+   * is on and nothing else. None in a log player.
    */
   readonly weather: WeatherHook | null;
   /** The latency monitor behind `#perf` (ADR 0047); none in a log player. */

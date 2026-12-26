@@ -10,7 +10,10 @@ import { SYNC_SPECS } from '../../src/cloud/sync/items';
 import type { SyncKeys } from '../../src/cloud/sync/types';
 import { STORE, idbDone, idbRequest, openWebcockpitDb } from '../../src/core/db';
 import { ServerModel, newLink, remoteFor } from '../../tests/unit/cloud-sync-model';
-import { NativeSettings, nativeSettingsSpec } from '../core/settings';
+import { NativeSettings, nativeSettingsSpec, withoutApart } from '../core/settings';
+import { WeatherOwn } from '../core/weather-own';
+import { SettingsStore } from '../../src/settings/store';
+import { defaultSettings } from '../../src/settings/types';
 
 const settings = (size: number): Record<string, unknown> => ({ version: 1, appearance: { size } });
 let keys: SyncKeys;
@@ -96,5 +99,46 @@ describe("the app's settings item", () => {
     await b.sync();
     await a.sync();
     expect(await a.get()).toEqual(settings(2));
+  });
+});
+
+// Character effects and Balloons are the app's own pair (weather.json) until it takes them into the settings. The mark
+// `weather.apart` will say that it has: nothing here may set it before (ADR 0217).
+describe('the mark that Character effects and Balloons stand by themselves', () => {
+  const store = (factory: IDBFactory | null = null) => new SettingsStore({ win: null, storage: null, factory, weatherApart: false });
+
+  it('is not set by the app: not in a new folder, not by a change, not by a stored record, not by a copy of the web\'s', async () => {
+    const factory = new IDBFactory();
+    const s = store(factory);
+    await s.load();
+    s.update((d) => void (d.weather.enabled = false));
+    await s.flush();
+    const again = store(factory);
+    await again.load();
+    again.update((d) => void (d.output.splitShare = 0.5));
+    await again.flush();
+    // the web's desktop settings, as `seedSettings` lays them here
+    const web = defaultSettings();
+    web.weather = { ...web.weather, enabled: false, body: true, balloons: true };
+    expect(web.weather.apart).toBe(true);
+    expect(await again.reload({ force: true, record: withoutApart(web) })).toBe('applied');
+    again.update((d) => void (d.output.splitShare = 0.4));
+    await again.flush();
+    const db = await openWebcockpitDb(factory);
+    const kept = (await idbRequest(db.transaction(STORE.settings).objectStore(STORE.settings).get('main'))) as { weather: object };
+    for (const w of [s.get().weather, again.get().weather, kept.weather]) expect('apart' in w).toBe(false);
+    // and what is shown until the pair is the app's own is what it was: nothing with the weather off
+    expect(new WeatherOwn(null, () => {}, 'device').get(again.get().weather)).toEqual({ body: false, balloons: false });
+  });
+
+  it('is kept when a later app has set it', () => {
+    const s = store();
+    s.update(() => ({ weather: { apart: true, enabled: false, balloons: true } }));
+    s.update((d) => void (d.output.splitShare = 0.4));
+    expect(s.get().weather).toMatchObject({ apart: true, enabled: false, body: true, balloons: true });
+  });
+
+  it('leaves a record without a weather alone', () => {
+    for (const r of [null, 1, {}, { weather: null }]) expect(withoutApart(r)).toEqual(r);
   });
 });

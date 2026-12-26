@@ -543,11 +543,14 @@ export interface MapperSettings {
 }
 
 /**
- * Options → Weather effects (stage 28 trial, ADR 0091): the master switch
- * (default off; off = the engine is not even loaded) and the six effect
- * categories. Not in `ViewSnapshot`: a log plays with the viewer's own.
+ * Settings → Weather (stage 28, ADR 0091): three switches, none under
+ * another (stage 109, ADR 0217): the weather (`enabled`, with its finer
+ * categories), what befalls the character (`body`) and the balloons
+ * (`balloons`). With all three off nothing of them is even loaded. Not in
+ * `ViewSnapshot`: a log plays with the viewer's own.
  */
 export interface WeatherSettings {
+  /** The sky and all that comes from it: the categories below but `body`. */
   enabled: boolean;
   /** Sky gradient, clouds, sun moments, moon, stars. */
   sky: boolean;
@@ -560,21 +563,26 @@ export interface WeatherSettings {
   fog: boolean;
   /** The darkness sky and Event.Darkness. */
   darkness: boolean;
-  /** Stunned, incapacitated, dying. */
+  /** Character effects: stunned, incapacitated, dying. Shown whatever `enabled` says. */
   body: boolean;
   /**
    * Balloon notices (stage 69, ADR 0159): a balloon shows each kill and its
-   * XP (stage 75: flown by someone of the race you play). Off by default,
+   * XP (stage 75: flown by someone of the race you play), whatever `enabled` says. Off by default,
    * new and stored settings alike (an
    * additive field: a missing one is off, no settings version). Not a
    * worker category: the balloons are main-thread DOM (src/weather/balloons/).
    */
   balloons: boolean;
-  /** Written by a later version (stage 109); here only kept, never set nor read. */
-  apart?: boolean;
+  /**
+   * `body` and `balloons` stand by themselves (stage 109, ADR 0217). A record
+   * without it is an older client's, where both showed only with `enabled`
+   * on: `migrateWeather` folds them under it, once, and sets the mark. Absent
+   * in the desktop app, which has a pair of its own (`weatherApart`, migrate.ts).
+   */
+  apart?: true;
 }
 
-/** The six categories, in the Options page's order. */
+/** The weather engine's categories (`body` is a switch by itself, ADR 0217). */
 export const WEATHER_CATEGORIES = ['sky', 'precipitation', 'lightning', 'fog', 'darkness', 'body'] as const;
 
 /**
@@ -980,7 +988,7 @@ export function defaultSettings(): Settings {
     output: { scrollback: DEFAULT_SCROLLBACK_ROWS, splitShare: DEFAULT_SPLIT_SHARE },
     input: { autoClear: false, autosuggest: false },
     mapper: { notes: true, hover: 'full', hoverSize: 'medium', tileset: 'shimrod', background: 'transparent', backgroundBefore: '', tokens: true, tokenHp: true, npcMode: 'labeled' },
-    weather: { enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: false },
+    weather: { enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: false, apart: true },
     windows: { profile: null, scripts: null },
     phone: defaultPhoneSettings(),
     layoutUndo: null,
@@ -1004,6 +1012,8 @@ export function phoneDefaultSettings(): Settings {
   // ADR 0092 is desktop only: a phone keeps its Character tab and no weather (battery).
   s.panes.character.on = true;
   s.weather.enabled = false;
+  // Nor the character effects, which came with the weather until they got a switch of their own (ADR 0217).
+  s.weather.body = false;
   // The owner's phone defaults: no Herblores timers, no time text (stage 52); Character first in the strip
   // (stage 77, `defaultPhoneSettings`). A new phone has them from the start, so nothing is applied later.
   // (Herblores, Buffs and Debuffs are off by default everywhere since settings version 8.)

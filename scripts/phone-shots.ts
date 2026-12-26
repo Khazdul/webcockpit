@@ -494,8 +494,8 @@ const STATES: State[] = [
       await page.waitForFunction(() => !!window.__wc!.app.weather?.controller);
       await page.evaluate(async () => {
         const c = window.__wc!.app.weather!.controller!;
-        await c.engine.ready;
-        c.engine.setSpeed(40);
+        await c.engine!.ready;
+        c.engine!.setSpeed(40);
         c.pin({ weather: '"', fog: '-', clock: 'day', sunU: 0.5 });
       });
       await page.waitForTimeout(6000);

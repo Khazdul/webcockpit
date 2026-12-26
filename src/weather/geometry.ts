@@ -146,7 +146,7 @@ function dockGeom(d: PaneGeom): PaneGeom {
   };
 }
 
-/** Measures everything the worker needs. Reads layout; call on layout changes only. */
+/** Measures everything the worker needs. Reads layout; call on layout changes only (and, without an engine, once for a balloon: controller.ts). */
 export function measureGeometry(host: MeasureHost, dpr: number): Geometry {
   const { root, game } = host;
   const base = root.getBoundingClientRect();

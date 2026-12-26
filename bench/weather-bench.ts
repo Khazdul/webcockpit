@@ -92,7 +92,7 @@ async function open(t: Target, on: boolean): Promise<Page> {
       const hook = window.__wcBench!.app!.weather;
       const ctl = await hook?.settled();
       if (!ctl) return false;
-      await ctl.engine.ready;
+      await ctl.engine!.ready;
       ctl.pin(heavy as never);
       return true;
     }, HEAVY);
@@ -119,7 +119,7 @@ async function idleTrace(t: Target, page: Page): Promise<Sample['idle']> {
 async function measure(t: Target, on: boolean): Promise<Sample> {
   const load = loadavg();
   const page = await open(t, on);
-  const workerFrames = () => page.evaluate(async () => [(await window.__wcBench!.app!.weather!.controller!.engine.stats()).frames, performance.now()] as const);
+  const workerFrames = () => page.evaluate(async () => [(await window.__wcBench!.app!.weather!.controller!.engine!.stats()).frames, performance.now()] as const);
   const w0 = on ? await workerFrames() : null;
   // key → send
   const keys: number[] = [];
@@ -149,7 +149,7 @@ async function measure(t: Target, on: boolean): Promise<Sample> {
   const w1 = on ? await workerFrames() : null;
   const worker = on
     ? await page.evaluate(async (fps) => {
-        const s = await window.__wcBench!.app!.weather!.controller!.engine.stats();
+        const s = await window.__wcBench!.app!.weather!.controller!.engine!.stats();
         return { avg: s.avg, p95: s.p95, max: s.max, n: s.n, fps };
       }, w0 && w1 ? ((w1[0] - w0[0]) * 1000) / (w1[1] - w0[1]) : 0)
     : null;

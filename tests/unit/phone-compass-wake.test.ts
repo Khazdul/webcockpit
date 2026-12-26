@@ -259,10 +259,10 @@ describe('the settings page\'s Quick buttons and Connection groups', () => {
     try {
       Object.defineProperty(nav, 'wakeLock', { value: undefined, configurable: true });
       expect(rowsShown(COMPASS_GROUP).map((r) => r.id)).toEqual(['hotkey-count']);
-      expect(rowsShown(CONNECTION_GROUP).map((r) => r.id)).toEqual(['auto-reconnect', 'weather']);
+      expect(rowsShown(CONNECTION_GROUP).map((r) => r.id)).toEqual(['auto-reconnect', 'weather', 'body']);
       Object.defineProperty(nav, 'wakeLock', { value: { request: async () => ({ release: async () => {} }) }, configurable: true });
       expect(rowsShown(COMPASS_GROUP).map((r) => r.id)).toEqual(['hotkey-count']);
-      expect(rowsShown(CONNECTION_GROUP).map((r) => r.id)).toEqual(['wake-lock', 'auto-reconnect', 'weather']);
+      expect(rowsShown(CONNECTION_GROUP).map((r) => r.id)).toEqual(['wake-lock', 'auto-reconnect', 'weather', 'body']);
     } finally {
       for (const k of ['wakeLock'] as const) {
         if (had[k]) Object.defineProperty(nav, k, had[k]!);

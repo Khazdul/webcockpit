@@ -49,7 +49,7 @@ export function manual(): HelpSection[] {
       // (There is no phone with this app.)
       .map((t) => t.replace(/^On a phone, where there is no menu bar, .*? (?=The full name is needed\.)/, '').replace(/ On a phone it opens .*? instead\./, ''))
       // (The tabs are named otherwise here, and there is one more.)
-      .map((t) => t.replace('Appearance, Text input, Mapper,', 'Appearance, Text, Mapper,').replace(' and Weather effects, and every', ', Weather and Notices, and every'))
+      .map((t) => t.replace('Appearance, Text input, Mapper,', 'Appearance, Text, Mapper,').replace(' and Weather, and every', ', Weather and Notices, and every'))
       .map((t) => t.replace(/Drop the files on its page or choose them, .* files it #reads; a receipt then shows .*$/, 'Name the file there; Tab completes its path. A file it #reads is imported on its own. The page then says how much was translated, kept as #nop or skipped.')),
   }));
   const commands = [...web.filter((q) => q.group === 'commands'), ...OWN].sort((a, b) => (a.heading < b.heading ? -1 : 1));

@@ -310,7 +310,7 @@ test('changes go to the settings store at once', async ({ page }) => {
   // Weather: the master switch dims the rest.
   await tab(page, 'weather').click();
   const on0 = (await settings(page)).weather.enabled;
-  await page.locator('.wc-ck-tg[aria-label="Weather effects"]').click();
+  await page.locator('.wc-ck-tg[aria-label="Weather"]').click();
   expect((await settings(page)).weather.enabled).toBe(!on0);
   await expect(page.locator('.wc-sp-wx-fog')).toHaveClass(on0 ? /is-dim/ : /^(?!.*is-dim)/);
   // Reset appearance: the defaults of a new install, live.

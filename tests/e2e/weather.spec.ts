@@ -6,7 +6,7 @@ import { type Page, expect, test } from '@playwright/test';
 const layers = (page: Page) => page.locator('.wc-cockpit > canvas.wc-weather-layer');
 const toggle = (page: Page, label: string) => page.locator(`.wc-sp-settings .wc-ck-tg[aria-label="${label}"]`);
 
-test('Settings → Weather effects turns the engine on and off live; the bridge follows GMCP', async ({ page }) => {
+test('Settings → Weather turns the engine on and off live; the bridge follows GMCP', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -18,10 +18,10 @@ test('Settings → Weather effects turns the engine on and off live; the bridge 
 
   await page.locator('.wc-mb[data-mb="settings"]').click();
   await page.locator('.wc-ck-tab[data-tab="weather"]').click();
-  await expect(toggle(page, 'Weather effects')).toHaveAttribute('aria-checked', 'false');
+  await expect(toggle(page, 'Weather')).toHaveAttribute('aria-checked', 'false');
   // Group.Set comes at login, before the effects are loaded (owner item 116).
   await page.evaluate(() => window.__wc!.app.bus.emit('gmcp', { pkg: 'Group.Set', key: 'group.set', data: [{ bashed: false, id: 1, type: 'you' }] }));
-  await toggle(page, 'Weather effects').click();
+  await toggle(page, 'Weather').click();
   expect(await page.evaluate(() => window.__wc!.settings.get().weather.enabled)).toBe(true);
 
   // Two canvases (back, front); the worker's first frame marks the cockpit.
@@ -55,11 +55,11 @@ test('Settings → Weather effects turns the engine on and off live; the bridge 
   await expect(toggle(page, 'Blue day sky')).toHaveAttribute('aria-checked', 'false');
   expect(await page.evaluate(() => window.__wc!.settings.get().weather)).toMatchObject({ sky: true, daySky: false });
   await page.evaluate(() => window.__wc!.settings.update({ appearance: { bg: '#f4ecd8', fg: '#000000' } }));
-  const stats = await page.evaluate(() => window.__wc!.app.weather!.controller!.engine.stats());
+  const stats = await page.evaluate(() => window.__wc!.app.weather!.controller!.engine!.stats());
   expect(stats.n).toBeGreaterThan(0);
 
   // Off: the worker, the canvases and the attribute are gone.
-  await toggle(page, 'Weather effects').click();
+  await toggle(page, 'Weather').click();
   await expect(layers(page)).toHaveCount(0);
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__wc!.app.weather!.controller)).toBeNull();
@@ -205,7 +205,7 @@ test('#weather demo: turns the effects on, captions each step, ends unpinned and
   await expect.poll(state, { intervals: [50] }).toMatchObject({ clock: 'day' });
   await expect.poll(state, { intervals: [50] }).toMatchObject({ clock: 'night' });
   await expect(box).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: 'Weather demo done; the effects are off again.' })).toHaveCount(1);
+  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: 'Weather demo done; the weather is off again.' })).toHaveCount(1);
   expect(await page.evaluate(() => window.__wc!.settings.get().weather.enabled)).toBe(false);
   await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(0);
 
@@ -245,7 +245,7 @@ test('the worker is told the docks: the right dock with its rim along the game s
   await expect(page.locator('.wc-pane-character')).toBeVisible();
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: true } }));
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
-  const geo = () => page.evaluate(() => window.__wc!.app.weather!.controller!.engine.geometry());
+  const geo = () => page.evaluate(() => window.__wc!.app.weather!.controller!.engine!.geometry());
   const dockOf = async () => (await geo()).panes.find((p) => p.id === 'dock:right');
   await expect.poll(async () => (await dockOf())?.rims?.length ?? 0).toBeGreaterThan(0);
   const g = await geo();

@@ -1,5 +1,5 @@
 // The balloon notices' entry (stage 69, ADR 0159): the lazy chunk the
-// weather controller imports while Weather effects → Balloons is on (on
+// weather controller imports while Settings → Weather → Balloons is on (on
 // the desktop only). It wires the run's kills, level ups, deaths and
 // achievements (feed.ts) to the balloons (balloons.ts).
 //
@@ -18,6 +18,8 @@ export type { Balloons };
 
 export interface NoticesDeps extends BalloonsHost {
   runs?: WeatherRuns;
+  /** The Balloons switch: off, only what is asked for by `show` flies (`#weather balloon`). Absent: on. */
+  on?: () => boolean;
 }
 
 const isKill = (e: RunEvent): boolean => e.type === 'kill' || e.type === 'pkill';
@@ -51,6 +53,7 @@ export function startNotices(d: NoticesDeps): Balloons {
       reseed();
       return;
     }
+    if (d.on && !d.on()) return;
     // The rater only for a kill (it reads the chain's kills).
     const n = noticeOf(e, isKill(e) ? raterFor(prior, runs.live()) : NO_RATER);
     if (n) balloons.show(n);

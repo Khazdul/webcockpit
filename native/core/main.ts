@@ -148,7 +148,8 @@ const socketFactory = (): Socketish => {
 };
 
 const bus = new Bus();
-const store = new SettingsStore({ win: null });
+// (Character effects and Balloons are not read from the settings yet: weather-own.ts. So the mark that says they stand by themselves is not set.)
+const store = new SettingsStore({ win: null, weatherApart: false });
 const openDb = lazyDb();
 const poll: InfoPoll = new InfoPoll({
   bus,

@@ -1,7 +1,7 @@
 // Dev-server hook for the weather effects (stage 28). `window.__weather`
 // drives the running effects from the console or a test:
 //
-//   await __wc.weather()                    turns Options → Weather effects on
+//   await __wc.weather()                    turns Settings → Weather → Weather on
 //                                           (also: `?weather` in the URL)
 //   __weather.set({ weather: '"' })        raw values (dwell 3 s); the game's
 //                                           next change of a key replaces it
@@ -62,7 +62,7 @@ declare global {
   }
 }
 
-/** Turns the effects on (the Options switch) and returns the dev handle; null when they cannot run. */
+/** Turns the weather on (its switch in Settings) and returns the dev handle; null when they cannot run. */
 export async function devWeather(app: App, settings: SettingsStore, opts: WeatherOptions = {}): Promise<DevWeather | null> {
   const hook = app.weather;
   if (!hook) {
@@ -71,7 +71,7 @@ export async function devWeather(app: App, settings: SettingsStore, opts: Weathe
   }
   settings.update({ weather: { enabled: true } });
   const ctl = await hook.settled();
-  if (!ctl) {
+  if (!ctl?.engine) {
     console.warn('weather: the effects could not start here (OffscreenCanvas in workers?)');
     return null;
   }

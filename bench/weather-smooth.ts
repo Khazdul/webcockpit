@@ -321,7 +321,7 @@ async function runScene(browser: import('@playwright/test').Browser, base: strin
   const ok = await page.evaluate(async () => {
     const ctl = await window.__wcBench!.app!.weather?.settled();
     if (!ctl) return false;
-    await ctl.engine.ready;
+    await ctl.engine!.ready;
     return true;
   });
   if (!ok) throw new Error(`${bname}: the weather effects did not start`);
@@ -343,9 +343,9 @@ async function runScene(browser: import('@playwright/test').Browser, base: strin
     worker = page.workers().find((w) => /weather/i.test(w.url()));
     if (!worker) await pause(100);
   }
-  for (const e of sc.events ?? []) await page.evaluate((e) => window.__wcBench!.app!.weather?.controller?.engine.emit(e as never), e);
+  for (const e of sc.events ?? []) await page.evaluate((e) => window.__wcBench!.app!.weather?.controller?.engine?.emit(e as never), e);
   if (sc.pin) await pin(sc.pin, true);
-  const stats = (trace: boolean) => page.evaluate((trace) => window.__wcBench!.app!.weather!.controller!.engine.stats({ reset: true, trace }), trace);
+  const stats = (trace: boolean) => page.evaluate((trace) => window.__wcBench!.app!.weather!.controller!.engine!.stats({ reset: true, trace }), trace);
   await stats(false);
   const flakesOn = name.startsWith('snow') && worker;
   if (flakesOn) await worker!.evaluate(startFlakes);

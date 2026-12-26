@@ -8,23 +8,23 @@
 // effects back to the game. A lazy chunk of its own: hook.ts imports it on
 // the first `#weather` command.
 //
-// - Effects off: the demo turns Options → Weather effects on and back off at
-//   the end. Every category shows during the demo (the engine's categories
+// - Weather off: the demo turns Settings → Weather → Weather on and back off
+//   at the end; Character effects and Balloons stay as they are. Every category shows during the demo (the engine's categories
 //   only; the settings are not touched), and the user's come back after.
 // - It drives the engine with the game's own inputs: pinned state, settled
 //   at once but eased as usual (`pin(…, { smooth })`), and events, at the
 //   game's own pace (owner item 70). A one-turn demo pins the clock's
 //   `dayAt` / `nightAt`, so the director runs the turn as a live one; the
 //   caption counts to and from its second, once a second.
-// - The end, `#weather stop`, and the effects being switched off all end it;
-//   the first two unpin everything, so the effects follow the game's values
+// - The end, `#weather stop`, and the weather being switched off all end it
+//   and unpin everything, so what still runs follows the game's values
 //   again with the normal transitions.
 // - `#weather balloon [as <passenger>] [face|levelup|death|achievement|burst]`
 //   and `#weather balloon race` (stage 75: another passenger, and which
 //   race the client sees and the passenger it gives) (stage 69,
 //   ADR 0159): a balloon notice for a made-up kill or moment, so the look
-//   and the flight can be tried without a fight; it needs the effects on
-//   and shows even with Balloons off. Desktop only: in the phone's layout
+//   and the flight can be tried without a fight; it shows
+//   whatever the switches say. Desktop only: in the phone's layout
 //   it says so. The demo's "A kill and a level up" step shows two the same
 //   way (not on the phone).
 // - Main thread cost: a timer per scripted action, and a few static DOM
@@ -47,12 +47,13 @@ import { quietStep } from '../core/quiet-page';
 
 /** What the demo needs of the running effects (the controller). */
 export interface DemoController {
+  /** Null while only the balloons run. */
   readonly engine: {
     emit(e: WeatherEvent, data?: unknown): void;
     /** At the end, 1: a clock-driven demo turn must not hold back the game's next one (director's guard). */
     setSpeed(speed: number): void;
     setCategories(c: Categories): void;
-  };
+  } | null;
   pin(p: Partial<WeatherState> | null, opts?: { smooth?: boolean }): void;
   /** The balloon notices, loaded even with Balloons off (controller.ts). */
   balloons?(force: true): Promise<{ show(n: Notice, o?: { passenger?: PassengerId }): void } | null>;
@@ -61,6 +62,8 @@ export interface DemoController {
 export interface DemoHost {
   readonly controller: DemoController | null;
   settled(): Promise<DemoController | null>;
+  /** The balloon notices whatever the switches say (hook.ts). */
+  balloons?(): Promise<{ show(n: Notice, o?: { passenger?: PassengerId }): void } | null>;
   readonly disposed: boolean;
 }
 
@@ -130,17 +133,12 @@ async function balloonCommand(hook: DemoHost, d: Pick<WeatherHookDeps, 'settings
     return;
   }
   const w = d.settings.get().weather;
-  if (!w.enabled) {
-    say('Balloons fly with the weather effects: turn on Settings → Weather effects first.');
-    return;
-  }
-  const ctl = await hook.settled();
-  const b = ctl?.balloons ? await ctl.balloons(true) : null;
+  const b = (await hook.balloons?.()) ?? null;
   if (!b) {
     say('The balloons could not start here.');
     return;
   }
-  if (!w.balloons) say('Balloons are off in Settings → Weather effects; this one flies anyway.');
+  if (!w.balloons) say('Balloons are off in Settings → Weather; this one flies anyway.');
   const o = passenger ? { passenger } : undefined;
   if (what === 'burst') SAMPLE_BURST.forEach((k, i) => setTimeout(() => b.show(k, o), i * BURST_GAP_MS));
   else b.show(what ? sampleNotice(what) : SAMPLE_KILLS[RATED[Math.floor(Math.random() * RATED.length)]!][0]!, o);
@@ -155,7 +153,8 @@ export type DemoEnd = 'done' | 'stopped' | 'off' | 'gone';
 
 export class Demo {
   private ctl: DemoController | null = null;
-  /** The effects were on before the demo. */
+  private engine: DemoController['engine'] = null;
+  /** The weather was on before the demo. */
   private wasOn = true;
   private pinned: Partial<WeatherState> = {};
   private next = 0;
@@ -191,14 +190,15 @@ export class Demo {
     if (!this.wasOn) settings.update({ weather: { enabled: true } });
     const ctl = await this.hook.settled();
     if (this.ended) return;
-    if (!ctl || this.hook.disposed) {
+    if (!ctl?.engine || this.hook.disposed) {
       this.say('The weather effects could not start here.');
       this.finish('gone');
       return;
     }
     this.ctl = ctl;
+    this.engine = ctl.engine;
     ctl.engine.setCategories({ ...ALL_CATEGORIES });
-    // Switching the effects off (Options) ends the demo.
+    // Switching the weather off (Settings) ends the demo.
     this.unsub = settings.subscribe((next) => {
       if (!next.weather.enabled) this.stop('off');
     });
@@ -213,7 +213,7 @@ export class Demo {
   private run(): void {
     this.timer = null;
     if (this.ended) return;
-    if (this.hook.controller !== this.ctl || this.hook.disposed) {
+    if (this.hook.controller !== this.ctl || this.ctl?.engine !== this.engine || this.hook.disposed) {
       this.stop('gone');
       return;
     }
@@ -236,7 +236,7 @@ export class Demo {
     const script = this.plan.script;
     const s = script[i]!, span = this.plan.steps[i]!, total = this.plan.total;
     let look = s.look;
-    if (i === script.length - 1 && !this.wasOn) look = 'the effects go back off, as they were';
+    if (i === script.length - 1 && !this.wasOn) look = 'the weather goes back off, as it was';
     this.caption?.show({
       n: i + 1,
       title: s.title,
@@ -250,13 +250,13 @@ export class Demo {
   }
 
   private act(a: DemoAction): void {
-    const ctl = this.ctl!;
+    const ctl = this.ctl!, engine = this.engine!;
     if ('pin' in a) {
       this.pinned = { ...this.pinned, ...a.pin };
       ctl.pin(this.pinned, { smooth: !a.instant });
     } else if ('emit' in a) {
-      if (a.data === undefined) ctl.engine.emit(a.emit);
-      else ctl.engine.emit(a.emit, a.data);
+      if (a.data === undefined) engine.emit(a.emit);
+      else engine.emit(a.emit, a.data);
     } else if ('turn' in a) {
       // the clock's second of the turn: the director runs it as a live one
       const at = Date.now() + (a.in * 1000) / this.plan.pace;
@@ -267,7 +267,7 @@ export class Demo {
       this.tick = setInterval(() => this.clock(), 1000);
     } else if ('speed' in a) {
       this.sped = a.speed !== 1;
-      ctl.engine.setSpeed(a.speed);
+      engine.setSpeed(a.speed);
     } else if ('moon' in a) {
       // a moonrise by the clock: the moon comes in at the right edge and goes at its even pace (owner item 108)
       const rise = Date.now() + (a.moon.in * 1000) / this.plan.pace;
@@ -284,7 +284,7 @@ export class Demo {
     const ctl = this.ctl;
     if (!this.sped || !ctl || this.hook.controller !== ctl) return;
     this.sped = false;
-    ctl.engine.setSpeed(1);
+    ctl.engine?.setSpeed(1);
   }
 
   /** The caption's count to and from the turn's second. */
@@ -295,26 +295,26 @@ export class Demo {
     this.caption.setClock(ms > 0 ? `${what} begins in ${clockText(ms)}` : `${what} began ${clockText(-ms)} ago`);
   }
 
-  /** The game's values again (smoothly) and the user's categories. */
+  /** The game's values again (smoothly) and the user's categories, in what still runs (the balloons read the sky too). */
   private release(): void {
     if (this.released) return;
     this.released = true;
     const ctl = this.ctl;
     if (!ctl || this.hook.controller !== ctl) return;
     // a clock-driven demo turn counted for the director's once-a-dawn guard: lift it
-    if (this.turn) ctl.engine.setSpeed(1);
+    if (this.turn) ctl.engine?.setSpeed(1);
     this.unspeed();
-    ctl.engine.setCategories(categoriesOf(this.d.settings.get()));
+    ctl.engine?.setCategories(categoriesOf(this.d.settings.get()));
     ctl.pin(null, { smooth: true });
   }
 
-  /** Ends the demo: `done` (played out), `stopped` (#weather stop), `off` (effects switched off), `gone` (the effects or the app went away). */
+  /** Ends the demo: `done` (played out), `stopped` (#weather stop), `off` (the weather switched off), `gone` (the effects or the app went away). */
   stop(why: DemoEnd): void {
     if (this.ended) return;
-    if (why === 'done' || why === 'stopped') this.release();
+    this.release();
     this.finish(why);
     if (why === 'stopped') this.say('Weather demo stopped.');
-    else if (why === 'done') this.say(this.wasOn ? 'Weather demo done; the effects follow the game again.' : 'Weather demo done; the effects are off again.');
+    else if (why === 'done') this.say(this.wasOn ? 'Weather demo done; the effects follow the game again.' : 'Weather demo done; the weather is off again.');
   }
 
   private finish(why: DemoEnd): void {

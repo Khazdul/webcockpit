@@ -129,7 +129,7 @@ async function visibility(page: Page, state: 'hidden' | 'visible'): Promise<void
 
 // ----------------------------------------------------------------- weather
 
-const geometry = (page: Page) => page.evaluate(() => window.__wc!.app.weather!.controller?.engine.geometry() ?? null);
+const geometry = (page: Page) => page.evaluate(() => window.__wc!.app.weather!.controller?.engine?.geometry() ?? null);
 
 test('weather is off by default on a phone; on, it uses the whole width, behind the phone\'s chrome, masked over the command row', async ({ page }) => {
   const errors = watchErrors(page);
@@ -137,9 +137,9 @@ test('weather is off by default on a phone; on, it uses the whole width, behind 
   expect(await page.evaluate(() => window.__wc!.settings.get().weather.enabled)).toBe(false);
   await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(0);
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(0);
-  // The Connection group's switch is the desktop's Weather effects setting.
+  // The Connection group's switch is the desktop's Weather setting.
   await openSettings(page);
-  const sw = srow(page, 'weather').getByRole('switch', { name: 'Weather effects' });
+  const sw = srow(page, 'weather').getByRole('switch', { name: 'Weather' });
   await expect(sw).toHaveAttribute('aria-checked', 'false');
   await sw.tap();
   await expect(sw).toHaveAttribute('aria-checked', 'true');
@@ -149,7 +149,7 @@ test('weather is off by default on a phone; on, it uses the whole width, behind 
   await expect(sheet(page)).toBeHidden();
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
   await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(2);
-  await page.evaluate(() => window.__wc!.app.weather!.controller!.engine.ready);
+  await page.evaluate(() => window.__wc!.app.weather!.controller!.engine!.ready);
   // No left band: the worker is told so with the layout (it would be absent with the band applied).
   const g = (await geometry(page))!;
   expect(g.noBand).toBe(true);
@@ -183,11 +183,29 @@ test('weather is off by default on a phone; on, it uses the whole width, behind 
   await kKey(page).tap();
   await expect(hot(page)).toBeHidden();
   // A frame is drawn and nothing fails in the worker.
-  const stats = await page.evaluate(() => window.__wc!.app.weather!.controller!.engine.stats());
+  const stats = await page.evaluate(() => window.__wc!.app.weather!.controller!.engine!.stats());
   expect(stats).toBeTruthy();
   // Off again: the canvases go.
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false } }));
   await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Character effects have a switch of their own on the phone (stage 109); there are no balloons', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openPhone(page);
+  await openSettings(page);
+  const sw = srow(page, 'body').getByRole('switch', { name: 'Character effects' });
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.tap();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(srow(page, 'weather').getByRole('switch', { name: 'Weather' })).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => window.__wc!.settings.get().weather)).toMatchObject({ enabled: false, body: true });
+  await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(2);
+  await expect(pageEl(page).getByText('Balloons')).toHaveCount(0);
+  await page.evaluate(() => window.__wc!.settings.update({ weather: { body: false, balloons: true } }));
+  await expect(page.locator('.wc-cockpit > canvas.wc-weather-layer')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__wc!.app.weather!.controller)).toBeNull();
   expect(errors).toEqual([]);
 });
 
@@ -210,8 +228,8 @@ async function rainAtLeft(page: Page): Promise<boolean> {
   await page.waitForFunction(() => !!window.__wc!.app.weather?.controller);
   await page.evaluate(async () => {
     const c = window.__wc!.app.weather!.controller!;
-    await c.engine.ready;
-    c.engine.setSpeed(40);
+    await c.engine!.ready;
+    c.engine!.setSpeed(40);
     c.pin({ weather: "'" });
   });
   // Rain builds up over seconds; polled, so it ends as soon as a drop is in the clip.
@@ -249,7 +267,7 @@ test.describe('a tablet sent back to the desktop cockpit (`?tablet=desktop`)', (
     await expect(page.locator('.wc-cockpit[data-phone-game]')).toHaveCount(0);
     await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: true } }));
     await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
-    await page.evaluate(() => window.__wc!.app.weather!.controller!.engine.ready);
+    await page.evaluate(() => window.__wc!.app.weather!.controller!.engine!.ready);
     const g = (await geometry(page))!;
     expect(g.noBand ?? false).toBe(false);
     for (const cls of ['.wc-weather-front', '.wc-weather-ph-front']) expect(await page.locator(`.wc-cockpit > canvas${cls}`).evaluate((el) => getComputedStyle(el).zIndex)).toBe('90');
@@ -408,7 +426,7 @@ test('where the browser cannot hold a wake lock, its row is absent', async ({ pa
   const ids = (group: string) => pageEl(page).locator(`[data-group="${group}"] [data-row]`).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.row));
   // (The vibration row is there or not by `navigator.vibrate`: phone-own-keyboard-fields.spec.ts.)
   expect((await ids('compass')).filter((id) => id !== 'vibrate')).toEqual(['hotkey-count']);
-  expect(await ids('connection')).toEqual(['auto-reconnect', 'weather']);
+  expect(await ids('connection')).toEqual(['auto-reconnect', 'weather', 'body']);
   // A tap still sends without the API.
   await pageEl(page).locator('.wc-ph-back').tap();
   await page.keyboard.press('Escape');

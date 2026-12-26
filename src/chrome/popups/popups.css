@@ -849,6 +849,10 @@
   padding-left: 2.15em;
 }
 
+.wc-ck-row.is-sub2 {
+  padding-left: 4.3em;
+}
+
 /* ------------------------------------------------- the pane gear popups */
 
 /* Comm: one tight row a channel, the whole row a click target (mockup 30a-5). */

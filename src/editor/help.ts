@@ -786,7 +786,7 @@ const COMMAND_SECTIONS: readonly HelpSection[] = [
     covers: ['settings'],
     syntax: ['#settings'],
     text: [
-      'Opens the Settings box above the menu bar\'s Settings button, or closes it when it is open, as the button does: tabs for Appearance, Text input, Mapper, Docks (the look of every dock: theme, colour, border and background) and Weather effects, and every change shows at once while you play. The box takes the keys when it opens: Tab moves within it, the arrows, Space and Enter work its controls, Page Up and Page Down scroll it on a small screen. Esc, its cross or the button close it and give the keys back to the game; a click in the game gives them back and leaves it open.',
+      'Opens the Settings box above the menu bar\'s Settings button, or closes it when it is open, as the button does: tabs for Appearance, Text input, Mapper, Docks (the look of every dock: theme, colour, border and background) and Weather, and every change shows at once while you play. On the Weather tab the weather, the character effects and the balloons each have a switch of their own. The box takes the keys when it opens: Tab moves within it, the arrows, Space and Enter work its controls, Page Up and Page Down scroll it on a small screen. Esc, its cross or the button close it and give the keys back to the game; a click in the game gives them back and leaves it open.',
       'On a phone, where there is no menu bar, it opens Options in the menu; leaving it returns to the game. The full name is needed. Works on the input line and in macros, so a key can be bound to it.',
     ],
     examples: [{ via: 'input', code: '#settings' }],

@@ -6,7 +6,7 @@
 // helpers are in ../appearance-model.ts and ../weather-model.ts.
 //
 //   SETTINGS                                                   ×
-//   Appearance  Text input  Mapper  Docks  Weather effects
+//   Appearance  Text input  Mapper  Docks  Weather
 //   Font              [DejaVu Sans Mono      v]
 //   Size              ───●──────── 15 px
 //   …
@@ -30,9 +30,10 @@
 //   while more than one is built), Colour (the seven pane tints, the Dock
 //   popup's swatches), Border and Background. A docked pane's Dock button
 //   opens the same four in its own popup (src/menubar/dock-look.ts).
-// - Weather effects: the master switch (the rest dims while it is off; a
-//   browser without OffscreenCanvas is told so), the categories with their
-//   help, and Blue day sky under Sky.
+// - Weather: three switches, none under another (ADR 0217). Weather, with
+//   its categories under it (they dim while it is off) and Blue day sky
+//   under Sky; Character effects; Balloons. A browser without
+//   OffscreenCanvas is told so at the first two.
 
 import type { RefObject, VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -77,7 +78,7 @@ import {
   groupDigits,
   parseHex,
 } from '../appearance-model';
-import { BALLOONS_ROW, DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS, WEATHER_UNSUPPORTED } from '../weather-model';
+import { BALLOONS_ROW, BODY_ROW, DAY_SKY_HELP, WEATHER_ROW, WEATHER_ROWS, WEATHER_UNSUPPORTED } from '../weather-model';
 import { useServices, useSettings } from '../kit/hooks';
 import { type Choice, type DropdownOption, Dropdown, GhostButton, Row, Segmented, Slider, SwatchGrid, Tabs, Toggle, stepIndex } from './controls';
 import { MapperSettings } from './mapper-settings';
@@ -90,7 +91,7 @@ export const SETTINGS_TABS: readonly Choice<SettingsTab>[] = [
   { value: 'input', label: 'Text input' },
   { value: 'mapper', label: 'Mapper' },
   { value: 'docks', label: 'Docks' },
-  { value: 'weather', label: 'Weather effects' },
+  { value: 'weather', label: 'Weather' },
 ];
 
 /** The tab chosen last (kept while the page lives). */
@@ -533,33 +534,36 @@ function DocksPage(): VNode {
 function WeatherPage(): VNode {
   const { settings } = useServices();
   const w = useSettings().weather;
-  const flip = (k: keyof WeatherSettings, on: boolean): void =>
+  const flip = (k: Exclude<keyof WeatherSettings, 'apart'>, on: boolean): void =>
     settings.update((d) => {
       d.weather[k] = on;
     });
   const available = weatherAvailable();
   return (
     <div class="wc-sp-weather">
-      <Row label="Weather effects" top help={available ? MASTER_HELP : WEATHER_UNSUPPORTED} class="wc-sp-master">
-        <Toggle label="Weather effects" on={w.enabled} onChange={(on) => flip('enabled', on)} />
+      <Row label={WEATHER_ROW.label} top help={available ? WEATHER_ROW.help : WEATHER_UNSUPPORTED} class="wc-sp-master">
+        <Toggle label={WEATHER_ROW.label} on={w.enabled} onChange={(on) => flip('enabled', on)} />
       </Row>
       <div class="wc-sp-wxrows">
         {WEATHER_ROWS.map((r) => (
           <>
-            <Row label={r.label} top help={r.help} dim={!w.enabled} class={`wc-sp-wx-${r.key}`}>
+            <Row label={r.label} top help={r.help} dim={!w.enabled} class={`wc-sp-wx-${r.key} is-sub`}>
               <Toggle label={r.label} on={w[r.key]} onChange={(on) => flip(r.key, on)} />
             </Row>
             {r.key === 'sky' && (
-              <Row label="Blue day sky" top help={DAY_SKY_HELP} dim={!w.enabled || !w.sky} class="wc-sp-wx-daySky is-sub">
+              <Row label="Blue day sky" top help={DAY_SKY_HELP} dim={!w.enabled || !w.sky} class="wc-sp-wx-daySky is-sub is-sub2">
                 <Toggle label="Blue day sky" on={w.daySky} onChange={(on) => flip('daySky', on)} />
               </Row>
             )}
           </>
         ))}
-        <Row label={BALLOONS_ROW.label} top help={BALLOONS_ROW.help} dim={!w.enabled} class="wc-sp-wx-balloons">
-          <Toggle label={BALLOONS_ROW.label} on={w.balloons} onChange={(on) => flip('balloons', on)} />
-        </Row>
       </div>
+      <Row label={BODY_ROW.label} top help={available ? BODY_ROW.help : WEATHER_UNSUPPORTED} class="wc-sp-master wc-sp-wx-body">
+        <Toggle label={BODY_ROW.label} on={w.body} onChange={(on) => flip('body', on)} />
+      </Row>
+      <Row label={BALLOONS_ROW.label} top help={BALLOONS_ROW.help} class="wc-sp-master wc-sp-wx-balloons">
+        <Toggle label={BALLOONS_ROW.label} on={w.balloons} onChange={(on) => flip('balloons', on)} />
+      </Row>
     </div>
   );
 }
