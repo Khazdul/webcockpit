@@ -127,6 +127,7 @@ pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>
                 .max_redirects(0)
                 .max_redirects_will_error(false)
                 .timeout_global(Some(Duration::from_secs(30 + body.as_ref().map_or(0, |b| b.len() as u64 / 50_000))))
+                // (The site knows the app and its version by this name: `APP_AGENT` in shared/cloud/api.ts.)
                 .user_agent(concat!("MumeCockpitDesktop/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .new_agent();

@@ -1,7 +1,8 @@
 // The app counted as one device: the web's heartbeat with the app's own view.
 
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { BeatState } from '../../shared/cloud/api';
+import { APP_AGENT, BROWSERS, type BeatState } from '../../shared/cloud/api';
 import { resetDeviceForTest } from '../../src/cloud/beat';
 import { resetConfigForTest } from '../../src/cloud/config';
 import { Usage } from '../core/beat';
@@ -52,6 +53,12 @@ it('says start page and game, without a cookie, and is the same device after a r
   expect(b[0]).toMatchObject({ type: 'desktop', browser: 'other' });
   expect(Object.keys(b[0]!).length).toBe(5);
   expect(sent.every((s) => s.init.credentials === 'omit')).toBe(true);
+});
+
+it('gives the name the site knows the app by, and a body that every server takes', () => {
+  // (Changed here alone, the app is counted as a browser again.)
+  expect(readFileSync(new URL('../app/src/cloud.rs', import.meta.url), 'utf8')).toContain(`.user_agent(concat!("${APP_AGENT}", env!("CARGO_PKG_VERSION")))`);
+  expect(BROWSERS).not.toContain('app');
 });
 
 it('is silent on a start page nobody sees, and not in a game nobody sees', async () => {
