@@ -54,6 +54,8 @@ export interface MapEnv extends PaneEnv {
   fog?: FogKeeper;
   looks: Looks;
   files: MapFiles;
+  /** The map is read. */
+  loaded?(): void;
   /** A cell in device pixels, and those to a CSS pixel. */
   cell(): { w: number; h: number; dpr: number };
   /** What shows the pane: a room's box lies over all of it. */
@@ -396,6 +398,7 @@ export class MapView implements Pane {
         thread.state = 'ready';
         thread.notice = '';
         this.finder?.ready();
+        this.env.loaded?.();
         if (this.forwarding.length) this.catchUp();
         else if (this.sent !== '') this.forward(true);
         else this.sync();

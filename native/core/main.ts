@@ -304,9 +304,11 @@ const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.wri
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
 const map: MapView = new MapView({ ...paneEnv, fog,
   bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), over: () => cockpit,
+  // (For the checks: tools/lab-shot.sh READ=1.)
+  ...(host.read('check-map.txt') ? { loaded: () => sys('The map is read.') } : {}),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    show: () => showMap(), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
+    show: () => showMap() || ((noMap = true), false), home: () => mapHome(), glance: () => void (glancing = cockpit.isLifted), follow: (name) => followOnMap(name), followed: () => cockpit.changed('group'),
     focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
     copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text), run: (text) => typed(text), homeKey: () => homeFree,
     eye: () => (cockpit.isOwn('map') && lab.get().map.fog ? { all: fog.all, turn: () => fog.showAll(!fog.all) } : null),
@@ -821,10 +823,12 @@ const ready = (said: string | null): void => {
 /** The window waits for `settled`. */
 let owed = false;
 let waits: ReturnType<typeof setTimeout> | undefined;
+/** The map could not be shown for what the player has just asked: what is typed for it is not to be sent. */
+let noMap = false;
 function settled(late = false): void {
-  late ||= map.box.nowhere;
+  late ||= map.box.nowhere || noMap;
   if (!owed || (map.finder!.hurried && !late)) return;
-  owed = false;
+  owed = noMap = false;
   clearTimeout(waits);
   out(['settled', late]);
 }
@@ -881,12 +885,14 @@ Object.assign(globalThis, {
     else sock?.onClose?.(v as string);
   },
   coreSubmit(text: string, secret: boolean): void {
+    noMap = false;
     if (cloud.line(text)) return;
     if (secret && isConnected()) return void session.sendCommand(text);
     typed(text);
   },
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {
+    noMap = false;
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
     if (name === 'Escape' && escBox) return map.box.close();
     if (name === FREE_ESC) return map.finder!.unmark();
@@ -924,9 +930,12 @@ Object.assign(globalThis, {
   coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
+    noMap = false;
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') {
+      // (In a menu, or beside it: the menu's.)
+      if (menus.ui.top || ownPopup(win)) return;
       cockpit.closeLists({ win, x, y });
       // (A press on the map itself is for the map to say; one in another window leaves the box alone.)
       if (map.box.open && win === (cockpit.isOwn('map') ? 'map' : '') && !cockpit.isAt('map', win, x, y)) map.box.close();

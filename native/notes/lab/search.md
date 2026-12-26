@@ -114,6 +114,7 @@ Closing the search takes the view back to where it was before the search moved i
 - **Where the caret is drawn is where the keys go**, for every field of a pane: a menu over it holds the field (`held` in scene.rs) and gives it back when it closes. The core hears nothing of that. Who loses the game with the menu open has the field no more (`blur`).
   0.1.2 has the fault: a reply in Comm, F5 with `#macro {F5} {#settings}`, Escape, and the rest of the reply goes to the game. Branch `native/field-keys` is that one mend on `main`. `keys-kept.sh menu pin`.
 - With wtype and keyboard.py in turns the first letter after the change of keyboard may be gone: one tool for all that has to be whole.
+- **The map cannot be shown** (not read yet, the window too small): `#map note`, `#map` and Ctrl+F take nothing for the game: what was typed ahead stands in the input line, unsent (`noMap` in main.ts). A press in or beside a menu is no press beside the box. `keys-kept.sh unread small inmenu`.
 - `#map note` where the map knows no room says so, and what was typed for it stands unsent in the line, as when the map is late.
 - The painter is behind when the box leaps; its field is drawn where the painted box is (`drift` in gfx.rs).
 - The keys stay the game's but while a note is written. Escape closes the box and leaves the input line alone. `#macro {Escape}` cannot be made, so it takes no player's key.

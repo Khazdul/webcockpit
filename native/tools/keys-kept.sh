@@ -4,13 +4,14 @@
 # answers too late, or the core hangs. keys-kept.sh [case ...]; APP=...: the program.
 cd "$(dirname "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; bad=0; only=" $* "
+sizes=("1400 860" "800 560")
 # (`800: click …`: a step for the window of that width alone.)
 try() { # <case> <what is to stand in the text>; the steps from stdin
-  { echo 'until HP:Fine'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
+  { echo 'until HP:Fine'; [ -n "$FIRST" ] || echo 'until The map is read'; cat; printf 'dump\nwait 300\n'; } > "$t/$1"
   [ "$only" = "  " ] || [[ $only = *" $1 "* ]] || return
-  for size in "1400 860" "800 560"; do
+  for size in "${sizes[@]}"; do
     sed "s/^${size% *}: //; /^[0-9]*: /d" "$t/$1" > "$t/now"
-    SIZE=$size TAIL=400 tools/lab-shot.sh "$t/now" "$t/p.png" > "$t/log" 2>&1
+    READ=1 SIZE=$size TAIL=400 tools/lab-shot.sh "$t/now" "$t/p.png" > "$t/log" 2>&1
     got=$(grep -aoE '^\| .*(say .*|sword.*|fish.*|hidden.*|for map.*|more|trolls.*|mapsearch.*|mi .*|You did: .*|did not answer.*|busy for too.*|Not sent yet.*)$' "$t/log" | grep -v 'change width\|info WC\|#alias\|You did: \(trolls\|for\|more\)' |
       sed 's/^| //; s/^o HP:[A-Za-z]*> *//; s/.*did not answer.*/LATE/; s/.*busy for too.*/BUSY/; s/.*Not sent yet.*/MARKED/' | tr '\n' ',')
     [ "$got" = "$2," ] && echo "ok   $1 $size" || { echo "FAIL $1 $size: $got"; bad=1; }
@@ -218,6 +219,51 @@ type say after
 key Enter
 until say after
 S
+
+# A press in the menu is not one beside the box.
+LAB='{"map":{"style":"flat"}}' try inmenu "say after" <<'S'
+type #macro {F5} {#settings}
+key Enter
+type #map note
+key Enter
+wait 400
+type say half
+key F5
+wait 700
+1400: click 0.446 0.198
+800: click 0.5 0.6
+wait 200
+key Escape
+wait 400
+type  a note
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+
+# The map cannot be shown: it is not read yet, or the window is too small. What is typed for it is not sent.
+early() {
+  try $1 "MARKED,say half,say after" <<'S'
+burst on
+type #map note
+key Enter
+type say half
+key Enter
+burst off
+wait 600
+key Enter
+key Enter
+wait 300
+type say after
+key Enter
+until say after
+S
+}
+FIRST="slow 30000" early unread
+sizes=("420 300"); early small
+sizes=("1400 860" "800 560")
 
 # A press on the box's own button (its pin) in the midst of a note, and on the pin's shape.
 LAB='{"map":{"style":"flat"}}' try pin "say after" <<'S'
