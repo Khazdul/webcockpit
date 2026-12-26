@@ -155,7 +155,7 @@ export const FLAG_TEXTS: Record<FlagName, FlagText> = {
     group: 'Site',
     needs: [],
     risk: 0,
-    on: 'Each page in use tells the server every 5 minutes that it is open, and whether it shows the start page, the game or a replay. No name is sent. This is where Online, Devices and Play time come from.',
+    on: 'Each page in use, and the desktop app, tells the server every 5 minutes that it is open, and whether it shows the start page, the game or a replay. No name is sent. This is where Online, Devices and Play time come from.',
     off: 'Nothing is counted and those figures fall to 0. Players notice nothing.',
     stored: 'The figures of earlier days are kept.',
     back: 'Counting resumes. The gap can never be filled.',
@@ -164,7 +164,7 @@ export const FLAG_TEXTS: Record<FlagName, FlagText> = {
 };
 
 /** How fast a switch is felt (the server's cache of 30 s, `/api/config`'s of 60 s, read once per page load). */
-export const FLAGS_NOTE = 'The server follows within 30 seconds. Players see the change when they next load the page, from about a minute and a half after the switch.';
+export const FLAGS_NOTE = 'The server follows within 30 seconds. Players see the change when they next load the page or start the desktop app, from about a minute and a half after the switch.';
 
 export const LIMIT_GROUPS = ['Account', 'Saved logs', 'Publishing', 'Community', 'Images'] as const;
 

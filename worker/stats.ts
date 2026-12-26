@@ -5,6 +5,8 @@
 // Nothing here stores or logs an address: the rate limit (router.ts) uses
 // it in passing.
 import {
+  APP,
+  APP_AGENT,
   type AdminDailyMetric,
   type AdminGraphDay,
   type AdminGraphRange,
@@ -44,14 +46,18 @@ export const MAX_VERSION_LENGTH = 32;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `0.9.3`, `1.0.0-rc.1`: three numbers and an optional short pre-release tag. */
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,15})?$/;
+/** A beat as it is stored: the app is told from the browsers. */
+export type StoredBeat = Omit<Beat, 'browser'> & { browser: Beat['browser'] | typeof APP };
 const BEAT_KEYS = ['browser', 'device', 'state', 'type', 'version'];
 
 /**
  * A beat from a parsed body, or null when anything is off: not an object,
  * a missing or extra field, a field of the wrong type or outside its list.
  * The device id is a UUID (lowercase, as `crypto.randomUUID()` makes it).
+ * `agent`: the request's User-Agent, looked at for the desktop app's name and
+ * nothing else (ADR 0216): every released app has it, so none need say more.
  */
-export function parseBeat(body: unknown): Beat | null {
+export function parseBeat(body: unknown, agent: string | null = null): StoredBeat | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   const keys = Object.keys(b).sort();
@@ -60,6 +66,8 @@ export function parseBeat(body: unknown): Beat | null {
   if (typeof device !== 'string' || !UUID.test(device)) return null;
   if (typeof version !== 'string' || version.length > MAX_VERSION_LENGTH || !VERSION.test(version)) return null;
   if (!isOneOf(DEVICE_TYPES, type) || !isOneOf(BROWSERS, browser) || !isOneOf(BEAT_STATES, state)) return null;
+  const app = agent?.startsWith(APP_AGENT) ? agent.slice(APP_AGENT.length) : '';
+  if (VERSION.test(app)) return { device, version: app, type, browser: APP, state };
   return { device, version, type, browser, state };
 }
 
@@ -138,7 +146,7 @@ RETURNING beats`;
  * so two tabs racing at midnight still make one). Returns the rows written
  * as D1 reports them.
  */
-export async function recordBeat(db: D1, beat: Beat, now: number): Promise<number> {
+export async function recordBeat(db: D1, beat: StoredBeat, now: number): Promise<number> {
   const day = utcDay(now);
   const res = await db
     .prepare(UPSERT)
@@ -197,16 +205,36 @@ const SAMPLE_MINUTES = 5;
 export const KEEP_SAMPLES_DAYS = 90;
 export const KEEP_DEVICES_DAYS = 35;
 
+/** `presence`: the row is the desktop app's. */
+const IS_APP = `browser = '${APP}'`;
+
 /** The 5-minute sample of online now. Run again for the same time, it replaces its row. */
 export async function sample(db: D1, now: number): Promise<void> {
-  const o = await onlineNow(db, now);
-  await db.prepare('INSERT OR REPLACE INTO stat_sample (ts, online, playing) VALUES (?1, ?2, ?3)').bind(now, o.total, o.playing).run();
+  const o = await db
+    .prepare(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE state = 'playing') AS playing, COUNT(*) FILTER (WHERE ${IS_APP}) AS app FROM presence WHERE last_seen >= ?1`)
+    .bind(now - ONLINE_MINUTES * 60_000)
+    .first<{ total: number; playing: number; app: number }>();
+  await db.prepare('INSERT OR REPLACE INTO stat_sample (ts, online, playing, online_app) VALUES (?1, ?2, ?3, ?4)').bind(now, o?.total ?? 0, o?.playing ?? 0, o?.app ?? 0).run();
 }
 
 /** The SUM over presence of a day's beats (`col` = beats or play_beats), wherever the row keeps them. */
-function sumBeats(col: 'beats' | 'play_beats'): string {
-  return `SUM(CASE WHEN day = ?1 THEN ${col} WHEN prev_day = ?1 THEN prev_${col} ELSE 0 END)`;
+function sumBeats(col: 'beats' | 'play_beats', where = '1'): string {
+  return `SUM(CASE WHEN ${where} THEN CASE WHEN day = ?1 THEN ${col} WHEN prev_day = ?1 THEN prev_${col} ELSE 0 END ELSE 0 END)`;
 }
+
+/**
+ * The app's part of a day's figures, from the same scan of `presence`
+ * (?4, ?5: the days before the 7 and the 30 up to the day). A row knows the
+ * last two days its device was seen, which is enough for a day that is
+ * today or was yesterday, as here.
+ */
+const APP_COLUMNS = (() => {
+  const seen = (after: string): string => `COUNT(*) FILTER (WHERE ${IS_APP} AND ((day > ${after} AND day <= ?1) OR (prev_day > ${after} AND prev_day <= ?1)))`;
+  return `COUNT(*) FILTER (WHERE last_seen >= ?3 AND ${IS_APP}) AS app,
+    COUNT(*) FILTER (WHERE ${IS_APP} AND (day = ?1 OR prev_day = ?1)) AS devices_app,
+    COUNT(*) FILTER (WHERE ${IS_APP} AND first_seen >= ?2 AND first_seen < ?2 + ${DAY_MS}) AS new_devices_app,
+    ${sumBeats('play_beats', IS_APP)} AS play_app, ${seen('?4')} AS devices_7d_app, ${seen('?5')} AS devices_30d_app`;
+})();
 
 /** The columns of online now in a scan of `presence` (?3: the oldest sign of life that counts). */
 const ONLINE_COLUMNS = ['COUNT(*) FILTER (WHERE last_seen >= ?3) AS total', ...BEAT_STATES.map((s) => `COUNT(*) FILTER (WHERE last_seen >= ?3 AND state = '${s}') AS ${s}`)].join(', ');
@@ -221,7 +249,13 @@ interface DayFigures {
   samples: number;
   beats: number;
   playBeats: number;
+  /** The desktop app's part (stage 108). */
+  onlineApp: number;
+  app: Record<AppMetric, number>;
+  /** Null: no sample of the day knew the app. */
+  peakApp: number | null;
 }
+type AppMetric = 'devices_app' | 'new_devices_app' | 'play_minutes_app' | 'devices_7d_app' | 'devices_30d_app';
 
 /**
  * A day's figures and online now, read from device_day, presence and
@@ -233,11 +267,11 @@ async function dayFigures(db: D1, day: string, now: number): Promise<DayFigures>
   const [dd, peak, presence] = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM device_day WHERE day = ?1').bind(day),
     db
-      .prepare('SELECT COUNT(*) AS n, MAX(online) AS online, MAX(playing) AS playing FROM stat_sample WHERE ts >= ?1 AND ts < ?2')
+      .prepare('SELECT COUNT(*) AS n, MAX(online) AS online, MAX(playing) AS playing, MAX(online_app) AS app FROM stat_sample WHERE ts >= ?1 AND ts < ?2')
       .bind(start, start + DAY_MS),
     db
-      .prepare(`SELECT COUNT(*) FILTER (WHERE first_seen >= ?2 AND first_seen < ?2 + ${DAY_MS}) AS fresh, ${sumBeats('beats')} AS beats, ${sumBeats('play_beats')} AS play, ${ONLINE_COLUMNS} FROM presence`)
-      .bind(day, start, now - ONLINE_MINUTES * 60_000),
+      .prepare(`SELECT COUNT(*) FILTER (WHERE first_seen >= ?2 AND first_seen < ?2 + ${DAY_MS}) AS fresh, ${sumBeats('beats')} AS beats, ${sumBeats('play_beats')} AS play, ${ONLINE_COLUMNS}, ${APP_COLUMNS} FROM presence`)
+      .bind(day, start, now - ONLINE_MINUTES * 60_000, utcDay(start - 7 * DAY_MS), utcDay(start - 30 * DAY_MS)),
   ]);
   const row = (r: (typeof dd) | undefined): Record<string, unknown> => (r?.results[0] as Record<string, unknown> | undefined) ?? {};
   const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
@@ -251,16 +285,35 @@ async function dayFigures(db: D1, day: string, now: number): Promise<DayFigures>
     peakPlaying: num(row(peak).playing),
     beats: num(p.beats),
     playBeats: num(p.play),
+    onlineApp: num(p.app),
+    app: {
+      devices_app: num(p.devices_app),
+      new_devices_app: num(p.new_devices_app),
+      play_minutes_app: num(p.play_app) * BEAT_MINUTES,
+      devices_7d_app: num(p.devices_7d_app),
+      devices_30d_app: num(p.devices_30d_app),
+    },
+    peakApp: typeof row(peak).app === 'number' ? num(row(peak).app) : null,
   };
+}
+
+/** The app's metrics of a day as they are stored and shown. */
+function appFigures(f: DayFigures): Record<string, number> {
+  return { ...f.app, ...(f.peakApp === null ? {} : { peak_online_app: f.peakApp }) };
 }
 
 /** The splits of a day's devices by type, browser and version (as their presence rows say now). */
 async function daySplits(db: D1, day: string): Promise<Record<'type' | 'browser' | 'version', AdminSplit>> {
-  const q = (col: string) =>
+  const q = (key: string) =>
     db
-      .prepare(`SELECT p.${col} AS key, COUNT(*) AS n FROM device_day d JOIN presence p ON p.device = d.device WHERE d.day = ?1 GROUP BY p.${col}`)
+      .prepare(`SELECT ${key} AS key, COUNT(*) AS n FROM device_day d JOIN presence p ON p.device = d.device WHERE d.day = ?1 GROUP BY 1`)
       .bind(day);
-  const [type, browser, version] = await db.batch<{ key: string; n: number }>([q('type'), q('browser'), q('version')]);
+  const [type, browser, version] = await db.batch<{ key: string; n: number }>([
+    q('p.type'),
+    q('p.browser'),
+    // The app has versions of its own, which are not the web client's.
+    q(`CASE WHEN p.${IS_APP} THEN '${APP} ' || p.version ELSE p.version END`),
+  ]);
   const split = (r: typeof type): AdminSplit => Object.fromEntries((r?.results ?? []).map((x) => [x.key, x.n]));
   return { type: split(type), browser: split(browser), version: split(version) };
 }
@@ -301,6 +354,9 @@ export const PANEL_METRICS = [
 ] as const;
 type PanelMetric = (typeof PANEL_METRICS)[number];
 
+/** Stage 108: the desktop app's part of the figures of the same name. A day without them is from before (ADR 0216). */
+const APP_METRICS = ['devices_app', 'new_devices_app', 'play_minutes_app', 'peak_online_app', 'devices_7d_app', 'devices_30d_app'] as const;
+
 /** Stage 66's metrics of a day, in one batch (scans of small tables: once a day, and live for today on /admin's graphs). */
 async function panelFigures(db: D1, day: string): Promise<Record<PanelMetric, number>> {
   const start = dayStart(day);
@@ -339,6 +395,7 @@ export async function rollUp(db: D1, day: string): Promise<number> {
   const s = await daySplits(db, day);
   const panel = await panelFigures(db, day);
   const plain: Record<(typeof DAILY_METRICS)[number] | PanelMetric, number> = {
+    ...appFigures(f),
     ...panel,
     devices: f.devices,
     new_devices: f.newDevices,
@@ -425,7 +482,7 @@ export async function adminStats(env: Env, db: D1, now: number): Promise<Omit<Ad
   const online = f.online;
   return {
     now,
-    online,
+    online: { ...online, app: f.onlineApp },
     today: {
       day: today,
       devices: f.devices,
@@ -434,6 +491,7 @@ export async function adminStats(env: Env, db: D1, now: number): Promise<Omit<Ad
       peakPlaying: Math.max(f.peakPlaying, online.playing),
       playMinutes: f.playBeats * BEAT_MINUTES,
       beats: f.beats,
+      devicesApp: f.app.devices_app,
     },
     flags: await adminFlags(env, db, now),
   };
@@ -451,7 +509,7 @@ export const GRAPH_RANGES: Record<AdminGraphRange, { ms: number | null; bucket: 
 };
 
 /** The stored metrics the graphs show under their own name; the views are read apart (`dayOf`). */
-const GRAPH_METRICS: ReadonlySet<string> = new Set<string>([...DAILY_METRICS, ...PANEL_METRICS].filter((m) => m !== VIEWS_METRIC));
+const GRAPH_METRICS: ReadonlySet<string> = new Set<string>([...DAILY_METRICS, ...PANEL_METRICS, ...APP_METRICS].filter((m) => m !== VIEWS_METRIC));
 
 /**
  * A day for the graphs from its stored metrics. Its views (stage 105, A2)
@@ -482,7 +540,7 @@ function onlinePoints(db: D1, ms: number, bucketMs: number, now: number): D1Stat
     db
       // (The bucket cast: a bound number may arrive as REAL, and the division must be whole.)
       .prepare(
-        'SELECT (ts / CAST(?2 AS INTEGER)) * CAST(?2 AS INTEGER) AS ts, MAX(online) AS online, MAX(playing) AS playing FROM stat_sample WHERE ts > ?1 AND ts <= ?3 GROUP BY ts / CAST(?2 AS INTEGER) ORDER BY 1',
+        'SELECT (ts / CAST(?2 AS INTEGER)) * CAST(?2 AS INTEGER) AS ts, MAX(online) AS online, MAX(playing) AS playing, MAX(online_app) AS app FROM stat_sample WHERE ts > ?1 AND ts <= ?3 GROUP BY ts / CAST(?2 AS INTEGER) ORDER BY 1',
       )
       .bind(now - ms, bucketMs, now)
   );
@@ -505,7 +563,7 @@ export async function adminOnline(db: D1, range: AdminGraphRange, now: number): 
   // A bucket holds one sample, seldom two: put together here, as the
   // grouping in SQL reads every row three times.
   const { results } = await db
-    .prepare('SELECT ts, online, playing FROM stat_sample WHERE ts > ?1 AND ts <= ?2 ORDER BY ts')
+    .prepare('SELECT ts, online, playing, online_app AS app FROM stat_sample WHERE ts > ?1 AND ts <= ?2 ORDER BY ts')
     .bind(now - r.ms, now)
     .all<AdminOnlineGraph['online'][number]>();
   const online: AdminOnlineGraph['online'] = [];
@@ -515,7 +573,8 @@ export async function adminOnline(db: D1, range: AdminGraphRange, now: number): 
     if (last?.ts === ts) {
       last.online = Math.max(last.online, p.online);
       last.playing = Math.max(last.playing, p.playing);
-    } else online.push({ ts, online: p.online, playing: p.playing });
+      if (p.app !== null) last.app = Math.max(last.app ?? 0, p.app);
+    } else online.push({ ts, online: p.online, playing: p.playing, app: p.app });
   }
   return { range, now, bucketMinutes: r.bucket, online };
 }
@@ -544,8 +603,9 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
     db.batch<Record<string, unknown>>([
     r.ms === null
       ? db.prepare(
-          `SELECT day, MAX(CASE WHEN metric = 'peak_online' THEN value END) AS online, MAX(CASE WHEN metric = 'peak_playing' THEN value END) AS playing
-           FROM stat_daily WHERE metric IN ('peak_online', 'peak_playing') AND key = '' AND day < ?1 GROUP BY day ORDER BY day`,
+          `SELECT day, MAX(CASE WHEN metric = 'peak_online' THEN value END) AS online, MAX(CASE WHEN metric = 'peak_playing' THEN value END) AS playing,
+                  MAX(CASE WHEN metric = 'peak_online_app' THEN value END) AS app
+           FROM stat_daily WHERE metric IN ('peak_online', 'peak_playing', 'peak_online_app') AND key = '' AND day < ?1 GROUP BY day ORDER BY day`,
         ).bind(today)
       : onlinePoints(db, r.ms, bucketMs, now),
     db.prepare("SELECT day, metric, value FROM stat_daily WHERE day >= ?1 AND day < ?2 AND key = '' ORDER BY day").bind(since, today),
@@ -566,8 +626,8 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
   ]);
   const n = (v: unknown): number => Number(v ?? 0);
 
-  const points = (online?.results ?? []).map((p) => ({ ts: typeof p.day === 'string' ? dayStart(p.day) : n(p.ts), online: n(p.online), playing: n(p.playing) }));
-  if (r.ms === null && f.samples > 0) points.push({ ts: dayStart(today), online: f.peakOnline, playing: f.peakPlaying });
+  const points = (online?.results ?? []).map((p) => ({ ts: typeof p.day === 'string' ? dayStart(p.day) : n(p.ts), online: n(p.online), playing: n(p.playing), app: typeof p.app === 'number' ? p.app : null }));
+  if (r.ms === null && f.samples > 0) points.push({ ts: dayStart(today), online: f.peakOnline, playing: f.peakPlaying, app: f.peakApp });
 
   const byDay = new Map<string, Record<string, number>>();
   for (const row of daily?.results ?? []) {
@@ -585,6 +645,7 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
       peak_playing: f.peakPlaying,
       play_minutes: f.playBeats * BEAT_MINUTES,
       beats: f.beats,
+      ...appFigures(f),
       ...live,
     }),
   );

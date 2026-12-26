@@ -6,7 +6,7 @@
 
 export const ACCOUNTS_JS = String.raw`
   // --- Accounts ---
-  var ACC = { typed: '', q: '', state: 'all', sort: 'seen', dir: 'desc', page: 1 };
+  var ACC = { typed: '', q: '', state: 'all', client: 'all', sort: 'seen', dir: 'desc', page: 1 };
   /** key → [name, first direction, what a row says of it when no column shows it] */
   var SORTS = {
     seen: ['Last seen', 'desc'],
@@ -18,9 +18,10 @@ export const ACCOUNTS_JS = String.raw`
     created: ['Created', 'desc', function (a) { return ['created ', when(a.created, 'day')]; }],
     state: ['State', 'asc'],
   };
+  var CLIENTS = [['all', 'Browser or app'], ['app', 'Logged in in the app'], ['web', 'Only in a browser']];
   function accountPath(name) { return '/api/admin/account/' + encodeURIComponent(name); }
   function accountsPath() {
-    return '/api/admin/accounts?' + (ACC.q ? 'q=' + encodeURIComponent(ACC.q) + '&' : '') + 'state=' + ACC.state + '&sort=' + ACC.sort + '&dir=' + ACC.dir + '&page=' + ACC.page;
+    return '/api/admin/accounts?' + (ACC.q ? 'q=' + encodeURIComponent(ACC.q) + '&' : '') + 'state=' + ACC.state + (ACC.client === 'all' ? '' : '&client=' + ACC.client) + '&sort=' + ACC.sort + '&dir=' + ACC.dir + '&page=' + ACC.page;
   }
 
   function accountsView(main) {
@@ -37,6 +38,8 @@ export const ACCOUNTS_JS = String.raw`
     } });
     search.value = ACC.typed;
     var order = el('select', { name: 'sort', class: 'pick', 'aria-label': 'Order by', 'data-k': 'sort', onchange: function () { sortBy(order.value, SORTS[order.value][1]); } }, Object.keys(SORTS).map(function (k) { return el('option', { value: k }, SORTS[k][0]); }));
+    var client = el('select', { name: 'client', class: 'pick', 'aria-label': 'Where they are logged in', 'data-k': 'client', onchange: function () { ACC.client = client.value; again(); } }, CLIENTS.map(function (c) { return el('option', { value: c[0] }, c[1]); }));
+    client.value = ACC.client;
     var turn = el('button', { type: 'button', class: 'btn turn', 'data-k': 'turn', onclick: function () { sortBy(ACC.sort, ACC.dir === 'asc' ? 'desc' : 'asc'); } });
     function tellOrder() {
       order.value = ACC.sort;
@@ -60,7 +63,7 @@ export const ACCOUNTS_JS = String.raw`
       var rows = d.accounts, at = rows.some(function (a) { return a.name.toLowerCase() === opened.toLowerCase(); });
       // The address names an account that is not on this page of the list: it stands over it.
       if (at) opened = rows.filter(function (a) { return a.name.toLowerCase() === opened.toLowerCase(); })[0].name;
-      var all = !ACC.q && ACC.state === 'all', pages = Math.max(1, Math.ceil(d.total / d.pageSize)), from = (d.page - 1) * d.pageSize;
+      var all = !ACC.q && ACC.state === 'all' && ACC.client === 'all', pages = Math.max(1, Math.ceil(d.total / d.pageSize)), from = (d.page - 1) * d.pageSize;
       function turnTo(n) { return function () { ACC.page = n; setOpened(''); redrawPart(body); }; }
       return [
         opened && !at && el('section', { class: 'list' }, el('div', { class: 'panel' }, theOne(opened))),
@@ -73,12 +76,12 @@ export const ACCOUNTS_JS = String.raw`
           el('button', { type: 'button', class: 'btn', 'data-k': 'next', disabled: d.page >= pages, onclick: turnTo(d.page + 1) }, 'Next')),
       ];
     }, { frame: function (x) { return list('', null, x); } });
-    add(main, [head('Accounts', { tools: [search, segment('Which accounts', [['all', 'All'], ['active', 'Active'], ['suspended', 'Suspended']], ACC.state, function (s) { ACC.state = s; again(); }, 'state'), el('span', { class: 'order' }, order, turn)] }), body]);
+    add(main, [head('Accounts', { tools: [search, segment('Which accounts', [['all', 'All'], ['active', 'Active'], ['suspended', 'Suspended']], ACC.state, function (s) { ACC.state = s; again(); }, 'state'), client, el('span', { class: 'order' }, order, turn)] }), body]);
   }
 
   function accountRow(a) {
     var sus = a.state === 'suspended', more = SORTS[ACC.sort][2];
-    var said = [sus && el('span', { class: 'warn' }, 'Suspended'), a.ownLimits && 'own limits', more && more(a)].filter(Boolean), out = [];
+    var said = [sus && el('span', { class: 'warn' }, 'Suspended'), a.appSessions > 0 && 'desktop app', a.ownLimits && 'own limits', more && more(a)].filter(Boolean), out = [];
     said.forEach(function (x, i) {
       if (i) out.push(', ');
       out.push(i || typeof x !== 'string' ? x : capital(x));
@@ -93,6 +96,11 @@ export const ACCOUNTS_JS = String.raw`
       if (e.v) { opened = e.v.account.name; return accountRow(e.v.account); }
       return e.err ? failRow('Could not read the account: ' + e.err.message + '.', [accountPath(name)]) : el('p', { class: 'row none' }, 'Loading…');
     }, { soft: true });
+  }
+
+  /** Where the logins are: ' (1 in a browser, 2 in the desktop app)'. */
+  function loginWords(n, app) {
+    return !n ? '' : ' (' + (!app ? 'in a browser' : app >= n ? 'in the desktop app' : fmt(n - app) + ' in a browser, ' + fmt(app) + ' in the desktop app') + ')';
   }
 
   /** What has an editor or a list shown under an open account. */
@@ -119,7 +127,7 @@ export const ACCOUNTS_JS = String.raw`
       return [
         el('div', { class: 'use' }, use('Saved logs', a.runBytes, lim.effective.runBytes, 'b'), use('Synced items', a.items, lim.effective.items, 'n'), use('Published logs', a.pubs, lim.effective.sharedRuns, 'n'), use('Own images', a.lookImages, lim.effective.lookImages, 'n')),
         facts([
-          ['Account', a.state === 'suspended' ? el('span', { class: 'warn' }, 'Suspended') : 'Active', ', created ', when(a.created, 'day'), ', last seen ', when(a.lastSeen, 'seen'), ', ' + plural(d.sessions.count, 'login'), d.sessions.lastUsed ? [', used ', when(d.sessions.lastUsed, 'seen')] : ''],
+          ['Account', a.state === 'suspended' ? el('span', { class: 'warn' }, 'Suspended') : 'Active', ', created ', when(a.created, 'day'), ', last seen ', when(a.lastSeen, 'seen'), ', ' + plural(d.sessions.count, 'login') + loginWords(d.sessions.count, a.appSessions), d.sessions.lastUsed ? [', used ', when(d.sessions.lastUsed, 'seen')] : ''],
           ['Storage', size(a.bytes) + ': ' + plural(a.runs, 'saved log') + ' ' + size(a.runBytes) + ', ' + plural(a.pubs, 'published log') + ' ' + size(a.pubBytes) + ', synced items ' + size(a.itemBytes) + ', own images ' + size(a.lookBytes)],
           ['Community', fmt(c.listed) + ' in the Hall of Fame, ' + plural(c.votes, 'vote') + ' given, ' + plural(c.comments, 'comment') + ', ' + plural(c.notes, 'note') + ', ' + plural(c.reportsMade, 'report') + ' made, ', c.reportsOpen ? link('#reports', '', plural(c.reportsOpen, 'open report')) : 'no open report', ' on it'],
           ['Log', log.length ? [logWords(log[0]) + ' ', when(log[0].ts, 'ago'), '. ', more('log', logs, log.length > 1 ? 'Show ' + fmt(log.length) + ' entries' : 'Show the entry')] : 'Nothing about it.'],

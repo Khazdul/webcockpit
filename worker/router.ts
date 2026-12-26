@@ -123,7 +123,7 @@ async function beat(request: Request, env: Env, _url: URL, deps: Deps): Promise<
   } catch {
     body = null;
   }
-  const b = parseBeat(body);
+  const b = parseBeat(body, request.headers.get('user-agent'));
   if (!b) return error('bad_request', 400);
   try {
     await recordBeat(db, b, now);

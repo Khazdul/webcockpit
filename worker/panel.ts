@@ -19,6 +19,7 @@ import {
   ADMIN_GRAPH_RANGES,
   ADMIN_LOG_KINDS,
   ADMIN_LOG_LIMIT_MAX,
+  APP_LABEL,
   type AccountLimits,
   type AdminAccountDetail,
   type AdminAccountRow,
@@ -74,11 +75,20 @@ const SORT_SQL: Record<AdminAccountSort, string> = {
   state: 'a.state',
 };
 
+/** A session of the desktop app's, by its label: of the labels the admin learns this and no more (ADR 0157, 0216). */
+const APP_SESSION = `s.label LIKE '${APP_LABEL}%'`;
+/** Accounts by where they are logged in now (`?1`). */
+const CLIENT_SQL = (() => {
+  const any = (more: string): string => `EXISTS (SELECT 1 FROM session s WHERE s.account = a.id AND s.expires > ?1${more})`;
+  return { all: '', app: ` AND ${any(` AND ${APP_SESSION}`)}`, web: ` AND ${any('')} AND NOT ${any(` AND ${APP_SESSION}`)}` };
+})();
+
 /** A row's columns: `?1` is now (live sessions). Run bodies and sessions counted by a subquery on their key's prefix. */
 const ROW_SQL = `SELECT a.id, a.name, a.created, a.last_seen, a.state, a.item_count, a.item_bytes, a.run_bytes, a.pub_count, a.pub_bytes, a.look_count, a.look_bytes,
   a.limits IS NOT NULL AS own,
   (SELECT COUNT(*) FROM run_body r WHERE r.account = a.id) AS runs,
-  (SELECT COUNT(*) FROM session s WHERE s.account = a.id AND s.expires > ?1) AS sessions
+  (SELECT COUNT(*) FROM session s WHERE s.account = a.id AND s.expires > ?1) AS sessions,
+  (SELECT COUNT(*) FROM session s WHERE s.account = a.id AND s.expires > ?1 AND ${APP_SESSION}) AS app_sessions
   FROM account a`;
 
 interface ListRow {
@@ -97,6 +107,7 @@ interface ListRow {
   own: number;
   runs: number;
   sessions: number;
+  app_sessions: number;
 }
 
 function accountRowOf(r: ListRow): AdminAccountRow {
@@ -115,6 +126,7 @@ function accountRowOf(r: ListRow): AdminAccountRow {
     lookBytes: r.look_bytes,
     bytes: r.item_bytes + r.run_bytes + r.pub_bytes + r.look_bytes,
     sessions: r.sessions,
+    appSessions: r.app_sessions,
     ownLimits: r.own !== 0,
   };
 }
@@ -125,12 +137,13 @@ async function accounts(_request: Request, _env: Env, db: D1, url: URL, now: num
   const p = url.searchParams;
   const q = (p.get('q') ?? '').trim().toLowerCase();
   const state = oneOf(['all', 'active', 'suspended'] as const, p.get('state'), 'all');
+  const client = oneOf(['all', 'app', 'web'] as const, p.get('client'), 'all');
   const sort = oneOf(ADMIN_ACCOUNT_SORTS, p.get('sort'), 'seen');
   const dir = oneOf(['asc', 'desc'] as const, p.get('dir'), 'desc');
   const pageText = p.get('page') ?? '1';
   const page = /^[1-9]\d{0,5}$/.test(pageText) ? Number(pageText) : null;
-  if (q.length > QUERY_MAX.accounts || !state || !sort || !dir || page === null) return error('bad_request', 400);
-  const where = `WHERE (?2 = '' OR a.name_key LIKE ?3 ESCAPE '\\') AND (?4 = 'all' OR a.state = ?4)`;
+  if (q.length > QUERY_MAX.accounts || !state || !client || !sort || !dir || page === null) return error('bad_request', 400);
+  const where = `WHERE (?2 = '' OR a.name_key LIKE ?3 ESCAPE '\\') AND (?4 = 'all' OR a.state = ?4)${CLIENT_SQL[client]}`;
   const binds = [now, q, `%${likeEscaped(q)}%`, state];
   const [rows, matching, totals] = await db.batch<Record<string, unknown>>([
     db

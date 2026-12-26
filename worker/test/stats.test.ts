@@ -4,7 +4,7 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from 'cloudflare:test';
 import { exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Beat } from '../../shared/cloud/api.ts';
+import { APP_AGENT, type Beat } from '../../shared/cloud/api.ts';
 import worker from '../index.ts';
 import { handle } from '../router.ts';
 import type { Env } from '../runtime.ts';
@@ -60,6 +60,27 @@ describe('POST /api/beat', () => {
     expect(Object.keys(row ?? {}).sort()).toEqual(
       ['beats', 'browser', 'day', 'device', 'first_seen', 'last_seen', 'play_beats', 'prev_beats', 'prev_day', 'prev_play_beats', 'state', 'type', 'version'].sort(),
     );
+  });
+
+  it('the desktop app is known by its User-Agent: every released one, with its own version and no word more', async () => {
+    const body = beatOf({ browser: 'other', version: '0.35.1' });
+    const agent = (a: string) => ({ headers: { 'User-Agent': a } });
+    const stored = () => db.prepare('SELECT browser, version, type FROM presence').first();
+    // Counted as a browser by the Worker of before; the next beat puts it right, in the same row.
+    await post(body);
+    expect(await stored()).toEqual({ browser: 'other', version: '0.35.1', type: 'desktop' });
+    for (const v of ['0.1.0', '0.1.1', '0.1.2', '0.2.0-rc.1']) {
+      expect((await post(body, agent(`${APP_AGENT}${v}`))).status, v).toBe(204);
+      expect(await stored()).toEqual({ browser: 'app', version: v, type: 'desktop' });
+    }
+    expect(await count('presence')).toBe(1);
+    // Never a reason to refuse a beat, and nothing of the name is stored unless it is the app's.
+    for (const a of ['MumeCockpitDesktop', APP_AGENT, `${APP_AGENT}latest`, `${APP_AGENT}${'1'.repeat(500)}`, `Mozilla/5.0 ${APP_AGENT}0.1.2`]) {
+      expect((await post(body, agent(a))).status, a).toBe(204);
+      expect(await stored(), a).toEqual({ browser: 'other', version: '0.35.1', type: 'desktop' });
+    }
+    // The body alone cannot say it.
+    expect((await post({ ...body, browser: 'app' })).status).toBe(400);
   });
 
   it('writes device_day once per device and UTC day', async () => {
@@ -250,11 +271,36 @@ describe('cron: sample, roll-up, pruning', () => {
     await recordBeat(db, beatOf({ state: 'menu' }), at10 - 60_000);
     await runCron(realEnv, SAMPLE_CRON, at10);
     await runCron(realEnv, SAMPLE_CRON, at10 + 5 * 60_000);
-    const { results } = await db.prepare('SELECT ts, online, playing FROM stat_sample ORDER BY ts').all();
+    const { results } = await db.prepare('SELECT * FROM stat_sample ORDER BY ts').all();
     expect(results).toEqual([
-      { ts: at10, online: 2, playing: 1 },
-      { ts: at10 + 5 * 60_000, online: 2, playing: 1 },
+      { ts: at10, online: 2, playing: 1, online_app: 0 },
+      { ts: at10 + 5 * 60_000, online: 2, playing: 1, online_app: 0 },
     ]);
+  });
+
+  it('the desktop app’s part of a day: online, new, play time, its versions, and the 7 and 30 days up to it', async () => {
+    const app = (version = '0.1.2') => ({ ...beatOf({ version }), browser: 'app' as const });
+    const [a, b, c, d] = [app(), app('0.1.1'), app(), app()];
+    await recordBeat(db, b, T('2026-11-05T10:00:00Z')); // in the 7 days, not on the day
+    await recordBeat(db, c, T('2026-10-20T10:00:00Z')); // in the 30 days
+    await recordBeat(db, d, T('2026-10-09T10:00:00Z')); // in neither
+    for (let i = 0; i < 3; i++) await recordBeat(db, { ...a, state: 'playing' }, at10 + i * 300_000);
+    await recordBeat(db, beatOf({ state: 'playing' }), at10);
+    await runCron(realEnv, SAMPLE_CRON, at10 + 120_000);
+    // After midnight, before the roll-up: a device's last two days are still known; a new one is not yesterday's.
+    for (const x of [a, b, c, app()]) await recordBeat(db, { ...x, state: 'playing' }, next);
+    await runCron(realEnv, DAILY_CRON, rollTime);
+    expect(await daily(DAY)).toMatchObject({
+      devices: 2, devices_app: 1, new_devices: 2, new_devices_app: 1, play_minutes: 20, play_minutes_app: 15, peak_online: 2, peak_online_app: 1,
+      devices_7d: 3, devices_7d_app: 2, devices_30d: 4, devices_30d_app: 3, 'browser:app': 1, 'browser:firefox': 1, 'version:app 0.1.2': 1, 'version:0.9.3': 1,
+    });
+  });
+
+  it('samples of a Worker of before the app was told apart: written without the column, and no peak is made up', async () => {
+    await db.prepare('INSERT OR REPLACE INTO stat_sample (ts, online, playing) VALUES (?1, 4, 2)').bind(at10).run();
+    await runCron(realEnv, DAILY_CRON, rollTime);
+    expect(await daily(DAY)).toMatchObject({ peak_online: 4 });
+    expect(await daily(DAY)).not.toHaveProperty('peak_online_app');
   });
 
   it('rolls up the previous day at 00:10, idempotently', async () => {
@@ -290,6 +336,13 @@ describe('cron: sample, roll-up, pruning', () => {
       // Stage 66 (ADR 0157): the device windows, and nothing else yet.
       devices_7d: 3,
       devices_30d: 3,
+      // Stage 108: the desktop app's part.
+      devices_app: 0,
+      new_devices_app: 0,
+      play_minutes_app: 0,
+      peak_online_app: 0,
+      devices_7d_app: 0,
+      devices_30d_app: 0,
       new_accounts: 0,
       accounts: 0,
       item_bytes: 0,

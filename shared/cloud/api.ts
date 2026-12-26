@@ -57,6 +57,19 @@ export type DeviceType = (typeof DEVICE_TYPES)[number];
 export const BROWSERS = ['firefox', 'chrome', 'safari', 'edge', 'samsung', 'other'] as const;
 export type Browser = (typeof BROWSERS)[number];
 
+/**
+ * The desktop app (stage 108, ADR 0216). Its beat's body says `other`, as a
+ * Worker of before knows nothing else, and so do the released apps; every
+ * request of the app's also names it and its own version in `User-Agent`
+ * (native/app/src/cloud.rs). The Worker counts a beat with that name as
+ * `APP`, with the app's version in place of the body's, which is that of the
+ * web client the app was built with.
+ */
+export const APP = 'app';
+export const APP_AGENT = 'MumeCockpitDesktop/';
+/** What a session of the app's is labelled with, before the system (native/core/cloud.ts). */
+export const APP_LABEL = 'Desktop app';
+
 /** Minutes between two beats of a visible page. */
 export const BEAT_MINUTES = 5;
 
@@ -137,6 +150,8 @@ export interface AdminDay {
   peakPlaying: number;
   playMinutes: number;
   beats: number;
+  /** Stage 108: how many of `devices` are the desktop app. */
+  devicesApp: number;
 }
 
 /** A split by device type, browser or version: key → devices. */
@@ -154,7 +169,8 @@ export interface AdminStats {
   environment: AdminEnvironment;
   /** Server time (ms) the numbers were read at. */
   now: number;
-  online: { total: number } & Record<BeatState, number>;
+  /** `app` (stage 108): how many of `total` are in the desktop app. */
+  online: { total: number; app: number } & Record<BeatState, number>;
   /** Today (UTC) so far, read live. */
   today: AdminDay;
   flags: Record<FlagName, AdminFlag>;
@@ -1464,13 +1480,16 @@ export interface AdminAccountRow {
   bytes: number;
   /** Live sessions. */
   sessions: number;
+  /** Stage 108: how many of `sessions` are in the desktop app; the others are in a browser. */
+  appSessions: number;
   /** Whether the account has limits of its own (`account.limits` not NULL). */
   ownLimits: boolean;
 }
 
 /**
- * `GET /api/admin/accounts?q=&state=all|active|suspended&sort=<AdminAccountSort>&dir=asc|desc&page=N`
- * (page from 1; defaults: all, `seen`, desc, 1). `q`: a part of the name,
+ * `GET /api/admin/accounts?q=&state=all|active|suspended&client=all|app|web&sort=<AdminAccountSort>&dir=asc|desc&page=N`
+ * (page from 1; defaults: all, all, `seen`, desc, 1). `client` (stage 108):
+ * `app` is logged in in the desktop app now, `web` only in browsers. `q`: a part of the name,
  * without regard to case (at most 20 characters; LIKE wildcards escaped).
  */
 export interface AdminAccounts {
@@ -1498,7 +1517,7 @@ export interface AdminLimits {
 export interface AdminAccountDetail {
   account: AdminAccountRow;
   limits: AdminLimits & { own: Partial<AccountLimits>; effective: AccountLimits };
-  /** Sessions: count and the newest use (ms, 0 when none); never their labels. */
+  /** Sessions: count and the newest use (ms, 0 when none); never their labels (`account.appSessions` says how many are the app's). */
   sessions: { count: number; lastUsed: number };
   community: {
     listed: number;
@@ -1546,6 +1565,8 @@ export interface AdminOnlinePoint {
   ts: number;
   online: number;
   playing: number;
+  /** Stage 108: how many of `online` were in the desktop app; null before that was counted. */
+  app: number | null;
 }
 
 /** A day's figures for the graphs: metric → value (absent metric: not known for that day). */
@@ -1578,6 +1599,9 @@ export interface AdminGraphDay {
  *               them, and the day says so in `estimated`
  *   look_bytes  own images (stage 105, A7); absent for the days before, whose
  *               storage in total therefore leaves them out
+ *   *_app       stage 108 (ADR 0216): how much of the figure of the same name is the
+ *               desktop app's; absent for the days before, when the app was one of
+ *               the browsers `other`. The rest of the figure is the browsers'
  * Stage 105 (A10): `pubs_new` and `listed_new` are two events, not parts of
  * one whole: a log published earlier and listed today is only in the second.
  */
@@ -1602,7 +1626,13 @@ export type AdminDailyMetric =
   | 'comments'
   | 'notes'
   | 'reports'
-  | 'views';
+  | 'views'
+  | 'devices_app'
+  | 'new_devices_app'
+  | 'play_minutes_app'
+  | 'peak_online_app'
+  | 'devices_7d_app'
+  | 'devices_30d_app';
 
 /**
  * `GET /api/admin/graphs?range=<AdminGraphRange>&only=online`: the online
@@ -1620,7 +1650,12 @@ export interface AdminGraphs {
   online: AdminOnlinePoint[];
   /** Oldest first; for 24h the last two days. */
   days: AdminGraphDay[];
-  /** Device splits over the range: devices summed per key over the range's days. */
+  /**
+   * Device splits over the range: devices summed per key over the range's
+   * days. Stage 108: `browser` has the key `app`, and the app's own versions
+   * stand in `version` as `app 0.1.2`; the days before have the app under
+   * `other` and under the version of the web client it was built with.
+   */
   split: { type: AdminSplit; browser: AdminSplit; version: AdminSplit };
   /**
    * Storage now (live). Stage 105 (A7): one definition of a total everywhere

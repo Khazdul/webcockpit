@@ -47,6 +47,8 @@ function graphs(range: string, kind: Kind): AdminGraphs {
         devices_7d: v(50 + i * 0.9), devices_30d: v(90 + i * 1.3), new_accounts: v(1.2 + wave(i, 1)), accounts: v(2 + i / 9),
         run_bytes: v((200 + i * 3.2) * MB), pub_bytes: v((30 + i * 0.9) * MB), item_bytes: v((10 + i * 0.2) * MB), ...(back < 5 ? { look_bytes: v(4 * MB) } : {}),
         pubs_new: v(2.5 + wave(i, 1.6)), listed_new: v(1 + wave(i, 0.8)), views: v((34 + i * 0.6 + wave(i, 7)) * w), votes: v(6 + wave(i, 3)),
+        // The app is told from the browsers since twelve days ago.
+        ...(back < 12 ? { devices_app: v(17 - back * 0.7 + wave(i, 1)), new_devices_app: v(1.4 + wave(i, 0.7)), play_minutes_app: v((9 - back * 0.4 + wave(i, 1)) * 60), devices_7d_app: v(26 - back), devices_30d_app: v(34 - back * 1.5) } : {}),
         comments: v(2.4 + wave(i, 1.6)), notes: v(0.6 + wave(i, 0.7)), reports: i % 9 === 4 ? 2 : back === 0 && !empty ? 3 : 0,
       },
       ...(back >= 5 ? { estimated: ['views' as const] } : {}),
@@ -56,13 +58,14 @@ function graphs(range: string, kind: Kind): AdminGraphs {
   const span = range === '24h' ? DAY : n * DAY, step = Math.max(bucketMinutes * 60_000, span / 300);
   const online = empty ? [] : Array.from({ length: Math.floor(span / step) }, (_, i) => {
     const h = ((i * step) / H) % 24, o = Math.max(1, Math.round(6 + 4 * Math.sin((h - 10) / 4) + wave(i / 9, 0.9)));
-    return { ts: NOW - span + i * step, online: o, playing: Math.max(0, o - 1 - (i % 36 < 9 ? 1 : 0)) };
+    const ts = NOW - span + i * step;
+    return { ts, online: o, playing: Math.max(0, o - 1 - (i % 36 < 9 ? 1 : 0)), app: ts < NOW - 12 * DAY ? null : Math.max(0, Math.round(o * 0.35 + wave(i / 14, 0.5))) };
   });
   return {
     range: range as AdminGraphs['range'], now: NOW, bucketMinutes, online, days,
     split: empty ? { type: {}, browser: {}, version: {} } : {
-      type: { desktop: 710, phone: 220, tablet: 70 }, browser: { chrome: 460, firefox: 310, safari: 170, edge: 60 },
-      version: { '0.33.1': 520, '0.33.0': 240, '0.32.1': 90, '0.32.0': 60, '0.31.2': 40, '0.31.1': 30, '0.31.0': 15, '0.30.4': 5 },
+      type: { desktop: 710, phone: 220, tablet: 70 }, browser: { chrome: 390, firefox: 260, safari: 120, edge: 50, app: 150, other: 30 },
+      version: { 'app 0.1.2': 110, 'app 0.1.1': 28, 'app 0.1.0': 12, '0.33.1': 370, '0.33.0': 240, '0.32.1': 90, '0.32.0': 60, '0.31.2': 40, '0.31.1': 30, '0.31.0': 15, '0.30.4': 5 },
     },
     storage: empty ? { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 } : { accounts: 7, itemBytes: 19 * MB, runBytes: 342 * MB, pubBytes: 71 * MB, lookBytes: 4 * MB },
     largest: empty ? [] : ACCOUNTS.map((a) => ({ name: a.name, itemBytes: a.itemBytes, runBytes: a.runBytes, pubBytes: a.pubBytes, lookBytes: a.lookBytes })).sort((a, b) => b.runBytes - a.runBytes),
@@ -71,12 +74,12 @@ function graphs(range: string, kind: Kind): AdminGraphs {
 }
 
 function account(name: string, born: number, seen: number, items: number, runs: number, runMB: number, pubs: number, over: Partial<AdminAccountRow> = {}): AdminAccountRow {
-  const a = { name, created: NOW - born * DAY, lastSeen: NOW - seen * DAY, state: 'active' as const, items, itemBytes: items * 3000, runs, runBytes: runMB * MB, pubs, pubBytes: pubs * 600_000, lookImages: 3, lookBytes: 60_000, sessions: 2, ownLimits: false, ...over };
+  const a = { name, created: NOW - born * DAY, lastSeen: NOW - seen * DAY, state: 'active' as const, items, itemBytes: items * 3000, runs, runBytes: runMB * MB, pubs, pubBytes: pubs * 600_000, lookImages: 3, lookBytes: 60_000, sessions: 2, appSessions: 0, ownLimits: false, ...over };
   return { ...a, bytes: a.itemBytes + a.runBytes + a.pubBytes + a.lookBytes };
 }
 const ACCOUNTS = [
-  account('moria-runner', 31, 0, 204, 27, 172, 15, { ownLimits: true }), account('bree_walker', 29, 0, 96, 11, 40, 6), account('nimloth', 3, 0, 22, 2, 15, 1),
-  account('tarn', 24, 1, 141, 19, 42, 9), account('loud_orc', 20, 2, 33, 4, 26, 3, { state: 'suspended' }), account('grey_pilgrim', 18, 4, 310, 8, 38, 4), account('stonefoot', 11, 6, 58, 6, 30, 2),
+  account('moria-runner', 31, 0, 204, 27, 172, 15, { ownLimits: true, sessions: 3, appSessions: 1 }), account('bree_walker', 29, 0, 96, 11, 40, 6), account('nimloth', 3, 0, 22, 2, 15, 1),
+  account('tarn', 24, 1, 141, 19, 42, 9, { appSessions: 2 }), account('loud_orc', 20, 2, 33, 4, 26, 3, { state: 'suspended' }), account('grey_pilgrim', 18, 4, 310, 8, 38, 4), account('stonefoot', 11, 6, 58, 6, 30, 2),
 ];
 
 const REPORTS: AdminReportItem[] = [
@@ -103,8 +106,8 @@ function stats(kind: Kind): AdminStats {
   const none = kind === 'empty';
   return {
     environment: none ? 'staging' : 'production', now: NOW, flags,
-    online: none ? { total: 0, menu: 0, playing: 0, replay: 0 } : { total: 7, menu: 2, playing: 5, replay: 0 },
-    today: { day: iso(NOW), devices: none ? 0 : 49, newDevices: none ? 0 : 4, peakOnline: none ? 0 : 11, peakPlaying: none ? 0 : 8, playMinutes: none ? 0 : 1260, beats: none ? 0 : 900 },
+    online: none ? { total: 0, app: 0, menu: 0, playing: 0, replay: 0 } : { total: 7, app: 3, menu: 2, playing: 5, replay: 0 },
+    today: { day: iso(NOW), devices: none ? 0 : 49, newDevices: none ? 0 : 4, peakOnline: none ? 0 : 11, peakPlaying: none ? 0 : 8, playMinutes: none ? 0 : 1260, beats: none ? 0 : 900, devicesApp: none ? 0 : 17 },
   };
 }
 
@@ -169,7 +172,7 @@ export async function fakeAdmin(page: Page, kind: Kind = 'rich'): Promise<Fake> 
       const acc = what === 'account' && accounts.find((a) => a.name === id);
       if (acc && act === 'suspend') acc.state = 'suspended';
       if (acc && act === 'restore') acc.state = 'active';
-      if (acc && act === 'end-sessions') acc.sessions = 0;
+      if (acc && act === 'end-sessions') acc.sessions = acc.appSessions = 0;
       if (acc && act === 'delete') accounts = accounts.filter((a) => a !== acc);
       return route.fulfill({ status: 204 });
     }
@@ -182,7 +185,7 @@ export async function fakeAdmin(page: Page, kind: Kind = 'rich'): Promise<Fake> 
       case 'graphs': return ok(graphs(q.get('range') ?? '30d', kind));
       case 'limits': return ok({ builtIn: DEFAULT_ACCOUNT_LIMITS, defaults: empty ? DEFAULT_ACCOUNT_LIMITS : { ...DEFAULT_ACCOUNT_LIMITS, commentsPerHour: 30 } });
       case 'accounts': {
-        const list = accounts.filter((a) => (q.get('state') === 'all' || a.state === q.get('state')) && a.name.includes(q.get('q') ?? ''));
+        const list = accounts.filter((a) => (q.get('state') === 'all' || a.state === q.get('state')) && (!q.get('client') || a.appSessions > 0 === (q.get('client') === 'app')) && a.name.includes(q.get('q') ?? ''));
         return ok({ total: list.length, page: 1, pageSize: 50, accounts: list, totals: { accounts: accounts.length, bytes: accounts.reduce((n, a) => n + a.bytes, 0) } });
       }
       case 'account': {
