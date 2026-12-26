@@ -111,6 +111,7 @@
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 | 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Released in 0.35.0 (2026-12-23), ADR 0214 | `docs/stages/106-get-desktop.md` |
 | 107 | The desktop app's response time (About and the latency report with the app; no browser setting named any more) | Released in 0.35.1 (2026-12-24), ADR 0215 | `docs/stages/107-desktop-response-time.md` |
+| 108 | The desktop app on the admin page (who uses the web and who the app: online, devices, play time, versions, accounts) | Built 2026-12-26 on `web/admin-desktop`, not merged; ADR 0216 | `docs/stages/108-desktop-in-admin.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7509,3 +7510,14 @@ Newest first.
   (`looks-own:84`, `start-sky-clock:37`, `quiet-page:136`), all 32 of 32 alone.
 - Released on the owner's word; the live site: 40 passed, the report and its pictures as built.
 - Next: the owner posts the text to the community (drafted 2026-12-24).
+
+### 2026-12-26 — Stage 108, the desktop app on the admin page (branch `web/admin-desktop`)
+
+- The Worker knows the app by the `User-Agent` every release has sent, so 0.1.0 to 0.1.2 are counted as the app as soon as the site
+  is released; no app has to be. Migration 0013 adds one column. ADR 0216.
+- `/admin` shows the app's part of online, devices, new devices, play time and versions, and which accounts are logged in in it. Days
+  from before stay as they were counted. The privacy page says how the app is known.
+- The app: its account's list of devices said Linux on every system; mended for the next version.
+- Checked: typecheck; unit and worker 7109 passed, 4 failed under load (timing), all pass alone; the admin, About, privacy, looks and
+  watch e2e in both browsers; native 224, Rust 73, the scenes; three real builds of the app against a local service. Not the full e2e.
+- Next: the owner looks (test guide in the stage file), merge, release the site. Open: count the app's system or not.

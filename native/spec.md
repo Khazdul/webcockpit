@@ -191,7 +191,8 @@ minutes. New accounts, recovery and community are the web site's.
 | The shared directory of looks | others' are asked for (the group's players and their shared images), whatever the switch says | with `looks` only: the played character's name, race, sex and look, unless `character.shareLook` is off, which removes it; the token of an own image with `lookImage`. A guest's rows go by the guest's key before a login, never with the cookie |
 
 - The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
-  folder's, the core's version, `desktop`, `other`, and start page or game,
+  folder's, the core's version, `desktop`, `other`, and start page or game (the
+  site knows the app and its version by its `User-Agent`, the web's ADR 0216),
   every five minutes and when that changes. Without a cookie, only with the
   service's flag `stats`, not from a check (`may_beat`), and not from a start
   page nobody sees.
