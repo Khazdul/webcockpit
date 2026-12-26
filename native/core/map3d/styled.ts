@@ -31,7 +31,7 @@ import { Overlay } from './overlay';
 import type { Shelf } from './kept';
 import { type Slow, clock, part, some, until } from './slow';
 import type { Frame, MakeStyle, Style } from './style';
-import type { Lens } from '../map-guide';
+import type { Lens } from '../../../src/map/guide';
 import { type Ties, TiesNow } from './ties';
 import { type World, heightAt, inRock, roomOn, worldSlowly } from './world';
 

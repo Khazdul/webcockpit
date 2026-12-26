@@ -8,7 +8,7 @@ import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
 import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, farWord, oneLetter, placeOf } from '../../../src/map/find';
-import type { FromGuide, ToGuide } from '../map-guide';
+import type { FromGuide, ToGuide } from '../../../src/map/guide';
 import { lab } from '../lab-now';
 import { QUALITIES, titled } from '../map3d/levels';
 import { type OwnNotes, PINS } from '../../../src/map/own-notes';

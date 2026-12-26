@@ -4,7 +4,7 @@ import type { MapWorkerCore } from '../../src/map/worker/core';
 import type { MapData } from '../../src/map/model';
 import { readMm2 } from '../../src/map/mm2';
 import type { View } from '../../src/map/view';
-import { MapGuide } from '../core/map-guide';
+import { MapGuide } from '../../src/map/guide';
 
 const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
 const here = map.names.indexOf('Sign of the Prancing Pony Inn');

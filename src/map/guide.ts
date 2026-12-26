@@ -6,13 +6,13 @@
 // The route, the pins and the pointed room are data in the scene
 // (../../src/map/scene.ts), so every renderer can draw them.
 
-import type { SceneFound, SceneRoute, SceneSpot } from '../../src/map/scene';
-import { OVER_MS, type Rect, type View, centreOn, fitRooms, pxPerRoom } from '../../src/map/view';
-import { Company, type FromCompany, type Outside, type ToCompany } from '../../src/map/company';
-import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from '../../src/map/room-info';
-import type { MapWorkerCore } from '../../src/map/worker/core';
-import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from '../../src/map/find';
-import { type OwnNote, findRoom, pinOf, roomKey } from '../../src/map/own-notes';
+import type { SceneFound, SceneRoute, SceneSpot } from './scene';
+import { OVER_MS, type Rect, type View, centreOn, fitRooms, pxPerRoom } from './view';
+import { Company, type FromCompany, type Outside, type ToCompany } from './company';
+import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from './room-info';
+import type { MapWorkerCore } from './worker/core';
+import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './find';
+import { type OwnNote, findRoom, pinOf, roomKey } from './own-notes';
 
 /** What the pane asks (core/views/map-finder.ts). */
 export type ToGuide =

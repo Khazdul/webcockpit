@@ -11,7 +11,7 @@ import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import { roomAt } from '../../src/map/hover';
 import { outsideFlat } from '../../src/map/company';
-import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
+import { type FromGuide, MapGuide, type ToGuide } from '../../src/map/guide';
 import { Throw } from './map-throw';
 import { litRooms } from './map-layers';
 import { LAB, type MapStyle } from './lab';

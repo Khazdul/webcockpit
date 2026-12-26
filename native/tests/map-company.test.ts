@@ -7,7 +7,7 @@ import type { View } from '../../src/map/view';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { layPlates, roomy, shortNames, whoIs } from '../../src/map/beacons';
 import { type Beacon, DOUBT_MS, LEFT_MS, LOST_MS, outsideFlat } from '../../src/map/company';
-import { type FromGuide, MapGuide } from '../core/map-guide';
+import { type FromGuide, MapGuide } from '../../src/map/guide';
 import type { Rect } from '../core/ui/svg';
 
 const map: MapData = await readMm2(new Uint8Array(readFileSync(new URL('../../public/map/arda.mm2', import.meta.url))));
