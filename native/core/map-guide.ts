@@ -296,10 +296,10 @@ export class MapGuide {
     this.lights(room);
     this.post({ t: 'box', n, info: this.info(under), ...this.youBeside(room), rect: this.rectOf(room), moving: near || !this.inPicture(this.rectOf(room)) || ((at === 'here' || 'room' in at) && (this.onItsWay || map.z[room] !== view.layer)) });
   }
-  /** Where the player's token is, when it is in the picture and not in the box's own room. */
+  /** Where the token that the view goes with is (the player's, or of one who is followed), when it is in the picture and not in the box's own room. */
   private youBeside(room: number): { you?: Rect } {
     const { map, tracker, view } = this.core;
-    const here = tracker.current.room;
+    const here = this.company.room ?? tracker.current.room;
     if (here === null || here === room || !(here >= 0 && here < map!.roomCount) || map!.z[here] !== view.layer) return {};
     const you = this.rectOf(here);
     return this.inPicture(you) ? { you } : {};
