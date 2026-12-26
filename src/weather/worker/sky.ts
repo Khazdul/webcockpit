@@ -1213,7 +1213,8 @@ class Sky {
   skyCache(env: Env, dt: number, mI: number): boolean {
     const s = this.skyNow, tr = s[0]!, tg = s[1]!, tb = s[2]!, hr = s[3]!, hg = s[4]!, hb = s[5]!, a = s[6]!;
     const out = this.outWas;
-    if (a * out < 0.004) return false;
+    // (without the Sky category too: its colours are worked out all the same)
+    if (!env.cats.sky || a * out < 0.004) return false;
     let su = SUN_U;
     // The cool glow follows the moon, but not into the top-left corner as it
     // sets in the west (owner feedback 28, 38): it stops a third of the way in.
