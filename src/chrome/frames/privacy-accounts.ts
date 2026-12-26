@@ -14,7 +14,7 @@
 import type { LeafNav } from './about';
 
 /** The page's date while the account section shows. */
-export const PRIVACY_ACCOUNTS_UPDATED = 'Last changed 29 November 2026';
+export const PRIVACY_ACCOUNTS_UPDATED = 'Last changed 26 December 2026';
 
 /** The section, in About's format (one line per paragraph and per row). */
 export const PRIVACY_ACCOUNTS = `ACCOUNTS
@@ -23,7 +23,7 @@ An account is your own choice; the client works without one. With an account, yo
   Runs              A saved run is stored whole (its game text, events and your cuts of it), encrypted like the rest, within the account's storage limit that History shows. A run you delete is deleted from the account and from every device.
   Comm history      What the Comm pane keeps, the other players' tells and your channels included, encrypted like the rest. It is kept for about a week, never more than ten days, in the account as in this browser: an older day is removed from the account the next time one of your devices syncs.
   Characters        For each character you play while logged in, what the game last said about it (its stats, age, level, purse, citizenship, where it last was and rented), a short timeline and your notes, for the Characters page. Each is one encrypted piece like the rest: the site learns that it exists and its size, not the character's name. Nothing is collected while you are logged out. Remove on a character's page deletes its piece; it comes back if you play the character again while logged in.
-  Sessions          Each device you log in on: a name for it such as "Firefox on Linux", when it logged in and was last used. A session ends after 180 days without use; why it ended is kept as long again.
+  Sessions          Each device you log in on: a name for it such as "Firefox on Linux", when it logged in and was last used. A session ends after 180 days without use; why it ended is kept as long again. The site's admin sees how many of them are in a browser and how many in the desktop app, not what the devices are called.
   Limits            To stop guessing and abuse, failed logins and recovery tries are counted per user name, and registrations per address. The address is kept only as a value that cannot be turned back, and the counts are deleted after a day or two. Create account, recovery, and a login after three failed tries ask Cloudflare Turnstile to check that you are a person.
   Deleting          Delete account removes the account and everything stored in it at once. What stays: the note of why its sessions ended, as long as above; reports already dealt with, without their text; and the site's own record of what its admin did, which names the account. Its user name stays taken, so nobody can pose as you.`;
 

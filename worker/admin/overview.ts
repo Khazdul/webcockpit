@@ -33,8 +33,8 @@ export const OVERVIEW_JS = String.raw`
    * Only whole weeks are compared: a week with a missing day has no figure,
    * and no comparison is made up (why says what is missing).
    */
-  function weekOf(key, how, g) {
-    var s = SERIES[key], by = Object.create(null), today = '';
+  function weekOf(key, how, g, app) {
+    var s = app ? { get: SERIES[key].app, f: SERIES[key].f } : SERIES[key], by = Object.create(null), today = '';
     daysOf(g).forEach(function (d) { if (d.final) by[d.day] = d; else today = d.day; });
     var end = Date.parse(today || new Date(g.now).toISOString().slice(0, 10)), est = false;
     function day(i) { return by[new Date(end - i * DAY).toISOString().slice(0, 10)]; }
@@ -113,9 +113,9 @@ export const OVERVIEW_JS = String.raw`
       read.textContent = 'Last 24 hours';
       return [read, null, [
         el('div', { class: 'now' },
-          el('div', null, el('p', { class: 'big' }, fmt(o.total)), key('', 'online'), key('two', fmt(o.playing) + ' playing'), key('no', fmt(o.menu) + ' on the start page'), o.replay > 0 && key('no', fmt(o.replay) + ' watching a replay')),
+          el('div', null, el('div', { class: 'top' }, el('p', { class: 'big' }, fmt(o.total)), key('', 'online')), key('two', fmt(o.playing) + ' playing'), key('no', fmt(o.menu) + ' on the start page'), numOf(o.app) !== null && o.total > 0 && key(o.app ? 'app' : 'no', fmt(o.app) + ' in the app'), o.replay > 0 && key('no', fmt(o.replay) + ' watching a replay')),
           m.xs.length ? graph(m, { h: function () { return lowScreen.matches ? 118 : 142; }, read: read, rest: 'Last 24 hours', key: 'plot:board' }) : el('p', { class: 'none' }, 'No samples yet.')),
-        el('p', { class: 'today' }, 'Today: at most ' + fmt(t.peakOnline) + ' at once, ' + plural(t.devices, 'device') + ' (' + fmt(t.newDevices) + ' new), ' + hoursText(t.playMinutes / 60) + ' played'),
+        el('p', { class: 'today' }, 'Today: at most ' + fmt(t.peakOnline) + ' at once, ' + plural(t.devices, 'device') + ' (' + fmt(t.newDevices) + ' new' + (t.devicesApp ? ', ' + fmt(t.devicesApp) + ' app' : '') + '), ' + hoursText(t.playMinutes / 60) + ' played'),
       ]];
     });
   }
@@ -123,7 +123,9 @@ export const OVERVIEW_JS = String.raw`
     return box('Numbers', '#numbers', [graphsPath('30d')], function (g) {
       return ['Whole weeks, up to yesterday', [cell('This week'), cell('Last week'), cell('Change')], WEEK.map(function (w) {
         var x = weekOf(w[0], w[2], g);
-        return fold('number/' + w[0], w[1], null, [cell(x.now), cell(x.was, 'mut'), cell([x.est && '≈ ', x.change], x.why ? 'mut' : '', x.why || (x.est ? 'Some of these days are an estimate.' : ''))], function () {
+        // The app's own part of the week, once a whole week knows it.
+        var a = SERIES[w[0]].app ? weekOf(w[0], w[2], g, true) : null;
+        return fold('number/' + w[0], w[1], a && a.now !== '–' ? a.now + ' in the app' : null, [cell(x.now), cell(x.was, 'mut'), cell([x.est && '≈ ', x.change], x.why ? 'mut' : '', x.why || (x.est ? 'Some of these days are an estimate.' : ''))], function () {
           return [x.why && el('p', { class: 'small' }, x.why), seriesBody(w[0], g)];
         });
       })];
@@ -145,7 +147,7 @@ export const OVERVIEW_JS = String.raw`
     return box('Accounts', '#accounts', [ACCOUNTS_NEWEST], function (d) {
       return [part([ACCOUNTS_SUSPENDED], function (sus) { return accountsWords(d, sus); }, { soft: true }), [cell('Last seen'), cell('Storage')],
         d.accounts.length ? d.accounts.slice(0, 6).map(function (a) {
-          return fold('account/' + a.name, a.name, a.state === 'suspended' && detail('warn', 'Suspended'), [cell(when(a.lastSeen, 'seen'), 'mut'), cell(size(a.bytes))], function () { return accountBody(a.name); });
+          return fold('account/' + a.name, a.name, a.state === 'suspended' ? detail('warn', 'Suspended') : a.appSessions > 0 && 'desktop app', [cell(when(a.lastSeen, 'seen'), 'mut'), cell(size(a.bytes))], function () { return accountBody(a.name); });
         }) : none('No accounts yet.')];
     });
   }
@@ -162,7 +164,7 @@ export const OVERVIEW_JS = String.raw`
         tell('Online now', '#numbers/online', [STATS, onlinePath('24h')], function (s, g) {
           if (s.flags.stats && !s.flags.stats.value) return ['Not counted', 'Usage counting is off'];
           var m = onlineModel(g);
-          return [fmt(s.online.total) + ' online, ' + fmt(s.online.playing) + ' playing', 'At most ' + fmt(s.today.peakOnline) + ' at once today', el('span', { class: 'spark' }, m.xs.length > 1 && spark(m))];
+          return [fmt(s.online.total) + ' online, ' + fmt(s.online.playing) + ' playing' + (s.online.app ? ', ' + fmt(s.online.app) + ' in the app' : ''), 'At most ' + fmt(s.today.peakOnline) + ' at once today', el('span', { class: 'spark' }, m.xs.length > 1 && spark(m))];
         }),
         tell('Numbers', '#numbers', [graphsPath('30d')], function (g) {
           var d = weekOf('devices', 'mean', g), p = weekOf('play-time', 'sum', g);

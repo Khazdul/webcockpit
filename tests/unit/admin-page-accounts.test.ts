@@ -28,6 +28,21 @@ describe('the admin page: Accounts', () => {
     noMarkup();
   });
 
+  it('who uses the desktop app: said in the row and of the logins, and a choice that asks the server', async () => {
+    route('GET', '/api/admin/accounts', json(accounts([row({ name: 'tarn', appSessions: 2 }), row({ name: 'nimloth', appSessions: 1, ownLimits: true }), row({ name: 'bree' })])));
+    await boot('#accounts');
+    expect(rowOf('tarn').textContent).toContain('Desktop app');
+    expect(rowOf('nimloth').textContent).toContain('Desktop app, own limits');
+    expect(rowOf('bree').textContent).not.toContain('app');
+    const d = detail();
+    route('GET', '/api/admin/account/tarn', json({ ...d, account: row({ name: 'tarn', sessions: 3, appSessions: 2 }), sessions: { ...d.sessions, count: 3 } }));
+    expect(factsOf(await openRow('tarn')).Account).toContain('3 logins (1 in a browser, 2 in the desktop app)');
+    choose($<HTMLSelectElement>('select[name=client]'), 'app');
+    await settle();
+    expect(last()).toBe('/api/admin/accounts?state=all&client=app&sort=seen&dir=desc&page=1');
+    expect($('.cap h2').textContent).toMatch(/^\d+ of /);
+  });
+
   it('CR3: a slow answer that arrives after a newer one is dropped', async () => {
     route('GET', '/api/admin/accounts', (c) => json(accounts([row({ name: c.path.includes('q=xav') ? 'xavier' : 'stale-one' })])));
     await boot('#accounts');
@@ -105,7 +120,7 @@ describe('the admin page: one account', () => {
     expect(textsOf('.use p', b)).toEqual(['Saved logs172 MB of 200 MB', 'Synced items204 of 2,000', 'Published logs15 of 150', 'Own images0 of 50']);
     expect(Array.from(b.querySelectorAll<HTMLElement>('.meter i')).map((f) => f.style.width)).toEqual(['86.0%', '10.2%', '10.0%', '0.0%']);
     const f = factsOf(b);
-    expect(f.Account).toMatch(/^Active, created 1[45] Nov, last seen (today|yesterday), 2 logins, used (today|yesterday)$/);
+    expect(f.Account).toMatch(/^Active, created 1[45] Nov, last seen (today|yesterday), 2 logins \(in a browser\), used (today|yesterday)$/);
     expect(f.Storage).toBe('179 MB: 27 saved logs 172 MB, 15 published logs 6.3 MB, synced items 717 KB, own images 0 B');
     expect(f.Community).toBe('9 in the Hall of Fame, 41 votes given, 12 comments, 3 notes, 1 report made, no open report on it');
     expect(f.Limits).toBe('Saved logs, total size 200 MB, Random Runes notes a day 0. Otherwise the defaults. Change');

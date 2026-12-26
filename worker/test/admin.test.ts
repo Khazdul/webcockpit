@@ -236,8 +236,8 @@ describe('the admin page', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const s = (await res.json()) as AdminStats;
     expect(s.now).toBe(NOW);
-    expect(s.online).toEqual({ total: 2, menu: 1, playing: 1, replay: 0 });
-    expect(s.today).toEqual({ day: '2026-11-14', devices: 2, newDevices: 1, peakOnline: 2, peakPlaying: 1, playMinutes: 5, beats: 2 });
+    expect(s.online).toEqual({ total: 2, app: 0, menu: 1, playing: 1, replay: 0 });
+    expect(s.today).toEqual({ day: '2026-11-14', devices: 2, newDevices: 1, peakOnline: 2, peakPlaying: 1, playMinutes: 5, beats: 2, devicesApp: 0 });
     // Stage 105: no estimate, no 30 days, no splits (A5, A41); an open page polls it.
     expect(Object.keys(s).sort()).toEqual(['environment', 'flags', 'now', 'online', 'today']);
     expect(s.flags).toEqual({

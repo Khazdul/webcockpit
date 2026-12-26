@@ -184,8 +184,8 @@ export const flag = (value: boolean, def: boolean, over: Partial<AdminFlag> = {}
 export function stats(flags: Record<string, AdminFlag> = {}): AdminStats {
   return {
     now: NOW,
-    online: { total: 3, menu: 1, playing: 2, replay: 0 },
-    today: { day: '2026-11-16', devices: 9, newDevices: 2, peakOnline: 4, peakPlaying: 3, playMinutes: 120, beats: 300 },
+    online: { total: 3, app: 1, menu: 1, playing: 2, replay: 0 },
+    today: { day: '2026-11-16', devices: 9, newDevices: 2, peakOnline: 4, peakPlaying: 3, playMinutes: 120, beats: 300, devicesApp: 4 },
     environment: 'staging',
     flags: Object.fromEntries(Object.keys(FLAG_TEXTS).map((k) => [k, flags[k] ?? flag(true, true)])),
   } as unknown as AdminStats;
@@ -220,6 +220,7 @@ export function row(over: Partial<AdminAccountRow> = {}): AdminAccountRow {
     lookBytes: 0,
     bytes: 0.7 * MB + 172 * MB + 6_600_000,
     sessions: 2,
+    appSessions: 0,
     ownLimits: false,
     ...over,
   };
@@ -280,7 +281,7 @@ export function graphDays(n: number, over: (back: number) => Partial<AdminGraphD
 export function graphs(over: Partial<AdminGraphs> = {}): AdminGraphs {
   return {
     range: '30d', now: NOW, bucketMinutes: 5,
-    online: Array.from({ length: 24 }, (_, i) => ({ ts: NOW - (24 - i) * 300_000, online: 3 + (i % 4), playing: 1 + (i % 2) })),
+    online: Array.from({ length: 24 }, (_, i) => ({ ts: NOW - (24 - i) * 300_000, online: 3 + (i % 4), playing: 1 + (i % 2), app: i < 4 ? null : i % 2 })),
     days: graphDays(30),
     split: { type: { desktop: 71, phone: 22, tablet: 7 }, browser: { chrome: 90, firefox: 10 }, version: { '0.33.1': 1 } },
     storage: { accounts: 12, itemBytes: MB, runBytes: 100 * MB, pubBytes: 20 * MB, lookBytes: MB },

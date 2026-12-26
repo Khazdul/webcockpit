@@ -28,14 +28,17 @@ export const NUMBERS_JS = String.raw`
     return all.every(function (v) { return v === null; }) ? null : all.concat(numOf(m.look_bytes)).reduce(function (a, v) { return a + (v || 0); }, 0);
   }
   function metric(k) { return function (m) { return numOf(m[k]); }; }
-  /** Every daily figure: its name, what it says, and where it is in a day's figures. */
+  /** A figure of the desktop app's: null before the app was told from the browsers (ADR 0216). */
+  function appOf(k, f) { return function (m) { var v = numOf(m[k + '_app']); return v === null ? null : f ? f(v) : v; }; }
+  function hoursOf(v) { return v / 60; }
+  /** Every daily figure: its name, what it says, and where it is in a day's figures; app: the desktop app's part of it. */
   var SERIES = {
-    devices: { title: 'Devices a day', help: 'Different browsers seen that day.', get: metric('devices') },
-    'new-devices': { title: 'New devices a day', help: 'Browsers not seen in the 35 days before. A cleared browser counts as new.', get: metric('new_devices') },
-    'play-time': { title: 'Play time a day (estimate)', help: 'Time in the game on all devices, from a sign of life every 5 minutes.', f: hoursText, get: function (m) { var v = numOf(m.play_minutes); return v === null ? null : v / 60; } },
+    devices: { title: 'Devices a day', help: 'Different browsers and desktop apps seen that day.', get: metric('devices'), app: appOf('devices') },
+    'new-devices': { title: 'New devices a day', help: 'Browsers and desktop apps not seen in the 35 days before. A cleared browser counts as new.', get: metric('new_devices'), app: appOf('new_devices') },
+    'play-time': { title: 'Play time a day (estimate)', help: 'Time in the game on all devices, from a sign of life every 5 minutes.', f: hoursText, get: function (m) { var v = numOf(m.play_minutes); return v === null ? null : v / 60; }, app: appOf('play_minutes', hoursOf) },
     'new-accounts': { title: 'New accounts a day', help: 'Accounts created that day.', get: metric('new_accounts') },
-    'devices-7': { title: 'Devices, last 7 days', help: 'Different browsers seen in the 7 days up to each day.', line: true, get: metric('devices_7d') },
-    'devices-30': { title: 'Devices, last 30 days', help: 'Different browsers seen in the 30 days up to each day.', line: true, get: metric('devices_30d') },
+    'devices-7': { title: 'Devices, last 7 days', help: 'Different browsers and desktop apps seen in the 7 days up to each day.', line: true, get: metric('devices_7d'), app: appOf('devices_7d') },
+    'devices-30': { title: 'Devices, last 30 days', help: 'Different browsers and desktop apps seen in the 30 days up to each day.', line: true, get: metric('devices_30d'), app: appOf('devices_30d') },
     'storage-total': {
       title: 'Storage in total', help: 'Everything accounts store, at the end of each day.', line: true, f: size, get: storedBytes,
       parts: [['Saved logs', metric('run_bytes')], ['Published logs', metric('pub_bytes')], ['Synced items', metric('item_bytes')], ['Own images', metric('look_bytes')]],
@@ -67,9 +70,22 @@ export const NUMBERS_JS = String.raw`
     return {
       title: s.title, kind: s.line ? 'line' : 'bars', f: s.f || fmt,
       xs: days.map(function (d) { return { axis: isoDay(d.day), label: isoDay(d.day) + (d.final ? '' : ', so far'), partial: !d.final, est: estimated(s, d) }; }),
-      series: [{ name: s.title, vals: days.map(function (d) { return s.get(d.m || {}); }) }],
+      series: [{ name: s.title, vals: days.map(function (d) { return s.get(d.m || {}); }) }].concat(s.app ? [{ name: APP_NAME, app: true, vals: days.map(function (d) { return s.app(d.m || {}); }) }] : []),
       days: days,
     };
+  }
+  var APP_NAME = 'Desktop app';
+  /** What is left of a figure when the app's part is taken away; null when either is not known. */
+  function webOf(s) { return function (m) { var all = s.get(m), a = s.app(m); return all === null || a === null ? null : Math.max(0, all - a); }; }
+  /** The parts of a figure as columns: [name, get(m)]. */
+  function partsOf(s) { return s.parts || (s.app ? [['In a browser', webOf(s)], [APP_NAME, s.app]] : null); }
+  /** The first day whose figures tell the app from the browsers, or null. */
+  function appSince(days) { return days.filter(function (d) { return numOf((d.m || {}).devices_app) !== null; })[0] || null; }
+  function clientLegend() { return el('span', { class: 'legend' }, el('span', { class: 'app' }, el('i'), APP_NAME)); }
+  /** What a graph with days from before the app was told apart says under it. */
+  function beforeApp(days, what) {
+    var first = appSince(days);
+    return days.length > 0 && first !== days[0] && el('p', { class: 'small' }, first ? 'Before ' + isoDay(first.day) + ' ' + what : 'In this time ' + what);
   }
   function known(m) { return m.series[0].vals.some(function (v) { return v !== null; }); }
   var NO_DAYS = 'No history yet. The first day is added after midnight UTC.';
@@ -79,17 +95,18 @@ export const NUMBERS_JS = String.raw`
     var s = SERIES[key], m = dayModel(key, g);
     if (!known(m)) return [el('p', { class: 'about' }, s.help), el('p', { class: 'none' }, daysOf(g).length > 1 ? 'No figures in this time.' : NO_DAYS)];
     var last = m.xs.length - 1, v = m.series[0].vals[last];
-    var est = m.xs.filter(function (x) { return x.est; });
+    var est = m.xs.filter(function (x) { return x.est; }), parts = partsOf(s);
     return [
-      figure(key, s.help, m, m.xs[last].partial ? 'Today so far: ' + (v === null ? 'no figure' : m.f(v)) : sayAt(m, last), function () {
-        var heads = ['Day'].concat(s.parts ? s.parts.map(function (p) { return p[0]; }).concat('In all') : [s.title]);
+      figure(key, s.app ? [clientLegend(), ' ' + s.help] : s.help, m, m.xs[last].partial ? 'Today so far: ' + sayAt(m, last).slice(m.xs[last].label.length + 2) : sayAt(m, last), function () {
+        var heads = ['Day'].concat(parts ? parts.map(function (p) { return p[0]; }).concat('In all') : [s.title]);
         return tableBox(heads, m.days.map(function (d, i) {
           var all = m.series[0].vals[i];
           function text(x) { return x === null ? '–' : (m.xs[i].est ? 'about ' : '') + m.f(x); }
-          return [d.day + (d.final ? '' : ', so far')].concat(s.parts ? s.parts.map(function (p) { return text(p[1](d.m || {})); }) : [], text(all));
+          return [d.day + (d.final ? '' : ', so far')].concat(parts ? parts.map(function (p) { return text(p[1](d.m || {})); }) : [], text(all));
         }).reverse(), s.title);
       }),
       est.length > 0 && el('p', { class: 'small' }, 'The paler days, up to ' + est[est.length - 1].axis + ', are an estimate: half of what was counted then.'),
+      s.app && beforeApp(m.days, 'the app was counted among the browsers, and its part is not known.'),
     ];
   }
   /** The line over a graph (what it is, the figure read, Table) and the graph or the table. */
@@ -122,16 +139,17 @@ export const NUMBERS_JS = String.raw`
         var day = daily ? isoDay(new Date(p.ts).toISOString().slice(0, 10)) : localDay(p.ts);
         return { axis: daily || span > 1.5 * DAY ? day : localTime(p.ts), label: daily ? day : span > 1.5 * DAY ? TIMES.full(p.ts) : localTime(p.ts) };
       }),
-      series: [{ name: 'Online', vals: pts.map(function (p) { return numOf(p.online); }) }, { name: 'Playing', vals: pts.map(function (p) { return numOf(p.playing); }) }],
-      say: function (i) { return fmt(pts[i].online || 0) + ' online, ' + fmt(pts[i].playing || 0) + ' playing'; },
+      series: [{ name: 'Online', vals: pts.map(function (p) { return numOf(p.online); }) }, { name: 'Playing', vals: pts.map(function (p) { return numOf(p.playing); }) }]
+        .concat(pts.some(function (p) { return p.app > 0; }) ? [{ name: APP_NAME, app: true, vals: pts.map(function (p) { return numOf(p.app); }) }] : []),
+      say: function (i) { return fmt(pts[i].online || 0) + ' online, ' + fmt(pts[i].playing || 0) + ' playing' + (pts[i].app > 0 ? ', ' + fmt(pts[i].app) + ' in the app' : ''); },
       pos: span ? function (i) { return (pts[i].ts - t0) / span; } : null,
       brk: function (i) { return i > 0 && pts[i].ts - pts[i - 1].ts > 2.5 * b * 60000; },
       times: pts.map(function (p) { return daily ? new Date(p.ts).toISOString().slice(0, 10) : TIMES.full(p.ts); }),
       each: b <= 5 ? 'A sample every 5 minutes.' : daily ? 'The most at once each day (UTC).' : 'The most at once in each ' + (b < 60 ? b + ' minutes' : b === 60 ? 'hour' : b / 60 + ' hours') + '.',
     };
   }
-  function legend() {
-    return el('span', { class: 'legend' }, el('span', null, el('i'), 'Online'), el('span', { class: 'two' }, el('i'), 'Playing'));
+  function legend(m) {
+    return el('span', { class: 'legend' }, el('span', null, el('i'), 'Online'), el('span', { class: 'two' }, el('i'), 'Playing'), m.series.length > 2 && el('span', { class: 'app' }, el('i'), APP_NAME));
   }
   function onlineBody() {
     var seg = segment('The time the graph shows', RANGES.map(function (r) { return [r[0], r[1]]; }), NUM.online, function (r) {
@@ -144,8 +162,8 @@ export const NUMBERS_JS = String.raw`
         var m = onlineModel(g);
         if (!m.xs.length) return el('p', { class: 'none' }, 'No samples in this time.');
         return [
-          figure('online', [legend(), ' ' + m.each], m, rangeName(NUM.online), function () {
-            return tableBox(['When', 'Online', 'Playing'], m.times.map(function (t, i) { return [t].concat(m.series.map(function (x) { return x.vals[i] === null ? '–' : fmt(x.vals[i]); })); }).reverse(), m.title);
+          figure('online', [legend(m), ' ' + m.each], m, rangeName(NUM.online), function () {
+            return tableBox(['When'].concat(m.series.map(function (x) { return x.name; })), m.times.map(function (t, i) { return [t].concat(m.series.map(function (x) { return x.vals[i] === null ? '–' : fmt(x.vals[i]); })); }).reverse(), m.title);
           }),
           el('p', { class: 'small' }, 'Today at most ' + fmt(s.today.peakOnline) + ' online and ' + fmt(s.today.peakPlaying) + ' playing at once.'),
         ];
@@ -153,7 +171,11 @@ export const NUMBERS_JS = String.raw`
     ];
   }
   function onlineWords(o) {
-    return fmt(o.playing) + ' playing, ' + fmt(o.menu) + ' on the start page' + (o.replay ? ', ' + fmt(o.replay) + ' watching a replay' : '');
+    return fmt(o.playing) + ' playing, ' + fmt(o.menu) + ' on the start page' + (o.replay ? ', ' + fmt(o.replay) + ' watching a replay' : '') + (o.total ? '. ' + whereWords(o) : '');
+  }
+  function whereWords(o) {
+    var a = numOf(o.app) || 0;
+    return a === o.total ? 'All in the desktop app' : !a ? 'All in a browser' : fmt(o.total - a) + ' in a browser, ' + fmt(a) + ' in the desktop app';
   }
 
   // --- Splits and lists of bars ---
@@ -168,14 +190,39 @@ export const NUMBERS_JS = String.raw`
     var p = total ? (100 * v) / total : 0;
     return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%';
   }
-  var SPLITS = [['type', 'Device types', true], ['browser', 'Browsers', true], ['version', 'Client versions', false]];
-  function splitRow(def, split) {
-    var all = Object.keys(split || {}).map(function (k) { return [def[2] ? capital(k) : k, Number(split[k]) || 0]; }).filter(function (r) { return r[1] > 0; });
+  var OLD_APP = 'the desktop app is not told apart: it stands ';
+  /** [key, title, its part of the range's splits: key → number, what is said of the days before the app was told apart] */
+  var SPLITS = [
+    ['client', 'Browser or desktop app', function (g) {
+      // Only the days that know the app: the rest of them is browsers, and nothing else is.
+      var out = Object.create(null);
+      daysOf(g).forEach(function (d) {
+        var a = SERIES.devices.app(d.m || {}), web = webOf(SERIES.devices)(d.m || {});
+        if (web === null) return;
+        out['In a browser'] = (out['In a browser'] || 0) + web;
+        out[APP_NAME] = (out[APP_NAME] || 0) + a;
+      });
+      return out;
+    }, 'the desktop app is not told apart: those days are left out.'],
+    ['type', 'Device types', function (g) { return named(g.split.type, function (k) { return k === 'desktop' ? 'Computer' : capital(k); }); }],
+    ['browser', 'Browsers', function (g) { return named(g.split.browser, function (k) { return k === 'app' ? '' : capital(k); }); }, OLD_APP + 'under Other.'],
+    ['version', 'Web client versions', function (g) { return named(g.split.version, function (k) { return k.indexOf('app ') === 0 ? '' : k; }); }, OLD_APP + 'under the version of the web client it was built with.'],
+    ['app', 'Desktop app versions', function (g) { return named(g.split.version, function (k) { return k.indexOf('app ') === 0 ? k.slice(4) : ''; }); }, 'the app’s versions were not counted.'],
+  ];
+  /** A split under the names it is shown by; '' leaves a key out. */
+  function named(split, name) {
+    var out = Object.create(null);
+    Object.keys(split || {}).forEach(function (k) { var n = name(k); if (n) out[n] = split[k]; });
+    return out;
+  }
+  function splitRow(def, g) {
+    var split = def[2](g);
+    var all = Object.keys(split).map(function (k) { return [k, Number(split[k]) || 0]; }).filter(function (r) { return r[1] > 0; });
     var total = all.reduce(function (n, r) { return n + r[1]; }, 0), key = 'split-' + def[0];
     all.sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
     if (!all.length) return flat(def[1], null, cell('–', 'mut'));
     var rows = all.length > 7 ? all.slice(0, 6).concat([['Other', all.slice(6).reduce(function (n, r) { return n + r[1]; }, 0)]]) : all;
-    return fold(key, def[1], null, cell(all[0][0] + ' ' + share(all[0][1], total), 'wide'), function () {
+    return fold(key, def[1], null, cell(def[0] === 'client' ? all.map(function (r) { return r[0] + ' ' + share(r[1], total); }).join(', ') : all[0][0] + ' ' + share(all[0][1], total), 'wide'), function () {
       var box = el('div');
       var t = linkish('', function () { NUM.table = NUM.table === key ? '' : key; draw(); }, 'table:' + key);
       function draw() {
@@ -187,16 +234,17 @@ export const NUMBERS_JS = String.raw`
           : barsList(rows.map(function (r) { return [r[0], (100 * r[1]) / total, share(r[1], total)]; })));
       }
       draw();
-      return [el('div', { class: 'about' }, el('span', null, 'Each device counts once for every day it was seen.'), t), box];
+      return [el('div', { class: 'about' }, el('span', null, 'Each device counts once for every day it was seen.' + (def[0] === 'type' ? ' Computer is a browser or the desktop app.' : '')), t), box, def[3] && beforeApp(daysOf(g), def[3])];
     });
   }
 
   function countedInfo() {
     return info('counted', 'How this is counted', function () {
       return el('div', { class: 'fi' }, el('h3', null, 'How this is counted'), el('dl', null, [
-        ['Devices', 'One browser on one device. Two browsers count as two, and a cleared or private browser as a new one.'],
+        ['Devices', 'One browser on one device, or one desktop app. Two browsers count as two, so do a browser and the app, and a cleared or private browser is a new one.'],
+        ['Desktop app', 'Known by the name the app gives with each request. Which system it runs on is not counted.'],
         ['New devices', 'Not seen in the 35 days before. One that comes back later counts as new again.'],
-        ['Online', 'A sign of life in the last 6 minutes. A page in use sends one every 5 minutes.'],
+        ['Online', 'A sign of life in the last 6 minutes. A page or an app in use sends one every 5 minutes.'],
         ['Play time', 'An estimate: the signs of life from the game, 5 minutes each.'],
         ['A day', 'A UTC day. Times of day are your own; rest the pointer on one to see it in UTC.'],
         ['History', 'Counted since November 2026. A gap is a day without figures.'],
@@ -237,7 +285,7 @@ export const NUMBERS_JS = String.raw`
         return el('section', { class: 'list', id: 'at-use' }, el('div', { class: 'cap' }, el('h2', null, 'Use'), heads('Today so far')), el('div', { class: 'panel' },
           part([STATS], function (s) { return fold('online', 'Online now', onlineWords(s.online), cell(fmt(s.online.total)), onlineBody); }, { frame: function (x) { return el('div', { class: 'item' }, x); } }),
           ['devices', 'new-devices', 'play-time', 'new-accounts', 'devices-7', 'devices-30'].map(function (k) { return seriesRow(k, g); }),
-          SPLITS.map(function (d) { return splitRow(d, (g.split || {})[d[0]]); })));
+          SPLITS.map(function (d) { return splitRow(d, g); })));
       }, { frame: function (x) { return list('Use', null, x); } }),
       part(function () { return [graphsPath(NUM.range)]; }, function (g) {
         var s = g.storage, all = [['Saved logs', s.runBytes], ['Published logs', s.pubBytes], ['Synced items', s.itemBytes], ['Own images', s.lookBytes]].map(function (p) { return [p[0], numOf(p[1]) || 0]; });

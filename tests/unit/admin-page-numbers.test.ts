@@ -29,7 +29,7 @@ describe('the admin page: Numbers', () => {
     ]);
     expect(rowOf('devices').textContent).toBe('Devices a day50');
     expect(rowOf('play-time').textContent).toContain('10 h');
-    expect(rowOf('split-type').textContent).toContain('Desktop 71%');
+    expect(rowOf('split-type').textContent).toContain('Computer 71%');
     buttonIn(view(), '90 days').click();
     await settle();
     expect(figures()).toEqual(['/api/admin/graphs?range=30d', '/api/admin/graphs?range=90d']);
@@ -47,14 +47,16 @@ describe('the admin page: Numbers', () => {
     const plot = $('.plot', b), read = $('.read', b);
     expect(read.textContent).toBe('Last 24 hours');
     press(plot, 'End');
-    expect(read.textContent).toMatch(/: 6 online, 2 playing$/);
+    expect(read.textContent).toMatch(/: 6 online, 2 playing, 1 in the app$/);
     press(plot, 'Home');
     expect(read.textContent).toMatch(/: 3 online, 1 playing$/);
     press(plot, 'ArrowRight');
     expect(read.textContent).toMatch(/: 4 online, 2 playing$/);
     buttonIn(b, 'Table').click();
     expect(cells($('table', b)).length).toBe(24);
-    expect(cells($('table', b))[0]?.slice(1)).toEqual(['6', '2']);
+    expect(cells($('table', b))[0]?.slice(1)).toEqual(['6', '2', '1']);
+    // Before the app was told apart: a dash, not a zero.
+    expect(cells($('table', b)).at(-1)?.slice(1)).toEqual(['3', '1', '–']);
     buttonIn(b, '7 days').click();
     await settle();
     expect(figures().at(-1)).toBe('/api/admin/graphs?range=7d&only=online');
@@ -76,6 +78,29 @@ describe('the admin page: Numbers', () => {
     const line = await openRow('devices-7');
     expect((line.querySelector('path.line')?.getAttribute('d') ?? '').startsWith('M')).toBe(true);
     expect(line.querySelectorAll('path.line').length).toBeGreaterThan(1);
+  });
+
+  it('the desktop app beside the browsers: from the day it is known, never a guess for the days before', async () => {
+    serve({
+      days: graphDays(30, (back) => ({ m: { devices: 10, devices_30d: 30, ...(back < 5 ? { devices_app: back === 0 ? 0 : 4, devices_30d_app: 6 } : {}) } })),
+      split: { type: { desktop: 90 }, browser: { chrome: 200, app: 16, other: 84 }, version: { 'app 0.1.2': 12, 'app 0.1.1': 4, '0.35.1': 284 } },
+    });
+    await boot('#numbers');
+    expect(rowOf('online').textContent).toContain('2 in a browser, 1 in the desktop app');
+    const rows = await table('devices');
+    expect([rows[0], rows[4], rows[5]].map((r) => r?.slice(1))).toEqual([['10', '0', '10'], ['6', '4', '10'], ['–', '–', '10']]);
+    buttonIn(bodyOf('devices'), 'Graph').click();
+    expect(bodyOf('devices').querySelectorAll('.bar-app').length).toBe(4);
+    expect(bodyOf('devices').textContent).toContain('the app was counted among the browsers, and its part is not known');
+    expect((await openRow('devices-30')).querySelectorAll('path.line.is-app').length).toBe(1);
+    // Five days know the app: 50 device-days, 16 of them the app's.
+    expect(rowOf('split-client').textContent).toContain('In a browser 68%, Desktop app 32%');
+    expect((await openRow('split-client')).textContent).toContain('those days are left out');
+    const browsers = await openRow('split-browser');
+    expect(textsOf('.t', browsers)).toEqual(['Chrome', 'Other']);
+    expect(browsers.textContent).toContain('it stands under Other');
+    expect(textsOf('.t', await openRow('split-version'))).toEqual(['0.35.1']);
+    expect(textsOf('.t', await openRow('split-app'))).toEqual(['0.1.2', '0.1.1']);
   });
 
   it('storage: the total with its parts, what is stored, the largest accounts as links; hostile names as text', async () => {
@@ -141,9 +166,18 @@ describe('the admin page: the overview’s figures', () => {
     serve({ days: graphDays(30, (back) => ({ m: { devices: back > 7 ? 40 : 50, play_minutes: 600, new_accounts: back > 7 ? 0 : 1 } })) });
     await boot();
     expect(week('devices')).toEqual(['50', '40', '+25%']);
+    expect(rowOf('number/devices').textContent).not.toContain('in the app');
     expect(week('play-time')).toEqual(['70 h', '70 h', 'same']);
     expect(week('new-accounts')).toEqual(['7', '0', 'from 0']);
     expect(week('comments')).toEqual(['–', '–', '–']);
+  });
+
+  it('the app’s part of the week is said once the whole week knows it', async () => {
+    serve({ days: graphDays(30, (back) => ({ m: { devices: 40, play_minutes: 600, devices_app: 12, ...(back < 5 ? { play_minutes_app: 60 } : {}) } })) });
+    await boot();
+    expect(rowOf('number/devices').textContent).toContain('12 in the app');
+    expect(rowOf('number/play-time').textContent).not.toContain('in the app');
+    expect($('.today').textContent).toContain('(2 new, 4 app)');
   });
 
   it('fewer than 14 whole days: no comparison is made up, and why is said', async () => {
