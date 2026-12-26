@@ -32,8 +32,11 @@ say '#macro {Numpad8} {north}'; xdotool key KP_8; sleep 0.5; got 'the number pad
 echo -n 'say pasted' | xclip -i -selection clipboard; xdotool key ctrl+a ctrl+v Return; sleep 0.6; got 'Ctrl+V' 'say pasted'
 eval "$(xdotool getwindowgeometry --shell "$w")"
 echo -n 'say primary' | xclip -i -selection primary; xdotool key ctrl+a BackSpace; xdotool mousemove $((X + 200)) $((Y + 150)) click 2; sleep 0.4; xdotool key Return; sleep 0.6; got 'the middle button' 'say primary'
-xdotool mousemove $((X + 2)) $((Y + HEIGHT - 60)) mousedown 1 mousemove $((X + 260)) $((Y + HEIGHT - 60)) mouseup 1; sleep 0.4
-yes 'what is marked is copied' [ -n "$(xclip -o -selection primary)" ] && [ "$(xclip -o -selection primary)" != 'say primary' ]
+xdotool mousemove $((X + 2)) $((Y + HEIGHT - 60)) mousedown 1 mousemove $((X + 260)) $((Y + HEIGHT - 60)) mouseup 1
+# (Asked for up to 5 s: one look after 0.4 s was too soon once at GitHub. The time says if it was slow or never came.)
+from=$(date +%s%3N) marked=
+for _ in $(seq 50); do sleep 0.1; marked=$(timeout 2 xclip -o -selection primary 2> /dev/null); [ -n "$marked" ] && [ "$marked" != 'say primary' ] && break; marked=; done
+yes "what is marked is copied, after $(($(date +%s%3N) - from)) ms" [ -n "$marked" ]
 # A g that goes down in another window, and is held while the app gets the keys.
 xev -name another > /dev/null 2>&1 & other=$!; sleep 0.7
 xdotool windowfocus --sync "$(xdotool search --name '^another$' | head -1)"; sleep 0.3; xdotool keydown g
