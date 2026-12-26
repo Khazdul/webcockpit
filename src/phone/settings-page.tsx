@@ -28,6 +28,7 @@
 
 import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { BODY_ROW, WEATHER_ROW } from '../chrome/weather-model';
 import type { SettingsStore } from '../settings';
 import type { LookPageRender } from './menu-sheet';
 import { canWakeLock } from './wake-lock';
@@ -389,9 +390,11 @@ export const KEYBOARD_GROUP: SettingsGroup = {
 };
 
 /**
- * Connection: the screen kept on, the automatic reconnect, and the weather
- * effects (`phone.wakeLock`, `phone.autoReconnect`; `weather.enabled`, the
- * desktop's Options → Weather effects switch). ADR 0136 §10, §11.
+ * Connection: the screen kept on, the automatic reconnect, the weather and
+ * the character effects (`phone.wakeLock`, `phone.autoReconnect`;
+ * `weather.enabled` and `weather.body`, two of the desktop's three switches
+ * under Settings → Weather; there are no balloons on a phone). ADR 0136 §10,
+ * §11, ADR 0217.
  */
 export const CONNECTION_GROUP: SettingsGroup = {
   id: 'connection',
@@ -415,9 +418,16 @@ export const CONNECTION_GROUP: SettingsGroup = {
     {
       kind: 'toggle',
       id: 'weather',
-      label: 'Weather effects',
+      label: WEATHER_ROW.label,
       get: (s) => s.weather.enabled,
       set: (enabled) => ({ weather: { enabled } }),
+    },
+    {
+      kind: 'toggle',
+      id: 'body',
+      label: BODY_ROW.label,
+      get: (s) => s.weather.body,
+      set: (body) => ({ weather: { body } }),
     },
   ],
   caption: 'Reconnects once when you come back to a lost link. MUME asks for your name and password as usual.',

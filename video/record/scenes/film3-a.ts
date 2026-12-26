@@ -336,7 +336,7 @@ export const film3A: Scene = {
       const tab = (id: string) => sp.locator(`.wc-ck-tab[data-tab="${id}"]`);
       marks.markAt(await pointer.clickAt(mb('settings'), T(UI.settings)), 'settings', 'Settings opens');
       marks.markAt(await pointer.clickAt(tab('weather'), T(UI.weatherTab)), 'tab', 'weather');
-      await choose(sp.locator('.wc-ck-tg[aria-label="Weather effects"]').first(), UI.weatherOn, 'weather-on', 'Weather effects on');
+      await choose(sp.locator('.wc-ck-tg[aria-label="Weather"]').first(), UI.weatherOn, 'weather-on', 'Weather effects on');
       await page.evaluate(async (pin) => {
         const w = window as unknown as DevWindow;
         await w.__wc!.weather();

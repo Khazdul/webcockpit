@@ -79,7 +79,7 @@ function EndCard({ from }: { from: number }) {
   const opacity = interpolate(s, [from, from + END_CARD.inS, PHRASE_END_S - END_CARD.outS, PHRASE_END_S], [0, 1, 1, 0], soft);
   return (
     <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', opacity }}>
-      <div style={{ fontFamily: TITLE_FONT, fontWeight: 700, fontSize: 54, letterSpacing: '0.04em', color: PARCHMENT, whiteSpace: 'nowrap' }}>Turn them on in Settings → Weather effects.</div>
+      <div style={{ fontFamily: TITLE_FONT, fontWeight: 700, fontSize: 54, letterSpacing: '0.04em', color: PARCHMENT, whiteSpace: 'nowrap' }}>Turn them on in Settings → Weather.</div>
       <Rule width={460} />
       <div style={{ fontFamily: TEXT_FONT, fontStyle: 'italic', fontWeight: 500, fontSize: 48, color: MIST }}>mumecockpit.com</div>
       <div style={{ fontFamily: TEXT_FONT, fontStyle: 'italic', fontWeight: 500, fontSize: 26, color: MIST, opacity: 0.75, marginTop: 64 }}>{CREDIT}</div>

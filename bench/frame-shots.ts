@@ -50,7 +50,7 @@ for (const paper of [false, true]) {
       await page.evaluate(async () => {
         const ctl = await window.__wcBench!.app!.weather?.settled();
         if (!ctl) throw new Error('no weather');
-        await ctl.engine.ready;
+        await ctl.engine!.ready;
         ctl.pin({ weather: '', fog: '', position: 'standing', clock: 'night', moonUp: true, light: '' } as never);
       });
       await page.evaluate(() => window.__wcBench!.connectFake());

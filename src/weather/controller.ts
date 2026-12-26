@@ -1,7 +1,14 @@
 // The running weather effects (stage 28 C/D, ADR 0091): the engine
 // (index.ts) plus the signal bridge (signals.ts), wired to the app. Loaded
-// lazily by hook.ts only while Options → Weather effects is on; `destroy`
-// undoes everything (worker terminated, canvases and listeners gone).
+// lazily by hook.ts only while one of Settings → Weather's three switches
+// is on; `destroy` undoes everything (worker terminated, canvases and
+// listeners gone).
+//
+// The switches are independent (stage 109, ADR 0217): the engine runs for
+// Weather and for Character effects, with the categories of those that are
+// on; the balloons run with or without it. `sync` starts and stops each by
+// what the hook says is wanted, and never touches the other. The bridge
+// runs with either: the balloons' sky (`skyModeOf`) is the game's too.
 //
 // Hot path: the bus handlers only forward. `gmcp` looks at the first
 // character of the package before anything else; `text.line` costs a scan
@@ -9,15 +16,16 @@
 // Char.Vitals are read from the character model on its change event (it
 // has already merged the delta).
 //
-// Balloon notices (stage 69, ADR 0159): while Weather effects → Balloons is
-// on (or `#weather balloon` / the demo asks for one: `balloons(true)`), the
-// balloons' own lazy chunk (balloons/notices.ts) runs beside the engine;
+// Balloon notices (stage 69, ADR 0159): while Balloons is on (or `#weather
+// balloon` / the demo has asked for one: `balloons(true)`, until it is
+// gone), the balloons' own lazy chunk (balloons/notices.ts) runs;
 // switching Balloons off unloads it, and so does `destroy`. Desktop only
 // (owner, round 2): in the phone's layout (phone or tablet) the chunk is
 // never loaded, forced or not.
 
+import { measureGeometry } from './geometry';
 import type { WeatherHookDeps } from './hook';
-import { createWeather, type Weather } from './index';
+import { CANVAS_RATIO, createWeather, type Weather, type WeatherHost } from './index';
 import type { Categories, WeatherState } from './protocol';
 import { ALMANAC_MS, WeatherSignals, vitalsState } from './signals';
 import type { Settings } from '../settings';
@@ -26,8 +34,23 @@ import { passengerOf } from './balloons/passenger';
 import type { SkyMode } from './balloons/rig';
 import { gmcpKey } from '../core/types';
 
+/** What the hook tells the controller, and hears from it. */
+export interface ControllerHost {
+  /** Weather or Character effects is on, and the engine has not failed. */
+  wantsEngine(): boolean;
+  /** Balloons is on or asked for (`ask`), and there is room for them (not the phone's layout). */
+  wantsBalloons(): boolean;
+  /** Balloons asked for with their switch off; false: those are gone. */
+  ask(on: boolean): void;
+  /** The engine broke (why), or could not start (null): it is gone, the balloons are not. */
+  engineFailed(message: string | null): void;
+}
+
 export interface WeatherController {
-  readonly engine: Weather;
+  /** The engine; null while neither Weather nor Character effects is on (balloons alone), or it failed. */
+  readonly engine: Weather | null;
+  /** Starts and stops the engine and the balloons by what is wanted now (hook.ts, after a change of a switch). */
+  sync(): void;
   /** Bench / dev / demo: values that win over the game's (applied at once, or `smooth`: eased); null releases. */
   pin(p: Partial<WeatherState> | null, opts?: { smooth?: boolean }): void;
   /** The state the bridge last derived (pins included). */
@@ -35,15 +58,17 @@ export interface WeatherController {
   /**
    * The balloon notices once loaded, or null (Balloons off, loading failed).
    * `force`: load them even with the Balloons switch off (`#weather balloon`,
-   * the demo), until the switch is turned off or the effects end.
+   * the demo), until those then shown are gone. The game's own notices
+   * fly with the switch on only.
    */
   balloons(force?: boolean): Promise<Balloons | null>;
   destroy(): void;
 }
 
+/** What the engine draws: the weather's categories while Weather is on, and the character effects by themselves. */
 export function categoriesOf(s: Readonly<Settings>): Categories {
-  const w = s.weather;
-  return { sky: w.sky, daySky: w.daySky, precipitation: w.precipitation, lightning: w.lightning, fog: w.fog, darkness: w.darkness, body: w.body };
+  const w = s.weather, on = w.enabled;
+  return { sky: on && w.sky, daySky: on && w.daySky, precipitation: on && w.precipitation, lightning: on && w.lightning, fog: on && w.fog, darkness: on && w.darkness, body: w.body };
 }
 
 /**
@@ -62,8 +87,11 @@ export function skyModeOf(s: Pick<WeatherState, 'clock' | 'weather' | 'sunU'>): 
 /** Settings are cloned on every change: compare the (small) sections by value. */
 const sameJson = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Starts the effects; null where the browser cannot run them. */
-export function startWeather(d: WeatherHookDeps, onError?: (message: string) => void): WeatherController | null {
+/** How often balloons that were asked for are looked after, ms: gone, they are unloaded. */
+export const ASKED_MS = 10_000;
+
+/** The bridge at once; the engine and the balloons with the first `sync`. */
+export function startWeather(d: WeatherHookDeps, host: ControllerHost): WeatherController {
   const { bus, game, cockpit, settings } = d;
   const now = d.now ?? Date.now;
   let engine: Weather | null = null;
@@ -77,19 +105,35 @@ export function startWeather(d: WeatherHookDeps, onError?: (message: string) => 
   signals.bashed(game.group.selfBashed);
   const unsubs: Array<() => void> = [];
   let destroyed = false;
-  engine = createWeather(
-    { root: cockpit.el, game: cockpit.gameEl, onLayout: (fn) => cockpit.onLayout(fn), syncHoles: () => cockpit.syncHoles(), docks: () => cockpit.docksForWeather() },
-    {
-      state: signals.state(),
-      categories: categoriesOf(settings.get()),
-      onError: (m) => {
-        api.destroy();
-        onError?.(m);
-      },
-    },
-  );
-  if (!engine) return null;
-  const w = engine;
+  const page: WeatherHost = { root: cockpit.el, game: cockpit.gameEl, onLayout: (fn) => cockpit.onLayout(fn), syncHoles: () => cockpit.syncHoles(), docks: () => cockpit.docksForWeather() };
+  const stopEngine = (): void => {
+    const old = engine;
+    engine = null;
+    old?.destroy();
+  };
+  const syncEngine = (): void => {
+    if (destroyed || !host.wantsEngine()) {
+      stopEngine();
+      return;
+    }
+    if (engine) return;
+    let mine: Weather | null = null;
+    try {
+      mine = createWeather(page, {
+        state: signals.state(),
+        categories: categoriesOf(settings.get()),
+        onError: (m) => {
+          if (engine !== mine) return;
+          stopEngine();
+          host.engineFailed(m);
+        },
+      });
+    } catch (err) {
+      console.warn('weather: the engine could not start', err);
+    }
+    engine = mine;
+    if (!mine) host.engineFailed(null);
+  };
 
   unsubs.push(
     bus.on('gmcp', (m) => {
@@ -108,15 +152,28 @@ export function startWeather(d: WeatherHookDeps, onError?: (message: string) => 
       else if (part === 'clock') signals.almanac(game.clock.state, now(), true);
     }),
     settings.subscribe((next, prev) => {
-      if (!sameJson(next.weather, prev.weather)) w.setCategories(categoriesOf(next));
-      if (!sameJson(next.appearance, prev.appearance) || !sameJson(next.panes, prev.panes)) w.refresh();
+      if (!sameJson(next.weather, prev.weather)) engine?.setCategories(categoriesOf(next));
+      if (!sameJson(next.appearance, prev.appearance) || !sameJson(next.panes, prev.panes)) engine?.refresh();
     }),
   );
   // ---- balloon notices (their own lazy chunk)
   let balloons: Balloons | null = null;
   let balloonsLoading: Promise<Balloons | null> | null = null;
-  let forced = false;
-  const wantBalloons = (): boolean => !destroyed && !cockpit.isPhoneGame && (forced || settings.get().weather.balloons);
+  let askedTimer: ReturnType<typeof setInterval> | null = null;
+  const wantBalloons = (): boolean => !destroyed && host.wantsBalloons();
+  /** Those asked for with the switch off are gone: nothing of the balloons stays. */
+  const whenGone = (): void => {
+    askedTimer ??= setInterval(() => {
+      const b = balloons;
+      if (balloonsLoading) return;
+      void Promise.resolve(b?.idle()).then(() => {
+        if (askedTimer === null || b !== balloons || b?.list().length) return;
+        clearInterval(askedTimer);
+        askedTimer = null;
+        host.ask(false);
+      });
+    }, ASKED_MS);
+  };
   const syncBalloons = (): Promise<Balloons | null> => {
     if (!wantBalloons()) {
       balloons?.destroy();
@@ -135,7 +192,9 @@ export function startWeather(d: WeatherHookDeps, onError?: (message: string) => 
         };
         balloons ??= m.startNotices({
           root: cockpit.el,
-          geometry: () => w.geometry(),
+          // the engine's last measured, or (no engine) measured for this balloon: once, as it goes up
+          geometry: () => engine?.geometry() ?? measureGeometry(page, CANVAS_RATIO),
+          on: () => settings.get().weather.balloons,
           // read per balloon: a new login is picked up without a reload
           passenger: () => passengerOf(text('race'), text('subrace')),
           sky: () => skyModeOf(signals.state()),
@@ -151,34 +210,39 @@ export function startWeather(d: WeatherHookDeps, onError?: (message: string) => 
     return balloonsLoading;
   };
   unsubs.push(
-    settings.subscribe((next, prev) => {
-      if (next.weather.balloons === prev.weather.balloons) return;
-      if (!next.weather.balloons) forced = false;
-      void syncBalloons();
-    }),
     () => {
+      if (askedTimer !== null) clearInterval(askedTimer);
+      askedTimer = null;
       balloons?.destroy();
       balloons = null;
     },
   );
-  void syncBalloons();
 
   const almanacTimer = setInterval(() => signals.almanac(game.clock.state, now()), ALMANAC_MS);
   unsubs.push(() => clearInterval(almanacTimer));
 
   const api: WeatherController = {
-    engine: w,
+    get engine() {
+      return engine;
+    },
+    sync() {
+      syncEngine();
+      void syncBalloons();
+    },
     pin: (p, o) => signals.pin(p, !!o?.smooth),
     state: () => signals.state(),
     balloons(force) {
-      if (force && !destroyed) forced = true;
+      if (force && !destroyed && !cockpit.isPhoneGame) {
+        host.ask(true);
+        whenGone();
+      }
       return syncBalloons();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       for (const u of unsubs.splice(0)) u();
-      w.destroy();
+      stopEngine();
     },
   };
   return api;

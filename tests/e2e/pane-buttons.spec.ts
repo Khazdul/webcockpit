@@ -472,7 +472,7 @@ test('the weather knows which panes are clear, at once, and follows a clear floa
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
   const pane = (id: string) =>
     page.evaluate((i) => {
-      const p = window.__wc!.app.weather!.controller!.engine.geometry().panes.find((q) => q.id === i);
+      const p = window.__wc!.app.weather!.controller!.engine!.geometry().panes.find((q) => q.id === i);
       return p ? { clear: p.clear, x: p.box.x } : null;
     }, id);
   await expect.poll(() => pane('group')).toMatchObject({ clear: true });

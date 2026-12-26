@@ -470,14 +470,14 @@ describe('pin', () => {
 
 describe('settings', () => {
   it('defaults weather effects on with every category on (ADR 0092), off on a phone, and migrates junk', () => {
-    expect(defaultSettings().weather).toEqual({ enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: false });
-    expect(phoneDefaultSettings().weather.enabled).toBe(false);
+    expect(defaultSettings().weather).toEqual({ enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: false, apart: true });
+    expect(phoneDefaultSettings().weather).toMatchObject({ enabled: false, body: false, balloons: false, apart: true });
     const old = defaultSettings() as unknown as Record<string, unknown>;
     delete old.weather;
     expect(migrateSettings(old).weather.enabled).toBe(true);
     expect(migrateSettings(old, { phone: true }).weather.enabled).toBe(false);
     const m = migrateSettings({ ...defaultSettings(), weather: { enabled: true, fog: false, sky: 'yes' } });
-    expect(m.weather).toEqual({ enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: false, darkness: true, body: true, balloons: false });
+    expect(m.weather).toEqual({ enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: false, darkness: true, body: true, balloons: false, apart: true });
   });
 
   it('balloons (stage 69, ADR 0159): off by default and for stored settings without it; a stored choice is kept; not a worker category', () => {
@@ -504,7 +504,7 @@ describe('installWeather (the app hook)', () => {
     const { installWeather } = await import('../../src/weather/hook');
     const { SettingsStore } = await import('../../src/settings');
     const settings = new SettingsStore({ factory: null, storage: null, win: null });
-    settings.update({ weather: { enabled: false } });
+    settings.update({ weather: { enabled: false, body: false } });
     const notes: string[] = [];
     const hook = installWeather({ bus: {} as never, game: {} as never, cockpit: {} as never, settings, notify: (t) => notes.push(t) });
     expect(hook.controller).toBeNull();

@@ -197,7 +197,7 @@ export const takeA: Scene = {
       marks.markAt(await pointer.clickAt(mb('settings'), T(UI.settings)), 'settings', 'Settings opens');
       for (const [i, id] of ['input', 'mapper', 'weather'].entries()) marks.markAt(await pointer.clickAt(tab(id), T(UI.tabs[i]!), { quick: true }), 'tab', id);
       // The switch on; the dev hook pins a clear night (the game says day: only the weather is staged).
-      marks.markAt(await pointer.clickAt(page.locator('.wc-sp-settings .wc-ck-tg[aria-label="Weather effects"]'), T(UI.weatherOn)), 'weather-on', 'Weather effects on');
+      marks.markAt(await pointer.clickAt(page.locator('.wc-sp-settings .wc-ck-tg[aria-label="Weather"]'), T(UI.weatherOn)), 'weather-on', 'Weather effects on');
       await page.evaluate(async () => {
         const w = window as unknown as DevWindow;
         await w.__wc!.weather();

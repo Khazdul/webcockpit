@@ -85,7 +85,7 @@ async function measure(t: import('./lib').Target, v: (typeof VARIANTS)[number]):
   const ok = await page.evaluate(async (pin) => {
     const ctl = await window.__wcBench!.app!.weather?.settled();
     if (!ctl) return false;
-    await ctl.engine.ready;
+    await ctl.engine!.ready;
     ctl.pin(pin as never);
     return true;
   }, RAIN);

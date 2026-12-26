@@ -153,7 +153,7 @@ export async function openCell(t: Target, c: Cell, o: CellOptions): Promise<Page
     const ok = await page.evaluate(async () => {
       const ctl = await window.__wcBench!.app!.weather?.settled();
       if (!ctl) return false;
-      await ctl.engine.ready;
+      await ctl.engine!.ready;
       return true;
     });
     if (!ok) throw new Error(`${t.name} ${c.name}: the weather effects did not start`);

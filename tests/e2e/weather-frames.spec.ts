@@ -14,7 +14,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 type Path = { now: string; toPage: number; toPlaceholder: number; posted: number; dropped: number; shown?: number; shownPath?: string };
 
-const path = (page: Page) => page.evaluate(async () => ((await window.__wc!.app.weather!.controller!.engine.stats()).path ?? null) as Path | null);
+const path = (page: Page) => page.evaluate(async () => ((await window.__wc!.app.weather!.controller!.engine!.stats()).path ?? null) as Path | null);
 
 /** Opaque pixels on the page's back canvas, sampled on a grid over its top half. */
 const backPixels = (page: Page) =>
@@ -47,7 +47,7 @@ const pagePairUntouched = (page: Page) =>
     }),
   );
 
-const frames = (page: Page) => page.evaluate(async () => (await window.__wc!.app.weather!.controller!.engine.stats()).frames);
+const frames = (page: Page) => page.evaluate(async () => (await window.__wc!.app.weather!.controller!.engine!.stats()).frames);
 
 test('outside Gecko there is no page path: the placeholders always, whatever the sky', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'Gecko has the page path (the test below)');

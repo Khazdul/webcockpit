@@ -288,7 +288,7 @@ test.describe('the dock look UI', () => {
     const pop = page.locator('.wc-sp-settings');
     await expect(pop).toBeVisible();
     await expect(panes).toHaveCount(0);
-    await expect(pop.locator('.wc-ck-tab')).toHaveText(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather effects']);
+    await expect(pop.locator('.wc-ck-tab')).toHaveText(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather']);
     // The five tabs fit the popup's width.
     expect(await pop.locator('.wc-ck-tabs').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await pop.locator('.wc-ck-tab[data-tab="docks"]').click();
