@@ -12,7 +12,7 @@ import { Company, type FromCompany, type Outside, type ToCompany } from './map-c
 import { type BoxFor, type FromBox, type RoomInfo, type ToBox, type Under, type WayThere, roomInfo } from './map-box';
 import type { MapWorkerCore } from '../../src/map/worker/core';
 import { type Found, type Hit, type Query, type Way, findRooms, oneLetter, wayFrom, wayTo } from './map-find';
-import { type OwnNote, findRoom, pinOf, roomKey } from './own-notes';
+import { type OwnNote, findRoom, pinOf, roomKey } from '../../src/map/own-notes';
 import type { Rect } from './ui/svg';
 import { OVER_MS } from './map3d/leap';
 

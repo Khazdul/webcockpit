@@ -11,7 +11,7 @@ import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type 
 import type { FromGuide, ToGuide } from '../map-guide';
 import { lab } from '../lab-now';
 import { QUALITIES, titled } from '../map3d/levels';
-import { type OwnNotes, PINS } from '../own-notes';
+import { type OwnNotes, PINS } from '../../../src/map/own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
 import { commInk, fieldTop } from '../ui/comm';

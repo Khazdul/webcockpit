@@ -11,7 +11,7 @@
 
 import { DIR_COUNT, DIR_NAMES, DOOR_FLAG, EXIT_FLAG, LOAD_FLAGS, MOB_FLAGS, TERRAIN, type MapData, foldAscii } from '../../src/map/model';
 import { DOOR_NAMES, EXIT_NAMES, type PathTree, compressDirs, matchRooms, pathTo, pathTree } from '../../src/map/search';
-import type { OwnNote } from './own-notes';
+import type { OwnNote } from '../../src/map/own-notes';
 
 // ------------------------------------------------------------- quick choices
 

@@ -4,7 +4,7 @@ import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { type RoomInfo, type ToBox, factsOf, roomInfo } from '../core/map-box';
 import { FLAGS, badgesOf } from '../core/map3d/badges';
-import { OwnNotes, roomKey } from '../core/own-notes';
+import { OwnNotes, roomKey } from '../../src/map/own-notes';
 import { Scene } from '../core/scene';
 import { type BoxNow, exitWords, layBox } from '../core/ui/room-box';
 import { type BoxEnv, type Ground, type Guest, MapBox, NOTE, beside } from '../core/views/map-box';

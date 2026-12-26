@@ -47,7 +47,7 @@ import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
 import { Looks } from './looks';
 import { CommView } from './views/comm';
-import { OwnNotes } from './own-notes';
+import { OwnNotes } from '../../src/map/own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
 import { HOME_KEY } from './views/map-home';
 import { whoIs } from './beacons';

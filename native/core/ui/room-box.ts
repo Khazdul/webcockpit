@@ -7,7 +7,7 @@
 import type { Fact, RoomInfo } from '../map-box';
 import type { MapStyle } from '../lab';
 import { badgeSvg } from '../map3d/badges';
-import { type OwnNote, PINS, PIN_COLOR, PIN_COLORS } from '../own-notes';
+import { type OwnNote, PINS, PIN_COLOR, PIN_COLORS } from '../../../src/map/own-notes';
 import { themeColors } from '../../../src/theme/apply';
 import { isLight, lineHighlight, mix } from '../../../src/theme/color';
 import { pinMark } from '../../../src/map/pins';

@@ -3,9 +3,9 @@
 // it finds it again in another map file: MUME's id, else the name and
 // description, and the place where several rooms look alike.
 
-import { type MapData, nameDescHash, normalizeText } from '../../src/map/model';
-import type { ScenePin } from '../../src/map/scene';
-import type { StyledRow } from '../../src/ui/output-pane';
+import { type MapData, nameDescHash, normalizeText } from './model';
+import type { ScenePin } from './scene';
+import type { StyledRow } from '../ui/output-pane';
 
 export const PINS = ['note', 'star', 'flag', 'danger', 'chest', 'herb', 'home', 'person'] as const;
 export type PinKind = (typeof PINS)[number];

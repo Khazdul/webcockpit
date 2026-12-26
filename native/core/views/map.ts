@@ -33,7 +33,7 @@ import type { Look } from '../place-look';
 import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
 import { legend } from '../ui/legend';
-import { type OwnNotes, ownRows } from '../own-notes';
+import { type OwnNotes, ownRows } from '../../../src/map/own-notes';
 import type { Rect } from '../ui/svg';
 import { MapBox, NOTE } from './map-box';
 import { MapFinder } from './map-finder';

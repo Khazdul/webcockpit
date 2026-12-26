@@ -8,7 +8,7 @@
 import type { FieldEvent } from '../../../src/panes/script-pane';
 import type { BoxFor, FromBox, RoomInfo, ToBox } from '../map-box';
 import type { MapStyle } from '../lab';
-import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../own-notes';
+import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES } from '../../../src/map/own-notes';
 import { type Scene, hex } from '../scene';
 import { Parts } from '../sheets';
 import { type BoxNow, type Laid, type SpotId, boxFixed, boxGround, boxText, boxThumb, layBox } from '../ui/room-box';

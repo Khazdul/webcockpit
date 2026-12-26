@@ -5,7 +5,7 @@
 import type { MapData } from '../../src/map/model';
 import { hoverInfo } from '../../src/map/hover';
 import { BADGES, FLAGS, type Flag, badgesOf } from './map3d/badges';
-import type { RoomKey } from './own-notes';
+import type { RoomKey } from '../../src/map/own-notes';
 import type { Rect } from './ui/svg';
 
 /** What lies under a point of the map: whose room, and what of it was hit. */

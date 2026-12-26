@@ -4,7 +4,7 @@ import { DIR_COUNT, type MapData } from '../../src/map/model';
 import { readMm2 } from '../../src/map/mm2';
 import { farWord, findRooms, placeOf, stepOf, wayFrom, wayTo } from '../core/map-find';
 import { ribbon, threadOf } from '../core/map-over';
-import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../core/own-notes';
+import { type OwnNote, OwnNotes, findRoom, ownRows, roomKey } from '../../src/map/own-notes';
 import { type FinderEnv, MapFinder } from '../core/views/map-finder';
 import { stepWords } from '../core/ui/map-card';
 
