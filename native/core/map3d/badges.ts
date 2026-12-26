@@ -3,7 +3,7 @@
 // its shape alone; a second colour is only an accent. Drawn with the
 // parchment's pen on the processor, a step at a time. Pure.
 
-import { LOAD_FLAGS, MOB_FLAGS } from '../../../src/map/model';
+import type { Flag } from '../../../src/map/signs';
 import { BODY, CELL as DRAWN_AT, INK, type P, Pen, RED } from './parchment/pen';
 
 export type Rgb = readonly [number, number, number];
@@ -27,85 +27,61 @@ const SKY: Rgb = [0.72, 0.89, 1];
 const RUST: Rgb = [0.8, 0.22, 0.12];
 const STEEL: Rgb = [0.62, 0.68, 0.74];
 
-export type Flag = (typeof MOB_FLAGS)[number] | (typeof LOAD_FLAGS)[number];
 export interface Badge {
-  /** What the hover box calls it. */
-  says: string;
   family: Family;
   shape: Shape;
   paint?: Rgb;
   accent?: Rgb;
 }
-/** Of the map's own marks, the most telling first: a room shows the first of them, or the first few. */
+/** Of the map's own marks (src/map/signs.ts has their words and their order). */
 export const BADGES: Readonly<Record<Flag, Badge>> = {
-  deathtrap: { says: 'Death trap', family: 'danger', shape: 'skull' },
-  super_mob: { says: 'Very dangerous foe', family: 'danger', shape: 'crown', paint: GOLD, accent: RUST },
-  elite_mob: { says: 'Dangerous foe', family: 'danger', shape: 'horns' },
-  aggressive_mob: { says: 'Attacks on sight', family: 'danger', shape: 'claws' },
-  rattlesnake: { says: 'Rattlesnake', family: 'danger', shape: 'snake' },
-  attention: { says: 'Take care here', family: 'danger', shape: 'bang' },
-  rent: { says: 'Inn, rent here', family: 'inn', shape: 'bed' },
-  warrior_guild: { says: "Warriors' guild", family: 'guild', shape: 'swords' },
-  mage_guild: { says: "Mages' guild", family: 'guild', shape: 'hat', accent: GOLD },
-  cleric_guild: { says: "Clerics' guild", family: 'guild', shape: 'candle', accent: GOLD },
-  scout_guild: { says: "Scouts' guild", family: 'guild', shape: 'eye' },
-  ranger_guild: { says: "Rangers' guild", family: 'guild', shape: 'bow' },
-  guild: { says: 'Guild', family: 'guild', shape: 'banner' },
-  shop: { says: 'Shop', family: 'trade', shape: 'purse', accent: GOLD },
-  weapon_shop: { says: 'Weapon shop', family: 'trade', shape: 'sword' },
-  armour_shop: { says: 'Armour shop', family: 'trade', shape: 'shield' },
-  food_shop: { says: 'Food shop', family: 'trade', shape: 'ham' },
-  pet_shop: { says: 'Pet shop', family: 'trade', shape: 'paw' },
-  stable: { says: 'Stable', family: 'road', shape: 'horseshoe' },
-  coach: { says: 'Coach', family: 'road', shape: 'wagon' },
-  ferry: { says: 'Ferry', family: 'water', shape: 'anchor' },
-  mail: { says: 'Mail', family: 'road', shape: 'letter', accent: RUST },
-  water: { says: 'Water', family: 'water', shape: 'drop', paint: SKY },
-  key: { says: 'Key', family: 'find', shape: 'key', paint: GOLD },
-  treasure: { says: 'Treasure', family: 'find', shape: 'chest', paint: GOLD },
-  quest_mob: { says: 'Quest', family: 'quest', shape: 'scroll' },
-  herb: { says: 'Herbs', family: 'find', shape: 'sprig', paint: LEAF },
-  boat: { says: 'Boat', family: 'water', shape: 'boat' },
-  horse: { says: 'Horse', family: 'road', shape: 'horse' },
-  trained_horse: { says: 'Trained horse', family: 'road', shape: 'horse' },
-  pack_horse: { says: 'Pack horse', family: 'road', shape: 'horse' },
-  rohirrim: { says: 'Horse of the Rohirrim', family: 'road', shape: 'horse', paint: GOLD },
-  mule: { says: 'Mule', family: 'road', shape: 'mule' },
-  warg: { says: 'Warg', family: 'road', shape: 'wolf' },
-  weapon: { says: 'Weapon', family: 'find', shape: 'axe' },
-  armour: { says: 'Armour', family: 'find', shape: 'helm' },
-  equipment: { says: 'Equipment', family: 'find', shape: 'pack' },
-  food: { says: 'Food', family: 'find', shape: 'apple' },
-  milkable: { says: 'Can be milked', family: 'find', shape: 'pail' },
-  tower: { says: 'Watchtower', family: 'find', shape: 'tower' },
-  clock: { says: 'Clock', family: 'find', shape: 'clock' },
-  white_word: { says: 'White word', family: 'find', shape: 'sun' },
-  dark_word: { says: 'Dark word', family: 'find', shape: 'eclipse', paint: STEEL },
-  passive_mob: { says: 'Somebody is here', family: 'find', shape: 'figure' },
+  deathtrap: { family: 'danger', shape: 'skull' },
+  super_mob: { family: 'danger', shape: 'crown', paint: GOLD, accent: RUST },
+  elite_mob: { family: 'danger', shape: 'horns' },
+  aggressive_mob: { family: 'danger', shape: 'claws' },
+  rattlesnake: { family: 'danger', shape: 'snake' },
+  attention: { family: 'danger', shape: 'bang' },
+  rent: { family: 'inn', shape: 'bed' },
+  warrior_guild: { family: 'guild', shape: 'swords' },
+  mage_guild: { family: 'guild', shape: 'hat', accent: GOLD },
+  cleric_guild: { family: 'guild', shape: 'candle', accent: GOLD },
+  scout_guild: { family: 'guild', shape: 'eye' },
+  ranger_guild: { family: 'guild', shape: 'bow' },
+  guild: { family: 'guild', shape: 'banner' },
+  shop: { family: 'trade', shape: 'purse', accent: GOLD },
+  weapon_shop: { family: 'trade', shape: 'sword' },
+  armour_shop: { family: 'trade', shape: 'shield' },
+  food_shop: { family: 'trade', shape: 'ham' },
+  pet_shop: { family: 'trade', shape: 'paw' },
+  stable: { family: 'road', shape: 'horseshoe' },
+  coach: { family: 'road', shape: 'wagon' },
+  ferry: { family: 'water', shape: 'anchor' },
+  mail: { family: 'road', shape: 'letter', accent: RUST },
+  water: { family: 'water', shape: 'drop', paint: SKY },
+  key: { family: 'find', shape: 'key', paint: GOLD },
+  treasure: { family: 'find', shape: 'chest', paint: GOLD },
+  quest_mob: { family: 'quest', shape: 'scroll' },
+  herb: { family: 'find', shape: 'sprig', paint: LEAF },
+  boat: { family: 'water', shape: 'boat' },
+  horse: { family: 'road', shape: 'horse' },
+  trained_horse: { family: 'road', shape: 'horse' },
+  pack_horse: { family: 'road', shape: 'horse' },
+  rohirrim: { family: 'road', shape: 'horse', paint: GOLD },
+  mule: { family: 'road', shape: 'mule' },
+  warg: { family: 'road', shape: 'wolf' },
+  weapon: { family: 'find', shape: 'axe' },
+  armour: { family: 'find', shape: 'helm' },
+  equipment: { family: 'find', shape: 'pack' },
+  food: { family: 'find', shape: 'apple' },
+  milkable: { family: 'find', shape: 'pail' },
+  tower: { family: 'find', shape: 'tower' },
+  clock: { family: 'find', shape: 'clock' },
+  white_word: { family: 'find', shape: 'sun' },
+  dark_word: { family: 'find', shape: 'eclipse', paint: STEEL },
+  passive_mob: { family: 'find', shape: 'figure' },
 };
-export const FLAGS = Object.keys(BADGES) as Flag[];
 export const discOf = (b: Badge): Rgb => DISC[b.family];
 export const paintOf = (b: Badge): Rgb => b.paint ?? CREAM;
-/** The bit of a flag, and whose. */
-const BITS = FLAGS.map((f) => {
-  const i = (MOB_FLAGS as readonly string[]).indexOf(f);
-  return i >= 0 ? { mob: 1 << i, load: 0 } : { mob: 0, load: 1 << (LOAD_FLAGS as readonly string[]).indexOf(f) };
-});
-/** The last that matter from afar, where a room shows one only. */
-export const MATTERS = FLAGS.indexOf('treasure');
-
-/** What a room is marked with (indexes of FLAGS), the most telling first; what another says already is left out. */
-export function badgesOf(mob: number, load: number): number[] {
-  const has = BITS.flatMap((b, i) => ((mob & b.mob) | (load & b.load) ? [i] : []));
-  const any = (...f: Flag[]): boolean => f.some((k) => has.includes(FLAGS.indexOf(k)));
-  const said: Flag[] = [];
-  if (any('weapon_shop', 'armour_shop', 'food_shop', 'pet_shop')) said.push('shop');
-  if (any('warrior_guild', 'mage_guild', 'cleric_guild', 'scout_guild', 'ranger_guild')) said.push('guild');
-  if (any('super_mob')) said.push('elite_mob');
-  if (any('super_mob', 'elite_mob')) said.push('aggressive_mob');
-  return has.filter((i) => !said.includes(FLAGS[i]!));
-}
-
 const PI = Math.PI;
 const round = (x: number, y: number, a: number, b = a, from = 0, to = 2 * PI, n = 24): P[] => Array.from({ length: n + 1 }, (_, i) => {
   const t = from + ((to - from) * i) / n;

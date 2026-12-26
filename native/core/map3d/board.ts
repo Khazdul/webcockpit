@@ -17,7 +17,7 @@ import { type GL, Floats, Mesh, type Program, texture } from './gl';
 import { type Light, setLight } from './light';
 import type { Camera } from './camera';
 import { type Frame, type Look, type MakeStyle, type SignAt, type Style, type StyleHost, gridOf } from './style';
-import { FLAGS, MATTERS } from './badges';
+import { FLAGS, MATTERS } from '../../../src/map/signs';
 import { FROM, LOOKS, sheetOf } from './symbols';
 import { type World, roomOn } from './world';
 

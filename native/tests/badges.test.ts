@@ -1,24 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LOAD_FLAGS, MOB_FLAGS } from '../../src/map/model';
-import { ACROSS, BADGES, CELL, DOWN, FLAGS, SHAPE_AT, type Drawn, type Flag, type Rgb, badgesOf, discOf, draw, paintOf } from '../core/map3d/badges';
+import { FLAGS } from '../../src/map/signs';
+import { ACROSS, BADGES, CELL, DOWN, SHAPE_AT, type Drawn, type Rgb, discOf, draw, paintOf } from '../core/map3d/badges';
 
-const mob = (...f: string[]): number => f.reduce((n, k) => n | (1 << (MOB_FLAGS as readonly string[]).indexOf(k)), 0);
-const load = (...f: string[]): number => f.reduce((n, k) => n | (1 << (LOAD_FLAGS as readonly string[]).indexOf(k)), 0);
-const named = (m: number, l: number): Flag[] => badgesOf(m, l).map((i) => FLAGS[i]!);
 const drawn = [...draw()].filter((d): d is Drawn => !!d);
 
 describe("the Landscape's signs", () => {
-  it('has one for every mark of the map', () => {
-    expect([...FLAGS].sort()).toEqual([...MOB_FLAGS, ...LOAD_FLAGS].sort());
-    expect(new Set(FLAGS.map((f) => BADGES[f].says)).size).toBe(FLAGS.length);
-  });
-  it('says the most telling first, and nothing twice', () => {
-    expect(named(mob('shop', 'weapon_shop', 'quest_mob'), load('water'))).toEqual(['weapon_shop', 'water', 'quest_mob']);
-    expect(named(mob('guild', 'mage_guild'), 0)).toEqual(['mage_guild']);
-    expect(named(mob('aggressive_mob', 'elite_mob', 'super_mob'), load('deathtrap', 'herb'))).toEqual(['deathtrap', 'super_mob', 'herb']);
-    expect(named(mob('shop'), 0)).toEqual(['shop']);
-    expect(named(0, 0)).toEqual([]);
-  });
   it('is told apart by its shape alone, at the smallest', () => {
     expect(drawn.map((d) => d.at)).toEqual(Object.values(SHAPE_AT));
     expect(drawn.length).toBeLessThanOrEqual(ACROSS * DOWN);

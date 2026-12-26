@@ -3,7 +3,7 @@
 // more when nearer. Our own drawings, not the tileset's pictures. Pure.
 
 import { DIR_COUNT, LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
-import { FLAGS, type Flag, badgesOf } from '../badges';
+import { FLAGS, type Flag, badgesOf } from '../../../../src/map/signs';
 import { type Stair, stairsOf } from '../stairs';
 import { type World, inRock } from '../world';
 import { SIGN_AT, type SignName } from './pen';

@@ -2,7 +2,7 @@
 // one). styled.ts holds them, gives them the frame and puts the characters,
 // names and compass on top.
 
-import type { Flag } from './badges';
+import type { Flag } from '../../../src/map/signs';
 import type { Shine } from './room-light';
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import type { Scene } from '../../../src/map/scene';

@@ -4,7 +4,8 @@
 // map too. The most telling first.
 
 import type { Camera } from './camera';
-import { ACROSS, BADGES, type Flag, CELL, DOWN, FLAGS, MATTERS, SHAPE_AT, badgesOf, discOf, draw as drawAll, paintOf } from './badges';
+import { type Flag, FLAGS, MATTERS, badgesOf } from '../../../src/map/signs';
+import { ACROSS, BADGES, CELL, DOWN, SHAPE_AT, discOf, draw as drawAll, paintOf } from './badges';
 import type { Taken } from './labels';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Slow } from './slow';

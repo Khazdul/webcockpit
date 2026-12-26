@@ -10,7 +10,7 @@ import { TOKEN_STRIDE, type TokenImageSource, TokenTextures } from '../../../src
 import type { Scene } from '../../../src/map/scene';
 import { ringRgb } from '../../../src/looks/ring';
 import { vitalTone } from '../../../src/gmcp/vital-tone';
-import { FLAGS, badgesOf } from './badges';
+import { FLAGS, badgesOf } from '../../../src/map/signs';
 import { type Camera, Gait, Spring } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';

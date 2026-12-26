@@ -6,7 +6,7 @@ import { readMm2 } from '../../src/map/mm2';
 import { DIR_COUNT, EXIT_FLAG, type MapData } from '../../src/map/model';
 import { EMPTY_SCENE, type Scene } from '../../src/map/scene';
 import { defaultView, pxPerRoom } from '../../src/map/view';
-import { FLAGS, badgesOf } from '../core/map3d/badges';
+import { FLAGS, badgesOf } from '../../src/map/signs';
 import { Camera } from '../core/map3d/camera';
 import { STYLES } from '../core/map3d/index';
 import { Taken } from '../core/map3d/labels';

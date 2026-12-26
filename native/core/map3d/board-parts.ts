@@ -17,7 +17,7 @@ import { infomarkColor } from '../../../src/map/render/infomarks';
 import { NAMED_COLORS, NC, WATER } from '../../../src/map/render/palette';
 import { CATEGORIES, type Category, visitRoom } from '../../../src/map/render/rooms';
 import { L128 } from '../../../src/map/render/textures';
-import { type Flag, FLAGS, badgesOf } from './badges';
+import { type Flag, FLAGS, badgesOf } from '../../../src/map/signs';
 import { Floats } from './gl';
 import { type World, OUTSIDE, SIDE, T, isWet, roomOn } from './world';
 

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { type RoomInfo, type ToBox, factsOf, roomInfo } from '../core/map-box';
-import { FLAGS, badgesOf } from '../core/map3d/badges';
+import { FLAGS, badgesOf } from '../../src/map/signs';
 import { OwnNotes, roomKey } from '../../src/map/own-notes';
 import { Scene } from '../core/scene';
 import { type BoxNow, exitWords, layBox } from '../core/ui/room-box';

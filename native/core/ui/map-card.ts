@@ -3,7 +3,8 @@
 // in one paper: the pane's ink on dark glass with a thread of lantern light
 // round it, as Comm's round buttons.
 
-import { type Flag, badgeSvg } from '../map3d/badges';
+import type { Flag } from '../../../src/map/signs';
+import { badgeSvg } from '../map3d/badges';
 import { type Pick, PICKS, SCOPES, type Scope, type Step } from '../../../src/map/find';
 import { PIN_COLOR } from '../../../src/map/own-notes';
 import { type CommInk, type Corner, cut } from './comm';

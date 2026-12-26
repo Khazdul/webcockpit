@@ -21,7 +21,7 @@ import { type View, pxPerRoom } from '../../src/map/view';
 import { FlatMap } from './map-render/flat';
 import { GroupNames } from './map-render/group-names';
 import { KIND, type Mark } from './map-render/marks';
-import { badgesOf } from './map3d/badges';
+import { badgesOf } from '../../src/map/signs';
 import { Symbols } from './map3d/symbols';
 import { FOUND_INK, signSvg } from '../../src/map/pins';
 

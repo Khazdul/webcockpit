@@ -4,7 +4,7 @@
 
 import type { MapData } from '../../src/map/model';
 import { hoverInfo } from '../../src/map/hover';
-import { BADGES, FLAGS, type Flag, badgesOf } from './map3d/badges';
+import { FLAGS, type Flag, SAYS, badgesOf } from '../../src/map/signs';
 import type { RoomKey } from '../../src/map/own-notes';
 import type { Rect } from './ui/svg';
 
@@ -77,7 +77,7 @@ export function factsOf(note: string, kinds: readonly Flag[], first?: Flag): Fac
     if (named) for (const w of l.replace(named[0], '').split(/\s*;\s*/).filter(Boolean)) put(named[1], w);
     else put(about ?? 'map', about ? l.replace(REPEATS, '') : l);
   }
-  const fact = (k: Flag): Fact => ({ icon: k, says: BADGES[k].says, text: (told.get(k) ?? []).join(', ') || (k === 'herb' ? 'the map does not say which' : '') });
+  const fact = (k: Flag): Fact => ({ icon: k, says: SAYS[k], text: (told.get(k) ?? []).join(', ') || (k === 'herb' ? 'the map does not say which' : '') });
   const out = order.map(fact);
   // (A note about a herb where the map has no herb's sign.)
   for (const [k, words] of told) if (k === 'map') out.push({ icon: 'map', says: 'Map note', text: words.join('\n') });
