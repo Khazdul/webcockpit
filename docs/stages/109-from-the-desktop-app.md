@@ -236,6 +236,9 @@ Each session ends tested and merged to `main`; a push or release is the owner's 
 | 7 | **The app** (started in `native/`): notes from the account, the file taken in, the switches from the settings | M | 6b released |
 | 8 | **The large map on phone and tablet** | L | 6b; question 2 |
 
+**Before any web release from `main`:** it carries the count of the app's system (migration 0014) with a new line on the privacy page. The owner's yes to
+that line and its release is asked for in another session (2026-12-26): see that it has come first.
+
 Releases I would make: after 4 (switches, box, following), after 5b (search), after 6b (notes), then the app, then the phone. Session 1 and 6a may each run beside another in a worktree of its own; 3, 4, 5 and 6b all change `src/panes/map.ts` and go one after the other.
 
 Session 2 is where the app can be hurt: it moves files that the app's tracks work in. Do it on a day when no `native/` branch is open on the map, in one commit for each file moved, with no other change.
