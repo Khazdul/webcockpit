@@ -32,7 +32,7 @@ posts tell of no client. There is no export and no list of faults.
 - [x] The app: a test that holds the name, the system's real name in the account's list
 - [x] Real apps (built as 0.1.0, 0.1.2 and this branch) against a local service: each counted as the app with its version
 - [x] Merge; release
-- [ ] The owner looks
+- [x] The owner looks: they will not (2026-12-26); taken as it is
 
 ## After 0.36.0: the app's system (the owner, 2026-12-26)
 
