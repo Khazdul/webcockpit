@@ -33,6 +33,15 @@ export function parseRelease(text: string): Release | null {
   }
 }
 
+/** Assets are carried over from this version on: those before it go with the next deploy. */
+export const CARRIED_SINCE = '0.42.0';
+/** Whether a live release's assets go along with the next one. */
+export function isCarried(version: string, since = CARRIED_SINCE): boolean {
+  const [a, b] = [version, since].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  for (let i = 0; i < 3; i++) if (a![i] !== b![i]) return a![i]! > b![i]!;
+  return true;
+}
+
 /** An asset name from a manifest that is safe to use as a file name under assets/. */
 export function isAssetName(name: string): boolean {
   return /^[\w.-]+$/.test(name) && name !== '.' && name !== '..';

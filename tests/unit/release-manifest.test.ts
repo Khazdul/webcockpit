@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isAssetName, parseRelease, releaseJson, versionGuard } from '../../scripts/release.ts';
+import { isAssetName, isCarried, parseRelease, releaseJson, versionGuard } from '../../scripts/release.ts';
+
+describe('the carried assets', () => {
+  it('come from the version they begin with, and later ones', () => {
+    expect(['0.41.1', '0.42.0', '0.42.1', '0.100.0', '1.0.0'].map((v) => isCarried(v, '0.42.0'))).toEqual([false, true, true, true, true]);
+  });
+});
 
 describe('release manifest (ADR 0025, ADR 0028)', () => {
   it('round-trips a release', () => {

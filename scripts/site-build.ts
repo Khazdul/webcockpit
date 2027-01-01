@@ -24,6 +24,7 @@
 //   4. the smoke test (playwright.prod.config.ts)
 //   5. carry the live release's own hashed assets (fetched from the live
 //      site), so a tab opened before the deploy still finds its lazy chunks
+//      (from version CARRIED_SINCE on, scripts/release.ts)
 //   6. the full release.json
 //
 // $WEBCOCKPIT_SITE_URL overrides the live site
@@ -33,7 +34,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CSP_ENFORCED, CSP_SCRIPT_HASHES, enforceCsp } from './csp.ts';
-import { MANIFEST, type Release, isAssetName, parseRelease, releaseJson, versionGuard } from './release.ts';
+import { MANIFEST, type Release, isAssetName, isCarried, parseRelease, releaseJson, versionGuard } from './release.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const FETCH_TIMEOUT_MS = 20_000;
@@ -145,7 +146,8 @@ run('npx', ['playwright', 'test', '-c', 'playwright.prod.config.ts'], {
 step('carry over live assets');
 let carried = 0;
 let missed = 0;
-for (const name of live?.assets ?? []) {
+const carry = live !== null && isCarried(live.version);
+for (const name of carry ? live.assets : []) {
   const to = join(OUT, 'assets', name);
   if (!isAssetName(name) || existsSync(to)) continue;
   const res = await fetchLive(`assets/${encodeURIComponent(name)}`);
@@ -156,7 +158,7 @@ for (const name of live?.assets ?? []) {
   writeFileSync(to, new Uint8Array(await res.arrayBuffer()));
   carried++;
 }
-console.log(live ? `${carried} file(s) from ${live.commit}${missed ? `, ${missed} could not be fetched` : ''}` : 'no live release');
+console.log(carry ? `${carried} file(s) from ${live.commit}${missed ? `, ${missed} could not be fetched` : ''}` : live ? `none of ${live.version} (CARRIED_SINCE)` : 'no live release');
 writeFileSync(join(OUT, MANIFEST), releaseJson({ version, commit, dirty, assets: own }));
 
 console.log(`\n${NAME}: ${version} ${commit} ready in ${OUT}`);
