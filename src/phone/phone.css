@@ -1,0 +1,3684 @@
+/* The phone layer (src/phone/, ADR 0136): the chrome of the phone's layout
+ * in the live game. Every rule is scoped under `html.wc-phone` AND the
+ * cockpit's `data-phone-game` (set by the cockpit with the phone flag, in
+ * the live game and in the run log player), so nothing here matches on a
+ * desktop or on a tablet in the desktop layout. The one exception names
+ * the page-level fullscreen button and is scoped under
+ * `html.wc-phone.wc-phone-game`, the class the shell sets while the
+ * phone's game layout is up. The keyboard's own rules also match in the pages' mount (`.wc-okb-page`,
+ * ADR 0139), which exists only on a phone with our keyboard.
+ *
+ * Laid out in CSS px, not cells: thumb-size targets whatever the text
+ * size. The look is Lykta (ADR 0123): dark iron wells, the candle's light
+ * for edges and ink, frosted keys. Paper (the terminal background is
+ * light) is pewter and brass on paper-white. The rules inside the cockpit
+ * key it on the cockpit's own mark, `data-ph-light` (set by the cockpit
+ * from its own settings, stage 55): over a replay the recorded theme is
+ * the cockpit's, on `.wc-player`, and not the page's. Only the page-level
+ * rules (the pages' keyboard, the ground under the safe area) read
+ * `<html data-light>`.
+ *
+ * The run log player's bar (stage 55, the last section): the player's
+ * control box docked where the command row is (src/player/view.ts
+ * `data-docked`). It is the player's chrome, outside the cockpit, so the
+ * tokens are declared for it too, and its Paper follows the player's own
+ * `data-light`.
+ * Nothing animates (ADR 0044). */
+
+/* ------------------------------------------------------------------ tokens */
+
+html.wc-phone .wc-cockpit[data-phone-game],
+html.wc-phone .wc-player-chrome[data-docked] {
+  /* The candle (the lamp of a Plain pane, layout.css `--lamp`). */
+  --ph-lamp: #e8c48a;
+  /* Ink on a lit key. */
+  --ph-ink: #170f03;
+  /* A lit key's rim. */
+  --ph-lamp-hi: #fff1cf;
+  /* The window's dark base: the fight card, the command row. */
+  --ph-well: #0b0907;
+  /* A sunken field. */
+  --ph-field: #050403;
+  --ph-field-edge: rgb(232 196 138 / 0.3);
+  --ph-field-edge-on: rgb(232 196 138 / 0.6);
+  --ph-rule: rgb(232 196 138 / 0.26);
+  /* A frosted card (the menu key). */
+  --ph-frost: rgb(232 196 138 / 0.06);
+  --ph-frost-edge: rgb(232 196 138 / 0.24);
+  /* The compass keys and the hot keys (stage 52): see-through, so the game text is read through
+   * them. At rest a key is a faint veil and a thin ring; its label is kept readable by a tight
+   * outline in the page's colour round every glyph (`--ph-halo`), not by a backing. Pressed, a key
+   * is solid (the lamp). */
+  --ph-halo: var(--term-bg, #000);
+  --ph-key: rgb(22 19 15 / 0.12);
+  --ph-key-edge: rgb(232 196 138 / 0.3);
+  --ph-key-text: #f0cf98;
+  /* Flee: the same veil; the red is in its ring and its letter. */
+  --ph-flee: rgb(22 19 15 / 0.12);
+  --ph-flee-edge: rgb(215 95 95 / 0.55);
+  --ph-flee-text: #ff9a8f;
+  /* Text. */
+  --ph-text: #e8e8e8;
+  /* 4.5:1 also on a card in the lamp's glow at the top of the sheet (the lightest ground it stands on). */
+  --ph-dim: #979797;
+  /* Bars. */
+  --ph-track: #221f1b;
+  --ph-hp: #45b862;
+  --ph-foe: #d75f5f;
+  /* The menu sheet and the settings page (ADR 0136 §10). */
+  --ph-scrim: rgb(0 0 0 / 0.65);
+  /* The window lit from the top by the lamp, on its dark base. */
+  --ph-window: radial-gradient(120% 70% at 50% 0, rgb(232 196 138 / 0.11), rgb(232 196 138 / 0) 70%), #0b0907;
+  --ph-window-in: inset 0 0 28px rgb(0 0 0 / 0.7);
+  --ph-sheet-shadow: 0 -8px 24px rgb(0 0 0 / 0.8);
+  /* The iron band and the hood. */
+  --ph-iron: linear-gradient(#3a342d, #231f1a);
+  --ph-iron-hi: #5a5148;
+  --ph-iron-lo: #0e0c0a;
+  --ph-hood: linear-gradient(#3a342d, #1d1915);
+  --ph-hood-text: #e8c48a;
+  --ph-hood-glow: 0 0 8px rgb(232 196 138 / 0.45);
+  --ph-grip: #e8c48a;
+  /* A frosted card of rows. */
+  --ph-card: rgb(232 196 138 / 0.06);
+  --ph-card-edge: rgb(232 196 138 / 0.24);
+  --ph-card-lip: inset 0 1px 0 rgb(232 196 138 / 0.18);
+  --ph-row-rule: rgb(232 196 138 / 0.14);
+  --ph-chev: #8d7a5c;
+  --ph-body: #c6c6c6;
+  --ph-danger: #e26d6d;
+  --ph-rec: #d75f5f;
+  /* The update notice in the menu's status line (the storage notice is `--ph-danger`). */
+  --ph-note: #f0d264;
+  --ph-key-off: #6d6252;
+  /* The text of a control that is off (stage 56): dimmer than a live one, still 4.5:1 on the
+   * lightest ground it stands on (a card in the lamp's glow). `--ph-key-off` stays for icons. */
+  --ph-off-text: #9d917d;
+  /* The same on the page's own ground (Comm's reply line outside play): 4.5:1 there, and dimmer
+   * than the live placeholder. */
+  --ph-off-page: #857b6a;
+  /* The map lens (ADR 0136 §4): the cast-iron ring with a fine grain, the lamp's glow round it, the
+   * glass's rim and edge darkening, the pips, the keys on its corners. */
+  --ph-lens-outer: 0 0 0 8px #0e0c0a, 0 0 20px 10px rgb(232 196 138 / 0.14), 0 8px 16px 6px rgb(0 0 0 / 0.8);
+  --ph-lens-ring:
+    repeating-radial-gradient(circle, rgb(0 0 0 / 0.16) 0 1px, rgb(0 0 0 / 0) 1px 2.3px),
+    repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.055) 0 0.7deg, rgb(0 0 0 / 0.09) 0.7deg 1.9deg, rgb(0 0 0 / 0) 1.9deg 3.1deg),
+    linear-gradient(145deg, #6f655a 0, #3a342d 34%, #1b1713 68%, #4c443b 100%);
+  --ph-lens-ring-edge: inset 0 0 0 1px #0e0c0a;
+  --ph-lens-glass-in: inset 0 0 0 1px rgb(232 196 138 / 0.3), inset 0 2px 5px rgb(255 255 255 / 0.22), inset 0 -8px 14px rgb(0 0 0 / 0.55);
+  --ph-pip: rgb(232 196 138 / 0.35);
+  --ph-pip-on: #e8c48a;
+  --ph-pip-glow: 0 0 5px #e8c48a;
+  --ph-sat: linear-gradient(#2a2520, #15120e);
+  --ph-sat-edge: #5a5148;
+  --ph-sat-text: #e8c48a;
+  --ph-sat-shadow: inset 0 1px 0 rgb(232 196 138 / 0.22), 0 2px 8px rgb(0 0 0 / 0.85);
+  --ph-sat-on: #e8c48a;
+  --ph-sat-on-edge: #fff1cf;
+  --ph-sat-on-text: #170f03;
+  --ph-badge: #f0b84f;
+  --ph-badge-text: #170f03;
+  /* The strip's page dots (the lens's pips lie on the dark map on every theme; these on the pane). */
+  --ph-dot: rgb(232 196 138 / 0.35);
+  --ph-dot-on: #e8c48a;
+  /* The hot keys: the same look, round. (`--ph-hk-edge` is also the K key's ring.) */
+  --ph-hk: rgb(22 19 15 / 0.12);
+  --ph-hk-edge: rgb(232 196 138 / 0.4);
+  --ph-hk-text: #f3d9ac;
+  /* The labels' outline: the page's colour set round every glyph by shadows without blur in
+   * eight directions (twice for the compass's larger letters), and a soft one beyond. Not
+   * `-webkit-text-stroke`: without `paint-order` (Chromium before 123, old WebViews) a stroke
+   * is painted over the glyph and eats the letter. */
+  --ph-hk-halo:
+    1.5px 0 0 var(--ph-halo), -1.5px 0 0 var(--ph-halo), 0 1.5px 0 var(--ph-halo), 0 -1.5px 0 var(--ph-halo),
+    1.1px 1.1px 0 var(--ph-halo), -1.1px 1.1px 0 var(--ph-halo), 1.1px -1.1px 0 var(--ph-halo), -1.1px -1.1px 0 var(--ph-halo),
+    0 0 3px var(--ph-halo);
+  --ph-key-halo:
+    2px 0 0 var(--ph-halo), -2px 0 0 var(--ph-halo), 0 2px 0 var(--ph-halo), 0 -2px 0 var(--ph-halo),
+    1.4px 1.4px 0 var(--ph-halo), -1.4px 1.4px 0 var(--ph-halo), 1.4px -1.4px 0 var(--ph-halo), -1.4px -1.4px 0 var(--ph-halo),
+    1px 0 0 var(--ph-halo), -1px 0 0 var(--ph-halo), 0 1px 0 var(--ph-halo), 0 -1px 0 var(--ph-halo),
+    1.8px 0.8px 0 var(--ph-halo), -1.8px 0.8px 0 var(--ph-halo), 1.8px -0.8px 0 var(--ph-halo), -1.8px -0.8px 0 var(--ph-halo),
+    0.8px 1.8px 0 var(--ph-halo), -0.8px 1.8px 0 var(--ph-halo), 0.8px -1.8px 0 var(--ph-halo), -0.8px -1.8px 0 var(--ph-halo),
+    0 0 4px var(--ph-halo);
+  /* The hot key box: a solid card over the game text. */
+  --ph-solid: #14110d;
+  --ph-solid-edge: rgb(232 196 138 / 0.3);
+  --ph-solid-shadow: inset 0 1px 0 rgb(232 196 138 / 0.16), 0 6px 18px rgb(0 0 0 / 0.8);
+  --ph-sel-text: #f3d9ac;
+  --ph-sw: #2a2520;
+  --ph-sw-edge: #5a5148;
+  --ph-sw-knob: #8a8a8a;
+  --ph-tok: rgb(232 196 138 / 0.1);
+  /* The own keyboard (ADR 0138): an iron ground, keys of lighter iron, the rest darker, Enter lit. */
+  --ph-okb-ground: #0e0c0a;
+  --ph-okb-rim: #5a5148;
+  --ph-okb-key: linear-gradient(#39332c, #2a2520);
+  --ph-okb-key-edge: #5a5148;
+  --ph-okb-key-text: #f6e2bd;
+  --ph-okb-lip: inset 0 1px 0 rgb(232 196 138 / 0.18);
+  --ph-okb-mod: linear-gradient(#211d18, #17140f);
+  --ph-okb-mod-edge: #3d362e;
+  --ph-okb-mod-text: #e8c48a;
+  --ph-okb-space-mark: #8d7a5c;
+  --ph-okb-on: #e8c48a;
+  --ph-okb-on-edge: #fff1cf;
+  --ph-okb-on-text: #170f03;
+  --ph-okb-lit-text: #fff1cf;
+  --ph-okb-lamp-off: #4a4238;
+  --ph-okb-down: #fff1cf;
+  --ph-okb-down-edge: #fff1cf;
+  --ph-okb-down-text: #170f03;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light],
+html.wc-phone .wc-player[data-light] .wc-player-chrome[data-docked] {
+  --ph-lamp: #3a3428;
+  --ph-ink: #fffaf0;
+  --ph-lamp-hi: #5e3d08;
+  --ph-well: #fbf6e8;
+  --ph-field: #fffdf8;
+  --ph-field-edge: #8a8478;
+  --ph-field-edge-on: #8a5a0e;
+  --ph-rule: #8a8478;
+  --ph-frost: #fbf6e8;
+  --ph-frost-edge: #8a8478;
+  --ph-halo: var(--term-bg, #f4ecd8);
+  --ph-key: rgb(251 246 232 / 0.12);
+  --ph-key-edge: rgb(90 78 56 / 0.45);
+  --ph-key-text: #2e2618;
+  --ph-flee: rgb(251 246 232 / 0.12);
+  --ph-flee-edge: rgb(179 38 30 / 0.55);
+  --ph-flee-text: #a31f18;
+  --ph-text: #111;
+  --ph-dim: #6a6256;
+  --ph-track: #d9cfb8;
+  --ph-hp: #2f8a47;
+  --ph-foe: #b3261e;
+  /* Paper: a paper-white window, a pewter band, brass for the hood's letters. */
+  --ph-scrim: rgb(40 30 10 / 0.45);
+  --ph-window: #fbf6e8;
+  --ph-window-in: none;
+  --ph-sheet-shadow: 0 -6px 18px rgb(60 40 10 / 0.35);
+  --ph-iron: linear-gradient(#f1eee6, #c9c5ba);
+  --ph-iron-hi: #fbf8f0;
+  --ph-iron-lo: #8a8478;
+  --ph-hood: linear-gradient(#f1eee6, #d8d2c4);
+  --ph-hood-text: #6b4708;
+  --ph-hood-glow: none;
+  --ph-grip: #8a5a0e;
+  --ph-card: #fffdf8;
+  --ph-card-edge: #8a8478;
+  --ph-card-lip: inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --ph-row-rule: #d9cfb8;
+  --ph-chev: #8a8478;
+  --ph-body: #2b2b2b;
+  --ph-danger: #b3261e;
+  --ph-rec: #b3261e;
+  --ph-note: #7a5200;
+  --ph-key-off: #a39c8c;
+  --ph-off-text: #6f6759;
+  --ph-off-page: #6f6759;
+  /* Paper: a pewter ring, a brass hairline at the glass, a warm drop shadow and no glow; the map stays dark. */
+  --ph-lens-outer: 0 0 0 8px #a9a59b, 0 6px 16px 4px rgb(60 40 10 / 0.35);
+  --ph-lens-ring:
+    repeating-radial-gradient(circle, rgb(0 0 0 / 0.07) 0 1px, rgb(0 0 0 / 0) 1px 2.3px),
+    repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.05) 0 0.7deg, rgb(0 0 0 / 0.04) 0.7deg 1.9deg, rgb(0 0 0 / 0) 1.9deg 3.1deg),
+    linear-gradient(145deg, #f1eee6 0, #a9a59b 36%, #7c786f 70%, #c9c5ba 100%);
+  --ph-lens-ring-edge: inset 0 0 0 1px #4a463e;
+  --ph-lens-glass-in: inset 0 0 0 1px #b08a3a, inset 0 2px 5px rgb(255 255 255 / 0.22), inset 0 -8px 14px rgb(0 0 0 / 0.55);
+  --ph-pip-glow: none;
+  --ph-sat: linear-gradient(#fbf8f0, #d8d2c4);
+  --ph-sat-edge: #8a8478;
+  --ph-sat-text: #3a3428;
+  --ph-sat-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 2px 6px rgb(60 40 10 / 0.3);
+  --ph-sat-on: #8a5a0e;
+  --ph-sat-on-edge: #5e3d08;
+  --ph-sat-on-text: #fffaf0;
+  --ph-badge: #8a5a0e;
+  --ph-badge-text: #fffaf0;
+  --ph-dot: rgb(138 90 14 / 0.45);
+  --ph-dot-on: #8a5a0e;
+  --ph-hk: rgb(251 246 232 / 0.12);
+  --ph-hk-edge: rgb(110 72 12 / 0.5);
+  --ph-hk-text: #2e2618;
+  --ph-solid: #fbf6e8;
+  --ph-solid-edge: #8a8478;
+  --ph-solid-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 6px 18px rgb(60 40 10 / 0.35);
+  --ph-sel-text: #6b4708;
+  --ph-sw: #d9cfb8;
+  --ph-sw-edge: #8a8478;
+  --ph-sw-knob: #6a6256;
+  --ph-tok: rgb(138 90 14 / 0.1);
+  --ph-okb-ground: #bdb8ac;
+  --ph-okb-rim: #8a8478;
+  --ph-okb-key: linear-gradient(#fffdf8, #f1eee6);
+  --ph-okb-key-edge: #8a8478;
+  --ph-okb-key-text: #2e2618;
+  --ph-okb-lip: inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --ph-okb-mod: linear-gradient(#ded8c9, #cdc6b5);
+  --ph-okb-mod-edge: #8a8478;
+  --ph-okb-mod-text: #3a3428;
+  --ph-okb-space-mark: #8a8478;
+  --ph-okb-on: #8a5a0e;
+  --ph-okb-on-edge: #5e3d08;
+  --ph-okb-on-text: #fffaf0;
+  --ph-okb-lit-text: #6b4708;
+  --ph-okb-lamp-off: #a39c8c;
+  --ph-okb-down: #8a5a0e;
+  --ph-okb-down-edge: #5e3d08;
+  --ph-okb-down-text: #fffaf0;
+}
+
+/* On Paper a lit key is brass with pale ink. */
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-key:active,
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-menu:active,
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] > .wc-ph-menu-rescue:active {
+  background: #8a5a0e;
+  border-color: #5e3d08;
+  color: #fffaf0;
+}
+
+/* ------------------------------------------------------------------- layer */
+
+/* Over the panes (z ≤ 4), under floating script panes (z ≥ 10). The layer
+ * itself takes no taps: only its parts do. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-ph-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 19px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-too-small] > .wc-ph-layer {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ico {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* -------------------------------------------------------------- fight card */
+
+/* HP against HP in the fight rows (JS sets top and height from the
+ * cockpit's rectangle): You or the tank on the left, the opponent on the
+ * right, its bar filling from the right. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
+  align-items: end;
+  align-content: center;
+  column-gap: 8px;
+  padding: 0 10px 1px;
+  overflow: hidden;
+  pointer-events: auto;
+  background: var(--ph-well);
+  border-bottom: 1px solid var(--ph-rule);
+  contain: strict;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight[hidden] {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight-name {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight-side.is-right .wc-ph-fight-name {
+  text-align: right;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight-vs {
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--ph-lamp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-bar {
+  display: block;
+  height: 6px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ph-track);
+}
+
+/* The fill is scaled, not resized: a round of a fight lays nothing out. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  transform-origin: left center;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-fight-side.is-right .wc-ph-bar > i {
+  transform-origin: right center;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-bar > .is-hp {
+  background: var(--ph-hp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-bar > .is-foe {
+  background: var(--ph-foe);
+}
+
+/* ---------------------------------------------------------------- map lens */
+
+/* The map itself is the cockpit's map pane, placed borderless in a
+ * rectangle of whole cells that holds the lens's circle (`--ph-lens-size`,
+ * set by the phone layer). It is clipped to that circle here: one pane,
+ * one canvas, nothing re-parented. The map draws on black on every theme. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map {
+  clip-path: circle(calc(var(--ph-lens-size, 150px) / 2) at 50% 50%);
+  background: #000;
+}
+
+/* And its canvas masked to the same circle, as the desktop lens's (stage 73,
+ * ADR 0160 addendum part A): Firefox's GPU WebRender may promote a busy WebGL
+ * canvas to a compositor surface that drops the pane's circular clip
+ * (Mozilla bug 2068303); a mask on the canvas itself keeps the circle. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map .wc-map-canvas {
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--ph-lens-size, 150px) / 2 - 0.5px), transparent calc(var(--ph-lens-size, 150px) / 2));
+  mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--ph-lens-size, 150px) / 2 - 0.5px), transparent calc(var(--ph-lens-size, 150px) / 2));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* The dressing over it (src/phone/lens.ts; JS sets left, top and the
+ * size): all static paint, no filter. */
+/* The square box takes no taps: only the round glass and the keys do, so the
+ * game text in the square's corners keeps its taps and its scrolling. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens {
+  position: absolute;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens[hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-satrow[hidden] {
+  display: none;
+}
+
+/* The tap target: the whole glass. Its outer shadow is the ring's dark bed, the lamp's glow and the drop shadow. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-glass {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: var(--ph-lens-outer);
+  pointer-events: auto;
+  cursor: pointer;
+  /* A finger on the glass moves or resizes the lens (round 53k): the browser pans and zooms nothing from here. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+/* The resize is armed (a finger held still on the glass): the rim is lit by the lamp, outside the
+ * iron ring and through its inner edge. Static paint, on for the hold and the drag only. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens.is-armed .wc-ph-lens-glass {
+  box-shadow:
+    0 0 0 10px var(--ph-pip-on),
+    0 0 16px 12px rgb(232 196 138 / 0.45),
+    var(--ph-lens-outer);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens.is-armed .wc-ph-lens-shine {
+  box-shadow:
+    inset 0 0 0 2px var(--ph-pip-on),
+    var(--ph-lens-glass-in);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-refl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The glass: a soft light from above, the edge darkening, the rim. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 40% at 50% -8%, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 64%),
+    radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0) 58%, rgb(0 0 0 / 0.55) 100%);
+  box-shadow: var(--ph-lens-glass-in);
+}
+
+/* The ring: an 8 px band round the glass, cut out of a disc by a mask. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--ph-lens-ring);
+  box-shadow: var(--ph-lens-ring-edge);
+  -webkit-mask-image: radial-gradient(circle, transparent calc(var(--ph-lens-size, 150px) / 2 - 0.5px), #000 calc(var(--ph-lens-size, 150px) / 2));
+  mask-image: radial-gradient(circle, transparent calc(var(--ph-lens-size, 150px) / 2 - 0.5px), #000 calc(var(--ph-lens-size, 150px) / 2));
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-pips {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-pips > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ph-pip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-lens-pips > i.is-on {
+  background: var(--ph-pip-on);
+  box-shadow: var(--ph-pip-glow);
+}
+
+/* The round keys on the lens's corners (40 px; they overhang by 10 px). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ph-sat-edge);
+  border-radius: 50%;
+  background: var(--ph-sat);
+  color: var(--ph-sat-text);
+  box-shadow: var(--ph-sat-shadow);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat.is-tr {
+  right: -10px;
+  top: -10px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat.is-tl {
+  left: -10px;
+  top: -10px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat.is-br {
+  right: -10px;
+  bottom: -10px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat.is-bl {
+  left: -10px;
+  bottom: -10px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat[hidden] {
+  display: none;
+}
+
+/* A key whose feature is open (the strip, Comm): lit by the lamp. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat.is-on {
+  background: var(--ph-sat-on);
+  border-color: var(--ph-sat-on-edge);
+  color: var(--ph-sat-on-text);
+}
+
+/* The Comm key's unread count. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-badge {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--ph-badge);
+  color: var(--ph-badge-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-badge[hidden] {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sat:active {
+  background: var(--ph-pip-on);
+  border-color: var(--ph-lamp-hi);
+  color: var(--ph-ink);
+}
+
+/* The lens hidden: its keys stay as a row at the top right (JS sets top). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-satrow {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-satrow > .wc-ph-sat {
+  position: relative;
+}
+
+/* On the phone's side the left column ends left of three keys: the map's is under them. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-satrow {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 132px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-satrow > [data-sat="map"] {
+  order: 1;
+}
+
+/* ------------------------------------------------------------- pane strip */
+
+/* The strip's pane is the cockpit's (borderless, in the strip's rows, its
+ * last row left to the band below). A sideways drag on it is
+ * the strip's swipe; a vertical one scrolls its content. Nothing of the
+ * pane's own look is changed. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane[data-phone-strip] {
+  touch-action: pan-y;
+}
+
+/* A name in the Group pane takes the large map to them: as high as a finger, and nothing moves for it. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-pane-group .wc-gp-go {
+  margin-block: -12px;
+  padding-block: 12px;
+}
+
+/* The strip's region over its rows (src/phone/strip.ts; JS sets top and
+ * height): it draws nothing and takes no taps, the pane under it does. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip[hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip-dots[hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rband[hidden] {
+  display: none;
+}
+
+/* The page dots: on the strip's resize band (below), at its right end, so the grip keeps the
+ * middle as on Comm's band. They take no taps: the grip under them does. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip-dots {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip-dots > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ph-dot);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-strip-dots > i.is-on {
+  background: var(--ph-dot-on);
+  box-shadow: var(--ph-pip-glow);
+}
+
+/* ------------------------------------------------------------------- Comm */
+
+/* Comm is the cockpit's Comm pane in its phone mode (`data-phone` on its
+ * root): always the rail, no spine to drag (the column settings are the
+ * desktop's), and a reply line a thumb can hit. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] > .wc-cm-spine {
+  display: none;
+}
+
+/* (The textarea's one-row behaviour is comm.css's: it holds wherever the phone's Comm shows.) The
+ * margin under it is the resize band's grip (below). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] .wc-cm-reply {
+  box-sizing: border-box;
+  min-height: 40px;
+  margin: 4px 8px 16px;
+  padding: 0 12px;
+}
+
+/* The reply line's and the search's text: the command field's size (below), not the font size setting's. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] :is(.wc-cm-rinput, .wc-cm-sinput) {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+/* The placeholder at the command field's strength (the pane's own is a faint mix, under 4.5:1). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] .wc-cm-rinput::placeholder {
+  color: var(--ph-dim);
+  opacity: 1;
+}
+
+/* Not in play (a password prompt): plainly off. The row loses its ground and its lit edge for a
+ * dashed one; its text ("Not connected") is dimmed by colour, not by opacity, and keeps 4.5:1. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] .wc-cm-rinput:disabled {
+  opacity: 1;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] .wc-cm-rinput:disabled::placeholder {
+  color: var(--ph-off-page);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-comm[data-phone] .wc-cm-reply:has(.wc-cm-rinput:disabled) {
+  border-left-style: dashed;
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed var(--ph-field-edge);
+  outline-offset: -1px;
+}
+
+/* The resize band on Comm's last row and on the pane strip's (src/phone/comm-chrome.ts; JS sets
+ * top and height): iron with a lit bar. Its grip reaches above and below it for a thumb. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rband {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: var(--ph-iron);
+  border-top: 1px solid var(--ph-iron-hi);
+  border-bottom: 1px solid var(--ph-iron-lo);
+  pointer-events: auto;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rband[data-dragging] {
+  z-index: 1;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.6);
+}
+
+/* The grip: the band, the 16 px above it (Comm's reply line's margin; the strip pane's last line)
+ * and 10 px of what is below it, no more: the first game line under the band still scrolls the
+ * output. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rgrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -16px;
+  bottom: -10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: ns-resize;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Landscape (stage 52c): the one band, along the right edge of the left column that holds the
+ * strip and Comm, from top to bottom (JS sets left and width): the same iron and lit bar, turned,
+ * dragged sideways. Its grip reaches 16 px into the column and 10 px into the game text. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rband.wc-ph-side-band {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  background: linear-gradient(90deg, #3a342d, #231f1a);
+  border: 0;
+  border-left: 1px solid var(--ph-iron-hi);
+  border-right: 1px solid var(--ph-iron-lo);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-rband.wc-ph-side-band {
+  background: linear-gradient(90deg, #f1eee6, #c9c5ba);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band[data-dragging] {
+  box-shadow: 2px 0 10px rgb(0 0 0 / 0.6);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rgrip.wc-ph-side-grip {
+  top: 0;
+  bottom: 0;
+  left: -16px;
+  right: -10px;
+  cursor: ew-resize;
+}
+
+/* The panes' names (round 53j; src/phone/comm-chrome.ts `plates`): no pane has a hood on a row
+ * of its own on a phone. The name stands on the pane's band, on a plate cast in one piece with
+ * it: the band's iron and its lit top edge run on over the plate, a dark hairline outlines the
+ * rest, a recessed rivet sits each side of the name (the desktop hood, ADR 0123, scaled down),
+ * and the band's lit grip marks stand on both sides of it. Cinzel in the lamp's colour, 9 px.
+ *
+ * Portrait: in the band's middle, from the band's top edge to 3 px under its lower one. Those
+ * 3 px float over what is under the band (the fight card's free middle, Comm's top air, the
+ * top of a game line's cell, which the letters do not reach). It takes no press: the grip under
+ * it does. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-run {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  max-width: calc(100% - 150px);
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-run[hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-joint[hidden] {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  /* The run is the band inside its two 1 px edges. */
+  height: calc(100% + 5px);
+  min-height: 15px;
+  margin-top: -1px;
+  padding: 0 5px 2px;
+  border: 1px solid var(--ph-iron-lo);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+  background: var(--ph-hood);
+  box-shadow:
+    inset 0 1px 0 var(--ph-iron-hi),
+    0 2px 4px rgb(0 0 0 / 0.5);
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ph-hood-text);
+  text-shadow: var(--ph-hood-glow);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-plate {
+  box-shadow:
+    inset 0 1px 0 var(--ph-iron-hi),
+    0 1px 3px rgb(60 40 10 / 0.3);
+}
+
+/* The name: its box trimmed to the capitals, so they sit in the plate's middle; a long one (a
+ * script's pane) is cut with an ellipsis. (The tracking after the last letter would push it off centre.) */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: -0.14em;
+  text-box: trim-both cap alphabetic;
+}
+
+/* The rivets: recessed, a dark well with a lit rim. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-rv {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--ph-iron-lo) 0 50%, var(--ph-iron-hi) 72%, transparent 98%);
+}
+
+/* The grip marks: the band's lit bar, one each side of the plate, at the band's middle. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate::before,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate::after {
+  content: "";
+  position: absolute;
+  top: calc((100% - 3px) / 2 - 1.5px);
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ph-grip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate::before {
+  right: calc(100% + 7px);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate::after {
+  left: calc(100% + 7px);
+}
+
+/* Landscape: the names on the column's one band, written along it (read from below, the letters'
+ * heads towards the pane they name), each plate centred on its pane's stretch of the band (JS
+ * sets a stretch's top and height). The plate reaches 4 px out of the band into its pane. Where
+ * the strip ends and Comm begins the band has a lit joint, and an iron hairline runs from it
+ * across the column: the divider between the two panes, on no row of its own. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band > .wc-ph-plate-run {
+  position: absolute;
+  left: 0;
+  right: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  max-width: none;
+  /* A plate ends where its stretch does (a long name in a low strip), its 4 px out of the band kept. */
+  clip-path: inset(2px 0 2px -6px);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate {
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-self: center;
+  width: calc(100% + 4px);
+  min-width: 15px;
+  height: auto;
+  min-height: 0;
+  max-height: calc(100% - 8px);
+  margin: 0 0 0 -4px;
+  padding: 4px 0 4px 1px;
+  border: 1px solid var(--ph-iron-lo);
+  border-right: 0;
+  border-radius: 7px 0 0 7px;
+  background: linear-gradient(90deg, #3a342d, #1d1915);
+  box-shadow:
+    inset -1px 0 0 var(--ph-iron-lo),
+    -2px 0 4px rgb(0 0 0 / 0.5);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-side-band .wc-ph-plate {
+  background: linear-gradient(90deg, #f1eee6, #d8d2c4);
+  box-shadow:
+    inset -1px 0 0 var(--ph-iron-lo),
+    -1px 0 3px rgb(60 40 10 / 0.3);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate-t {
+  flex: 0 1 auto;
+  min-height: 0;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  /* (Turned: the tracking after the last letter is at the top.) */
+  margin: 0 0 -0.14em;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate::before,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate::after {
+  top: auto;
+  left: calc(50% + 0.5px);
+  right: auto;
+  width: 3px;
+  height: 22px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate::before {
+  bottom: calc(100% + 7px);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate::after {
+  top: calc(100% + 7px);
+}
+
+/* The joint (JS sets its top: Comm's first row): a lit tick across the band, and the hairline
+ * from it over the column's width (`--ph-side-w`, on the layer). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-joint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--ph-grip);
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-joint::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 100%;
+  box-sizing: border-box;
+  /* (From the screen's left edge to the band: the joint lies inside the band's two 1 px edges.) */
+  width: calc(var(--ph-side-w, 0px) - 100% - 1px);
+  height: 2px;
+  border-top: 1px solid var(--ph-iron-hi);
+  background: var(--ph-iron-lo);
+}
+
+/* Landscape: the strip's page dots stand on the column's band too, one under the other, after
+ * the strip's name, in the place of its second grip mark (portrait has them at its band's right
+ * end). Not in a stretch too low for them and the name (`data-tight`): the mark stays there. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-run > .wc-ph-strip-dots {
+  position: static;
+  flex: none;
+  flex-direction: column;
+  align-self: center;
+  gap: 5px;
+  margin: 8px 0 0 1px;
+  transform: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-run[data-tight] > .wc-ph-strip-dots {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-plate-run:not([data-tight]):has(> .wc-ph-strip-dots:not([hidden])) .wc-ph-plate::after {
+  display: none;
+}
+
+/* (The first mark's room, so the mark, the name and the dots are centred together.) */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-side-band .wc-ph-plate-run:not([data-tight]):has(> .wc-ph-strip-dots:not([hidden])) .wc-ph-plate {
+  margin-top: 29px;
+}
+
+/* ----------------------------------------------------------------- compass */
+
+/* From the bottom edge, right: 3 × 3 keys (`--ph-ck`: 36 px in portrait, 44 px in landscape,
+ * set by the layer). The pad takes the taps
+ * in its gaps too, so a near miss never reaches the game text under it. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-pad {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, var(--ph-ck, 40px));
+  grid-auto-rows: var(--ph-ck, 40px);
+  gap: 3px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ph-key-edge);
+  border-radius: 9px;
+  background: var(--ph-key);
+  color: var(--ph-key-text);
+  font: inherit;
+  font-weight: 700;
+  /* The label's outline in the page's colour (`--ph-key-halo`): shadows, which lie under the
+   * glyph in every browser, so the letter keeps its weight. Static paint (no filter, no
+   * backdrop filter): text scrolling under a key repaints nothing of it. */
+  text-shadow: var(--ph-key-halo);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key .wc-ph-ico {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}
+
+/* The eye's outline: the same shapes once more under it, wider, in the page's colour (compass.ts). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key .wc-ph-ico-halo {
+  stroke: var(--ph-halo);
+  stroke-width: 6.2;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key:active .wc-ph-ico-halo {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key.is-flee {
+  border-color: var(--ph-flee-edge);
+  background: var(--ph-flee);
+  color: var(--ph-flee-text);
+}
+
+/* The press shows: a key lit by the lamp. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu:active,
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-ph-menu-rescue:active {
+  background: var(--ph-lamp);
+  border-color: var(--ph-lamp-hi);
+  color: var(--ph-ink);
+  text-shadow: none;
+}
+
+/* ---------------------------------------------------------------- hot keys */
+
+/* The K key: the compass's cell left of N. No key face; a 24 px ring that
+ * is lit while the column shows. The cell is the 40 px target. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key.is-tog,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key.is-tog:active,
+html.wc-phone .wc-cockpit[data-phone-game][data-ph-light] .wc-ph-key.is-tog:active {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-kk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ph-hk-edge);
+  border-radius: 50%;
+  color: var(--ph-grip);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  text-shadow: var(--ph-hk-halo);
+}
+
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-key.is-tog.is-on .wc-ph-kk {
+  border-color: var(--ph-sat-on-edge);
+  background: var(--ph-sat-on);
+  color: var(--ph-sat-on-text);
+  text-shadow: none;
+}
+
+/* The columns: from the right edge above the compass, the lowest number
+ * lowest; a second column (K4 to K6, stage 52) stands left of the first,
+ * same keys, same gap. Each column takes the taps in its own gaps too; the
+ * box round them takes none, so the corner a shorter column leaves free
+ * stays the game's. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hot {
+  position: absolute;
+  right: 8px;
+  /* Above the compass: its three keys, two gaps and margin, and 8 px of air (compass-size.ts). */
+  bottom: calc(var(--ph-ck, 40px) * 3 + 22px);
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hot-col {
+  display: grid;
+  grid-template-columns: var(--ph-ck, 40px);
+  grid-auto-rows: var(--ph-ck, 40px);
+  gap: 3px;
+  /* An empty first column keeps its width, so the second one keeps its place. */
+  min-width: var(--ph-ck, 40px);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hot-col:empty {
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hot[hidden] {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ph-hk-edge);
+  border-radius: 50%;
+  background: var(--ph-hk);
+  color: var(--ph-hk-text);
+  font: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-shadow: var(--ph-hk-halo);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Pressed, and while its box is open: lit. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hk:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hk.is-held {
+  border-color: var(--ph-sat-on-edge);
+  background: var(--ph-sat-on);
+  color: var(--ph-sat-on-text);
+  text-shadow: none;
+}
+
+/* The box a held key opens: left of the columns (`--ph-hot-w`: what they
+ * take from the right edge's margin, set by the layer: one key, or two and
+ * their gap), its foot level with theirs (the layer sets `bottom` and
+ * `max-height`; with the keyboard up it stands over the command row).
+ *
+ * Low (stage 55: it stands above our keyboard with its Save in sight): the
+ * name is a plate on the top edge, the two fields are named on their own
+ * frames, the picks and the specials are chips that wrap. Top to bottom:
+ * the part that scrolls on a low screen (`-sc` its frame, `-in` the
+ * scroller: fields, chips, specials), then the foot that never scrolls
+ * (`-a`: what the key would send, Shown, Cancel, Save). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb {
+  position: absolute;
+  right: calc(var(--ph-hot-w, var(--ph-ck, 40px)) + 16px);
+  bottom: calc(var(--ph-ck, 40px) * 3 + 22px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* (`--ph-side-w`: landscape's left column, which the box stays right of.) */
+  width: min(286px, calc(100% - var(--ph-side-w, 0px) - var(--ph-hot-w, var(--ph-ck, 40px)) - 24px));
+  border: 1px solid var(--ph-solid-edge);
+  border-radius: 10px;
+  background: var(--ph-solid);
+  box-shadow: var(--ph-solid-shadow);
+  color: var(--ph-body);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Landscape has the width and not the height: wider, so the picks stand in one row. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb {
+  width: min(420px, calc(100% - var(--ph-side-w, 0px) - var(--ph-hot-w, var(--ph-ck, 40px)) - 24px));
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb[hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb [hidden],
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-fin[hidden] {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-n {
+  position: absolute;
+  right: -6px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--ph-solid-edge);
+  border-right: 1px solid var(--ph-solid-edge);
+  background: var(--ph-solid);
+  transform: rotate(45deg);
+}
+
+/* The box's name (K1 to K6): a plate on its top edge, as the panes' names on their bands. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-k {
+  position: absolute;
+  top: -9px;
+  right: 14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 17px;
+  padding: 0 7px;
+  border: 1px solid var(--ph-solid-edge);
+  border-radius: 5px;
+  background: var(--ph-solid);
+  box-shadow: var(--ph-card-lip);
+  color: var(--ph-hood-text);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The scrolling part's frame. It shows where there is more than fits: a
+ * fading edge with a small arrow on the side that has more (the layer's
+ * `data-more-up`, `data-more-down`), and nothing when all of it shows. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-sc {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-in {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 12px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ph-grip) transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb-in {
+  gap: 10px;
+  padding: 12px 12px 8px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: none;
+  height: 26px;
+  pointer-events: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo.is-up {
+  top: 0;
+  border-radius: 9px 9px 0 0;
+  background: linear-gradient(var(--ph-solid) 20%, transparent);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo.is-down {
+  bottom: 0;
+  background: linear-gradient(transparent, var(--ph-solid) 80%);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-sc[data-more-up] > .wc-ph-rb-mo.is-up,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-sc[data-more-down] > .wc-ph-rb-mo.is-down {
+  display: block;
+}
+
+/* The arrow: two strokes in the grip's colour, pointing where the rest is. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -4px;
+  border-right: 2px solid var(--ph-grip);
+  border-bottom: 2px solid var(--ph-grip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo.is-up::after {
+  top: 7px;
+  transform: rotate(-135deg);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-mo.is-down::after {
+  bottom: 7px;
+  transform: rotate(45deg);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb button {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Shown: 36 px high to the eye, as the two actions beside it; the tap reaches 4 px above and below (44 px). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-sw {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  margin-right: auto;
+  padding: 0;
+  color: var(--ph-text);
+  font-size: 12px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw::before,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-bt::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  bottom: -4px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw i {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 40px;
+  height: 24px;
+  border: 1px solid var(--ph-sw-edge);
+  border-radius: 12px;
+  background: var(--ph-sw);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw i::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ph-sw-knob);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw[aria-checked="true"] i {
+  border-color: var(--ph-sat-on-edge);
+  background: var(--ph-sat-on);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw[aria-checked="true"] i::after {
+  left: 18px;
+  background: var(--ph-sat-on-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-f {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-fl {
+  position: relative;
+  flex: none;
+  width: 64px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-fc {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* A field's name: cut into its frame's top edge (half on the box's ground, half on the field's). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-h {
+  position: absolute;
+  left: 6px;
+  top: -6px;
+  padding: 0 3px;
+  background: linear-gradient(var(--ph-solid) 7px, var(--ph-field) 7px);
+  color: var(--ph-hood-text);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* 16 px in the fields: below that iOS zooms the page when one takes the focus. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-fin {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--ph-field-edge);
+  border-radius: 8px;
+  background: var(--ph-field);
+  color: var(--ph-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 20px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb input.wc-ph-fin:focus {
+  border-color: var(--ph-field-edge-on);
+  outline: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-rb-tok {
+  text-align: left;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--ph-grip);
+  border-radius: 6px;
+  background: var(--ph-tok);
+  color: var(--ph-sel-text);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ph-grip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-chips,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-spec {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 12px 4px;
+}
+
+/* 32 px high to the eye; the tap reaches 6 px above and below (44 px). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-chip {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--ph-card-edge);
+  border-radius: 16px;
+  background: var(--ph-card);
+  box-shadow: var(--ph-card-lip);
+  color: var(--ph-text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-chip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  bottom: -6px;
+}
+
+/* A special: side by side where the box is wide enough, else one under the other. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-chip.is-wide {
+  gap: 4px;
+  padding: 0 6px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-chip.is-sel {
+  border-color: var(--ph-grip);
+  box-shadow: 0 0 0 1px var(--ph-grip), var(--ph-card-lip);
+  color: var(--ph-sel-text);
+}
+
+/* The foot: it never scrolls. What the key would send (or why it cannot be
+ * saved) on a line of its own, then Shown at the left and the two actions
+ * at the right. A container, so a very narrow box (320 px with two
+ * columns of keys) can drop the switch's word. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-a {
+  container-type: inline-size;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 12px 8px;
+  border-top: 1px solid var(--ph-solid-edge);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-say,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-err {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-say {
+  overflow: hidden;
+  color: var(--ph-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-err {
+  color: var(--ph-danger);
+}
+
+/* Why it cannot be saved takes the line of what it would send. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb-err:not([hidden]) + .wc-ph-rb-say {
+  display: none;
+}
+
+/* Landscape: what it would send stands between Shown and the actions (no line of its own). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb-a {
+  padding: 5px 12px 6px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb-err {
+  order: -1;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb .wc-ph-sw {
+  margin-right: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb-say {
+  flex: 1 1 0;
+  order: 1;
+  padding: 0 4px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-layer[data-land] .wc-ph-rb .wc-ph-bt {
+  order: 2;
+}
+
+/* 36 px high to the eye; the tap reaches 4 px above and below (44 px). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-bt {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--ph-body);
+  font-size: 13px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rb .wc-ph-bt.is-go {
+  padding: 0 16px;
+  background: var(--ph-sat-on);
+  color: var(--ph-sat-on-text);
+  font-weight: 700;
+}
+
+@container (max-width: 228px) {
+  html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sw > span {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------- command row */
+
+/* The cockpit gives the command row whole cell rows (`commandRows`,
+ * src/layout/phone-game.ts: what the 44 px targets need); the menu key and
+ * the field are centred in them. The field ends left of the compass
+ * (3 × 40 + 2 × 3 + 8 px, and 8 px of air). The row has no ground of its
+ * own: no game text lies under it, and a ground would end at the last
+ * whole cell, short of the screen's right and bottom edges (seen on
+ * Paper). The input pane itself is unchanged: its prompt and clock strip
+ * are not shown here (ADR 0136 §9). */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 calc(var(--ph-ck, 40px) * 3 + 22px) 0 8px;
+}
+
+/* ------------------------------------------------ own keyboard (ADR 0138) */
+
+/* A keyboard of our own (keyboard.ts; the layout's only keyboard). A solid band over the full width from under the command row to
+ * the bottom edge (the layer sets `top` after each layout; the allocator
+ * kept the rows free), and in it one block of keys (the layer sets its
+ * `left` and `width`: the full width in portrait, compressed towards the
+ * middle in landscape). The rows share the block's height. Its state is
+ * `html.wc-okb`.
+ *
+ * The look is Lykta's: an iron ground, character keys of lighter iron with
+ * the candle's ink, the keys that are not characters darker, Enter lit.
+ * Solid, not see-through; nothing animates and nothing is filtered. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  border-top: 1px solid var(--ph-okb-rim);
+  background: var(--ph-okb-ground);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[hidden] {
+  display: none;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* (keyboard-model.ts `OKB_PAD_X`, `OKB_PAD_Y`.) */
+  padding: 2px;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-row {
+  display: flex;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+/* A key is its whole cell: the touch target has no gaps. The cap drawn in
+ * it stands 2 px in. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k,
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-gap {
+  display: flex;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  background: none;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k {
+  color: var(--ph-okb-key-text);
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-cap {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ph-okb-key-edge);
+  border-radius: 6px;
+  background: var(--ph-okb-key);
+  box-shadow: var(--ph-okb-lip);
+  pointer-events: none;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k .wc-ph-ico {
+  width: 20px;
+  height: 20px;
+}
+
+/* Shift: the letters show what the next one will be. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb:not([data-shift="off"]) .wc-ph-okb-k[data-letter] {
+  text-transform: uppercase;
+}
+
+/* The keys that are not characters: darker iron, the lamp's own colour. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k[data-act] {
+  color: var(--ph-okb-mod-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k[data-act] .wc-ph-okb-cap {
+  border-color: var(--ph-okb-mod-edge);
+  background: var(--ph-okb-mod);
+}
+
+/* A tablet-size window (ADR 0140; keyboard.ts sets `data-tablet` from the
+ * model's `okbTabletSize`): the keys are larger (72 × 56 px at most), and
+ * their faces grow with them. A phone-size window never has the mark. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-tablet] .wc-ph-okb-k {
+  font-size: 25px;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-tablet] .wc-ph-okb-k[data-act] {
+  font-size: 15px;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-tablet] .wc-ph-okb-k .wc-ph-ico {
+  width: 26px;
+  height: 26px;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-tablet] .wc-ph-okb-cap {
+  border-radius: 8px;
+}
+
+/* Space is a character: a key of the letters' iron with a quiet mark. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-space {
+  color: var(--ph-okb-space-mark);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-space .wc-ph-okb-cap {
+  border-color: var(--ph-okb-key-edge);
+  background: var(--ph-okb-key);
+}
+
+/* Enter: lit. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-enter {
+  color: var(--ph-okb-on-text);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-enter .wc-ph-okb-cap {
+  border-color: var(--ph-okb-on-edge);
+  background: var(--ph-okb-on);
+}
+
+/* Shift once: the key's edge and arrow are lit. Locked: the whole key (and its arrow stands on a bar). */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="once"] .wc-ph-okb-k.is-shift {
+  color: var(--ph-okb-lit-text);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="once"] .wc-ph-okb-k.is-shift .wc-ph-okb-cap {
+  border-color: var(--ph-okb-on);
+  box-shadow: inset 0 0 0 1px var(--ph-okb-on);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="once"] .wc-ph-okb-k.is-shift .wc-ph-ico {
+  fill: currentColor;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="lock"] .wc-ph-okb-k.is-shift {
+  color: var(--ph-okb-on-text);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="lock"] .wc-ph-okb-k.is-shift .wc-ph-okb-cap {
+  border-color: var(--ph-okb-on-edge);
+  background: var(--ph-okb-on);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb[data-shift="lock"] .wc-ph-okb-k.is-shift .wc-ph-ico {
+  fill: currentColor;
+}
+
+/* The digit row's toggle: a lamp under its label, lit while the row is up. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-digits .wc-ph-okb-cap {
+  flex-direction: column;
+  gap: 4px;
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-digits .wc-ph-okb-cap::after {
+  content: "";
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ph-okb-lamp-off);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-digits[aria-pressed="true"] {
+  color: var(--ph-okb-lit-text);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-digits[aria-pressed="true"] .wc-ph-okb-cap {
+  border-color: var(--ph-okb-on);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k.is-digits[aria-pressed="true"] .wc-ph-okb-cap::after {
+  background: var(--ph-okb-on);
+}
+
+/* Arrows of a field without a history. */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb-k[aria-disabled="true"] {
+  color: var(--ph-key-off);
+}
+
+/* Enter in a multi-line field is a line break: a key like the others that
+ * are not characters, not lit (nothing is sent). */
+html.wc-phone .wc-okb-page .wc-ph-okb-k.is-enter[data-enter="newline"] {
+  color: var(--ph-okb-mod-text);
+}
+
+html.wc-phone .wc-okb-page .wc-ph-okb-k.is-enter[data-enter="newline"] .wc-ph-okb-cap {
+  border-color: var(--ph-okb-mod-edge);
+  background: var(--ph-okb-mod);
+}
+
+/* A page's extra keys in landscape (keyboard.ts `sides`): a column at each
+ * side of the block, as high as it; the view sets `left` and `width`. */
+html.wc-phone .wc-okb-page .wc-ph-okb-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 2px 0;
+}
+
+html.wc-phone .wc-okb-page .wc-ph-okb-side[hidden] {
+  display: none;
+}
+
+/* Pressed: lit at once (the class comes with the press; no `:active`, which waits on some phones). */
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb .wc-ph-okb-k.is-down {
+  color: var(--ph-okb-down-text);
+}
+
+html.wc-phone :is(.wc-cockpit[data-phone-game], .wc-okb-page) .wc-ph-okb .wc-ph-okb-k.is-down .wc-ph-okb-cap {
+  border-color: var(--ph-okb-down-edge);
+  background: var(--ph-okb-down);
+  box-shadow: none;
+}
+
+/* Portrait (`data-okb="up"`, set by the layer while the keyboard is open):
+ * the compass and the hot key columns stand as with the keyboard down,
+ * lifted by the keyboard's height (`--okb-lift`), so the compass starts at
+ * the command row and the field ends left of it as ever. */
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="up"] .wc-ph-pad {
+  bottom: calc(8px + var(--okb-lift, 0px));
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="up"] .wc-ph-hot {
+  bottom: calc(var(--ph-ck, 40px) * 3 + 22px + var(--okb-lift, 0px));
+}
+
+/* Landscape (`data-okb="band"`): they stand in the keyboard's band, in the
+ * middle of its height: K1 to K3 in a column left of the block
+ * (`--okb-k1-x`), K4 to K6 right of it (`--okb-k4-x`), the compass at the
+ * far right. A column with no key takes no place. */
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="band"] .wc-ph-pad {
+  bottom: calc((var(--okb-lift, 0px) - var(--ph-ck, 40px) * 3 - 6px) / 2);
+  z-index: 4;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="band"]:not([data-okb-nok]) .wc-ph-hot:not([hidden]) {
+  position: static;
+  display: block;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="band"] .wc-ph-hot-col {
+  position: absolute;
+  bottom: calc((var(--okb-lift, 0px) - var(--ph-ck, 40px) * 3 - 6px) / 2);
+  left: var(--okb-k1-x, 0px);
+  z-index: 4;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="band"] .wc-ph-hot-col.is-second {
+  left: var(--okb-k4-x, 0px);
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="band"] .wc-ph-hot-col:empty {
+  display: none;
+}
+
+/* A tablet in landscape (`data-okb="row"`; keyboard-model.ts `okbTabletBand`):
+ * the compass at the far right of the band and as high as it
+ * (`--okb-pad-ck`, its own key size: the hot keys keep `--ph-ck`), its
+ * faces grown to match; the hot keys in one row right of the command field,
+ * in the middle of the command row (`--okb-cmd-h`), against the right edge:
+ * K1 rightmost, the higher numbers leftwards, as their columns stand
+ * upright (the second column left of the first). */
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-pad {
+  bottom: calc((var(--okb-lift, 0px) - var(--okb-pad-ck, 40px) * 3 - 6px) / 2);
+  grid-template-columns: repeat(3, var(--okb-pad-ck, 40px));
+  grid-auto-rows: var(--okb-pad-ck, 40px);
+  z-index: 4;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-key {
+  border-radius: calc(var(--okb-pad-ck, 40px) * 0.2);
+  font-size: calc(var(--okb-pad-ck, 40px) * 0.34);
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-key .wc-ph-ico {
+  width: calc(var(--okb-pad-ck, 40px) * 0.38);
+  height: calc(var(--okb-pad-ck, 40px) * 0.38);
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-kk {
+  width: calc(var(--okb-pad-ck, 40px) * 0.5);
+  height: calc(var(--okb-pad-ck, 40px) * 0.5);
+  font-size: calc(var(--okb-pad-ck, 40px) * 0.22);
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-hot {
+  bottom: calc(var(--okb-lift, 0px) + (var(--okb-cmd-h, 44px) - var(--ph-ck, 40px)) / 2);
+  flex-direction: row;
+  align-items: stretch;
+  z-index: 4;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb="row"] .wc-ph-hot-col {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: var(--ph-ck, 40px);
+  grid-template-rows: var(--ph-ck, 40px);
+}
+
+/* The field ends left of the hot key row (`--wc-okb-krow-w`, on the page: the
+ * command row is the cockpit's, not the layer's). */
+html.wc-phone.wc-okb.wc-okb-krow .wc-cockpit[data-phone-game] > .wc-input-slot {
+  padding-right: calc(var(--wc-okb-krow-w, 0px) + 16px);
+}
+
+/* No room (keyboard-model.ts: a narrow landscape screen, a very low portrait one): the columns
+ * give way first, then the compass. */
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb-nok] .wc-ph-hot,
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb-nopad] .wc-ph-pad {
+  display: none;
+}
+
+/* The hot key box with the keyboard typing in it. Landscape: the keys are in
+ * the band, so the box has no key to point at and stands at the right
+ * edge, on the band. Portrait without the columns: no notch either. */
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer:is([data-okb="band"], [data-okb="row"]) .wc-ph-rb-n,
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer[data-okb-nok] .wc-ph-rb-n {
+  display: none;
+}
+
+html.wc-phone.wc-okb .wc-cockpit[data-phone-game] .wc-ph-layer:is([data-okb="band"], [data-okb="row"]) .wc-ph-rb {
+  right: 8px;
+  width: min(420px, calc(100% - var(--ph-side-w, 0px) - 16px));
+}
+
+/* The pages' keyboard (keyboard-pages.ts, ADR 0139): the same keys on the
+ * start menu's pages and on the pages opened over the game. Its host
+ * stands at the bottom of the app box, above the start page and the menu's
+ * overlay, as high as the keyboard (`--wc-okb-page-h`, set on the app box
+ * while it is up) plus the safe area under it, which its ground covers.
+ * The page ends above it: a fixed bottom reserve, nothing measured or
+ * animated. Dark by default; Paper where the terminal background is light,
+ * as the game's keyboard. */
+html.wc-phone .wc-okb-page {
+  /* The keyboard's tokens, as the cockpit's (the tokens above). */
+  --ph-key-off: #6d6252;
+  --ph-okb-ground: #0e0c0a;
+  --ph-okb-rim: #5a5148;
+  --ph-okb-key: linear-gradient(#39332c, #2a2520);
+  --ph-okb-key-edge: #5a5148;
+  --ph-okb-key-text: #f6e2bd;
+  --ph-okb-lip: inset 0 1px 0 rgb(232 196 138 / 0.18);
+  --ph-okb-mod: linear-gradient(#211d18, #17140f);
+  --ph-okb-mod-edge: #3d362e;
+  --ph-okb-mod-text: #e8c48a;
+  --ph-okb-space-mark: #8d7a5c;
+  --ph-okb-on: #e8c48a;
+  --ph-okb-on-edge: #fff1cf;
+  --ph-okb-on-text: #170f03;
+  --ph-okb-lit-text: #fff1cf;
+  --ph-okb-lamp-off: #4a4238;
+  --ph-okb-down: #fff1cf;
+  --ph-okb-down-edge: #fff1cf;
+  --ph-okb-down-text: #170f03;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 200;
+  height: calc(var(--wc-okb-page-h, 0px) + env(safe-area-inset-bottom, 0px));
+  background: var(--ph-okb-ground);
+  font-family: var(--font-mono);
+  letter-spacing: normal;
+  white-space: normal;
+}
+
+html.wc-phone .wc-okb-page[hidden] {
+  display: none;
+}
+
+html.wc-phone[data-light] .wc-okb-page {
+  --ph-key-off: #a39c8c;
+  --ph-okb-ground: #bdb8ac;
+  --ph-okb-rim: #8a8478;
+  --ph-okb-key: linear-gradient(#fffdf8, #f1eee6);
+  --ph-okb-key-edge: #8a8478;
+  --ph-okb-key-text: #2e2618;
+  --ph-okb-lip: inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --ph-okb-mod: linear-gradient(#ded8c9, #cdc6b5);
+  --ph-okb-mod-edge: #8a8478;
+  --ph-okb-mod-text: #3a3428;
+  --ph-okb-space-mark: #8a8478;
+  --ph-okb-on: #8a5a0e;
+  --ph-okb-on-edge: #5e3d08;
+  --ph-okb-on-text: #fffaf0;
+  --ph-okb-lit-text: #6b4708;
+  --ph-okb-lamp-off: #a39c8c;
+  --ph-okb-down: #8a5a0e;
+  --ph-okb-down-edge: #5e3d08;
+  --ph-okb-down-text: #fffaf0;
+}
+html.wc-phone .wc-okb-page-in {
+  position: relative;
+  height: var(--wc-okb-page-h, 0px);
+  margin: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+
+html.wc-phone .wc-okb-page .wc-ph-ico {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The start page's almanac stands at the page's bottom edge: hidden while a
+ * field is typed in, as under the device's keyboard (start.css). */
+html.wc-phone.wc-okb-pg .wc-start-almanac {
+  display: none;
+}
+
+/* A low page above the keyboard (a phone on its side): the look kit's
+ * dialog is drawn tighter, so its field and its buttons stand whole above
+ * the keys. The hint under the field gives way; an error still shows. */
+@media (max-height: 480px) {
+  html.wc-phone.wc-okb-pg .wc-lk-dslot {
+    padding: 2px 16px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dwin {
+    padding: 20px 16px 4px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-b .wc-lk-q {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-b .wc-lk-field {
+    margin: 4px 0 0;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-b .wc-lk-fhint {
+    display: none;
+  }
+
+  /* The error line keeps its own height (the window is a column that would
+   * squeeze it under the buttons: round 53h); with no error it takes none.
+   * Lower buttons make its room, and a message of two lines scrolls the
+   * window instead of lying over them. */
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-err {
+    flex: none;
+    min-height: 0;
+    margin: 2px 0 0;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-btns {
+    flex: none;
+    margin: 5px 0 0;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-dialog-btns .wc-lk-btn {
+    min-height: 34px;
+  }
+
+  /* The export editor's comment: the composer whole above the keys (its
+   * field, Cancel and Save); the page's bar, the counter and the preview
+   * step aside. */
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-bar,
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-count,
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-preview {
+    display: none;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-comp-in {
+    padding: 6px 12px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-comp textarea.wc-lk-input {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-exp.is-composing .wc-exp-cbtns {
+    margin-top: 6px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="lite"] .wc-pe-fields {
+    gap: 6px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="lite"] .wc-pe-fields > .wc-lk-field.is-area textarea.wc-lk-input {
+    min-height: 64px;
+  }
+}
+
+/* The profile editor's Lite on a screen where the keyboard leaves it
+ * little (a phone on its side, a short phone): what is not the entry typed
+ * in steps aside (the head with the views, the kinds, the foot), so the
+ * Pattern and the Commands stand above the keys. */
+@media (max-height: 640px) {
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="lite"] .wc-pe-head,
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="lite"] .wc-pe-rail,
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="lite"] .wc-pe-foot {
+    display: none;
+  }
+}
+
+/* ---- The two code editors under our keyboard (round 53h, ADR 0139 §6) ---- */
+
+/* The completion list stands alone while our keyboard is up: beside the list
+ * a phone has no room for the info box, and CodeMirror then lays it over the
+ * list's other rows (its "narrow" place) or lets a sliver of it show at the
+ * page's edge. The manual's tool opens the same text at the name under the
+ * caret. */
+html.wc-phone.wc-okb-pg .cm-tooltip.cm-completionInfo {
+  display: none;
+}
+
+/* A doc plate (a name pressed) is never higher than the page above the keys. */
+html.wc-phone.wc-okb-pg .cm-tooltip.cm-tooltip-hover {
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--wc-okb-page-h, 0px) - 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A low page above the keyboard (a phone on its side, about 212 px): what
+ * is not the code steps aside, as Lite's head and foot do: the box's hood
+ * and Back, the script editor's status line, the profile editor's views
+ * and foot. The fold key brings them back; Esc is on the keyboard. */
+@media (max-height: 480px) {
+  html.wc-phone.wc-okb-pg .wc-sed .wc-lk-box > .wc-lk-hood,
+  html.wc-phone.wc-okb-pg .wc-sed .wc-lk-box > .wc-lk-back,
+  html.wc-phone.wc-okb-pg .wc-sed .wc-sed-line,
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="editor"] .wc-pe-head,
+  html.wc-phone.wc-okb-pg .wc-pe[data-view="editor"] .wc-pe-foot {
+    display: none;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-sed .wc-lk-win.wc-sed-win {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  /* (The profile editor is inside its box's window: its hood is found from the box.) */
+  html.wc-phone.wc-okb-pg .wc-lk-box:has(.wc-pe[data-view="editor"]) > .wc-lk-hood,
+  html.wc-phone.wc-okb-pg .wc-lk-box:has(.wc-pe[data-view="editor"]) > .wc-lk-back {
+    display: none;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-win.wc-pe-win:has(.wc-pe[data-view="editor"]) {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  /* The completion list: two rows at a time (it scrolls), so it fits above
+   * or below the caret's line wherever that is in the few lines shown. */
+  html.wc-phone.wc-okb-pg .cm-tooltip.cm-tooltip-autocomplete > ul {
+    max-height: 76px;
+  }
+
+  html.wc-phone.wc-okb-pg .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+    height: 36px;
+    line-height: 36px;
+  }
+
+  /* The find row: lower fields and buttons, less air, so code lines show under it. */
+  html.wc-phone.wc-okb-pg .wc-search.wc-lk-search {
+    padding: 4px 6px 0 4px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-search .wc-lk-sin {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-search .wc-lk-srow > .wc-lk-field input {
+    height: 34px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-search .wc-lk-btn {
+    min-height: 34px;
+  }
+
+  html.wc-phone.wc-okb-pg .wc-lk-search .wc-search-count {
+    min-width: 0;
+  }
+
+  /* (No "Find" and "Replace" beside the fields: their hints say it, and a
+   * 640 px page then keeps each row on one line.) */
+  html.wc-phone.wc-okb-pg .wc-lk-search .wc-lk-slbl {
+    display: none;
+  }
+}
+
+/* The reserve: the start page and the menu's overlay end at the keyboard's top edge. */
+html.wc-phone.wc-okb-pg .wc-chrome,
+html.wc-phone.wc-okb-pg .wc-overlay {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--wc-okb-page-h, 0px));
+}
+
+/* A look page of the game's menu covers the whole screen on its own
+ * (`position: fixed`, kit/window.css), whatever the overlay's box is: it
+ * ends at the keyboard's top edge too (found in round 53g: its lower
+ * fields lay under the keys). */
+html.wc-phone.wc-okb-pg .wc-overlay > .wc-overlay-box .wc-frame.wc-menu-look {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--wc-okb-page-h, 0px));
+  /* (The kit gives a frame `height: 100%`, which would win over `bottom`.) */
+  height: auto;
+  padding-bottom: 0;
+}
+
+/* A tablet-size window (ADR 0140; stage 56c, the scope of
+ * kit/look-glass.css) with the keyboard up. */
+@media (min-width: 600px) and (min-height: 600px) {
+  /* The kit's dialog stands in the middle of the room above the keys, not
+   * over its page's box (which sits near the top of a tall screen and left
+   * the dialog far from the hands). Not an inline one: that is inside its box. */
+  html.wc-phone.wc-okb-pg .wc-lk-veil:not(.is-inline) > .wc-lk-dslot {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* The same tablet on its side: the completion list is four rows (it
+ * scrolls), so it fits under the caret's line in the few lines above the
+ * keys instead of turning up over the code already written. */
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  html.wc-phone.wc-okb-pg .cm-tooltip.cm-tooltip-autocomplete > ul {
+    max-height: 164px;
+  }
+}
+
+/* The safe area (an iPhone's home indicator; a notch at the side in
+ * landscape): the cockpit, and so the keys, end inside it (ui.css pads
+ * `#app`). The keyboard's ground goes on to the screen's edges, under the
+ * padding, as high as the keyboard (`--wc-okb-h`, set by the layer). Behind
+ * the cockpit: on a screen without insets nothing of it shows. (The
+ * colours are `--ph-okb-ground`'s, which is scoped to the cockpit.) */
+html.wc-phone.wc-okb #app::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  height: calc(var(--wc-okb-h, 0px) + var(--pad, 0px) + env(safe-area-inset-bottom, 0px));
+  background: #0e0c0a;
+  pointer-events: none;
+}
+
+html.wc-phone.wc-okb[data-light] #app::after {
+  background: #bdb8ac;
+}
+
+/* The compass is not at the command row's end (landscape; no room): the field takes the full width. */
+html.wc-phone.wc-okb.wc-okb-wide .wc-cockpit[data-phone-game] > .wc-input-slot {
+  padding-right: 8px;
+}
+
+/* "Window too small" (letters too large for the screen): the command row
+ * is hidden and inert, so a second menu key stands over the notice, where
+ * the first one is. The menu's A− is the way out. Not shown otherwise. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-ph-menu-rescue {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game][data-too-small] > .wc-ph-menu-rescue {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 350;
+  visibility: visible;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu,
+html.wc-phone .wc-cockpit[data-phone-game][data-too-small] > .wc-ph-menu-rescue {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+  color: var(--ph-lamp);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot > .wc-input {
+  flex: 1 1 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 44px;
+  max-height: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--ph-field-edge);
+  border-radius: 10px;
+  background: var(--ph-field);
+}
+
+/* The field's text (round 53j): 16 px whatever the font size setting, as the field is 44 px high
+ * whatever it is (and never under 16 px: iOS zooms the page for a smaller field). The same size as
+ * the hot key box's fields and Comm's reply line and search (below): one family of fields. The
+ * input pane places its caret, its suggestion and the password's bullets by this font
+ * (`InputPane.setOwnFont` marks the pane and measures `--cell-w` on it). */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot > .wc-input.wc-input-own-font {
+  --font-size: 16px;
+  --cell-h: 20px;
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot > .wc-input:focus-within {
+  border-color: var(--ph-field-edge-on);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-prompt,
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-clock {
+  display: none;
+}
+
+/* The placeholder is drawn by us (`.wc-input-ph`, src/phone/index.ts `placeholder`): iPad Safari
+ * clipped the textarea's own to its first letters after the line was typed in and erased
+ * (0.16.0). The native one stays for the accessible name, unpainted. Ours lies on the field as
+ * the suggestion does, clipped by the field's box, and shows while the field shows its own. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-field::placeholder {
+  color: transparent;
+  opacity: 0;
+}
+
+/* Nowhere else: the phone's game layout alone shows it. */
+.wc-input-ph {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-ph {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  color: var(--ph-dim);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-field:not(:placeholder-shown) ~ .wc-input-ph {
+  display: none;
+}
+
+/* The sent line, kept to be sent again or replaced by the next key (round 53j; `InputPane`, "Kept
+ * line"): dimmed as the placeholder is, which is what it does (the first key takes its place). No
+ * native selection stands for it while the keyboard is folded: a tap on a field that holds one
+ * brings Android's selection pop-up. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-input-field.wc-input-kept {
+  color: var(--ph-dim);
+}
+
+/* Not typing: no hollow caret over the placeholder. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-input-slot .wc-caret.wc-blurred {
+  display: none;
+}
+
+/* -------------------------------------------------------------------- menu */
+
+/* The menu's host (src/phone/menu-sheet.tsx): over the phone layer, the
+ * floating script panes and the cockpit's too-small notice (z 300): with
+ * letters too large for the screen the menu's A− is the way out. Hidden
+ * (and empty) while the menu is closed. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-ph-menu-host {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 19px;
+  letter-spacing: normal;
+  white-space: normal;
+  color: var(--ph-text);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-ph-menu-host[hidden] {
+  display: none;
+}
+
+/* The too-small notice hides everything else in the cockpit (layout.css); not the open menu. */
+html.wc-phone .wc-cockpit[data-phone-game][data-too-small] > .wc-ph-menu-host {
+  visibility: visible;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface {
+  position: absolute;
+  inset: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ico.is-small {
+  width: 18px;
+  height: 18px;
+}
+
+/* A tap outside the sheet closes the menu. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-scrim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ph-scrim);
+  cursor: default;
+}
+
+/* The sheet: from the bottom edge, as high as its rows; it scrolls where
+ * the screen is lower (landscape, the keyboard up). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  border-radius: 12px 12px 0 0;
+  box-shadow: var(--ph-sheet-shadow);
+}
+
+/* The top band: plain iron. The sheet is not dragged, so the band carries
+ * no grip (stage 52: the lit bar read as a handle); the close key in the
+ * sheet's last row folds it down. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sheet-top {
+  flex: none;
+  height: 10px;
+  border-radius: 12px 12px 0 0;
+  background: var(--ph-iron);
+  border-top: 1px solid var(--ph-iron-hi);
+  border-bottom: 1px solid var(--ph-iron-lo);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sheet-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ph-window);
+  box-shadow: var(--ph-window-in);
+}
+
+/* The hood: a small iron tab under the band, the title in Cinzel. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-hood {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 2px 18px 4px;
+  border: 1px solid var(--ph-iron-lo);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+  background: var(--ph-hood);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.3);
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ph-hood-text);
+  text-shadow: var(--ph-hood-glow);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ph-body);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-status-t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rec {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rec > i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ph-rec);
+}
+
+/* The client notices at the line's end (ADR 0025; stage 56). They stand in the line, at its
+ * height, so the rows under it never move; the status text gives way (an ellipsis). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-notes {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-note {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--ph-note);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-note.is-storage {
+  color: var(--ph-danger);
+}
+
+/* The update notice as a key (the link is down: a reload costs nothing): underlined, and a
+ * thumb's reach round the one line of text. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-note.is-act {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-note.is-act::after {
+  content: "";
+  position: absolute;
+  inset: -14px -8px;
+}
+
+/* A frosted card of rows. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ph-card-edge);
+  border-radius: 8px;
+  background: var(--ph-card);
+  box-shadow: var(--ph-card-lip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rows {
+  flex: none;
+  margin-top: 16px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  padding: 0 12px;
+  text-align: left;
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row + .wc-ph-row,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow + .wc-ph-srow {
+  border-top: 1px solid var(--ph-row-rule);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row > .wc-ph-ico {
+  color: var(--ph-lamp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row-t,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row-v,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow-v {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--ph-dim);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-chev {
+  color: var(--ph-chev);
+}
+
+/* A pick option's colour chip (the input colour): the colour itself on the terminal's ground, as
+ * it is typed, so a pale choice shows on Paper and a dark one on black. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-tint {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 4px solid var(--term-bg);
+  outline: 1px solid var(--ph-row-rule);
+  background: var(--ph-tint);
+}
+
+/* The link is down: Reconnect is the lit row. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-row.is-lit {
+  border-radius: 7px 7px 0 0;
+  background: var(--ph-lamp);
+  color: var(--ph-ink);
+  font-weight: 700;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row.is-lit > .wc-ph-ico,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-row.is-lit > .wc-ph-row-v {
+  color: var(--ph-ink);
+}
+
+/* The quick row: text size on the left, the two themes on the right. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-quick {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-tiny {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  color: var(--ph-dim);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-tiny.is-on {
+  color: var(--ph-lamp);
+}
+
+/* The stepper: two 44 px keys round the value. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-step-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+  color: var(--ph-lamp);
+  font-weight: 700;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-step-key.is-less {
+  font-size: 12px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-step-key.is-more {
+  font-size: 17px;
+}
+
+/* Off (the end of the range): the text dimmed but readable, and the key itself plainly off:
+ * no ground, a dashed edge (as Comm's reply line outside play). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-step-key[aria-disabled="true"] {
+  border-style: dashed;
+  background: none;
+  color: var(--ph-off-text);
+  font-weight: 400;
+  cursor: default;
+}
+
+/* An action row with nothing to do (the lens at its default place and size): its name dimmed, no press. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow.is-action[aria-disabled="true"] {
+  cursor: default;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow.is-action[aria-disabled="true"] > .wc-ph-srow-t {
+  color: var(--ph-off-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-step-val {
+  width: 36px;
+  text-align: center;
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-themes {
+  display: flex;
+  gap: 16px;
+  padding-right: 4px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-swatch {
+  display: block;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #5a5148;
+  border-radius: 50%;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-swatch.is-black {
+  background: #000;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-swatch.is-paper {
+  background: #f4ecd8;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--ph-well), 0 0 0 4px var(--ph-grip);
+}
+
+/* The sheet's last row: the close key (folds the sheet down), then Exit
+ * session over the rest of the width. The Exit confirmation's row is the
+ * same: Cancel, then Exit. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-foot {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 48px;
+  margin-top: 16px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-fold,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-cancel {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+  color: var(--ph-lamp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-cancel {
+  flex: 1 1 0;
+  width: auto;
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-exit {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--ph-danger);
+  border-radius: 10px;
+  color: var(--ph-danger);
+  font-weight: 700;
+}
+
+/* The Exit session confirmation (exit-sheet.tsx): the sheet's band, hood
+ * and buttons round one frosted card with the warning and the run's rating. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-exit-card {
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 12px;
+  text-align: center;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-exit-warn {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ph-danger);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-top: 16px;
+  border-top: 1px solid var(--ph-row-rule);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-rate-t {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ph-body);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-stars {
+  display: flex;
+  justify-content: center;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-star {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  color: var(--ph-chev);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-star .wc-ph-ico {
+  width: 30px;
+  height: 30px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-star.is-on {
+  color: var(--ph-grip);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-star.is-on .wc-ph-ico {
+  fill: currentColor;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-rate-clear {
+  min-width: 88px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ph-lamp);
+}
+
+/* Nothing to clear: the key keeps its place (the stars do not jump) but is not there. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-rate-clear[aria-disabled="true"] {
+  visibility: hidden;
+}
+
+/* The pressed key shows (rows, keys, Exit). */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-row:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow.is-pick:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-step-key:not([aria-disabled="true"]):active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-exit:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-fold:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-cancel:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-star:active,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-rate-clear:active {
+  background: var(--ph-row-rule);
+}
+
+/* ------------------------------------------------- automatic login's question */
+
+/* The question of ADR 0141 (login-ask.ts): a small window of the sheet's
+ * make (the iron band, the hood, the lit ground) standing in the game text.
+ * Not a dialog: no veil, and only the card itself takes taps (the layer
+ * takes none). JS sets left, top, width and the greatest height. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 30px 14px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--ph-frost-edge);
+  border-top: 6px solid var(--ph-iron-hi);
+  border-radius: 10px;
+  background: var(--ph-window);
+  box-shadow: var(--ph-window-in), 0 6px 18px rgb(0 0 0 / 0.6);
+  pointer-events: auto;
+  letter-spacing: normal;
+  white-space: normal;
+  color: var(--ph-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* (Also over the low layout's `display`, which is the more specific rule.) */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask[hidden] {
+  display: none !important;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-q,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-n {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-q {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-q > b {
+  color: var(--ph-lamp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-n {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ph-body);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-foot {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  height: 44px;
+  margin-top: 4px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-foot > button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+  color: var(--ph-text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-foot > .wc-ph-ask-yes {
+  border-color: var(--ph-lamp);
+  color: var(--ph-lamp);
+  font-weight: 700;
+}
+
+/* A low room (a phone on its side with the keyboard up): the keys beside the text. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask.is-low {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 26px 12px 10px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask.is-low > .wc-ph-ask-q,
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask.is-low > .wc-ph-ask-n {
+  grid-column: 1;
+  text-align: left;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask.is-low > .wc-ph-ask-foot {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin-top: 0;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask.is-low > .wc-ph-ask-foot > button {
+  flex: none;
+  width: 72px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-ask-foot > button:active {
+  background: var(--ph-row-rule);
+}
+
+/* ------------------------------------------------------------ the large map */
+
+/* A page over the game (map-page.ts, ADR 0221): the band, and under it the
+ * lens's own map pane in the slot's place. The page makes no stacking
+ * context: its ground is under the pane, and the room's box, which lives in
+ * the page (z 250, room-box.css), over it. All under the pages' keyboard
+ * (200) but the box, which ends above it. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-ground {
+  position: absolute;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* It ends at the pages' keyboard, which stands on the app's edge: the app's own pad is under it. */
+html.wc-phone.wc-okb-pg .wc-cockpit[data-phone-game] .wc-ph-map-ground {
+  bottom: max(0px, calc(var(--wc-okb-page-h, 0px) - var(--pad, 0px)));
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map[data-low] .wc-ph-map-band {
+  display: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-band {
+  position: relative;
+  box-sizing: border-box;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-band > .wc-ph-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ph-hood-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ph-hood-text);
+  text-shadow: var(--ph-hood-glow);
+}
+
+/* The fight that was on when it opened. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-foe {
+  margin-left: auto;
+  padding-right: 10px;
+  max-width: calc(50% - 44px);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ph-foe);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The pane in it: whole, with none of the lens's circle and place (JS writes the lens's inline). */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] {
+  z-index: 151 !important;
+  translate: none !important;
+  scale: none !important;
+  clip-path: none;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] .wc-map-canvas {
+  -webkit-mask-image: none;
+  mask-image: none;
+  touch-action: none;
+}
+
+/* (A finger that has tapped counts as hovering: the pane's own keys would come.) */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] > :is(.wc-pane-close, .wc-pane-btn, .wc-pane-grip) {
+  display: none;
+}
+
+/* The phone's own fields are 16 px (iOS zooms the page for a smaller one), and as high as a finger. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map .wc-rbox-field {
+  padding: 8px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] .wc-ms-input {
+  font-size: 16px;
+}
+
+/* A result with one line has it in the middle of its row. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] .wc-ms-words {
+  align-self: center;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-pane-map[data-map-page] .wc-ms-sub:empty {
+  display: none;
+}
+
+/* On its side with the keyboard up there is room for the name, the note and its keys. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-map[data-low] .wc-rbox > :is(.wc-rbox-area, .wc-rbox-facts, .wc-rbox-text, .wc-rbox-exits) {
+  display: none;
+}
+
+/* The room's box is a sheet: the phone's sheet's corners and its shadow, its own colours. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-rbox[data-sheet] {
+  border-width: 1px 0 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: var(--ph-sheet-shadow);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-rbox[data-sheet="side"] {
+  border-width: 1px 1px 0 0;
+  border-radius: 0 12px 0 0;
+}
+
+/* ----------------------------------------------------------- settings page */
+
+/* A full-height page over the game: an iron band with Back, the hood, and
+ * the groups in a column that scrolls. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ph-well);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-band {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 2px;
+  background: var(--ph-iron);
+  border-top: 1px solid var(--ph-iron-hi);
+  border-bottom: 1px solid var(--ph-iron-lo);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--ph-hood-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-page-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 0 0;
+  background: var(--ph-window);
+  box-shadow: var(--ph-window-in);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-col {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A tablet-size window (ADR 0140; stage 56c, the scope of
+ * kit/look-glass.css): the menu sheet's and the settings pages' content is a
+ * column of 720 px in the middle, so a row's name and its control are not a
+ * whole screen apart. The grounds keep the full width (the sheet is still
+ * the screen's bottom edge, and a page scrolls from anywhere on it). */
+@media (min-width: 600px) and (min-height: 600px) {
+  html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-sheet-body,
+  html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-col {
+    padding-left: max(16px, calc((100% - 720px) / 2));
+    padding-right: max(16px, calc((100% - 720px) / 2));
+  }
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-grp {
+  margin-bottom: 24px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-grp-t {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ph-hood-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-cap {
+  display: block;
+  margin: 6px 4px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ph-dim);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow.is-on {
+  color: var(--ph-lamp);
+  font-weight: 700;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-check {
+  color: var(--ph-lamp);
+}
+
+/* The chosen option of a segmented control: the kit's lit glass is faint at this size (on Paper
+ * white on white), so it also gets a fine brass ring. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-lk-seg .wc-lk-opt.is-on {
+  box-shadow: inset 0 0 0 1px var(--ph-grip);
+}
+
+/* The kit's segmented control in a row: one line, never wrapped. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow .wc-lk-seg {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* A list whose rows move up and down (Panes): the two keys, the name, the switch. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-srow.is-order {
+  padding-left: 2px;
+  gap: 2px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow.is-order > .wc-ph-srow-t {
+  padding-left: 6px;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-move {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--ph-lamp);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-move[aria-disabled="true"] {
+  color: var(--ph-key-off);
+  cursor: default;
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-menu-surface .wc-ph-move:not([aria-disabled="true"]):active {
+  background: var(--ph-row-rule);
+}
+
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow .wc-lk-opt {
+  justify-content: center;
+  min-width: 64px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+/* ------------------------------------------------- fullscreen corner button */
+
+/* The fixed corner button (ADR 0097) is not shown while the phone's game
+ * layout is up (ADR 0136 §4); it stays on the start page. */
+html.wc-phone.wc-phone-game .wc-fs-btn {
+  display: none;
+}
+
+/* ----------------------------------------------------------------- weather */
+
+/* The weather's front layer (src/weather/weather.css puts it over every
+ * pane, z 90) lies under the phone's chrome here: over the game text and
+ * the panes, as on a computer, but behind the fight card, the lens, the
+ * keys, the strip's hood and the menu (the layer, z 8). ADR 0136 §11. */
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-weather-front,
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-weather-ph-front {
+  z-index: 5;
+}
+
+/* ------------------------------------ the run log player's bar (stage 55)
+ * On a phone or tablet the run log player has the phone's layout over the
+ * recording (index.ts, "Over a replay"), and its control box is a bar in
+ * the command row's rectangle (view.ts sets the place and `data-docked`,
+ * `data-narrow`, `data-tight`): the way out first, where the menu key is
+ * in the game, then back 10 s, play or pause, forward 10 s, the speed, the
+ * time, and Display at the right end. The keys are the menu key's: 44 px,
+ * frosted, lit while pressed. Like the command row the bar has no ground
+ * of its own: no game text lies under it.
+ *
+ * The rest of the player's chrome (header, rail, markers) hides after a
+ * while as elsewhere (player.css `[data-hidden]`); the bar does not, and
+ * keeps the pointer. */
+
+html.wc-phone .wc-player-chrome[data-docked][data-hidden] {
+  opacity: 1;
+}
+
+html.wc-phone .wc-player-chrome[data-docked][data-hidden] > :not(.wc-player-box) {
+  opacity: 0;
+}
+
+html.wc-phone .wc-player-chrome[data-docked][data-hidden] > .wc-player-box,
+html.wc-phone .wc-player-chrome[data-docked][data-hidden] > .wc-player-box * {
+  pointer-events: auto !important;
+}
+
+html.wc-phone .wc-player-box[data-docked] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ph-text);
+  font-size: 13px;
+}
+
+html.wc-phone .wc-player-box[data-docked] > .wc-pc-row {
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Narrow: the gap of the compass's keys, and a key gives up to 4 px of its width
+ * (the lens's keys are 40 px) before the time goes. */
+html.wc-phone .wc-player-box[data-docked][data-narrow] > .wc-pc-row {
+  gap: 3px;
+}
+
+/* A key: the menu key's face. */
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ib,
+html.wc-phone .wc-player-box[data-docked] .wc-pc-play,
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-player-speed {
+  flex: 0 1 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  min-width: 40px;
+  height: 44px;
+  max-height: 100%;
+  margin: 0;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+  color: var(--ph-lamp);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Play or pause: the one key with the lamp's edge. */
+html.wc-phone .wc-player-box[data-docked] .wc-pc-play {
+  border-color: var(--ph-field-edge-on);
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ib:active,
+html.wc-phone .wc-player-box[data-docked] .wc-pc-play:active,
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-player-speed:active,
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ib.is-on {
+  border-color: var(--ph-lamp-hi);
+  background: var(--ph-lamp);
+  color: var(--ph-ink);
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ib:disabled {
+  border-color: var(--ph-frost-edge);
+  background: none;
+  color: var(--ph-key-off);
+  opacity: 1;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ic {
+  width: 20px;
+  height: 20px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-ic10 {
+  width: 26px;
+  height: 26px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-play .wc-pc-ic {
+  width: 18px;
+  height: 18px;
+}
+
+/* The speed: a well with its two steps and the speed between them. */
+html.wc-phone .wc-player-box[data-docked] .wc-pc-speed {
+  flex: none;
+  box-sizing: border-box;
+  height: 44px;
+  max-height: 100%;
+  margin: 0;
+  border: 1px solid var(--ph-frost-edge);
+  border-radius: 10px;
+  background: var(--ph-frost);
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-speed .wc-pc-sm {
+  flex: 0 0 40px;
+  width: 40px;
+  /* (The well's whole height, over its edge: a 44 px target.) */
+  height: 44px;
+  max-height: none;
+  margin: -1px 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-speed .wc-pc-sm:active {
+  background: var(--ph-lamp);
+  color: var(--ph-ink);
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-sm .wc-pc-ic {
+  width: 14px;
+  height: 14px;
+}
+
+/* (A press on the speed itself takes the next speed, here too: the well's whole height.) */
+html.wc-phone .wc-player-box[data-docked] .wc-player-speed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 44px;
+  margin: -1px 0;
+  color: var(--ph-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Narrow (a phone upright): the speed is one key, a press takes the next speed. */
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-pc-speed {
+  height: auto;
+  border: 0;
+  background: none;
+}
+
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-pc-sm,
+html.wc-phone .wc-player-box[data-docked][data-narrow] [data-act="start"],
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-pc-dur,
+html.wc-phone .wc-player-box[data-docked][data-tight] .wc-player-clock,
+html.wc-phone .wc-player-box[data-docked] .wc-pc-vs {
+  display: none;
+}
+
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-player-speed {
+  margin: 0;
+  font-size: 13px;
+}
+
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-pc-speed {
+  flex: 0 1 44px;
+  min-width: 40px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-player-clock {
+  flex: none;
+  box-sizing: content-box;
+  margin-left: 6px;
+  text-align: center;
+  color: var(--ph-dim);
+  font-size: 13px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-player-clock b {
+  color: var(--ph-text);
+}
+
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-player-clock {
+  margin-left: 2px;
+  font-size: 12px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-grow {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+/* Narrow: no spacer (it would be one more gap); Display stands at the right end by its margin. */
+html.wc-phone .wc-player-box[data-docked][data-narrow] .wc-pc-grow {
+  display: none;
+}
+
+html.wc-phone .wc-player-box[data-docked][data-narrow] [data-act="display"] {
+  margin-left: auto;
+}
+
+/* Display, above the bar's right end: the player's own popup, with rows a finger fits. */
+html.wc-phone .wc-player-box[data-docked] .wc-pc-pop {
+  right: 8px;
+  bottom: calc(100% + 6px);
+  width: 320px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-pop-head {
+  height: 44px;
+  padding: 0 2px 0 14px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pop-x {
+  width: 40px;
+  height: 40px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pop-x-svg {
+  width: 13px;
+  height: 13px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-sg {
+  height: 40px;
+  font-size: 13px;
+  line-height: 40px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-sws {
+  gap: 8px;
+}
+
+html.wc-phone .wc-player-box[data-docked] .wc-pc-sw {
+  height: 40px;
+  font-size: 13px;
+}
+
+/* The share switch's row (stage 80): its long name wraps rather than being cut. */
+html.wc-phone .wc-cockpit[data-phone-game] .wc-ph-srow[data-row="character-share-look"] > .wc-ph-srow-t {
+  padding: 8px 0;
+  line-height: 18px;
+  white-space: normal;
+}

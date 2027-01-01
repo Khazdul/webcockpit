@@ -1,0 +1,13 @@
+[package]
+name = "angle-trial"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glow = "0.18.0"
+libloading = "0.8.9"
+objc2 = "0.5.2"
+raw-window-handle = "0.6.2"
+winit = "0.30.13"
+
+[workspace]

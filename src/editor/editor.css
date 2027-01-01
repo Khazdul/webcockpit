@@ -1,0 +1,98 @@
+/* The editors' shared CodeMirror bits (src/editor): the inert-command
+ * underline, the brace match, the TUI find panel (search.ts) and the lint
+ * message's label. The TUI profile editor's `.wc-ped*` rules and the TUI
+ * manual's `.wc-msearch*` are gone (stages 43 and 44 wave 3): the editors
+ * are the lantern pages (profile.css, script-editor.css, look-code.css). */
+
+/* The wc-syn-* colours are in src/ui/ui.css: `#help` in the game window
+ * uses them before this chunk is loaded (ADR 0037). */
+
+.wc-syn-inert {
+  text-decoration: underline wavy var(--c-note);
+  text-underline-offset: 2px;
+}
+
+.wc-brace-match,
+.wc-brace-match > span {
+  color: var(--c-hover);
+  background: var(--c-brace-match-bg);
+}
+
+/* The script editor (script-frame.tsx, lua-cm.ts) has its own sheet since
+ * stage 44b: script-editor.css (the lantern look). */
+
+/* Find and replace (search.ts): a rule and one or two grid rows at the
+ * bottom of the buffer, kit classes for fields, buttons and check boxes. */
+.wc-search {
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+  letter-spacing: var(--cell-ls);
+  font-variant-ligatures: none;
+  color: var(--c-item);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.wc-search-rule {
+  height: var(--cell-h);
+  overflow: hidden;
+}
+
+.wc-search-row {
+  display: flex;
+  align-items: baseline;
+  height: var(--cell-h);
+  overflow: hidden;
+}
+
+.wc-search-row > * {
+  flex: 0 0 auto;
+}
+
+.wc-search-label {
+  width: calc(var(--cell-w) * 8);
+}
+
+.wc-search .wc-search-field {
+  flex: 0 1 calc(var(--cell-w) * 32);
+  min-width: calc(var(--cell-w) * 8);
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--c-active);
+  background: var(--c-line-hl);
+}
+
+.wc-search .wc-search-field:focus {
+  background: var(--c-brace-match-bg);
+}
+
+.wc-search-count {
+  min-width: calc(var(--cell-w) * 16);
+}
+
+.wc-search-check + .wc-search-check {
+  margin-left: calc(var(--cell-w) * 2);
+}
+
+.wc-search-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  padding-left: calc(var(--cell-w) * 2);
+}
+
+.wc-search-btn.is-sel-focus {
+  color: var(--c-sel-fg);
+}
+
+/* A lint message (lua-lint.ts): its label and its text. */
+.wc-diag-label {
+  color: var(--c-err);
+  font-weight: bold;
+}
+
+.wc-diag-text {
+  color: var(--c-item);
+}

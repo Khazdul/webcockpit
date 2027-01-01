@@ -1,0 +1,214 @@
+1790535600000000 GMCP Char.Name {"name":"Rasta","fullname":"Rasta Fari the Wanderer"}
+1790535600000000 Reconnecting.
+1790535600000000 
+1790535600000000 GMCP Char.StatusVars {"name":"Rasta","fullname":"Rasta Fari the Wanderer","race":"Man","subrace":"Dunadan","subclass":"warrior","level":25}
+1790535600000000 GMCP Group.Set [{"id":1,"type":"you","name":"Rasta","label":0,"mapid":10599315,"room":"Old East Road","hp":140,"hp-string":"Healthy","maxhp":140,"mana":90,"mana-string":"Full","maxmana":90,"mp":110,"mp-string":"Rested","maxmp":110},{"id":2,"type":"ally","name":"Gibur","label":0,"mapid":8483210,"room":"Bazaar","hp":140,"hp-string":"Healthy","maxhp":140,"mana":90,"mana-string":"Full","maxmana":90,"mp":110,"mp-string":"Rested","maxmp":110},{"id":3,"type":"npc","name":"a citizen mercenary","label":"MERC","mapid":1963579,"room":"Brightly Lit Bakery","hp":140,"hp-string":"Healthy","maxhp":140,"mana":90,"mana-string":"Full","maxmana":90,"mp":110,"mp-string":"Rested","maxmp":110}]
+1790535600000000 GMCP Room.Info {"id":10599315,"area":"Bree","name":"Old East Road","desc":"Carts have worn two smooth tracks into the paving here. Shutters stand open on\nboth sides, and somebody is beating a carpet from an upper window.\n","environment":"city","exits":{"n":{"id":4878120,"flags":["road"]},"s":{"id":1108641,"flags":["road"]},"e":{"id":9512230},"w":{"id":14742156}}}
+1790535600000000 [32mOld East Road[0m
+1790535600000000 Exits: north, south, east, west.
+1790535600000000 
+1790535600000000 *=>
+1790535601000000 > n
+1790535601150000 GMCP Event.Moved {"dir":"north"}
+1790535601150000 GMCP Room.Info {"id":4878120,"area":"Bree","name":"Old East Road","desc":"A baker has set his trays out on the sill, and the whole road knows it. The\ncrowd thins a little to the north, where a painted sign swings in the wind.\n","environment":"city","exits":{"n":{"id":9545381,"flags":["road"]},"s":{"id":10599315,"flags":["road"]},"e":{"id":15299102},"w":{"id":1963579}}}
+1790535601150000 [32mOld East Road[0m
+1790535601150000 Exits: north, south, east, west.
+1790535601150000 
+1790535601150000 *=>
+1790535601750000 > n
+1790535601900000 GMCP Event.Moved {"dir":"north"}
+1790535601900000 GMCP Room.Info {"id":9545381,"area":"Bree","name":"Old East Road","desc":"Barrels are stacked against the nearest wall, waiting for a strong back. A cat\nsleeps on the topmost one and will not be moved by any amount of traffic.\n","environment":"city","exits":{"n":{"id":15496063,"flags":["road"]},"s":{"id":4878120,"flags":["road"]},"e":{"id":8483210}}}
+1790535601900000 [32mOld East Road[0m
+1790535601900000 Exits: north, south, east.
+1790535601900000 
+1790535601900000 *=>
+1790535602500000 GMCP Group.Update {"id":2,"mapid":9545381,"room":"Old East Road"}
+1790535602500000 > n
+1790535602650000 GMCP Event.Moved {"dir":"north"}
+1790535602650000 GMCP Room.Info {"id":15496063,"area":"Bree","name":"Sign of the Prancing Pony Inn","desc":"All of Bree seems to pass by this corner sooner or later. Lamplight and laughter\nspill out of the inn, and a row of ponies dozes at the rail beside its door.\n","environment":"city","exits":{"n":{"id":11103264},"s":{"id":9545381,"flags":["road"]},"e":{"flags":["road"]},"w":{"id":13430693,"flags":["road"]}}}
+1790535602650000 [32mSign of the Prancing Pony Inn[0m
+1790535602650000 Exits: north, south, east, west.
+1790535602650000 
+1790535602650000 *=>
+1790535603250000 > e
+1790535603400000 GMCP Event.Moved {"dir":"east"}
+1790535603400000 GMCP Room.Info {"area":"Bree","name":"Cobble Street","desc":"Round stones, slippery after rain, make every wagon that turns in here rattle\nlike a tinker. The houses lean together overhead as if they shared a secret.\n","environment":"city","exits":{"n":{"id":7504729},"e":{"id":855363,"flags":["road"]},"w":{"id":15496063,"flags":["road"]}}}
+1790535603400000 [32mCobble Street[0m
+1790535603400000 Exits: north, east, west.
+1790535603400000 
+1790535603400000 *=>
+1790535604000000 > e
+1790535604150000 GMCP Event.Moved {"dir":"east"}
+1790535604150000 GMCP Room.Info {"id":855363,"area":"Bree","name":"Cobble Street","desc":"The street turns a sharp corner around an old pump. Children have chalked a\ngame on the ground, and left it in the middle of a throw.\n","environment":"city","exits":{"n":{"id":305372,"flags":["road"]},"s":{"id":5870120,"flags":["road"]},"w":{"flags":["road"]}}}
+1790535604150000 [32mCobble Street[0m
+1790535604150000 Exits: north, south, west.
+1790535604150000 
+1790535604150000 *=>
+1790535604750000 GMCP Group.Update {"id":3,"mapid":4878120,"room":"Old East Road"}
+1790535604750000 > n
+1790535604750000 > n
+1790535604750000 > n
+1790535605050000 GMCP Event.Moved {"dir":"north"}
+1790535605050000 GMCP Room.Info {"id":305372,"area":"Bree","name":"Mill Road","desc":"A fine pale dust from the mill lies over the doorsteps. Two neighbours talk\nacross the way, each on a ladder, each with the same bucket of paint.\n","environment":"city","exits":{"n":{"flags":["road"]},"s":{"id":855363,"flags":["road"]},"e":{"id":57263}}}
+1790535605050000 [32mMill Road[0m
+1790535605050000 Exits: north, south, east.
+1790535605050000 
+1790535605050000 *=>
+1790535605350000 GMCP Event.Moved {"dir":"north"}
+1790535605350000 GMCP Room.Info {"area":"Bree","name":"Mill Road","desc":"The road climbs a little. Planks have been laid over the worst of the mud, and\nthe sound of a saw comes and goes behind the fences.\n","environment":"city","exits":{"n":{"id":15623638,"flags":["road"]},"s":{"id":305372,"flags":["road"]}}}
+1790535605350000 [32mMill Road[0m
+1790535605350000 Exits: north, south.
+1790535605350000 
+1790535605350000 *=>
+1790535605650000 GMCP Event.Moved {"dir":"north"}
+1790535605650000 GMCP Room.Info {"id":15623638,"area":"Bree","name":"Wide Part of Mill Road","desc":"There is room for a team of oxen to turn around here, and the ruts say that\nmany have. Logs lie in tall piles along the far side, each marked with chalk.\n","environment":"city","exits":{"n":{"id":4321993},"s":{"flags":["road"]},"e":{"id":15003990},"w":{"id":7799271,"flags":["road"]}}}
+1790535605650000 [32mWide Part of Mill Road[0m
+1790535605650000 Exits: north, south, east, west.
+1790535605650000 
+1790535605650000 *=>
+1790535606250000 > w
+1790535606400000 GMCP Event.Moved {"dir":"west"}
+1790535606400000 GMCP Room.Info {"id":7799271,"area":"Bree","name":"Mill Road","desc":"The road runs gently downhill between low walls. From the south comes the noise\nof animals, and of people who shout to be heard above them.\n","environment":"city","exits":{"n":{"id":7722841},"s":{"id":16085161},"e":{"id":15623638,"flags":["road"]},"w":{"id":12546817,"flags":["road"]}}}
+1790535606400000 [32mMill Road[0m
+1790535606400000 Exits: north, south, east, west.
+1790535606400000 
+1790535606400000 *=>
+1790535607000000 > w
+1790535607150000 GMCP Event.Moved {"dir":"west"}
+1790535607150000 GMCP Room.Info {"id":12546817,"area":"Bree","name":"Stone Road","desc":"Nobody has mended this road for years. Nettles grow between the larger stones,\nand a milestone has sunk so deep that only its top can be read.\n","environment":"city","exits":{"n":{"id":11144691,"flags":["road"]},"e":{"id":7799271,"flags":["road"]}}}
+1790535607150000 [32mStone Road[0m
+1790535607150000 Exits: north, east.
+1790535607150000 
+1790535607150000 *=>
+1790535607750000 > w
+1790535607950000 Alas, you cannot go that way...
+1790535607950000 
+1790535607950000 *=>
+1790535608450000 > look
+1790535608650000 GMCP Room.Info {"id":12546817,"area":"Bree","name":"Stone Road","desc":"Nobody has mended this road for years. Nettles grow between the larger stones,\nand a milestone has sunk so deep that only its top can be read.\n","environment":"city","exits":{"n":{"id":11144691,"flags":["road"]},"e":{"id":7799271,"flags":["road"]}}}
+1790535608650000 [32mStone Road[0m
+1790535608650000 Exits: north, east.
+1790535608650000 
+1790535608650000 *=>
+1790535609150000 > e
+1790535609300000 GMCP Event.Moved {"dir":"east"}
+1790535609300000 GMCP Room.Info {"id":7799271,"area":"Bree","name":"Mill Road","desc":"The road runs gently downhill between low walls. From the south comes the noise\nof animals, and of people who shout to be heard above them.\n","environment":"city","exits":{"n":{"id":7722841},"s":{"id":16085161},"e":{"id":15623638,"flags":["road"]},"w":{"id":12546817,"flags":["road"]}}}
+1790535609300000 [32mMill Road[0m
+1790535609300000 Exits: north, south, east, west.
+1790535609300000 
+1790535609300000 *=>
+1790535609900000 GMCP Group.Update {"id":2,"mapid":15299102,"room":"Spice Shop"}
+1790535609900000 > s
+1790535610050000 GMCP Event.Moved {"dir":"south"}
+1790535610050000 GMCP Room.Info {"id":16085161,"area":"Bree","name":"Animal Market","desc":"Pens of wattle stand in crooked rows, and straw is trodden into everything. A\ngoat has its eye on the hat of a farmer who counts his money once more.\n","environment":"field","exits":{"n":{"id":7799271},"s":{"id":7504729}}}
+1790535610050000 [32mAnimal Market[0m
+1790535610050000 Exits: north, south.
+1790535610050000 
+1790535610050000 *=>
+1790535610650000 > s
+1790535610800000 GMCP Event.Moved {"dir":"south"}
+1790535610800000 GMCP Room.Info {"id":7504729,"area":"Bree","name":"Towering Stable","desc":"The stable doors are high enough for a hay wagon. Inside, a dozen horses look up\nas one, find that nobody has brought apples, and go back to their hay.\n","environment":"building","exits":{"n":{"id":16085161},"s":{}}}
+1790535610800000 [32mTowering Stable[0m
+1790535610800000 Exits: north, south.
+1790535610800000 
+1790535610800000 *=>
+1790535611400000 > s
+1790535611550000 GMCP Event.Moved {"dir":"south"}
+1790535611550000 GMCP Room.Info {"area":"Bree","name":"Cobble Street","desc":"Round stones, slippery after rain, make every wagon that turns in here rattle\nlike a tinker. The houses lean together overhead as if they shared a secret.\n","environment":"city","exits":{"n":{"id":7504729},"e":{"id":855363,"flags":["road"]},"w":{"id":15496063,"flags":["road"]}}}
+1790535611550000 [32mCobble Street[0m
+1790535611550000 Exits: north, east, west.
+1790535611550000 
+1790535611550000 *=>
+1790535612150000 > w
+1790535612300000 GMCP Event.Moved {"dir":"west"}
+1790535612300000 GMCP Room.Info {"id":15496063,"area":"Bree","name":"Sign of the Prancing Pony Inn","desc":"All of Bree seems to pass by this corner sooner or later. Lamplight and laughter\nspill out of the inn, and a row of ponies dozes at the rail beside its door.\n","environment":"city","exits":{"n":{"id":11103264},"s":{"id":9545381,"flags":["road"]},"e":{"flags":["road"]},"w":{"id":13430693,"flags":["road"]}}}
+1790535612300000 [32mSign of the Prancing Pony Inn[0m
+1790535612300000 Exits: north, south, east, west.
+1790535612300000 
+1790535612300000 *=>
+1790535612900000 GMCP Group.Update {"id":3,"mapid":855363,"room":"Cobble Street"}
+1790535612900000 > w
+1790535613050000 GMCP Event.Moved {"dir":"west"}
+1790535613050000 GMCP Room.Info {"id":13430693,"area":"Bree","name":"Old East Road","desc":"The road squeezes past the side of the inn, where a kitchen window lets out\nsteam and the clatter of pans. A bench by the wall is polished by long use.\n","environment":"city","exits":{"s":{"id":7892977},"e":{"id":15496063,"flags":["road"]},"w":{"id":5825144,"flags":["road"]}}}
+1790535613050000 [32mOld East Road[0m
+1790535613050000 Exits: south, east, west.
+1790535613050000 
+1790535613050000 *=>
+1790535613650000 > w
+1790535613800000 GMCP Event.Moved {"dir":"west"}
+1790535613800000 GMCP Room.Info {"id":5825144,"area":"Bree","name":"Old East Road","desc":"Two carriages can just meet here, if both drivers are polite. Deep scratches on\nthe corner stones show how often they were not.\n","environment":"city","exits":{"s":{"id":14712462},"e":{"id":13430693,"flags":["road"]},"w":{"id":15177935,"flags":["road"]}}}
+1790535613800000 [32mOld East Road[0m
+1790535613800000 Exits: south, east, west.
+1790535613800000 
+1790535613800000 *=>
+1790535614400000 > w
+1790535614550000 GMCP Event.Moved {"dir":"west"}
+1790535614550000 GMCP Room.Info {"id":15177935,"area":"Bree","name":"Old East Road","desc":"The road bends, and every step rings between the housefronts. A notice about a\nlost pig has been nailed over an older notice about the same pig.\n","environment":"city","exits":{"n":{"id":2277632,"flags":["road"]},"s":{"id":6790524,"flags":["road"]},"e":{"id":5825144,"flags":["road"]}}}
+1790535614550000 [32mOld East Road[0m
+1790535614550000 Exits: north, south, east.
+1790535614550000 
+1790535614550000 *=>
+1790535615150000 > n
+1790535615300000 GMCP Event.Moved {"dir":"north"}
+1790535615300000 GMCP Room.Info {"id":2277632,"area":"Bree","name":"Hill Road","desc":"The road leaves the noise of the village behind and starts up the hill. Smoke\nrises from round chimneys that stick straight up out of the grass.\n","environment":"city","exits":{"n":{"id":4035729,"flags":["road"]},"s":{"id":15177935,"flags":["road"]},"w":{"id":15710865}}}
+1790535615300000 [32mHill Road[0m
+1790535615300000 Exits: north, south, west.
+1790535615300000 
+1790535615300000 *=>
+1790535615900000 > w
+1790535616050000 GMCP Event.Moved {"dir":"west"}
+1790535616050000 GMCP Room.Info {"id":15710865,"area":"Bree","name":"Tranquil Garden","desc":"The slopes keep the wind out, and bees are busy in the thyme. Somebody has put a\nsmall wooden chair in the sun, just large enough for a hobbit.\n","environment":"field","exits":{"s":{"id":8414000},"e":{"id":2277632},"w":{"id":12729274}}}
+1790535616050000 [32mTranquil Garden[0m
+1790535616050000 Exits: south, east, west.
+1790535616050000 
+1790535616050000 *=>
+1790535616650000 > w
+1790535616800000 GMCP Event.Moved {"dir":"west"}
+1790535616800000 GMCP Room.Info {"id":12729274,"area":"Bree","name":"Sorcerer's Stone Tower","desc":"It is cooler in here than it should be. Shelves follow the curve of the wall,\nfull of jars whose labels have all been turned to face the other way.\n","environment":"building","exits":{"e":{"id":15710865},"u":{"id":3000869}}}
+1790535616800000 [32mSorcerer's Stone Tower[0m
+1790535616800000 Exits: east, up.
+1790535616800000 
+1790535616800000 *=>
+1790535617400000 > u
+1790535617550000 GMCP Event.Moved {"dir":"up"}
+1790535617550000 GMCP Room.Info {"id":3000869,"area":"Bree","name":"Shielded Balcony","desc":"From behind a breast-high screen one sees the hedge, the gate, and a long piece\nof the road beyond. A telescope stands here under an oiled cloth.\n","environment":"building","exits":{"d":{"id":12729274}}}
+1790535617550000 [32mShielded Balcony[0m
+1790535617550000 Exits: down.
+1790535617550000 
+1790535617550000 *=>
+1790535618150000 > d
+1790535618300000 GMCP Event.Moved {"dir":"down"}
+1790535618300000 GMCP Room.Info {"id":12729274,"area":"Bree","name":"Sorcerer's Stone Tower","desc":"It is cooler in here than it should be. Shelves follow the curve of the wall,\nfull of jars whose labels have all been turned to face the other way.\n","environment":"building","exits":{"e":{"id":15710865},"u":{"id":3000869}}}
+1790535618300000 [32mSorcerer's Stone Tower[0m
+1790535618300000 Exits: east, up.
+1790535618300000 
+1790535618300000 *=>
+1790535618900000 GMCP Group.Update {"id":2,"mapid":15177935,"room":"Old East Road"}
+1790535618900000 > e
+1790535619050000 GMCP Event.Moved {"dir":"east"}
+1790535619050000 GMCP Room.Info {"id":15710865,"area":"Bree","name":"Tranquil Garden","desc":"The slopes keep the wind out, and bees are busy in the thyme. Somebody has put a\nsmall wooden chair in the sun, just large enough for a hobbit.\n","environment":"field","exits":{"s":{"id":8414000},"e":{"id":2277632},"w":{"id":12729274}}}
+1790535619050000 [32mTranquil Garden[0m
+1790535619050000 Exits: south, east, west.
+1790535619050000 
+1790535619050000 *=>
+1790535619650000 > e
+1790535619800000 GMCP Event.Moved {"dir":"east"}
+1790535619800000 GMCP Room.Info {"id":2277632,"area":"Bree","name":"Hill Road","desc":"The road leaves the noise of the village behind and starts up the hill. Smoke\nrises from round chimneys that stick straight up out of the grass.\n","environment":"city","exits":{"n":{"id":4035729,"flags":["road"]},"s":{"id":15177935,"flags":["road"]},"w":{"id":15710865}}}
+1790535619800000 [32mHill Road[0m
+1790535619800000 Exits: north, south, west.
+1790535619800000 
+1790535619800000 *=>
+1790535620400000 > n
+1790535620400000 > n
+1790535620700000 GMCP Event.Moved {"dir":"north"}
+1790535620700000 GMCP Room.Info {"id":4035729,"area":"Bree","name":"Hill Road","desc":"The road takes the slope in one long curve. Below lie the roofs of Bree, and on\na clear day one can count the ponies outside the inn.\n","environment":"city","exits":{"n":{"id":9651502,"flags":["road"]},"s":{"id":2277632,"flags":["road"]},"e":{"id":9051789},"w":{"id":7954567,"flags":["road"]}}}
+1790535620700000 [32mHill Road[0m
+1790535620700000 Exits: north, south, east, west.
+1790535620700000 
+1790535620700000 *=>
+1790535621000000 GMCP Event.Moved {"dir":"north"}
+1790535621000000 GMCP Room.Info {"id":9651502,"area":"Bree","name":"Hill Road","desc":"White pebbles edge the road, raked straight this very morning. A round green\ndoor looks out over the village from a bank covered in daisies.\n","environment":"city","exits":{"n":{"id":15151292,"flags":["road"]},"s":{"id":4035729,"flags":["road"]},"e":{"id":2265412}}}
+1790535621000000 [32mHill Road[0m
+1790535621000000 Exits: north, south, east.
+1790535621000000 
+1790535621000000 *=>

@@ -1,0 +1,6 @@
+[
+  {"name": "land-village", "at": "Sign of the Prancing Pony Inn", "px": 105, "tilt": 45, "style": "land", "w": 1600, "h": 900, "dpr": 1, "fine": 3, "places": true, "names": false},
+  {"name": "land-village-night", "at": "Sign of the Prancing Pony Inn", "px": 120, "tilt": 45, "yaw": 20, "sky": {"sun": -1, "day": 0, "moon": 1, "moonU": 0.4}, "style": "land", "w": 1600, "h": 900, "dpr": 1, "fine": 3, "places": true, "names": false},
+  {"name": "land-halls", "at": "#16835", "px": 75, "tilt": 45, "style": "land", "w": 1600, "h": 900, "dpr": 1, "fine": 3, "places": true, "names": false},
+  {"name": "land-river", "at": "#6392", "px": 80, "tilt": 45, "style": "land", "w": 1600, "h": 900, "dpr": 1, "fine": 3, "places": true, "names": false}
+]

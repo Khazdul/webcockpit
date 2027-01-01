@@ -1,0 +1,16 @@
+# The same with big cells: fonts and lines at scale 2.
+# size 1200x760@2
+# args --enter
+wait 1500
+type Gittan
+key Enter
+wait 400
+type pw
+key Enter
+wait 1200
+type #weather off
+key Enter
+wait 400
+type fight
+key Enter
+wait 3000

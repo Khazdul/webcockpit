@@ -1,0 +1,479 @@
+/* The box of a room on the map (room-box.ts, ADR 0218): as the game's own
+ * text, in the theme's colours, beside its room. It grows with the game's
+ * text; `ch` and `em` are of its own size. Under the menus (260), over the
+ * panes and the windows. */
+.wc-rbox {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 250;
+  box-sizing: border-box;
+  width: 50ch;
+  display: flex;
+  flex-direction: column;
+  padding: 0.6em 0.9em 0.55em;
+  font-family: var(--font-mono);
+  font-size: max(11px, calc(var(--font-size) * 0.85));
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--c-item, var(--term-fg));
+  background: var(--c-panel, #1c1c1c);
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  cursor: default;
+  user-select: none;
+  animation: wc-rbox-in 0.12s ease-out;
+}
+
+html[data-light] .wc-rbox {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.wc-rbox[data-going] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+@keyframes wc-rbox-in {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* Only the text rolls: the rest is always seen. */
+.wc-rbox > * {
+  flex: 0 0 auto;
+}
+
+.wc-rbox-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1ch;
+}
+
+.wc-rbox-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: bold;
+  font-size: 1.04em;
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-rbox-area {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  margin-top: 0.4em;
+}
+
+.wc-rbox-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75ch;
+}
+
+.wc-rbox-words {
+  min-width: 0;
+  white-space: pre-line;
+}
+
+.wc-rbox-says {
+  font-weight: bold;
+  color: var(--c-header, var(--term-fg));
+}
+
+.wc-rbox-bare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 2ch;
+}
+
+/* The map's own sign, cut out of its square (sign-pictures.ts). */
+.wc-rbox-sign {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.4em;
+  height: 1.4em;
+  background-repeat: no-repeat;
+  color: var(--c-header, var(--term-fg));
+}
+
+.wc-rbox-text {
+  flex: 0 1 auto;
+  min-height: 2.8em;
+  margin-top: 0.45em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--c-body, #8a8a8a) 60%, transparent) transparent;
+}
+
+/* More of it over or under what is seen: the last line fades instead of being cut. */
+.wc-rbox-text:is([data-above], [data-below]) {
+  --above: 0px;
+  --below: 0px;
+  -webkit-mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent);
+  mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent);
+}
+
+.wc-rbox-text[data-above] {
+  --above: 1.5em;
+}
+
+.wc-rbox-text[data-below] {
+  --below: 1.9em;
+}
+
+.wc-rbox-lay {
+  font-style: italic;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-lay:not(:first-child) {
+  margin-top: 0.35em;
+}
+
+.wc-rbox-exits {
+  margin-top: 0.45em;
+  color: var(--c-note, var(--term-fg));
+}
+
+.wc-rbox-label {
+  margin-right: 1.5ch;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-way {
+  white-space: nowrap;
+}
+
+.wc-rbox-dim {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-foot {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-height: 2em;
+  margin-top: 0.55em;
+  padding-top: 0.45em;
+  border-top: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 35%, transparent);
+}
+
+.wc-rbox-far {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.wc-rbox-steps {
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-dirs {
+  margin-left: 1.5ch;
+}
+
+.wc-rbox-deadly {
+  display: block;
+  color: var(--c-err, var(--term-fg));
+}
+
+.wc-rbox-acts {
+  flex: none;
+  display: flex;
+  gap: 0.4em;
+}
+
+.wc-rbox-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--c-body, var(--term-fg));
+  font: inherit;
+  cursor: pointer;
+}
+
+.wc-rbox-btn > svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.wc-rbox-close {
+  margin: -0.3em -0.5em -0.3em 0;
+}
+
+.wc-rbox-btn:hover {
+  color: var(--c-item, var(--term-fg));
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 22%, transparent);
+}
+
+.wc-rbox-btn[data-on] {
+  color: var(--c-accent, var(--term-fg));
+}
+
+.wc-rbox-btn[data-done] {
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-rbox svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The player's own notes (room-own.ts): a row each, a field while one is written, the pins. */
+.wc-rbox-own:not(:empty) {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  margin-top: 0.5em;
+}
+
+/* `#map note`: it has the keys before its box is there. */
+.wc-rbox-own[data-waits] {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 20ch;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wc-rbox-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9ch;
+  margin: 0 -0.5ch;
+  padding: 0.15em 0.5ch;
+  border: 0;
+  background: none;
+  color: var(--c-item, var(--term-fg));
+  font: inherit;
+  text-align: left;
+}
+
+button.wc-rbox-note {
+  cursor: pointer;
+}
+
+button.wc-rbox-note:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 16%, transparent);
+}
+
+.wc-rbox-pin {
+  flex: none;
+  width: 1.15em;
+  height: 1.55em;
+}
+
+.wc-rbox-ownwords {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-style: italic;
+  white-space: pre-wrap;
+}
+
+.wc-rbox-ownwords[data-none] {
+  color: var(--c-body, var(--term-fg));
+}
+
+/* Longer than ours, from another client: it rolls. */
+span.wc-rbox-ownwords {
+  max-height: 11.2em;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.wc-rbox-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 11.6em;
+  margin: 0;
+  padding: 0.1em 0.6ch;
+  border: 0;
+  border-radius: 0;
+  outline: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 60%, transparent);
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 14%, transparent);
+  color: var(--c-item, var(--term-fg));
+  caret-color: var(--c-accent, var(--term-fg));
+  font: inherit;
+  font-style: normal;
+  line-height: inherit;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  user-select: text;
+  cursor: text;
+}
+
+.wc-rbox-field:focus {
+  outline-color: var(--c-accent, var(--term-fg));
+}
+
+.wc-rbox-field::placeholder {
+  color: var(--c-body, var(--term-fg));
+  font-style: italic;
+  opacity: 1;
+}
+
+.wc-rbox-hint,
+.wc-rbox-said {
+  font-size: 0.9em;
+  font-style: normal;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-rbox-hint {
+  margin-top: 0.2em;
+}
+
+.wc-rbox-hint[data-much] {
+  color: var(--c-note, var(--term-fg));
+}
+
+.wc-rbox-said {
+  margin-top: 0.25em;
+}
+
+.wc-rbox-put,
+.wc-rbox-do {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-item, var(--term-fg));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wc-rbox-put {
+  font-style: italic;
+}
+
+.wc-rbox-do {
+  margin-right: 1.5ch;
+  color: var(--c-active, var(--c-accent, var(--term-fg)));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.wc-rbox-pins {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  margin-top: 0.45em;
+}
+
+.wc-rbox-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15em;
+}
+
+.wc-rbox-pick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.3em;
+  height: 2.5em;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+
+.wc-rbox-pick.is-ink {
+  height: 2em;
+}
+
+.wc-rbox-pick:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 22%, transparent);
+}
+
+.wc-rbox-pick[aria-pressed='true'] {
+  border-color: var(--c-accent, var(--term-fg));
+}
+
+.wc-rbox-ink {
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #000 55%, transparent);
+}
+
+.wc-rbox-drop {
+  margin: 0 0 0 auto;
+}
+
+.wc-rbox svg.wc-pin {
+  width: 100%;
+  height: 100%;
+  stroke: none;
+}
+
+.wc-rbox-pick svg.wc-pin {
+  width: 1.5em;
+  height: 2.05em;
+}
+
+/* A finger's (the tablet with the desktop's layout, a touch screen). */
+.wc-touch .wc-rbox-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.wc-touch .wc-rbox-pick,
+.wc-touch .wc-rbox-note {
+  min-width: 40px;
+  min-height: 44px;
+}
+
+.wc-touch .wc-rbox-note {
+  align-items: center;
+}
+
+.wc-touch .wc-rbox-do {
+  min-height: 44px;
+  padding: 0 1ch;
+}
+
+.wc-touch .wc-rbox-close {
+  margin: -0.6em -0.9em -0.6em 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-rbox {
+    animation: none;
+  }
+
+  .wc-rbox[data-going] {
+    transition: none;
+  }
+}

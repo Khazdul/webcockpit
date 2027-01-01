@@ -1,0 +1,93 @@
+/* Weather effects (stage 28, ADR 0091). Loaded with the lazy weather chunk.
+ *
+ * Two full-cockpit canvases the weather worker draws into, in two pairs of
+ * which one is shown (ADR 0194): the page's own (`wc-weather-layer`) and
+ * the worker's placeholders (`wc-weather-ph`), each with a back and a
+ * front, styled alike. The back layers are the cockpit's first children
+ * and positioned without a z-index, so they paint under the game text and the docked panes; the front layers are above
+ * the panes (floating ones included) and below the drop bars, the drag
+ * shield and the chrome overlays. None takes pointer events. */
+.wc-weather-layer,
+.wc-weather-ph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wc-weather-layer[hidden],
+.wc-weather-ph[hidden] {
+  display: none;
+}
+
+.wc-weather-front,
+.wc-weather-ph-front {
+  z-index: 90;
+}
+
+/* While the engine runs, panes are see-through so the back layer shows in
+ * their interiors (as in the prototype). A pane whose background differs
+ * from the terminal's gets that background painted by the worker under the
+ * back layer, inside its rim less the nameplate, so its tint stays. A
+ * floating pane is over the game text: the docked panes and lower floats
+ * under it are clipped out (index.ts `floatHoles`, which marks it
+ * `data-weather-see`), so it shows the back layer itself, the same frame as
+ * round it (owner item 57), with the game text over that (ADR 0185). */
+.wc-cockpit[data-weather] > .wc-pane:not([data-floating]),
+.wc-cockpit[data-weather] > .wc-pane[data-floating][data-weather-see] {
+  background: transparent;
+}
+
+/* The window's glass (ADR 0091 "Frames"; ADR 0123 "Window"): inside the
+ * band the pane is light glass, its colour at 55 % over a 2.5 px blur, so
+ * rain and clouds still read as shapes behind the text; the lamp's light
+ * lies over it (layout.css `--window-base` under the lamp gradients). A
+ * floating pane gets the same glass (item 50: a denser 72 % made the
+ * floating map's empty space read darker than the docked panes). The band
+ * and hood are opaque iron: nothing to blur there. Weather off there is
+ * nothing behind a pane but the flat page, so no blur at all (layout.css:
+ * an opaque fill). A clear pane has no fill and no blur (layout.css).
+ * `--window-blur` is the window's backdrop filter (layout.css). */
+.wc-cockpit[data-weather] > .wc-pane:not([data-floating]),
+.wc-cockpit[data-weather] > .wc-pane[data-floating][data-weather-see] {
+  --window-base: color-mix(in srgb, var(--pane-bg, var(--term-bg)) 55%, transparent);
+  --window-blur: blur(2.5px) saturate(1.25);
+}
+
+/* Without the blur (Firefox, `data-weather-flat`, support.ts
+ * `glassBlurCheap`: there it cost 16–30 % more CPU over the animated
+ * canvases, whatever the radius): the same glass a little denser, so the
+ * sharp weather behind reads as far off as the blurred one. The same for a
+ * pane a float lies over (`data-weather-under`, index.ts `floatHoles`): its
+ * hole is a clip-path, which makes the pane a backdrop root, so its blur
+ * would see nothing behind it (owner item 57). */
+.wc-cockpit[data-weather][data-weather-flat] > .wc-pane:not([data-floating]),
+.wc-cockpit[data-weather][data-weather-flat] > .wc-pane[data-floating][data-weather-see],
+.wc-cockpit[data-weather] > .wc-pane.wc-pane[data-weather-under] {
+  --window-base: color-mix(in srgb, var(--pane-bg, var(--term-bg)) 64%, transparent);
+  --window-blur: none;
+}
+
+/* A borderless glass pane (ADR 0095 round 1) gets the glass a frame has
+ * inside it: its colour at 55 % over a 2.5 px blur, on the pane itself (no
+ * frame box): a see-through float (a docked one has none of its own). Without the blur (Firefox,
+ * `data-weather-flat`) and while a float lies over it (`data-weather-under`:
+ * its hole clip), 64 % and no blur, as inside a frame. A clear one stays
+ * clear (layout.css). Weather off it keeps the opaque fill. Not the map
+ * with its own opaque background (Options → Mapper): its canvas covers the
+ * pane, so the blur would cost and show nothing. Not a docked pane (ADR
+ * 0178): the dock's surface has the glass, once per dock (docks.css). */
+.wc-cockpit[data-weather] > .wc-pane:not([data-framed], [data-docked]):not([data-clear]):not(.wc-pane-map:not(:has(> .wc-pane-content[data-map-transparent]))):is(:not([data-floating]), [data-weather-see]) {
+  background: color-mix(in srgb, var(--pane-bg, var(--term-bg)) 55%, transparent);
+  -webkit-backdrop-filter: blur(2.5px) saturate(1.25);
+  backdrop-filter: blur(2.5px) saturate(1.25);
+}
+
+.wc-cockpit[data-weather][data-weather-flat] > .wc-pane:not([data-framed], [data-docked]):not([data-clear]):not(.wc-pane-map:not(:has(> .wc-pane-content[data-map-transparent]))):is(:not([data-floating]), [data-weather-see]),
+.wc-cockpit[data-weather] > .wc-pane.wc-pane:not([data-framed], [data-docked]):not([data-clear]):not(.wc-pane-map:not(:has(> .wc-pane-content[data-map-transparent])))[data-weather-under] {
+  background: color-mix(in srgb, var(--pane-bg, var(--term-bg)) 64%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

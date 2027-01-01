@@ -1,0 +1,62 @@
+wait 1500
+type Gittan
+key Enter
+wait 400
+type pw
+key Enter
+wait 1300
+type #map look landscape
+key Enter
+wait 300
+type #map quality max
+key Enter
+wait 300
+drag 0.6865 0.5 0.56 0.5
+wait 300
+move 0.3 0.4
+type vitals {"mood":"brave","alertness":"careful","spell-effort":"quick","carrying":"light","hp":231,"maxhp":270,"mana":78,"maxmana":90,"mp":101,"maxmp":130}
+key Enter
+wait 150
+type mates Torvald 1 0 Ingrid 3 -1 Halvar -2 -2
+key Enter
+wait 150
+type gmcp Comm.Channel.Text {"channel":"tales","talker":"Ingrid","talker-type":"ally","text":"Ingrid narrates 'anyone for a walk up the hill tonight?'"}
+key Enter
+wait 150
+type gmcp Comm.Channel.Text {"channel":"tales","talker":"Halvar","talker-type":"ally","text":"Halvar narrates 'give me a minute, the smith still has my axe'"}
+key Enter
+wait 150
+type gmcp Comm.Channel.Text {"channel":"tells","talker":"Torvald","talker-type":"ally","text":"Torvald tells you 'meet me by the inn'"}
+key Enter
+wait 150
+type gmcp Comm.Channel.Text {"channel":"tales","talker":"Ingrid","talker-type":"ally","text":"Ingrid narrates 'by the animal market, then'"}
+key Enter
+wait 150
+type goto #26919
+key Enter
+wait 450
+type n
+key Enter
+wait 450
+type n
+key Enter
+wait 450
+type e
+key Enter
+wait 450
+type s
+key Enter
+wait 450
+type s
+key Enter
+wait 450
+type s
+key Enter
+wait 450
+type w
+key Enter
+wait 450
+type w
+key Enter
+wait 450
+wait 9000

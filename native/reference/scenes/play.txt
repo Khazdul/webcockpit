@@ -1,0 +1,18 @@
+# In the game: text, the docked panes, the map, a fight.
+# size 1200x760@1
+# args --enter
+# (When it was said.)
+# leave 0.84 0.79 0.06 0.035
+wait 1500
+type Gittan
+key Enter
+wait 400
+type pw
+key Enter
+wait 1200
+type #weather off
+key Enter
+wait 400
+type fight
+key Enter
+wait 3000

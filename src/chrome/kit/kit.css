@@ -1,0 +1,208 @@
+/* TUI kit (src/chrome/kit, Inv §3.3, §10.6). Every size is whole cells
+ * (--cell-w × --cell-h from src/theme/cells.ts); every colour is a
+ * --c-* token or the terminal colours. What is left since the old ESC
+ * menu, its Options pages and the old Statistics page went (stage 55): the
+ * cell grid and its lines, the colour roles still used, the page of an
+ * old-look frame (the kit gallery shows one), the bits the editor's search
+ * bar borrows (`.wc-btn`, `.wc-check`, `.wc-field`), and the ESC overlay. */
+
+.wc-chrome {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--term-bg);
+  color: var(--c-item);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+  letter-spacing: var(--cell-ls);
+  font-variant-ligatures: none;
+  white-space: pre;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.wc-chrome[hidden] {
+  display: none;
+}
+
+/* The cell grid: exactly cols × rows cells, placed in whole pixels by JS. */
+.wc-screen {
+  position: absolute;
+  overflow: hidden;
+}
+
+.wc-stack,
+.wc-frame,
+.wc-page {
+  height: 100%;
+  outline: none;
+}
+
+.wc-frame[hidden] {
+  display: none;
+}
+
+.wc-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.wc-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Touch only (ADR 0075): pages scroll by swipe. No scrollbar of the
+ * browser's: it would take cells. */
+.wc-touch .wc-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.wc-touch .wc-body::-webkit-scrollbar {
+  display: none;
+}
+
+.wc-line {
+  height: var(--cell-h);
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* Clip the line sideways only (ADR 0049 "Clipped rows"). A glyph's ink
+ * is placed in its cell with the browser's rounding: `█` or `│` can stop
+ * a device pixel short of one cell edge while it overlaps the other. In
+ * the output pane the next row's overlap covers that pixel; a row that
+ * clipped itself vertically cut the overlap off, so stacked blocks
+ * showed a seam between rows at some sizes and pixel ratios. */
+@supports (overflow: clip) {
+  .wc-line {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+}
+
+.wc-footer {
+  flex: 0 0 auto;
+}
+
+/* Colour roles (Inv §10.3). Weight/style belong to the role. */
+.wc-c-section { color: var(--c-section); font-weight: bold; }
+.wc-c-item { color: var(--c-item); }
+.wc-c-body { color: var(--c-body); }
+.wc-c-hint { color: var(--c-hint); }
+.wc-c-accent { color: var(--c-accent); font-weight: bold; }
+.wc-c-yellow { color: var(--c-yellow); font-weight: bold; }
+.wc-c-err { color: var(--c-err); font-weight: bold; }
+
+/* Buttons (the editor's search bar, src/editor/search.ts). */
+.wc-btn {
+  display: inline-block;
+  color: var(--c-item);
+  cursor: pointer;
+}
+
+.wc-btn:hover {
+  color: var(--c-hover);
+}
+
+/* Check cells (the editor's search bar). */
+.wc-check {
+  cursor: pointer;
+}
+
+.wc-check .wc-check-box {
+  color: var(--c-hint);
+}
+
+.wc-check.is-on .wc-check-box {
+  color: var(--c-active);
+}
+
+/* Footer tokens that can be clicked. */
+.wc-footer-btn {
+  cursor: pointer;
+}
+
+.wc-footer-btn:hover {
+  color: var(--c-hover);
+}
+
+/* Text fields (the editor's search bar). */
+.wc-field {
+  box-sizing: border-box;
+  height: var(--cell-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--c-active);
+  caret-color: var(--c-cursor);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: var(--cell-h);
+  vertical-align: top;
+}
+
+/* The phone's ESC overlay (Inv §4.1; Profile and Scripts since stage 55): a
+ * modal layer over the running cockpit. */
+.wc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  color: var(--c-item);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+  letter-spacing: var(--cell-ls);
+  font-variant-ligatures: none;
+  white-space: pre;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.wc-overlay[hidden] {
+  display: none;
+}
+
+.wc-overlay-box {
+  position: absolute;
+  background: var(--term-bg);
+}
+
+.wc-overlay-border {
+  position: absolute;
+  color: var(--c-section);
+  overflow: hidden;
+  white-space: pre;
+}
+
+.wc-overlay-inner {
+  position: absolute;
+  overflow: hidden;
+}
+
+/* The start surface's client notices over an old-look frame
+ * (src/chrome/start-surface.tsx StartNotices): right-aligned on the top
+ * row of the grid. Over the sky they are pills (start.css). */
+.wc-start-notices {
+  position: absolute;
+  top: 0;
+  right: var(--cell-w);
+}
+
+.wc-start-notice-btn {
+  cursor: pointer;
+}
+
+.wc-start-notice-btn:hover {
+  text-decoration: underline;
+}

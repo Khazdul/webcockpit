@@ -1,0 +1,6 @@
+# The start page under a sky that stands still.
+# size 1200x760@1
+# sky ?skyYear=3038&skyMonth=5&skyDay=15&skyHour=10&skyWeather=fair&skyFreeze
+# (The version.)
+# leave 0.75 0.95 0.25 0.05
+wait 3000

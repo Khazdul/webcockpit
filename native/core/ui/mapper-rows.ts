@@ -1,0 +1,224 @@
+// The Mapper settings (src/chrome/popups/mapper-settings.tsx): for
+// the Settings popup's Mapper tab and the popup of the Map pane's Gear. In
+// pages, none higher than the popup's other tabs are.
+
+import { type LevelName, QUALITIES, type Quality, titled } from '../map3d/levels';
+import type { Ties } from '../map3d/ties';
+import { mapBgChoice } from '../../../src/chrome/mapper-model';
+import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
+import { MAP_BACKGROUNDS } from '../../../src/map/backgrounds';
+import { TILESET_CARDS, chooseTileset, tilesetChoice, tilesetPreviewPath } from '../../../src/map/tilesets';
+import type { SettingsStore } from '../../../src/settings/store';
+import { mix } from '../../../src/theme/color';
+import type { MapStyle } from '../lab';
+import { lab } from '../lab-now';
+import { Pins } from '../pins';
+import type { MapFiles } from '../map-files';
+import { TERRAIN_LAYER, shownLayers } from '../map-layers';
+import { fogRows } from './fog-rows';
+import { layersPage } from './layer-rows';
+import { type Option, type Pen, type Popup, alpha } from './popup';
+import { type Rect, Svg, wrap } from './svg';
+
+const TURNS = 'The right button turns it.';
+/** The looks, the first the one the app comes with; what each is. */
+const STYLES: readonly (Option<MapStyle> & { is: string })[] = [
+  { value: 'land', label: 'Landscape', is: `Middle-earth from above. ${TURNS}` },
+  { value: 'board', label: 'Board', is: `The tiles as pieces on a table. ${TURNS}` },
+  { value: 'parchment', label: 'Parchment', is: `Drawn in ink on old paper. ${TURNS}` },
+  { value: 'flat', label: 'Flat', is: 'The tiles from straight above, as in the web client.' },
+];
+/** The two token settings as one choice; Off leaves the arc as it is. */
+const TIES: readonly Option<Ties>[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'near', label: 'Near' },
+  { value: 'all', label: 'All' },
+];
+const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'on', label: 'On' },
+  { value: 'hp', label: 'With HP arc' },
+];
+
+/** How fine Landscape is, and what each asks of the computer (map3d/levels.ts). */
+const FINE: readonly Option<Quality>[] = QUALITIES.map((value) => ({ value, label: titled(value) }));
+const FINE_IS: Readonly<Record<LevelName, string>> = {
+  low: 'Light on the graphics card and the battery',
+  medium: 'Softer than High. Keeps this level, on battery too',
+  high: 'Keeps this level, on battery too',
+  max: 'For a good gaming computer',
+  extreme: 'For a desktop with a very strong card',
+};
+
+/** What is changed often is on the first page; what one sets once, on the others. */
+export const MAP_PAGES = ['map', 'layers', 'tiles'] as const;
+export type MapPage = (typeof MAP_PAGES)[number];
+/** The page each popup shows: it opens with the first. */
+const shown = new WeakMap<Popup, MapPage>();
+
+/** `only`: that page, to measure by. */
+export function mapperRows(p: Pen, store: SettingsStore, files: MapFiles, only?: MapPage): void {
+  const page = only ?? shown.get(p.p) ?? 'map';
+  pageTabs(p, page);
+  if (page === 'layers') layersPage(p);
+  else if (page === 'tiles') tilesPage(p, store, files);
+  else mapPage(p, store);
+}
+
+/** The pages' names over all of the width. */
+function pageTabs(p: Pen, page: MapPage): void {
+  const { e, sf, s, at } = p;
+  const lit = shownLayers(lab.get().map.layers).length + Number(lab.get().map.layers.includes(TERRAIN_LAYER));
+  const names: Record<MapPage, string> = { map: 'Map', layers: lit ? `Layers (${lit} lit)` : 'Layers', tiles: 'Tiles and file' };
+  const go = (to: MapPage): void => {
+    if (to === page) return;
+    shown.set(p.p, to);
+    p.p.toTop();
+    p.p.ui.changed();
+  };
+  const box = { x: at.x + e(1.077), y: p.y + e(0.15), w: at.w - 2 * e(1.077), h: e(1.9) };
+  s.box(box, { r: 4, border: sf.line, fill: [sf.field] });
+  const w = box.w / MAP_PAGES.length;
+  MAP_PAGES.forEach((id, i) => {
+    const r = { x: box.x + i * w, y: box.y, w, h: box.h };
+    const on = id === page;
+    if (on) s.box({ x: r.x, y: r.y, w: r.w, h: r.h }, { r: 4, border: sf.borderHot, fill: [sf.hover] });
+    p.text(r.x + w / 2, r.y, r.h, names[id], on ? sf.hot : p.hot(`map-page-${id}`) ? sf.fg : sf.dim, { anchor: 'middle', max: w - e(0.6) });
+    p.hots.push({ id: `map-page-${id}`, rect: r, press: () => (p.p.pressed('map-pages'), go(id)) });
+  });
+  const step = (d: number): true => (go(MAP_PAGES[(MAP_PAGES.indexOf(page) + d + MAP_PAGES.length) % MAP_PAGES.length]!), true);
+  p.controls.push({ id: 'map-pages', rect: box, press: () => {}, key: (n) => (n === 'ArrowLeft' ? step(-1) : n === 'ArrowRight' ? step(1) : false) });
+  p.ring('map-pages', box);
+  p.y = box.y + box.h + e(0.62);
+}
+
+function mapPage(p: Pen, store: SettingsStore): void {
+  const { e, sf, at } = p;
+  const m = store.get().mapper;
+  const { style, search, grid, grey, places, connections, quality, auto, view } = lab.get().map;
+  const pins = new Pins(store, lab);
+  const left = at.x + e(1.077);
+  cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
+    const { value, label } = STYLES[i]!;
+    return { id: `map-style-${value}`, label, on: value === style, press: () => (lab.update({ map: { style: value } }), p.p.ui.changed()), draw: (s, r) => image(s, `style:${value}`, r) };
+  });
+  p.text(left, p.y, e(1.23), STYLES.find((q) => q.value === style)!.is, sf.faint, { k: 0.846, max: at.w - 2 * e(1.077) });
+  p.y += e(1.5);
+  fogRows(p);
+  pale(p, style !== 'land', () => p.setting('Quality', (x, y) => p.segmented('map-quality', x, y, FINE, quality, (v) => (lab.update({ map: { quality: v } }), p.p.ui.changed())), { help: quality === 'auto' ? `Set by your graphics card: ${titled(auto)} now. Calmer on battery` : FINE_IS[quality] }));
+  const kept = (map: Parameters<typeof lab.update>[0]['map']): void => (lab.update({ map }), p.p.ui.changed());
+  pale(p, style !== 'land' && style !== 'parchment', () => p.switches([
+    { label: 'Room grid', id: 'map-grid', on: grid, set: (grid) => kept({ grid }) },
+    { label: 'Grey empty land', id: 'map-grey', on: grey, set: (grey) => kept({ grey }) },
+  ]));
+  pale(p, style !== 'land' && style !== 'parchment', () => p.setting('Places apart', (r, y) => p.toggle('map-places', r, y, places, (on) => kept({ places: on })), { help: 'Bree, Moria and Rivendell each have a map of their own' }));
+  p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
+  p.switches([
+    { label: 'Search button', id: 'map-search', on: search, set: (search) => kept({ search }) },
+    { label: 'My pins', id: 'map-pins', on: pins.on, set: (on) => (pins.set(on), p.p.ui.changed()) },
+    // (Beside the others or not at all, as in the pane's own popup: a line more would make it higher. The compass has it too.)
+    ...(at.w >= e(32) ? [{ label: 'Top view', id: 'map-top', on: view.top, set: (top: boolean) => kept({ view: { top } }) }] : []),
+  ]);
+  p.setting('Tokens', (x, y) => p.segmented('tokens', x, y, TOKENS, !m.tokens ? 'off' : m.tokenHp ? 'hp' : 'on', (v) => store.update({ mapper: v === 'off' ? { tokens: false } : { tokens: true, tokenHp: v === 'hp' } })));
+  p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => store.update({ mapper: { npcMode } })));
+}
+
+/** The file the map is read from, and the tiles it is drawn with. */
+function tilesPage(p: Pen, store: SettingsStore, files: MapFiles): void {
+  const { e, sf, at } = p;
+  const m = store.get().mapper;
+  const { style } = lab.get().map;
+  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  file(p, files);
+  p.sub('How the map is drawn');
+  pale(p, style !== 'flat', () =>
+    p.setting('Background colour', (x, y) =>
+      p.dropdown('mapbg', x, y, MAP_BACKGROUNDS.map((c) => ({ value: c.hex, label: c.name, swatch: c.hex })), mapBgChoice(m.background), (background) => store.update({ mapper: { background } })),
+    { help: 'Round the rooms of the Flat map' }),
+  );
+  p.y += e(0.54);
+  const lw = p.text(left, p.y, e(1.23), 'Tileset', mix(sf.dim, sf.fg, 0.3));
+  const tileset = tilesetChoice(m.tileset);
+  p.text(right, p.y, e(1.23), tileset.credit, sf.faint, { k: 0.846, anchor: 'end', max: right - left - lw - e(0.92) });
+  p.y += e(1.23 + 0.1);
+  p.text(left, p.y, e(1.07), 'The ground of Flat and Board only.', sf.faint, { k: 0.846, max: right - left });
+  p.y += e(1.07 + 0.46);
+  cards(p, 'popup-tiles', TILESET_CARDS.length, 3, e(0.46), 1, (i) => {
+    const c = TILESET_CARDS[i]!;
+    return { id: `tile-${c.id}`, label: c.label, on: c.id === tileset.id, press: () => store.update({ mapper: chooseTileset(store.get().mapper, c.id) }), draw: (s, r) => image(s, `map/${tilesetPreviewPath(c.id)}`, r) };
+  });
+}
+
+/** What has no say just now is pale, and can be changed all the same. */
+function pale(p: Pen, on: boolean, rows: () => void): void {
+  if (on) p.s.group('opacity="0.45"', rows);
+  else rows();
+}
+
+interface Card {
+  id: string;
+  label: string;
+  on: boolean;
+  press(): void;
+  draw(s: Svg, r: Rect): void;
+}
+/** Pictures with a name under them, one of them chosen; `tall`: a picture's height by its width. */
+function cards(p: Pen, id: string, n: number, cols: number, gap: number, tall: number, card: (i: number) => Card): void {
+  const { e, sf, s, at } = p;
+  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  const w = (right - left - (cols - 1) * gap) / cols;
+  const pad = e(0.23);
+  const [iw, ih] = [w - 2 * pad - 2, (w - 2 * pad - 2) * tall];
+  const k = Math.min(0.846, (0.15 * iw) / p.em);
+  const h = 2 + pad + ih + e(0.31) + e(k * 1.27) + e(0.31);
+  const rows = Math.ceil(n / cols);
+  const all = Array.from({ length: n }, (_, i) => ({ c: card(i), r: { x: left + (i % cols) * (w + gap), y: p.y + Math.floor(i / cols) * (h + gap), w, h } }));
+  const inside = (r: Rect): Rect => ({ x: r.x + 1 + pad, y: r.y + 1 + pad, w: iw, h: ih });
+  for (const { c, r } of all) {
+    const hot = p.hot(c.id);
+    s.box(r, { r: 4, border: c.on ? sf.hot : hot ? sf.borderHot : sf.line, fill: [c.on ? sf.hover : sf.field] });
+    p.text(r.x + 1 + pad, r.y + 1 + pad + ih + e(0.31), e(k * 1.27), c.label, c.on || hot ? sf.hot : sf.fg, { k, max: iw });
+    p.control({ id: c.id, rect: r, press: c.press });
+    p.ring(c.id, r, 1);
+  }
+  p.pictures(id, { x: left, y: p.y, w: right - left, h: rows * (h + gap) }, (o) => {
+    for (const { c, r } of all) {
+      const at = inside(r);
+      o.clip(at, () => {
+        o.box(at, { fill: [sf.bg] });
+        c.draw(o, at);
+        if (!c.on && !p.hot(c.id)) o.box(at, { fill: ['rgba(0,0,0,.08)'] });
+      }, 2);
+      if (c.on) tick(o, at, p);
+    }
+  });
+  p.y += rows * h + (rows - 1) * gap + e(0.31);
+}
+/** The mark of the chosen one. */
+function tick(s: Svg, r: Rect, p: Pen): void {
+  const { e, sf } = p;
+  const d = e(0.846);
+  const b = { x: r.x + r.w - e(0.23) - d, y: r.y + e(0.23), w: d, h: d };
+  s.box(b, { r: 2, border: sf.hot, fill: [sf.hot], shadow: [{ spread: 1, color: alpha(sf.bg, 0.5) }] });
+  s.drawing(b.x + 1, b.y + 1, d - 2, 12, '<path d="M2.5 6.2l2.4 2.4 4.6-5"/>', sf.bg, 1.8);
+}
+const image = (s: Svg, href: string, r: Rect): void => void s.raw(`<image href="${href}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`);
+
+/** The map file: what it is, its two buttons, and how the last import went. */
+function file(p: Pen, files: MapFiles): void {
+  const { e, sf, at } = p;
+  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  const top = p.y + e(0.54);
+  const from = p.button('bundled', right, top, 'Use bundled map', () => files.bundled(), { off: !files.imported });
+  const end = p.button('import', from - e(0.46), top, 'Import map file…', () => files.choose());
+  p.text(left, top + e(0.3), e(1.23), 'Map file', mix(sf.dim, sf.fg, 0.3), { max: end - left - e(0.46) });
+  const k = 0.846;
+  let y = top + e(1.846) + 2;
+  for (const [text, color] of [[files.line, sf.faint], [files.note.text, files.note.fail ? sf.danger : sf.dim]] as const) {
+    for (const l of text ? wrap(p.font(k), text, right - left) : []) {
+      p.text(left, y, e(1.27 * k), l, color, { k });
+      y += e(1.27 * k);
+    }
+  }
+  p.y = y + e(0.3);
+}

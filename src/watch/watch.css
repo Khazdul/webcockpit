@@ -1,0 +1,855 @@
+/* The watch page (src/watch/page.tsx, stage 64 C2; round 12's pick 3a):
+ * a band over the frame in the kit's tokens, the replay below it.
+ * Re-derived from the mockup's `mk-w-*`
+ * (notes/research/start-menu-mockups/round12/build/mock.css).
+ *
+ * Stage 65 C2 (round 13's pick 3a with the owner's change): the start
+ * page's still sky behind (painted on `.wc-watch` by the page), the start
+ * menu's large sub-page frame around everything (`.wc-watch-box`, the kit's
+ * `.wc-lk-box-large` in a scrolling page), the stars in the band, the
+ * comments under the replay (round13/build/mock.css `mk-rate`, `mk-cm*`).
+ *
+ * Stage 74 A (ADR 0163): the same page is also a frame on the start
+ * surface (src/watch/embed.tsx). `.wc-watch` is then the page's own root
+ * (`.wc-watch-page.wc-watch.wc-watch-emb`, filling its frame, which fills
+ * the surface) and the live sky is behind; standalone it is the mount's
+ * host (`.wc-chrome.wc-watch`, below) with the still sky painted on it.
+ * Everything inside is laid out the same in both. */
+
+/* The standalone mount's host. */
+.wc-chrome.wc-watch {
+  position: fixed;
+  inset: 0;
+  background: #0b0908;
+  color: var(--lk-text);
+}
+
+/* A phone or tablet (stage 73 round 3, the iPad turned in fullscreen): the
+ * app's root on a phone is placed by the measured visual viewport
+ * (ui.css, `--wc-vv-h`/`--wc-vv-top`), which iPadOS left at the old
+ * orientation's size after a turn in fullscreen (black where it ended). A
+ * phone's fields have our own keyboard (ADR 0139) and the kit's fields keep
+ * themselves in view of a device's (look-controls.tsx), so the watch page's
+ * root fills the window by CSS alone. `--wc-watch-vh` (src/watch/turn.ts)
+ * is `.wc-watch`'s own height, measured, in place of `100dvh` below: the
+ * viewport units may also be the old orientation's for a while. */
+html.wc-phone #app.wc-watch-app {
+  top: 0;
+  bottom: 0;
+  height: auto;
+}
+
+.wc-watch > .wc-stack {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-watch > .wc-stack > .wc-frame {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-watch-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ------------------------------------------------------------ the frame around everything */
+
+/* The page scrolls (the comments are under the replay); the frame sits
+ * `--lk-box-m` from the window's edges, as a large sub-page's. */
+.wc-watch-page:not(.is-end) {
+  display: block;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.wc-watch-outer {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: var(--lk-box-m, clamp(12px, 1.9vw, 28px));
+  display: flex;
+  flex-direction: column;
+}
+
+.wc-watch-box {
+  flex: 1 0 auto;
+}
+
+.wc-watch .wc-watch-box > .wc-watch-win {
+  flex: 1 0 auto;
+  padding: 40px 12px 12px;
+  /* Not a size container (the kit's `wc-page`): its layout containment
+   * would hold the replay's frame in when it goes fullscreen (Firefox sized
+   * the fullscreen frame to this window and then left fullscreen) or fills
+   * the window (the iPhone). Nothing in the page asks `@container wc-page`. */
+  container-type: normal;
+}
+
+/* The band and the replay fill the first view: the window's height less the
+ * frame (box 2 × 8, window border 2, window padding 40 + 12). */
+.wc-watch-screen {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 2 * var(--lk-box-m, clamp(12px, 1.9vw, 28px)) - 70px);
+  height: calc(var(--wc-watch-vh, 100dvh) - 2 * var(--lk-box-m, clamp(12px, 1.9vw, 28px)) - 70px);
+  min-height: 300px;
+}
+
+/* ------------------------------------------------------------ the band */
+
+.wc-watch-band {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-sizing: border-box;
+  min-height: 92px;
+  padding: 2px 10px 12px;
+}
+
+.wc-watch-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wc-watch-title {
+  margin: 0;
+  font: 700 20px/1.2 var(--lk-display);
+  letter-spacing: 0.06em;
+  color: var(--lk-head);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wc-watch-meta {
+  margin: 4px 0 0;
+  font: 500 16px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: lining-nums;
+}
+
+.wc-watch-meta i {
+  font-style: normal;
+  margin: 0 7px;
+  color: var(--lk-faint);
+}
+
+.wc-watch-char,
+.wc-watch-meta b {
+  color: var(--lk-text);
+  font-weight: 600;
+}
+
+.wc-watch-desc {
+  margin: 3px 0 0;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wc-watch-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 3px 0 0;
+  font: italic 500 15.5px/1.3 var(--lk-serif);
+  color: var(--lk-soon);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wc-watch-note b {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.wc-watch-note .wc-lk-ic {
+  flex: none;
+}
+
+.wc-watch-acts {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* The band's flash, under the actions. */
+.wc-watch-flash {
+  position: absolute;
+  right: 20px;
+  bottom: 4px;
+  max-width: 60%;
+}
+
+/* ------------------------------------------------------------ the frame */
+
+.wc-watch-slot {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #000;
+  overflow: hidden;
+  border: 1px solid #000;
+  box-shadow: 0 0 0 1px rgba(255, 207, 143, 0.12);
+}
+
+.wc-watch-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wc-watch-wait .wc-lk-load {
+  width: min(360px, 80%);
+}
+
+/* ------------------------------------------------------------ the states without a run */
+
+.wc-watch-page.is-end {
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: radial-gradient(60% 50% at 50% 40%, rgba(255, 190, 120, 0.05), transparent);
+}
+
+.wc-watch-endbox {
+  width: min(460px, 100%);
+  animation: none;
+}
+
+.wc-watch-endbox .wc-lk-dialog-b {
+  text-align: center;
+}
+
+.wc-watch-endbox .wc-lk-dialog-btns {
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------ Report */
+
+.wc-watch-left {
+  text-align: left;
+}
+
+.wc-watch-small {
+  font-size: 14px !important;
+}
+
+.wc-watch-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.wc-lk-check.wc-watch-radio .wc-lk-cbox {
+  border-radius: 50%;
+}
+
+.wc-lk-check.wc-watch-radio.is-on .wc-lk-cbox::after {
+  left: 4px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  transform: none;
+  background: var(--lk-on);
+  box-shadow: 0 0 6px var(--lk-on-glow, rgba(255, 190, 110, 0.5));
+}
+
+.wc-watch-count {
+  display: block;
+  text-align: right;
+}
+
+.wc-watch-mail {
+  color: var(--lk-gold);
+}
+
+/* ------------------------------------------------------------ narrow: a phone, a narrow window */
+
+@media (max-width: 760px) {
+  .wc-watch-band {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 0 2px 10px;
+  }
+
+  .wc-watch .wc-watch-box > .wc-watch-win {
+    padding: 40px 4px 4px;
+  }
+
+  .wc-watch-outer {
+    padding: 4px;
+  }
+
+  .wc-watch-screen {
+    height: auto;
+    min-height: 0;
+  }
+
+  .wc-watch-screen .wc-watch-slot {
+    flex: none;
+    height: calc(100vh - 8px - 62px);
+    height: calc(var(--wc-watch-vh, 100dvh) - 8px - 62px);
+    min-height: 300px;
+  }
+
+  .wc-watch-title {
+    font-size: 17px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .wc-watch-meta {
+    white-space: normal;
+    font-size: 15px;
+  }
+
+  .wc-watch-meta i {
+    margin: 0 4px;
+  }
+
+  .wc-watch-desc {
+    display: none;
+  }
+
+  .wc-watch-note {
+    white-space: normal;
+    align-items: flex-start;
+    font-size: 14.5px;
+  }
+
+  .wc-watch-acts {
+    gap: 6px;
+  }
+
+  .wc-watch-acts .wc-lk-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .wc-watch-flash {
+    position: static;
+    max-width: none;
+  }
+}
+
+/* A phone upright (stage 73, owner): the player a third lower than the
+ * window, so the band and the run's foot fit in the first view. Fullscreen
+ * still fills the window (the frame's own fullscreen). */
+@media (max-width: 760px) and (orientation: portrait) {
+  .wc-watch-screen .wc-watch-slot {
+    height: calc((100vh - 8px - 62px) * 0.67);
+    height: calc((var(--wc-watch-vh, 100dvh) - 8px - 62px) * 0.67);
+  }
+}
+
+/* The frame fills the window where the browser has no element fullscreen
+ * (the iPhone; src/watch/frame-host.ts): over the band. Stage 65: over the
+ * frame around it too; its window lets go of what would hold a fixed child
+ * in (the container query's containment, the clip, its stacking context)
+ * and the page stops scrolling while it is filled. */
+.wc-watch-slot.is-filled,
+.wc-watch-screen .wc-watch-slot.is-filled {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  z-index: 10;
+  border: 0;
+  box-shadow: none;
+}
+
+.wc-watch-page:has(.wc-watch-slot.is-filled) {
+  overflow: hidden;
+}
+
+.wc-watch-page:has(.wc-watch-slot.is-filled) .wc-watch-win {
+  overflow: visible;
+  isolation: auto;
+}
+
+/* ------------------------------------------------------------ the stars (stage 65 C2) */
+
+/* History's Rate control (history-dialogs.css `.wc-hd-stars`), smaller,
+ * in the band between the details and the buttons. */
+.wc-watch-rate {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 14px 0 12px;
+  border-left: 1px solid var(--lk-rule, rgba(255, 207, 143, 0.14));
+  border-right: 1px solid var(--lk-rule, rgba(255, 207, 143, 0.14));
+}
+
+.wc-watch-stars {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.wc-watch-stars > button {
+  all: unset;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wc-watch-stars svg {
+  width: 24px;
+  height: 24px;
+  fill: rgba(255, 226, 186, 0.04);
+  stroke: #8b7a62;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  transition:
+    fill calc(0.25s * var(--lk-ts, 1)),
+    stroke calc(0.25s * var(--lk-ts, 1)),
+    filter calc(0.25s * var(--lk-ts, 1));
+}
+
+.wc-watch-stars > button.is-peek svg {
+  stroke: #d6b678;
+}
+
+.wc-watch-stars > button.is-lit svg {
+  fill: var(--lk-gold, #e9c47c);
+  stroke: #fff0cc;
+  filter: drop-shadow(0 0 6px rgba(255, 190, 90, 0.35));
+}
+
+.wc-watch-rate-l {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font: italic 500 14.5px/1.2 var(--lk-serif);
+  color: var(--lk-dim);
+  white-space: nowrap;
+}
+
+.wc-watch-rate-l b,
+.wc-watch-rate-static b {
+  color: var(--lk-text);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.wc-watch-rate-m {
+  color: var(--lk-faint);
+}
+
+.wc-watch-rate-static {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font: 600 18px/1.2 var(--lk-serif);
+  color: var(--lk-text);
+}
+
+.wc-watch-rate-static .wc-lk-stars {
+  font-size: 20px;
+}
+
+.wc-watch-login {
+  all: unset;
+  cursor: pointer;
+  color: var(--lk-gold);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.wc-watch-login:hover {
+  color: var(--lk-head);
+}
+
+/* ------------------------------------------------------------ the comments (stage 65 C2) */
+
+.wc-watch-comments {
+  box-sizing: border-box;
+  width: min(860px, 100%);
+  margin: 22px auto 10px;
+  padding: 0 10px;
+}
+
+.wc-watch-comments .wc-lk-rule {
+  margin-bottom: 6px;
+}
+
+.wc-watch-cnum {
+  margin-left: 10px;
+  font: italic 500 14px/1 var(--lk-serif);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--lk-faint);
+}
+
+.wc-watch-earlier {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0 4px;
+}
+
+.wc-watch-cms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wc-watch-cm {
+  padding: 9px 2px 9px 10px;
+  border-bottom: 1px solid var(--lk-rule, rgba(255, 207, 143, 0.14));
+}
+
+.wc-watch-cm.is-own {
+  box-shadow: inset 2px 0 0 var(--lk-gold);
+}
+
+.wc-watch-cm-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  min-width: 0;
+}
+
+.wc-watch-cm-h b {
+  font: 600 16px/1.2 var(--lk-serif);
+  color: var(--lk-head);
+  overflow-wrap: anywhere;
+}
+
+.wc-watch-cm.is-own .wc-watch-cm-h b,
+.wc-watch-cm.is-sender .wc-watch-cm-h b {
+  color: var(--lk-gold);
+}
+
+.wc-watch-cm-tag {
+  margin-left: -6px;
+  font: italic 500 13.5px/1 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-watch-cm-tag::before {
+  content: "· ";
+}
+
+.wc-watch-cm-h time {
+  flex: none;
+  font: italic 500 13.5px/1 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-watch-sp {
+  flex: 1 1 auto;
+}
+
+.wc-watch-cm-h .wc-lk-btn.is-small {
+  flex: none;
+  height: 24px;
+  opacity: 0.85;
+}
+
+.wc-watch-cm-t {
+  margin: 3px 0 0;
+  font: 500 16px/1.4 var(--lk-serif);
+  color: var(--lk-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  /* Nothing a comment holds paints over its neighbours (review fix S1). */
+  overflow: hidden;
+}
+
+.wc-watch-cnone {
+  margin: 10px 0;
+  font: italic 500 16px/1.3 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-watch-cfail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wc-watch-cerr {
+  margin: 8px 0 0;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-danger, #e08a6a);
+}
+
+.wc-watch-cform {
+  margin-top: 12px;
+}
+
+.wc-watch-cform .wc-lk-input {
+  overflow-wrap: anywhere;
+}
+
+.wc-watch-cform-b {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.wc-watch-cform.is-guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: italic 500 16px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-watch-ccount {
+  display: block;
+  text-align: right;
+}
+
+/* A reported comment, quoted in the report dialog. */
+.wc-watch-quote {
+  margin: 6px 0 8px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--lk-gold);
+  font: italic 500 16px/1.35 var(--lk-serif);
+  color: var(--lk-text);
+  background: rgba(0, 0, 0, 0.25);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 9.5em;
+  overflow-y: auto;
+}
+
+/* The phone (and a narrow window): the stars under the title and details,
+ * the mean at the left, the words at the right; the comments full width. */
+@media (max-width: 760px) {
+  .wc-watch-rate {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border: 0;
+    padding: 0;
+  }
+
+  .wc-watch-rate-l {
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-end;
+    font-size: 14px;
+  }
+
+  .wc-watch-stars > button {
+    width: 34px;
+    height: 34px;
+  }
+
+  .wc-watch-stars svg {
+    width: 27px;
+    height: 27px;
+  }
+
+  .wc-watch-comments {
+    margin-top: 16px;
+    padding: 0 4px;
+  }
+
+  .wc-watch-cm-h {
+    flex-wrap: wrap;
+  }
+}
+
+/* ------------------------------------------------------------ wide: the info at the right (stage 65 feedback round 2) */
+
+/* A wide window (a desktop, a tablet in landscape): the replay at the left
+ * with the window's whole height, the band as a side column at its right
+ * (the title, the details, the description in full, the stars, Report),
+ * the comments under it in the same column, scrolling there; the page
+ * itself no longer scrolls. From 1000 px the replay keeps about 600 px
+ * beside a 300 px column; a phone in landscape (at most about 930 px) and
+ * a narrower window keep the band on top. The page fills the window
+ * (`.wc-watch` is fixed at inset 0), so the window's width is the page's:
+ * a media query, since no ancestor of the replay's frame may be a size
+ * container (its containment would hold the frame in when it goes
+ * fullscreen or fills the window, see `.wc-watch-win` above). */
+@media (min-width: 1000px) {
+  .wc-watch-page:not(.is-end) {
+    overflow-y: auto;
+  }
+
+  .wc-watch-outer {
+    height: 100%;
+    min-height: 480px;
+  }
+
+  .wc-watch-box {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .wc-watch .wc-watch-box > .wc-watch-win {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 27%, 380px);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 18px;
+  }
+
+  /* The band and the replay are placed on the window's grid: the screen
+   * spans it all and hands its tracks on (a subgrid), the comments lie over
+   * its second row. A box of its own, not `display: contents`: on the start
+   * surface the morph fades the window's children in and out (stage 74 A),
+   * and an element without a box cannot fade. */
+  .wc-watch-screen {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* A browser without subgrid: as before stage 74 (no fade of its own). */
+  @supports not (grid-template-columns: subgrid) {
+    .wc-watch-screen {
+      display: contents;
+    }
+  }
+
+  .wc-watch-screen > .wc-watch-slot {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    min-height: 300px;
+  }
+
+  .wc-watch-band {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    min-height: 0;
+    padding: 2px 4px 4px 2px;
+  }
+
+  .wc-watch-title {
+    font-size: 21px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+
+  .wc-watch-meta {
+    margin-top: 6px;
+    white-space: normal;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+
+  .wc-watch-meta i {
+    margin: 0 5px;
+  }
+
+  /* A detail never breaks inside ("37 views" stays on one line); the line
+   * breaks between them (an inline block is a break opportunity). */
+  .wc-watch-mi {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .wc-watch-desc,
+  .wc-watch-note {
+    margin-top: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .wc-watch-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 8;
+    -webkit-box-orient: vertical;
+  }
+
+  .wc-watch-note {
+    align-items: flex-start;
+  }
+
+  /* The stars between two rules, from the left. */
+  .wc-watch-rate {
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px 0 11px;
+    border: 0;
+    border-top: 1px solid var(--lk-rule, rgba(255, 207, 143, 0.14));
+    border-bottom: 1px solid var(--lk-rule, rgba(255, 207, 143, 0.14));
+  }
+
+  .wc-watch-stars {
+    justify-content: flex-start;
+    margin-left: -3px;
+  }
+
+  .wc-watch-acts {
+    justify-content: flex-start;
+  }
+
+  /* The band's flash (a vote that failed) under Report, its line kept. */
+  .wc-watch-flash {
+    position: static;
+    max-width: none;
+    margin-top: -6px;
+    text-align: left;
+    white-space: normal;
+  }
+
+  /* The comments under the band, scrolling in the column. */
+  .wc-watch-comments {
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0 6px 4px 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 207, 143, 0.25) transparent;
+  }
+
+  .wc-watch-cm-h {
+    flex-wrap: wrap;
+  }
+}

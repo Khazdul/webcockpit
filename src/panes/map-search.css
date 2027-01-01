@@ -1,0 +1,537 @@
+/* The search on the map (map-search.ts, ADR 0219): the glass, the card with
+ * the field and what was found, and the plate of what is marked. In the
+ * looks of the room's box (room-box.css); `em` and `ch` are of its own size.
+ * Beside a small pane `.wc-ms-rest` lies in the cockpit, under the room's
+ * box (250). */
+:is(.wc-ms, .wc-ms-rest, .wc-ms-kept) {
+  font-family: var(--font-mono);
+  font-size: max(11px, calc(var(--font-size) * 0.85));
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--c-item, var(--term-fg));
+  cursor: default;
+  user-select: none;
+  --ms-edge: color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  --ms-line: color-mix(in srgb, var(--c-body, #8a8a8a) 35%, transparent);
+  --ms-hot: color-mix(in srgb, var(--c-body, #8a8a8a) 22%, transparent);
+  /* As the marks on the map. */
+  --ms-mark: #46ecd2;
+  --ms-tick: #04201c;
+}
+
+html[data-light] :is(.wc-ms, .wc-ms-rest, .wc-ms-kept) {
+  --ms-mark: #0b7f6e;
+  --ms-tick: #ffffff;
+}
+
+.wc-ms[hidden],
+.wc-ms-kept[hidden],
+.wc-ms [hidden],
+.wc-ms-rest [hidden] {
+  display: none !important;
+}
+
+.wc-ms,
+.wc-ms-rest[data-out],
+.wc-ms-kept {
+  box-sizing: border-box;
+  background: var(--c-panel, #1c1c1c);
+  border: 1px solid var(--ms-edge);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+html[data-light] :is(.wc-ms, .wc-ms-kept) {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+/* ------------------------------------------------------------ the glass */
+
+.wc-ms-glass {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-panel, #1c1c1c) 92%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  color: var(--c-accent, #ffaf00);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.wc-ms-glass:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 30%, var(--c-panel, #1c1c1c));
+}
+
+.wc-ms-glass:not([data-on]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease, visibility 0s 0.15s;
+}
+
+.wc-ms-glass > svg {
+  width: 17px;
+  height: 17px;
+}
+
+:is(.wc-ms, .wc-ms-rest, .wc-ms-kept, .wc-ms-glass) svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* -------------------------------------------------- what is marked stays */
+
+.wc-ms-kept {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+:is(.wc-ms, .wc-ms-rest, .wc-ms-kept) button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wc-ms-kept .wc-ms-kept-go {
+  display: flex;
+  align-items: center;
+  gap: 0.7ch;
+  min-width: 0;
+  padding: 0 0.3ch 0 0.7ch;
+  font-weight: bold;
+}
+
+.wc-ms-kept-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-ms-kept-count {
+  flex: none;
+  font-weight: normal;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-kept .wc-ms-kept-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-kept-x > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.wc-ms-kept button:hover {
+  background: var(--ms-hot);
+}
+
+.wc-ms-ring {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.wc-ms-ring:not(.is-on) circle {
+  stroke-width: 5.5;
+}
+
+.wc-ms-ring.is-on circle {
+  fill: var(--ms-mark);
+  stroke: none;
+}
+
+.wc-ms-ring.is-on path {
+  stroke: var(--ms-tick);
+  stroke-width: 7;
+}
+
+/* ------------------------------------------------------------- the field */
+
+.wc-ms {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+}
+
+.wc-ms-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.8ch;
+  height: 2.3em;
+  padding-left: 0.9ch;
+}
+
+.wc-ms-sign {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--c-accent, #ffaf00);
+}
+
+.wc-ms-input {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--c-active, var(--term-fg));
+  caret-color: var(--c-accent, #ffaf00);
+  font: inherit;
+  letter-spacing: inherit;
+  user-select: text;
+}
+
+.wc-ms-input::placeholder {
+  color: var(--c-body, var(--term-fg));
+  opacity: 1;
+}
+
+.wc-ms .wc-ms-token {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6ch;
+  height: 1.7em;
+  padding: 0 0.7ch 0 0.4ch;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--c-accent, #ffaf00) 18%, transparent);
+  color: var(--c-active, var(--term-fg));
+}
+
+.wc-ms .wc-ms-all {
+  flex: none;
+  height: 1.7em;
+  padding: 0 0.8ch;
+  border: 1px solid var(--ms-line);
+  border-radius: 2px;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.wc-ms .wc-ms-all:hover {
+  background: var(--ms-hot);
+}
+
+.wc-ms-all[data-marked] {
+  border-color: var(--ms-mark);
+}
+
+.wc-ms .wc-ms-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 2.2em;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms .wc-ms-close:hover {
+  color: var(--c-item, var(--term-fg));
+  background: var(--ms-hot);
+}
+
+.wc-ms-close > svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* Only the field on a small map: what is less needed gives it its width. */
+.wc-ms[data-small] .wc-ms-all {
+  display: none;
+}
+
+/* ------------------------------------------------- where, and what is found */
+
+.wc-ms-rest {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wc-ms-rest[data-out] {
+  position: fixed;
+  z-index: 240;
+}
+
+.wc-ms-places {
+  flex: none;
+  display: flex;
+  gap: 0.2ch;
+  padding: 0 0.5ch 0.3em;
+  border-bottom: 1px solid var(--ms-line);
+}
+
+.wc-ms-rest[data-out] > .wc-ms-places {
+  padding-top: 0.3em;
+}
+
+.wc-ms-rest .wc-ms-place {
+  flex: 0 1 auto;
+  padding: 0.1em 0.8ch;
+  border-radius: 2px;
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+.wc-ms-rest .wc-ms-place:hover {
+  background: var(--ms-hot);
+}
+
+.wc-ms-rest .wc-ms-place[data-none] {
+  color: color-mix(in srgb, var(--c-body, #8a8a8a) 75%, transparent);
+}
+
+.wc-ms-rest .wc-ms-place[data-on] {
+  background: color-mix(in srgb, var(--c-accent, #ffaf00) 18%, transparent);
+  color: var(--c-active, var(--term-fg));
+}
+
+.wc-ms-n {
+  margin-left: 0.6ch;
+  font-size: 0.88em;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-n:empty {
+  display: none;
+}
+
+.wc-ms-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0.25em 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--c-body, #8a8a8a) 60%, transparent) transparent;
+}
+
+.wc-ms-none {
+  padding: 0.3em 1.2ch;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-body[data-picks] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12ch, 1fr));
+  padding: 0.25em 0.5ch 0.4em;
+}
+
+.wc-ms-near {
+  grid-column: 1 / -1;
+  padding: 0 0.7ch;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.9ch;
+  min-width: 0;
+  padding: 0.2em 0.7ch;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.wc-ms-picture {
+  flex: none;
+  width: 1.35em;
+  height: 1.35em;
+  background-repeat: no-repeat;
+}
+
+.wc-ms-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  padding: 0 0.4ch 0 1.2ch;
+  cursor: pointer;
+}
+
+.wc-ms-row[data-sel],
+.wc-ms-row[data-chosen],
+.wc-ms-pick[data-sel] {
+  background: var(--ms-hot);
+}
+
+.wc-ms-row:is([data-sel], [data-chosen])::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.4em;
+  bottom: 0.4em;
+  width: 2px;
+  background: var(--c-accent, #ffaf00);
+}
+
+.wc-ms-row[data-chosen] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent, #ffaf00) 60%, transparent);
+}
+
+.wc-ms-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.2em 0;
+}
+
+.wc-ms-line {
+  display: flex;
+  gap: 1ch;
+}
+
+.wc-ms-name,
+.wc-ms-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-ms-name {
+  flex: 1 1 auto;
+}
+
+/* The player has a note there. */
+.wc-ms-line > .wc-pin {
+  flex: none;
+  align-self: center;
+  width: 0.85em;
+  height: 1.15em;
+  stroke: none;
+}
+
+.wc-ms-row:is([data-sel], [data-chosen]) .wc-ms-name {
+  color: var(--c-active, var(--term-fg));
+}
+
+.wc-ms-far {
+  flex: none;
+  font-size: 0.88em;
+}
+
+.wc-ms-far[data-deadly] {
+  color: var(--c-err, var(--term-fg));
+}
+
+.wc-ms-sub {
+  min-height: 1.4em;
+  font-size: 0.9em;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-sub > b {
+  color: var(--c-accent, var(--term-fg));
+}
+
+.wc-ms-rest .wc-ms-act {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.1em;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-act > svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.wc-ms-rest .wc-ms-act:hover {
+  color: var(--c-active, var(--term-fg));
+}
+
+.wc-ms-rest .wc-ms-row[data-led] > .wc-ms-way {
+  color: var(--c-accent, var(--term-fg));
+}
+
+.wc-ms-row:not([data-sel], [data-chosen]) > .wc-ms-centre {
+  visibility: hidden;
+}
+
+.wc-ms-foot {
+  flex: none;
+  display: flex;
+  gap: 2ch;
+  overflow: hidden;
+  margin: 0 1.2ch;
+  padding: 0.2em 0 0.3em;
+  border-top: 1px solid var(--ms-line);
+  font-size: 0.85em;
+  white-space: nowrap;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-ms-foot b {
+  color: var(--c-item, var(--term-fg));
+}
+
+/* A finger's (the tablet with the desktop's layout, a touch screen). */
+.wc-touch :is(.wc-ms-glass, .wc-ms-kept, .wc-ms-head) {
+  height: 44px;
+}
+
+.wc-touch .wc-ms-glass {
+  width: 44px;
+}
+
+.wc-touch .wc-ms-glass > svg {
+  width: 25px;
+  height: 25px;
+}
+
+.wc-touch .wc-ms .wc-ms-close,
+.wc-touch .wc-ms-kept .wc-ms-kept-x,
+.wc-touch .wc-ms-rest .wc-ms-act {
+  width: 44px;
+}
+
+.wc-touch .wc-ms :is(.wc-ms-token, .wc-ms-all) {
+  height: 36px;
+}
+
+.wc-touch :is(.wc-ms-row, .wc-ms-pick),
+.wc-touch .wc-ms-rest .wc-ms-place {
+  min-height: 44px;
+}
+
+/* (Under 16 px a tablet draws the whole page nearer when the field has the keys.) */
+.wc-touch .wc-ms-input {
+  font-size: max(16px, 1em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-ms-glass,
+  .wc-ms-glass:not([data-on]) {
+    transition: none;
+  }
+}

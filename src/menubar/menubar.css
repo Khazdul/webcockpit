@@ -1,0 +1,831 @@
+/* The menu bar and its popups (src/menubar, ADR 0099): the ghost look of
+ * the approved 30a mockups (notes/research/fixed-menu-mockups/30a-1, -2,
+ * -4). The bar sits on the cell grid: every part is a whole or half cell
+ * wide and the bar's width is set to whole cells by menubar.ts. Popups and
+ * the tooltip are menu surfaces (`--sf-*`, ADR 0116): a panel derived from
+ * the terminal background, a light card on Paper, a tinted panel on the
+ * dark themes. The bar's own greys come from the same tokens; the
+ * translucent washes and the clock's hues flip on a light terminal
+ * (`data-light`). Sizes scale with the terminal font (the mockups' px at a
+ * 15 px font). */
+
+.wc-menubar {
+  --mb-ic: var(--sf-icon);
+  --mb-hot: var(--sf-hot);
+  --mb-hover-bg: rgba(255, 255, 255, 0.07);
+  --mb-sep: var(--sf-border);
+  --mb-exit: var(--sf-danger);
+  --mb-disc: var(--sf-danger);
+  --mb-rc-fg: var(--sf-hot);
+  --mb-rc-bd: color-mix(in srgb, var(--sf-border) 70%, var(--sf-border-hot));
+  --mb-rc-bg: rgba(255, 255, 255, 0.05);
+  --mb-rc-bd-hot: var(--sf-border-hot);
+  --mb-rc-bg-hot: rgba(255, 255, 255, 0.1);
+  --mb-k: var(--sf-dim);
+  /* The clock's ring and glyph (stage 31a). */
+  --mb-clk-day-ring: #d9a54a;
+  --mb-clk-sun: #e0a336;
+  --mb-clk-night: #5b93d6;
+  --mb-clk-slot: var(--sf-border);
+  /* Icon size: 13 px in a 17 px cell. */
+  --mb-isz: calc(var(--cell-h) * 0.76);
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: var(--cell-h);
+  white-space: pre;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The bar sits on the page, not on a panel: on a light page its washes
+ * and rules are translucent ink, and the icons one step darker. */
+.wc-menubar[data-light] {
+  --mb-ic: var(--sf-dim);
+  --mb-hover-bg: rgba(0, 0, 0, 0.08);
+  --mb-sep: rgba(0, 0, 0, 0.2);
+  --mb-rc-bd: rgba(0, 0, 0, 0.28);
+  --mb-rc-bg: rgba(0, 0, 0, 0.04);
+  --mb-rc-bd-hot: rgba(0, 0, 0, 0.5);
+  --mb-rc-bg-hot: rgba(0, 0, 0, 0.08);
+  --mb-clk-day-ring: #8f5f0c;
+  --mb-clk-sun: #94600a;
+  --mb-clk-night: #2a64a8;
+  --mb-clk-slot: rgba(0, 0, 0, 0.22);
+}
+
+.wc-mb-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--cell-h);
+  overflow: hidden;
+}
+
+/* The clock (src/menubar/bar-clock.ts, stage 31a): a gutter, then the
+ * ring in a 2-cell slot, as tall as the cell, and while synced to the hour
+ * only a grey `~` in one more cell. The width (3 or 4 cells) is set by
+ * bar-clock.ts. Not synced: an empty slot, a faint dashed circle on hover. */
+.wc-mb-clock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--cell-h);
+  cursor: default;
+}
+
+.wc-mb-ring {
+  display: block;
+  flex: 0 0 calc(2 * var(--cell-w));
+  width: calc(2 * var(--cell-w));
+  height: var(--cell-h);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-mb-ring-arc {
+  stroke-width: 1.35;
+}
+
+.wc-mb-clock[data-period="day"] .wc-mb-ring-arc {
+  stroke: var(--mb-clk-day-ring);
+}
+
+.wc-mb-clock[data-period="day"] .wc-mb-ring-glyph {
+  stroke: var(--mb-clk-sun);
+  stroke-width: 1.5;
+}
+
+.wc-mb-clock[data-period="night"] .wc-mb-ring-arc {
+  stroke: var(--mb-clk-night);
+}
+
+.wc-mb-clock[data-period="night"] .wc-mb-ring-glyph {
+  fill: var(--mb-clk-night);
+}
+
+.wc-mb-ring-slot {
+  visibility: hidden;
+  stroke: var(--mb-clk-slot);
+  stroke-width: 1.35;
+  stroke-dasharray: 2 2.2;
+}
+
+.wc-mb-clock[data-sync="none"]:hover .wc-mb-ring-slot {
+  visibility: visible;
+}
+
+.wc-mb-tilde {
+  display: block;
+  flex: 0 0 var(--cell-w);
+  width: var(--cell-w);
+  height: var(--cell-h);
+  font-size: calc(var(--font-size) * 0.87);
+  line-height: var(--cell-h);
+  text-align: center;
+  color: var(--mb-ic);
+  /* Optically: a little closer to the ring, and centred on it (the glyph's
+   * ink sits below the cell's middle). */
+  position: relative;
+  left: calc(var(--cell-w) * -0.1);
+  top: calc(var(--cell-h) * -0.04);
+}
+
+.wc-mb-tilde[hidden] {
+  display: none;
+}
+
+/* The link dot: one cell, shown only when the link deviates. */
+.wc-mb-dotw {
+  display: flex;
+  flex: 0 0 var(--cell-w);
+  align-items: center;
+  justify-content: center;
+  width: var(--cell-w);
+  height: var(--cell-h);
+}
+
+.wc-mb-dot {
+  display: block;
+  width: calc(var(--cell-h) * 0.3);
+  height: calc(var(--cell-h) * 0.3);
+  border-radius: 50%;
+  background: var(--sf-off);
+}
+
+.wc-mb-dot[data-state="lagging"] {
+  background: #ffd75f;
+}
+
+.wc-mb-dot[data-state="broken"] {
+  background: #ff5f5f;
+}
+
+.wc-mb-dot[hidden] {
+  display: none;
+}
+
+.wc-mb-sep {
+  position: relative;
+  flex: 0 0 var(--cell-w);
+  width: var(--cell-w);
+  height: var(--cell-h);
+}
+
+.wc-mb-sep::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: calc(var(--cell-h) * 0.65);
+  transform: translate(-50%, -50%);
+  background: var(--mb-sep);
+}
+
+.wc-mb {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 calc(2.5 * var(--cell-w));
+  align-items: center;
+  justify-content: center;
+  width: calc(2.5 * var(--cell-w));
+  height: var(--cell-h);
+  border-radius: 3px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wc-mb-ic {
+  width: var(--mb-isz);
+  height: var(--mb-isz);
+  fill: none;
+  stroke: var(--mb-ic);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-mb:hover,
+.wc-mb.is-open {
+  background: var(--mb-hover-bg);
+}
+
+.wc-mb:hover .wc-mb-ic,
+.wc-mb.is-open .wc-mb-ic {
+  stroke: var(--mb-hot);
+}
+
+.wc-mb-exit:hover .wc-mb-ic,
+.wc-mb-exit.is-open .wc-mb-ic {
+  stroke: var(--mb-exit);
+}
+
+.wc-mb:focus-visible {
+  outline: 1px solid var(--sf-border-hot);
+}
+
+/* The Disconnected notice (ADR 0100), left of the clock. */
+.wc-mb-disc {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: var(--cell-h);
+}
+
+.wc-mb-disc[hidden] {
+  display: none;
+}
+
+.wc-mb-disc-t {
+  margin-right: var(--cell-w);
+  color: var(--mb-disc);
+}
+
+.wc-mb-rc {
+  all: unset;
+  box-sizing: border-box;
+  width: calc(17 * var(--cell-w));
+  height: calc(var(--cell-h) - 2px);
+  margin-right: var(--cell-w);
+  border: 1px solid var(--mb-rc-bd);
+  border-radius: 3px;
+  background: var(--mb-rc-bg);
+  color: var(--mb-rc-fg);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: calc(var(--cell-h) - 4px);
+  text-align: center;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.wc-mb-rc:hover {
+  border-color: var(--mb-rc-bd-hot);
+  background: var(--mb-rc-bg-hot);
+}
+
+.wc-mb-rc:focus-visible {
+  outline: 1px solid var(--sf-border-hot);
+}
+
+.wc-mb-k {
+  color: var(--mb-k);
+}
+
+/* ------------------------------------------------------------- tooltip */
+
+.wc-mb-tip {
+  position: fixed;
+  z-index: 270;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border: 1px solid var(--sf-border);
+  border-radius: 3px;
+  background: var(--sf-raised);
+  box-shadow: var(--sf-shadow);
+  color: var(--sf-hot);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.72);
+  font-weight: normal;
+  line-height: 1.4;
+  letter-spacing: normal;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wc-mb-tip[hidden] {
+  display: none;
+}
+
+/* -------------------------------------------------------------- popups */
+
+.wc-pop {
+  position: fixed;
+  z-index: 260;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid var(--sf-border);
+  border-radius: 5px;
+  background: var(--sf-bg);
+  box-shadow: var(--sf-shadow);
+  color: var(--sf-fg);
+  color-scheme: var(--sf-scheme);
+  font-family: var(--font-mono);
+  /* 13 px at a 15 px font. */
+  font-size: calc(var(--font-size) * 0.867);
+  font-weight: normal;
+  line-height: 1.23;
+  letter-spacing: normal;
+  white-space: normal;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  scrollbar-width: thin;
+}
+
+.wc-pop button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.wc-pop button[hidden] {
+  display: none;
+}
+
+.wc-pop button:focus-visible {
+  outline: 1px solid var(--sf-focus);
+}
+
+/* Opened or pressed by the mouse: no focus ring until a key is used (ADR 0108). */
+.wc-pop[data-pointer] :focus-visible {
+  outline: none;
+}
+
+.wc-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.3em;
+  padding: 0 0.46em 0 0.92em;
+  border-bottom: 1px solid var(--sf-line);
+}
+
+.wc-pop-title {
+  color: var(--sf-dim);
+  font-size: 0.846em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wc-pop .wc-pop-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 3px;
+}
+
+.wc-pop-x-svg {
+  width: 0.846em;
+  height: 0.846em;
+  fill: none;
+  stroke: var(--sf-icon);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.wc-pop .wc-pop-x:hover {
+  background: var(--sf-hover);
+}
+
+.wc-pop-x:hover .wc-pop-x-svg {
+  stroke: var(--sf-hot);
+}
+
+.wc-pop-panes {
+  /* A saved layout's row: its name (up to 24 characters, cut with an ellipsis past some 20) and three small buttons. */
+  width: 21.5em;
+}
+
+.wc-pop-list {
+  padding: 0.3em 0;
+}
+
+.wc-pop-sub {
+  padding: 0.73em 1.09em 0.27em;
+  color: var(--sf-faint);
+  font-size: 0.846em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wc-pop .wc-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 2em;
+  padding: 0 0.92em;
+}
+
+.wc-pop .wc-pop-row:hover,
+.wc-pop .wc-pop-row:focus-visible {
+  outline: none;
+  background: var(--sf-hover);
+}
+
+.wc-pop[data-pointer] .wc-pop-row:focus-visible:not(:hover) {
+  background: none;
+}
+
+.wc-pop-lb {
+  overflow: hidden;
+  margin-right: 0.6em;
+  color: var(--sf-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-pop-lb.is-off {
+  color: var(--sf-faint);
+}
+
+.wc-pop-sc {
+  color: var(--sf-faint);
+}
+
+.wc-pop-tg {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 2em;
+  height: 1.077em;
+  border: 1px solid var(--sf-border);
+  border-radius: 0.54em;
+  background: var(--sf-field);
+}
+
+.wc-pop-tg i {
+  position: absolute;
+  top: 0.154em;
+  left: 0.154em;
+  width: 0.615em;
+  height: 0.615em;
+  border-radius: 50%;
+  background: var(--sf-off);
+}
+
+.wc-pop-tg.is-on {
+  border-color: var(--sf-on-track);
+  background: var(--sf-on-track);
+}
+
+.wc-pop-tg.is-on i {
+  left: 1.077em;
+  background: var(--sf-on-knob);
+}
+
+/* The Layouts section (stage 81, ADR 0175; stage 83 K): Default and the
+ * player's own, each with a dot that is lit while it is what is shown,
+ * then Save current as… and Previous layout. */
+.wc-pop-layouts {
+  padding: 0 0 0.3em;
+  border-top: 1px solid var(--sf-line);
+}
+
+.wc-pop-layouts > .wc-pop-sub {
+  padding-top: 0.46em;
+}
+
+/* A layout row reads from the left: its dot or sign, then its name. */
+.wc-pop .wc-pop-lay {
+  justify-content: flex-start;
+}
+
+.wc-pop-lay > .wc-pop-lb {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 0;
+  text-align: left;
+}
+
+.wc-pop-dot {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 0.77em;
+  height: 0.77em;
+  margin-right: 0.62em;
+  border: 1px solid var(--sf-border);
+  border-radius: 50%;
+}
+
+.wc-pop-dot.is-on {
+  border-color: var(--sf-on-track);
+  background: var(--sf-on-track);
+}
+
+/* A saved layout: its row, then Rename, Save here and Delete. */
+.wc-pop-lrow {
+  display: flex;
+  align-items: center;
+  padding-right: 0.62em;
+}
+
+.wc-pop-lrow:hover {
+  background: var(--sf-hover);
+}
+
+.wc-pop .wc-pop-lrow > .wc-pop-lay {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-right: 0.31em;
+}
+
+.wc-pop .wc-pop-mini {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.54em;
+  height: 1.54em;
+  border-radius: 3px;
+}
+
+.wc-pop-mini-svg {
+  width: 0.92em;
+  height: 0.92em;
+  fill: none;
+  stroke: var(--sf-dim);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-pop .wc-pop-mini:hover {
+  background: var(--sf-raised);
+}
+
+.wc-pop-mini:hover .wc-pop-mini-svg,
+.wc-pop-mini:focus-visible .wc-pop-mini-svg {
+  stroke: var(--sf-hot);
+}
+
+/* How many of the three are saved, at the end of Save current as…. */
+.wc-pop-n {
+  flex: 0 0 auto;
+  margin-left: 0.6em;
+  color: var(--sf-faint);
+  font-size: 0.92em;
+}
+
+.wc-pop-back {
+  flex: 0 0 auto;
+  width: 0.77em;
+  margin-right: 0.62em;
+  color: var(--sf-dim);
+  text-align: center;
+}
+
+.wc-pop .wc-pop-row:hover .wc-pop-back {
+  color: var(--sf-hot);
+}
+
+.wc-pop .wc-pop-btn {
+  height: 1.69em;
+  padding: 0 0.69em;
+  border: 1px solid var(--sf-border);
+  border-radius: 3px;
+  color: var(--sf-dim);
+  line-height: calc(1.69em - 2px);
+}
+
+.wc-pop .wc-pop-btn:hover {
+  border-color: var(--sf-border-hot);
+  background: var(--sf-hover);
+  color: var(--sf-hot);
+}
+
+.wc-pop .wc-pop-btn.is-danger {
+  border-color: var(--sf-danger-border);
+  color: var(--sf-danger);
+}
+
+.wc-pop .wc-pop-btn.is-danger:hover {
+  border-color: var(--sf-danger);
+  background: var(--sf-danger-hover);
+  color: var(--sf-danger);
+}
+
+.wc-pop-k {
+  margin-left: 0.46em;
+  color: var(--sf-faint);
+}
+
+.wc-pop-btn.is-danger .wc-pop-k {
+  color: var(--sf-danger-border);
+}
+
+/* The dock look (stage 82, ADR 0178; dock-look.ts): the Dock popup's rows
+ * (its swatches also in the Settings popup's Docks tab). A label left, its control right:
+ * segments as the settings popups' segmented control, the tints as small
+ * swatches (the tint's fill with a dot of its colour lifted to the Colour
+ * button's wheel lightness, so a dark tint still tells its hue), and the
+ * Panes popup's switch. */
+.wc-pop-dock {
+  min-width: 18.5em;
+}
+
+.wc-dk {
+  padding: 0.3em 0 0.46em;
+}
+
+.wc-dk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.62em;
+  height: 2.15em;
+  padding: 0 0.92em;
+}
+
+.wc-dk-row[hidden] {
+  display: none;
+}
+
+.wc-dk-l {
+  color: var(--sf-fg);
+  white-space: nowrap;
+}
+
+.wc-dk-seg {
+  display: flex;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--sf-border);
+  border-radius: 3px;
+  font-size: 0.92em;
+}
+
+.wc-pop .wc-dk-sg {
+  height: 1.84em;
+  padding: 0 0.58em;
+  border-left: 1px solid var(--sf-border);
+  color: var(--sf-dim);
+  line-height: 1.84em;
+  white-space: nowrap;
+}
+
+.wc-pop .wc-dk-sg:first-child {
+  border-left: 0;
+}
+
+.wc-pop .wc-dk-sg:hover {
+  background: var(--sf-hover);
+  color: var(--sf-fg);
+}
+
+.wc-pop .wc-dk-sg.is-on {
+  background: var(--sf-raised);
+  color: var(--sf-hot);
+}
+
+.wc-pop .wc-dk-sg:focus-visible {
+  outline-offset: -1px;
+}
+
+.wc-dk-sws {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.31em;
+}
+
+.wc-pop .wc-dk-sw {
+  --wheel-l: 0.74;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.38em;
+  height: 1.38em;
+  border-radius: 3px;
+  background: var(--sw-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sf-hot) 18%, transparent);
+}
+
+:root[data-light] .wc-pop .wc-dk-sw {
+  --wheel-l: 0.62;
+}
+
+.wc-dk-sw > i {
+  width: 0.46em;
+  height: 0.46em;
+  border-radius: 50%;
+  background: oklch(from var(--sw-ink) var(--wheel-l) min(calc(c * 8), 0.12) h);
+}
+
+.wc-pop .wc-dk-sw:hover {
+  box-shadow: inset 0 0 0 1px var(--sf-border-hot);
+}
+
+.wc-pop .wc-dk-sw.is-on {
+  box-shadow: 0 0 0 1px var(--sf-bg), 0 0 0 2px var(--sf-hot);
+}
+
+.wc-pop .wc-dk-sw:focus-visible {
+  outline-offset: 3px;
+}
+
+.wc-pop .wc-dk-tg {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2em;
+  height: 1.077em;
+  border: 1px solid var(--sf-border);
+  border-radius: 0.54em;
+  background: var(--sf-field);
+}
+
+.wc-dk-tg i {
+  position: absolute;
+  top: 0.154em;
+  left: 0.154em;
+  width: 0.615em;
+  height: 0.615em;
+  border-radius: 50%;
+  background: var(--sf-off);
+}
+
+.wc-pop .wc-dk-tg.is-on {
+  border-color: var(--sf-on-track);
+  background: var(--sf-on-track);
+}
+
+.wc-dk-tg.is-on i {
+  left: 1.077em;
+  background: var(--sf-on-knob);
+}
+
+.wc-pop .wc-dk-tg:hover {
+  border-color: var(--sf-border-hot);
+}
+
+/* In the Settings popup's Docks tab (stage 83 K) the swatches sit in a settings row. */
+.wc-sp-docks .wc-dk-sws {
+  padding: 2px;
+}
+
+/* Exit (mockup 30a-4). */
+.wc-pop-exit {
+  width: 21.5em;
+  padding: 1.08em 1.08em 0.92em;
+}
+
+.wc-pop-ask {
+  color: var(--sf-hot);
+  font-size: 1.077em;
+}
+
+/* Unsaved changes in an open window (ADR 0103). */
+.wc-pop-warn {
+  margin-top: 0.6em;
+  color: var(--sf-warn);
+  font-size: 0.846em;
+}
+
+.wc-pop-note {
+  margin-top: 1.1em;
+  color: var(--sf-faint);
+  font-size: 0.846em;
+}
+
+.wc-pop-stars {
+  display: flex;
+  gap: 2px;
+  margin-top: 0.3em;
+}
+
+.wc-pop .wc-pop-star {
+  width: 1.1em;
+  color: var(--sf-off);
+  font-size: 1.54em;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.wc-pop .wc-pop-star.is-on {
+  color: var(--sf-gold);
+}
+
+.wc-pop .wc-pop-star:hover {
+  color: color-mix(in srgb, var(--sf-gold) 70%, var(--sf-hot));
+}
+
+.wc-pop .wc-pop-clear {
+  align-self: center;
+  margin-left: 0.62em;
+  color: var(--sf-faint);
+  font-size: 0.846em;
+}
+
+.wc-pop .wc-pop-clear:hover {
+  color: var(--sf-fg);
+}
+
+.wc-pop-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.62em;
+  margin-top: 1.23em;
+}
+
+.wc-pop-exit .wc-pop-btn {
+  height: 1.85em;
+  padding: 0 0.77em;
+  line-height: calc(1.85em - 2px);
+}

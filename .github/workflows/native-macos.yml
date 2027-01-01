@@ -1,0 +1,48 @@
+# What need not be checked at each push of the Mac app (that is native.yml): ANGLE, the
+# small program that measures it, and what the keychain says to the next version.
+# One job, for Macs are few at GitHub. Publishes nothing, has no secrets.
+name: native-macos
+
+on:
+  push:
+    branches: [native/macos]
+    paths: ['native/platforms/macos/angle/**', 'native/platforms/macos/tools/angle/**', 'native/platforms/macos/tools/keychain.sh', 'native/platforms/macos/src/keyring.rs', '.github/workflows/native-macos.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/platforms/macos
+    env:
+      ANGLE_DIR: ${{ github.workspace }}/angle-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - id: angle
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - name: ANGLE
+        if: steps.angle.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          angle/build.sh arm64 "$ANGLE_DIR"
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: ANGLE measured
+        run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
+          cargo build --release --manifest-path tools/angle/Cargo.toml
+          perl -e 'alarm 300; exec @ARGV' tools/angle/target/release/angle-trial
+      - name: The keychain and the next version
+        if: ${{ !cancelled() }}
+        run: cargo build --example secret && tools/keychain.sh target/debug/examples/secret

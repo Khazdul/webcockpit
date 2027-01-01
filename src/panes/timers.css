@@ -1,0 +1,497 @@
+/* Timers pane (src/panes/timers.ts, ADR 0122): DOM in the pane's font,
+ * sizes in em of it. `--c` is a group's colour; `--tm-*` the pane shade
+ * ramp's text and line colours and the side's ending-soon red (set by the
+ * pane). The list scrolls natively by pixels above the indicator row
+ * (ADR 0052).
+ *
+ * The lantern look (ADR 0123, stage 40b): a pill is a chip of frosted glass
+ * catching the pane's lamp (`--lamp` at 8 %, layout.css) on `--card-back` (a
+ * clear pane's backing), with an inner edge in its group's colour and a
+ * lit top edge; a header is the name in bold over a rule that fades out in
+ * the lamp's colour. The chip's paint is static: the tick changes only its
+ * fill's `--p` and its time's text. */
+.wc-tm {
+  position: absolute;
+  inset: 0;
+  /* Fills the content box, which clips: a change in here never lays out
+   * or repaints anything outside it. */
+  contain: strict;
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+  color: var(--tm-fg);
+  --tm-tint: 28%;
+  --tm-edge: 45%;
+  /* One flat colour (a gradient here cost about half a millisecond a
+   * frame in Firefox with two dozen chips): the lamp's frost on the card
+   * backing. */
+  --tm-card: color-mix(in srgb, var(--lamp) 8%, var(--card-back, transparent));
+  --tm-lit: inset 0 1px 0 color-mix(in srgb, var(--lamp) 22%, transparent);
+  --tm-drop: 0 1px 2px rgb(0 0 0 / 0.4);
+  --tm-head: color-mix(in srgb, var(--lamp) 30%, var(--tm-fg));
+  --tm-rule: linear-gradient(90deg, color-mix(in srgb, var(--lamp) 38%, transparent), transparent 85%);
+}
+
+/* A light pane (Paper, ADR 0123 "Paper"): a chip is raised paper (a warm
+ * near-white, no lit edge, a soft warm shadow), the header in the pane's
+ * dark ink (layout.css `--ink`) over a rule in the metal's shadow. */
+.wc-tm[data-light] {
+  --tm-tint: 22%;
+  --tm-edge: 50%;
+  --tm-card: color-mix(in srgb, #fffdf8 92%, var(--card-back, transparent));
+  --tm-lit: 0 0 transparent;
+  --tm-drop: 0 1px 2px rgb(60 40 10 / 0.22);
+  --tm-head: var(--ink, var(--tm-fg));
+  --tm-rule: linear-gradient(90deg, color-mix(in srgb, var(--iron-lo) 45%, transparent), transparent 85%);
+  /* The time halfway from the label shade to the text: the label shade
+   * alone read 3.6:1 over a chip's tinted fill. */
+  --tm-time: color-mix(in srgb, var(--tm-dim) 50%, var(--tm-fg));
+}
+
+.wc-tm-scroll {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+
+.wc-tm-list {
+  padding: 0.15em 0.25em 0.3em;
+}
+
+.wc-tm svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A group: header (icon, name, Herblore's +, rule), then its items. */
+.wc-tm-g + .wc-tm-g {
+  margin-top: 0.35em;
+}
+
+/* The header in the pane's own (mono) font, bold, at the items' size; its
+ * box is as high as before (1.08 of the pane's em), so the list scrolls
+ * the same. */
+.wc-tm-h {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  height: 1.27em;
+  font-size: 0.85em;
+  font-weight: bold;
+  letter-spacing: 0.03em;
+  color: var(--tm-head);
+}
+
+.wc-tm-h[hidden] {
+  display: none;
+}
+
+.wc-tm-hi {
+  flex: none;
+  width: 1.06em;
+  height: 1.06em;
+  color: var(--c);
+  /* Headers do not change on the tick: a soft glow in the group's colour. */
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--c) 70%, transparent));
+}
+
+.wc-tm[data-light] .wc-tm-hi {
+  filter: none;
+}
+
+.wc-tm-hln {
+  flex: 1 1 auto;
+  height: 1px;
+  margin-left: 0.2em;
+  background: var(--tm-rule);
+}
+
+/* Herblore's + (ADR 0122 addendum): beside the name, opens the herb menu. */
+.wc-tm .wc-tm-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-left: -0.2em;
+  border-radius: 0.3em;
+  color: var(--c);
+  font-size: 1.06em;
+  font-weight: bold;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.wc-tm .wc-tm-add:hover,
+.wc-tm .wc-tm-add[aria-expanded] {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+
+.wc-tm .wc-tm-add[hidden] {
+  display: none;
+}
+
+.wc-tm-items {
+  font-size: 0.85em;
+}
+
+.wc-tm-items.is-flow {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.wc-tm-items.is-grid {
+  display: grid;
+}
+
+.wc-tm-items.is-flow > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.wc-tm[data-style='bars'] .wc-tm-items {
+  gap: 0.3em;
+}
+
+.wc-tm[data-style='circles'] .wc-tm-items {
+  gap: 0.1em 0.8em;
+}
+
+/* Bars: a chip whose own fill drains right to left under the name and
+ * time: frosted glass, an edge in the group's colour, lit from above. */
+.wc-tm-chip {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-width: 0;
+  height: 1.7em;
+  padding: 0 0.6em 0 0.5em;
+  border: 1px solid color-mix(in srgb, var(--c) var(--tm-edge), transparent);
+  border-radius: 0.3em;
+  background: var(--tm-card);
+  box-shadow: var(--tm-lit), var(--tm-drop);
+}
+
+/* The fill: a childless element over the chip's padding box with its
+ * rounding, the group's tint up to `--p` (0–100) and clear after it. A new
+ * value restyles and repaints this element only (no layout, no clip; `--p`
+ * here has no descendants to inherit it); the pulse fades it. One flat
+ * tint with a hard stop: a ramp (faint to strong, as in the mockup) made
+ * Firefox redraw a real gradient for every chip on every tick, about
+ * 1.5 ms a tick with two dozen chips (ADR 0123 "Built (stage 40b)"). */
+.wc-tm-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) var(--tm-tint), transparent) calc(var(--p, 0) * 1%), transparent 0);
+  pointer-events: none;
+}
+
+.wc-tm-ic {
+  position: relative;
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+  color: var(--c);
+}
+
+.wc-tm-n {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sideways only, so an underscore under the baseline is not cut (as .wc-prow). */
+@supports (overflow: clip) {
+  .wc-tm-n {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+}
+
+.wc-tm-t {
+  position: relative;
+  flex: none;
+  color: var(--tm-time, var(--tm-dim));
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-tm-t[hidden] {
+  display: none;
+}
+
+.wc-tm-chip.is-untimed {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tm-dim) 80%, transparent);
+  background: var(--card-back, transparent);
+  box-shadow: none;
+}
+
+.wc-tm-chip.is-untimed .wc-tm-n,
+.wc-tm-rc.is-untimed .wc-tm-n {
+  color: var(--tm-dim);
+}
+
+.wc-tm-chip.is-charm {
+  background: color-mix(in srgb, var(--lamp) 4%, var(--card-back, transparent));
+}
+
+/* Circles: an 18 px ring (its arc drains), the icon inside, name and time beside. */
+.wc-tm-rc {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-width: 0;
+  height: 1.55em;
+  padding: 0 0.25em;
+  border-radius: 0.3em;
+}
+
+.wc-tm-rw {
+  position: relative;
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+}
+
+.wc-tm-ring {
+  width: 100%;
+  height: 100%;
+  /* The shared ring (icons.css) in the group's colour, on a dark track. */
+  --ring-track: rgb(0 0 0 / 0.5);
+  --ring-color: var(--c);
+  --ring-w: 2.6;
+  --ring-unknown: var(--tm-dim);
+}
+
+.wc-tm .wc-tm-ii {
+  position: absolute;
+  left: 30%;
+  top: 30%;
+  width: 40%;
+  height: 40%;
+  color: var(--c);
+  stroke-width: 2.6;
+}
+
+/* Ending soon: the colour stays; the time turns red and bold with a soft
+ * glow (only these few seconds of a few items), or the fill pulses. */
+.is-text > .wc-tm-t {
+  color: var(--tm-ending);
+  font-weight: bold;
+  text-shadow: 0 0 5px color-mix(in srgb, var(--tm-ending) 45%, transparent);
+}
+
+.wc-tm[data-light] .is-text > .wc-tm-t {
+  text-shadow: none;
+}
+
+@keyframes wc-tm-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.is-pulse .wc-tm-fill,
+.is-pulse .wc-ring-arc {
+  animation: wc-tm-pulse 1.4s ease-in-out infinite;
+}
+
+/* The icon pulses too, with a soft glow in its own colour: a long timer's
+ * remaining fill is a sliver, the icon is always there (owner). */
+@keyframes wc-tm-pulse-icon {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 0.18em var(--c));
+  }
+  50% {
+    opacity: 0.35;
+    filter: none;
+  }
+}
+
+.is-pulse .wc-tm-ic,
+.is-pulse .wc-tm-ii {
+  animation: wc-tm-pulse-icon 1.4s ease-in-out infinite;
+}
+
+/* The charm ×, and buttons in the pane (they keep the focus in the input). */
+.wc-tm button {
+  all: unset;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wc-tm .wc-tm-x {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: -0.35em;
+  border-radius: 0.2em;
+  color: var(--tm-dim);
+}
+
+.wc-tm .wc-tm-x:hover {
+  background: color-mix(in srgb, var(--tm-fg) 12%, transparent);
+  color: #e88888;
+}
+
+.wc-tm-x svg {
+  width: 0.7em;
+  height: 0.7em;
+}
+
+/* A herblore's ×: only on hover, in place of its time. */
+.wc-tm-rc.has-herbx {
+  position: relative;
+}
+
+.wc-tm .wc-tm-x.is-herb {
+  position: absolute;
+  top: 50%;
+  right: 0.35em;
+  margin: -0.6em 0 0;
+  visibility: hidden;
+}
+
+/* On touch (`data-touch`, the last pointer) a tap's :hover does not show
+ * it: the first tap arms the row (`data-armed`, ADR 0166 point 163). */
+.wc-tm:not([data-touch]) .has-herbx:hover > .wc-tm-x.is-herb,
+.wc-tm .has-herbx[data-armed] > .wc-tm-x.is-herb {
+  visibility: visible;
+}
+
+.wc-tm:not([data-touch]) .has-herbx:hover > .wc-tm-t,
+.wc-tm .has-herbx[data-armed] > .wc-tm-t {
+  visibility: hidden;
+}
+
+/* The charm ×, always shown to a mouse: on touch only on an armed row (its
+ * room kept, so nothing moves). */
+.wc-tm[data-touch] .wc-tm-x:not(.is-herb) {
+  visibility: hidden;
+}
+
+.wc-tm[data-touch] [data-armed] > .wc-tm-x:not(.is-herb) {
+  visibility: visible;
+}
+
+/* The Herblore + menu (timers.ts HerbMenu): a small card in the menu
+ * surface colours, fixed under the +, one row per herb. */
+.wc-tm-menu {
+  position: fixed;
+  z-index: 270;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 12em;
+  max-height: min(60vh, 24em);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--sf-border, #2c2c2c);
+  border-radius: 5px;
+  background: var(--sf-bg, #0a0a0a);
+  box-shadow: var(--sf-shadow, 0 10px 26px rgba(0, 0, 0, 0.75));
+  color: var(--sf-fg, #c4c4c4);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size, 15px) * 0.82);
+  white-space: nowrap;
+}
+
+.wc-tm-menu[hidden] {
+  display: none;
+}
+
+.wc-tm-menu .wc-tm-mi {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.2em 0.6em 0.2em 0.4em;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wc-tm-menu .wc-tm-mi:hover {
+  background: var(--sf-hover, #171717);
+  color: var(--sf-hot, #ebebeb);
+}
+
+.wc-tm-menu .wc-tm-mi.is-on {
+  cursor: default;
+  color: var(--sf-faint, #5b5b5b);
+}
+
+.wc-tm-menu .wc-tm-mi.is-on:hover {
+  background: none;
+  color: var(--sf-faint, #5b5b5b);
+}
+
+.wc-tm-mm {
+  width: 1em;
+  text-align: center;
+  font-weight: bold;
+  color: var(--sf-gold, #d4a04e);
+}
+
+/* Measures the items' character width (the room for blind names). */
+.wc-tm-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 0.85em;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.wc-tm-more {
+  flex: none;
+  height: var(--cell-h);
+  line-height: var(--cell-h);
+  overflow: hidden;
+  padding: 0 0.25em;
+  color: #d4a04e;
+  font-style: italic;
+}
+
+.wc-tm-more[hidden] {
+  display: none;
+}
+
+.wc-tm-more[data-up] {
+  cursor: pointer;
+  user-select: none;
+}
+
+.wc-tm-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.wc-tm[data-light] .wc-tm-ring {
+  --ring-track: var(--tm-line);
+}

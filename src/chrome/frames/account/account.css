@@ -1,0 +1,1175 @@
+/* The account pages (stage 60; src/chrome/frames/account/). Derived from
+ * the owner's choice of mockup (notes/research/account-mockups) in the
+ * kit's tokens. Every layout change follows the box's own width (the
+ * `wc-page` container of `.wc-lk-win`), never the device. */
+
+/* ------------------------------------------------------------ the boxes */
+
+.wc-ac-login.wc-lk-box-normal { width: min(440px, 100%); }
+.wc-ac-create.wc-lk-box-normal { width: min(860px, 100%); }
+.wc-ac-codepage.wc-lk-box-normal { width: min(640px, 100%); }
+.wc-ac-recover.wc-lk-box-normal { width: min(480px, 100%); }
+.wc-ac-account.wc-lk-box-normal { width: min(600px, 100%); }
+
+.wc-ac-win {
+  padding: 46px 26px 18px;
+}
+
+html.wc-phone .wc-ac-win {
+  padding: 44px 14px 14px;
+}
+
+/* A tall box (a phone-size window): the body scrolls, its last line clear of the frame. */
+.wc-ac-body.wc-lk-scroll {
+  padding-right: 2px;
+  padding-bottom: 4px;
+}
+
+.wc-ac-form {
+  display: block;
+  margin: 0;
+}
+
+.wc-ac-form .wc-lk-field {
+  display: block;
+  margin: 0 0 14px;
+}
+
+.wc-ac-lead {
+  margin: 0 0 16px;
+  text-align: center;
+}
+
+.wc-ac-lead b {
+  font-weight: 500;
+  font-style: normal;
+  color: var(--lk-text);
+}
+
+.wc-ac-small {
+  margin: 6px 0 0;
+  font: italic 500 14.5px/1.35 var(--lk-serif);
+  color: var(--lk-faint);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wc-ac-small b {
+  font-weight: 500;
+  color: var(--lk-dim);
+}
+
+.wc-ac-err {
+  margin: 0 0 12px;
+  font: italic 500 16px/1.3 var(--lk-serif);
+  color: var(--lk-danger);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wc-ac-notice {
+  margin: 0 0 14px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--lk-rule);
+  font: italic 500 16px/1.35 var(--lk-serif);
+  color: var(--lk-head);
+}
+
+.wc-ac-ask {
+  margin: 0 0 2px;
+}
+
+.wc-ac-btns {
+  justify-content: center;
+  margin: 18px 0 0;
+}
+
+.wc-ac-btns .wc-lk-btn.is-primary {
+  min-width: 150px;
+  justify-content: center;
+}
+
+.wc-ac-foot-note {
+  margin-top: 12px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ Working… */
+
+.wc-ac-work {
+  margin: 18px 0 0;
+  text-align: center;
+}
+
+.wc-ac-work-t {
+  margin: 0 0 12px;
+  font: 700 13px/1 var(--lk-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--lk-glass-text-primary);
+}
+
+.wc-ac-work-s {
+  margin: 10px 0 0;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+/* Always a line high, so the box does not move when Cancel goes. */
+.wc-ac-work-c {
+  min-height: 21px;
+  margin: 6px 0 0;
+}
+
+.wc-ac-work-c .wc-lk-link {
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------ Turnstile */
+
+.wc-ac-ts {
+  margin: 14px 0 0;
+}
+
+/* Cloudflare's own box: 300 × 65 (compact: 150 × 140, where the page is
+ * narrower). The room is kept from the start, so nothing moves when the
+ * widget arrives. */
+.wc-ac-ts-frame {
+  width: 300px;
+  max-width: 100%;
+  min-height: 65px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: var(--lk-well);
+  box-shadow: var(--lk-well-in);
+}
+
+/* The door: where the page's Tab ring stops before the widget (turnstile-box.tsx). */
+.wc-ac-ts-frame {
+  position: relative;
+}
+
+.wc-ac-ts-door {
+  position: absolute;
+  inset: -4px;
+  border-radius: 5px;
+  outline: none;
+  pointer-events: none;
+}
+
+.wc-ac-ts-door:focus {
+  box-shadow: 0 0 0 1px var(--lk-glass-edge-on), 0 0 0 4px color-mix(in srgb, var(--lk-accent) 14%, transparent);
+}
+
+.wc-ac-ts-slot {
+  display: block;
+  min-height: 65px;
+  line-height: 0;
+}
+
+.wc-ac-ts-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font: italic 500 14.5px/1.35 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-ts:is([data-ts="blocked"], [data-ts="error"], [data-ts="unsupported"], [data-ts="nokey"]) .wc-ac-ts-note {
+  color: var(--lk-danger);
+}
+
+.wc-ac-ts-note .wc-lk-link {
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------ the wait */
+
+.wc-ac-wait {
+  margin: 2px 0 0;
+  padding: 12px 14px;
+  border-radius: 5px;
+  border: 1px solid var(--lk-well-edge);
+  background: var(--lk-well);
+  text-align: center;
+}
+
+.wc-ac-wait-t {
+  font: 700 12px/1.4 var(--lk-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--lk-soon);
+}
+
+.wc-ac-wait-c {
+  margin: 4px 0 2px;
+}
+
+.wc-ac-wait-l {
+  font: italic 500 16px/1 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-wait-n {
+  font: 400 26px/1.2 var(--lk-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--lk-text);
+}
+
+/* ------------------------------------------------------------ Create account */
+
+.wc-ac-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 34px;
+  align-items: start;
+}
+
+.wc-ac-points-col {
+  padding-left: 30px;
+  border-left: 1px solid var(--lk-rule);
+}
+
+.wc-ac-points-col > .wc-lk-rule:first-child {
+  margin-top: 0;
+}
+
+.wc-ac-points {
+  margin: 0;
+  padding: 0 0 0 22px;
+  font: 500 16.5px/1.38 var(--lk-serif);
+  color: var(--lk-dim);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wc-ac-points li {
+  margin: 0 0 9px;
+  padding-left: 4px;
+}
+
+.wc-ac-points li::marker {
+  font: 700 11px/1 var(--lk-display);
+  color: var(--lk-faint);
+}
+
+.wc-ac-points b {
+  font-weight: 500;
+  color: var(--lk-text);
+}
+
+.wc-ac-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 34px;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--lk-rule);
+}
+
+.wc-ac-foot.is-working {
+  display: block;
+}
+
+.wc-ac-foot.is-working .wc-ac-work {
+  margin-top: 0;
+}
+
+.wc-ac-foot .wc-ac-ts,
+.wc-ac-foot .wc-ac-btns {
+  margin: 0;
+}
+
+.wc-ac-foot .wc-ac-ts-frame {
+  margin: 0;
+}
+
+.wc-ac-foot .wc-ac-ts-note {
+  text-align: left;
+}
+
+.wc-ac-foot .wc-ac-err {
+  text-align: center;
+}
+
+.wc-ac-alt {
+  margin-top: 10px;
+  text-align: center;
+}
+
+/* The strength hint: four small bars, a word, the count. */
+.wc-ac-strength-line {
+  font-style: italic;
+}
+
+.wc-ac-strength {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 8px;
+  font-style: normal;
+  vertical-align: 1px;
+}
+
+.wc-ac-strength i {
+  width: 14px;
+  height: 4px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--lk-head) 16%, transparent);
+}
+
+.wc-ac-strength em {
+  margin-left: 5px;
+  font: 600 9.5px/1 var(--lk-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-style: normal;
+}
+
+.wc-ac-strength.is-1 i:nth-child(-n + 1) { background: var(--lk-danger); }
+.wc-ac-strength.is-1 em { color: var(--lk-danger); }
+.wc-ac-strength.is-2 i:nth-child(-n + 2) { background: var(--lk-soon); }
+.wc-ac-strength.is-2 em { color: var(--lk-soon); }
+.wc-ac-strength.is-3 i:nth-child(-n + 3) { background: var(--lk-gold); }
+.wc-ac-strength.is-3 em { color: var(--lk-gold); }
+.wc-ac-strength.is-4 i:nth-child(-n + 4) { background: var(--lk-ok); }
+.wc-ac-strength.is-4 em { color: var(--lk-ok); }
+
+/* ------------------------------------------------------------ the recovery code */
+
+.wc-ac-code {
+  padding: 16px 10px;
+  text-align: center;
+}
+
+.wc-ac-code-g {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  font: 400 21px/1.3 var(--lk-mono);
+  letter-spacing: 0.08em;
+  color: var(--lk-on);
+}
+
+.wc-ac-code-p {
+  white-space: nowrap;
+}
+
+.wc-ac-code-d {
+  margin: 0 5px;
+  font-style: normal;
+  color: var(--lk-faint);
+}
+
+.wc-ac-code-btns {
+  margin-top: 12px;
+}
+
+.wc-ac-code-flash.wc-lk-flash {
+  margin-top: 4px;
+}
+
+.wc-ac-only.wc-lk-plate {
+  margin-top: 4px;
+  padding: 10px 14px;
+  font-size: 16.5px;
+  line-height: 1.38;
+  color: var(--lk-text);
+}
+
+.wc-ac-nokeys {
+  margin-top: 10px;
+  color: var(--lk-dim);
+}
+
+.wc-ac-nokeys b {
+  color: var(--lk-soon);
+}
+
+.wc-ac-confirm-t {
+  margin: 16px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--lk-rule);
+  font: 500 17px/1.35 var(--lk-serif);
+  color: var(--lk-text);
+}
+
+.wc-ac-confirm {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.wc-ac-confirm .wc-lk-field {
+  margin: 0;
+}
+
+.wc-ac-confirm .wc-lk-input {
+  width: 110px;
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------ Recovery */
+
+.wc-ac-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+
+/* ------------------------------------------------------------ the Account page */
+
+/* One column of four groups; the box is as high as its content (a phone:
+ * it fills the screen and the body scrolls). */
+.wc-ac-head {
+  margin: 0;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--lk-rule);
+}
+
+.wc-ac-head-name {
+  display: block;
+  font: 700 22px/1.2 var(--lk-display);
+  letter-spacing: 0.1em;
+  color: var(--lk-on);
+  overflow-wrap: anywhere;
+}
+
+.wc-ac-head-since {
+  display: block;
+  min-height: 20px;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-suspended {
+  margin: 12px 0 0;
+  font: 500 16px/1.35 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-suspended b {
+  font-weight: 500;
+  color: var(--lk-soon);
+}
+
+/* (18 px over each rule, not 22: with the sync section and two devices
+ * the page fits a 1440 × 900 window in its offline and full states too.) */
+.wc-ac-acct > .wc-lk-rule {
+  margin: 18px 0 6px;
+  min-height: 28px;
+}
+
+/* The devices: a name over a quiet line, the mark or End at the right. A
+ * long list scrolls on its own where the box does not (a desktop). */
+.wc-ac-devs {
+  max-height: min(312px, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wc-ac-body.wc-lk-scroll .wc-ac-devs {
+  max-height: none;
+  overflow: visible;
+}
+
+.wc-ac-devs.wc-lk-rows.is-flat > .wc-ac-dev {
+  min-height: 52px;
+  padding: 6px 4px 6px 14px;
+  cursor: default;
+  flex: none;
+}
+
+.wc-ac-dev-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wc-ac-dev-n {
+  font: 500 16.5px/1.3 var(--lk-serif);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wc-ac-dev-t {
+  font: italic 500 14px/1.3 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-ac-dev-this {
+  flex: none;
+  padding-right: 8px;
+  font: 600 9.5px/1 var(--lk-display);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--lk-ok);
+}
+
+.wc-ac-devs-wait {
+  min-height: 52px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-ac-noload {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.wc-ac-noload .wc-ac-err {
+  flex: 1 1 auto;
+  margin: 2px 0 0;
+}
+
+.wc-ac-noload .wc-lk-btn {
+  flex: none;
+}
+
+.wc-ac-row.wc-lk-btns {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+/* Log out at the left, Delete account as far from it as the box allows. */
+.wc-ac-leave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wc-ac-flash.wc-lk-flash {
+  margin-top: 10px;
+}
+
+/* No message: the line takes no room (the page then fits without a
+ * scroll); one that shows is scrolled into view (account-page.tsx). */
+.wc-ac-flash.wc-lk-flash:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------ the Account page's dialogs */
+
+.wc-ac-dlg {
+  text-align: left;
+}
+
+.wc-ac-dform {
+  display: block;
+  margin: 0;
+}
+
+.wc-ac-dlg .wc-lk-q {
+  margin: 0 0 8px;
+  text-wrap: wrap;
+}
+
+.wc-ac-who {
+  font-weight: 600;
+  color: var(--lk-on);
+  overflow-wrap: anywhere;
+}
+
+.wc-ac-dtxt {
+  margin: 0 0 8px;
+  font: 500 16px/1.4 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-lk-dialog-b .wc-ac-dtxt b {
+  font-weight: 500;
+  color: var(--lk-text);
+}
+
+.wc-lk-dialog-b .wc-ac-dform .wc-lk-field {
+  margin: 12px 0 0;
+}
+
+.wc-ac-dform .wc-ac-err {
+  margin: 10px 0 0;
+}
+
+.wc-ac-dform .wc-ac-small {
+  margin: 12px 0 0;
+}
+
+.wc-ac-dform .wc-ac-wait {
+  margin-top: 14px;
+}
+
+.wc-ac-dform .wc-ac-work {
+  margin: 16px 0 4px;
+}
+
+.wc-ac-dform .wc-ac-twice {
+  text-align: center;
+}
+
+.wc-ac-lost.wc-lk-plate {
+  margin: 0 0 4px;
+}
+
+/* For the password manager only: whose password the dialog asks. */
+.wc-ac-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
+}
+
+/* The new code in its dialog: the view is the code page's. */
+.wc-ac-dcode .wc-ac-codeview {
+  container: wc-page / inline-size;
+}
+
+/* The account's dialogs centre in the whole page, not in the Account
+ * page's box as the kit's do: the box is small (a fresh account has one
+ * device) and Change password or the new code would not fit in it. */
+.wc-lk-dslot:has(> .wc-lk-dialog[data-dlg^="ac-"]) {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The account's dialogs keep their buttons in sight: the text scrolls
+ * above them when the room is low (a phone on its side, our keyboard up). */
+.wc-lk-dialog[data-dlg^="ac-"] > .wc-lk-dwin {
+  overflow: hidden;
+}
+
+.wc-lk-dialog[data-dlg^="ac-"] .wc-lk-dialog-b {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 214, 160, 0.22) transparent;
+  /* Room for a field's focus ring at the scroller's edges. */
+  margin: 0 -6px;
+  padding: 2px 6px;
+}
+
+.wc-lk-dialog[data-dlg^="ac-"] :is(.wc-lk-dialog-err, .wc-lk-dialog-btns) {
+  flex: none;
+}
+
+/* ------------------------------------------------------------ a narrow box (a phone) */
+
+@container wc-page (max-width: 560px) {
+  .wc-ac-cols,
+  .wc-ac-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wc-ac-points-col {
+    margin-top: 16px;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .wc-ac-foot {
+    gap: 16px;
+  }
+
+  .wc-ac-foot .wc-ac-ts-frame {
+    margin: 0 auto;
+  }
+
+  .wc-ac-foot .wc-ac-ts-note {
+    text-align: center;
+  }
+
+  /* Two rows of three, no dashes. */
+  .wc-ac-code-g {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 8px 22px;
+    font-size: 20px;
+  }
+
+  .wc-ac-code-d {
+    display: none;
+  }
+}
+
+@container wc-page (max-width: 400px) {
+  .wc-ac-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ stage 61: the sync */
+
+/* The owner row's marks, standing in a line here instead of in the row's margin. */
+.wc-ac-sync .wc-so-mark,
+.wc-ac-dlist .wc-so-mark,
+.wc-ac-dwork .wc-so-mark {
+  position: static;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* The Account page's sync section (the owner's pick 7). */
+.wc-ac-sync {
+  margin: 4px 0 2px;
+}
+
+.wc-ac-sync-st {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+}
+
+.wc-ac-sync-w {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: italic 500 16.5px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-sync-w b {
+  font-weight: 600;
+  font-style: normal;
+  color: var(--lk-text);
+}
+
+.wc-ac-sync-st .wc-lk-btn {
+  flex: none;
+}
+
+.wc-ac-sync-n {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 4px;
+  font: 400 12px/1.4 var(--lk-mono);
+  color: var(--lk-dim);
+}
+
+.wc-ac-sync-kb {
+  color: var(--lk-faint);
+}
+
+.wc-ac-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lk-well);
+  overflow: hidden;
+}
+
+.wc-ac-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(233, 196, 124, 0.55), rgba(233, 196, 124, 0.85));
+}
+
+.wc-ac-sync.is-full .wc-ac-bar i {
+  background: linear-gradient(90deg, rgba(232, 166, 94, 0.7), var(--lk-soon));
+}
+
+.wc-ac-sync.is-full .wc-ac-sync-kb {
+  color: var(--lk-soon);
+}
+
+.wc-ac-sync-note {
+  margin-top: 7px;
+}
+
+.wc-ac-sync-move {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  font: italic 500 15px/1.35 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-sync-move .wc-lk-ic {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  align-self: center;
+  color: var(--lk-ok);
+}
+
+/* The dialogs' lists: Log out's rows, Remove copy's names. */
+.wc-ac-dlist {
+  list-style: none;
+  margin: 6px 0 4px;
+  padding: 0;
+}
+
+.wc-ac-dlist li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  font: 500 16.5px/1.35 var(--lk-serif);
+  color: var(--lk-text);
+}
+
+.wc-ac-dlist li > .wc-lk-ic,
+.wc-ac-dlist li > .wc-so-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--lk-dim);
+  align-self: center;
+}
+
+.wc-ac-dlist li b {
+  font-weight: 600;
+  color: var(--lk-on);
+}
+
+.wc-ac-dlist li i {
+  color: var(--lk-dim);
+}
+
+.wc-ac-dlist.is-rows li {
+  padding: 7px 10px;
+  margin: 0 0 4px;
+  border-radius: 3px;
+  background: var(--lk-row);
+}
+
+/* Log out's changes row with its kinds on a quieter second line (stage 62, round 10 pick 1a): the mark stays on the first. */
+.wc-ac-dlist li.is-two {
+  align-items: flex-start;
+}
+
+.wc-ac-dlist li.is-two > .wc-so-mark {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.wc-ac-dlist li.is-two > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wc-ac-dkinds {
+  margin-top: 1px;
+  font: italic 500 15px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-inlink.wc-lk-link {
+  font: italic 600 16.5px/1.35 var(--lk-serif);
+  vertical-align: baseline;
+}
+
+.wc-ac-dnote {
+  margin: 8px 0 0;
+  font: italic 500 15px/1.35 var(--lk-serif);
+  color: var(--lk-faint);
+}
+
+.wc-ac-dwork {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 8px 0 4px;
+  font: italic 500 16px/1.4 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+/* ------------------------------------------------------------ Published runs
+ * (stage 64 C1, published.tsx; round 12's pick 4a): the kit's flat rows,
+ * each on two lines (the title and its figures; the link with Copy, Edit
+ * and Remove), a hidden run dimmed with its note; the count under them. */
+
+.wc-ac-publist {
+  margin: 2px 0 0;
+}
+
+.wc-ac-publist.wc-lk-rows.is-flat > .wc-ac-pub {
+  display: block;
+  padding: 8px 4px 8px 14px;
+  cursor: default;
+  flex: none;
+}
+
+.wc-ac-pub-l1 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wc-ac-pub-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 600 17px/1.25 var(--lk-serif);
+  color: var(--lk-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The title opens the run's watch page (owner's feedback on stage 65, ADR 0155 W1). */
+a.wc-ac-pub-open {
+  text-decoration: none;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  a.wc-ac-pub-open:hover {
+    color: var(--lk-on);
+    text-decoration: underline;
+    text-decoration-color: var(--lk-sk-on);
+    text-underline-offset: 3px;
+  }
+}
+
+a.wc-ac-pub-open.is-sel {
+  color: var(--lk-on);
+  outline: 1px solid var(--lk-glass-edge-on);
+  outline-offset: 2px;
+}
+
+.wc-ac-pub-fig {
+  flex: none;
+  font: italic 500 14.5px/1.2 var(--lk-serif);
+  color: var(--lk-dim);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.wc-ac-pub-l2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.wc-ac-pub-url {
+  min-width: 0;
+  font: 13px/1.2 var(--lk-mono);
+  color: var(--lk-head);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.wc-ac-pub-sp {
+  flex: 1 1 auto;
+}
+
+.wc-ac-pub.is-hidden .wc-ac-pub-t,
+.wc-ac-pub.is-hidden .wc-ac-pub-url {
+  opacity: 0.6;
+}
+
+.wc-ac-pub-hid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0 0;
+  font: italic 500 15px/1.25 var(--lk-serif);
+  color: var(--lk-soon);
+}
+
+.wc-ac-pub-hid .wc-lk-ic {
+  flex: none;
+}
+
+.wc-ac-pub-empty {
+  margin: 4px 0 2px;
+}
+
+.wc-ac-pub-count {
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-ac-pubdlg .wc-lk-field textarea.wc-lk-input {
+  min-height: 0;
+  resize: none;
+}
+
+.wc-ac-pub-note {
+  text-align: left;
+}
+
+.wc-ac-pub-bare {
+  overflow-wrap: anywhere;
+}
+
+/* Stage 65 C3 (round 13's pick 6): with the flag `gallery` the section is one
+ * row (the counts, what is new in gold, Published runs), and the list a view
+ * of its own whose rows add a Listed / Link only chip, the stars, comments,
+ * views, date and size, and what was new in gold with a mark at the left. */
+
+.wc-ac-pubrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  font: 500 16px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+}
+
+.wc-ac-pubrow b {
+  color: var(--lk-text);
+  font-weight: 600;
+}
+
+.wc-ac-pubrow-w {
+  min-width: 0;
+}
+
+.wc-ac-pub-gold {
+  color: var(--lk-gold);
+  font-style: italic;
+}
+
+.wc-ac-pub-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 10px;
+  font: 600 11px/1.6 var(--lk-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lk-dim);
+  box-shadow: inset 0 0 0 1px var(--lk-rule);
+}
+
+.wc-ac-pub-chip .wc-lk-ic {
+  width: 12px;
+  height: 12px;
+}
+
+.wc-ac-pub-chip.is-listed {
+  color: var(--lk-gold);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lk-gold) 45%, transparent);
+}
+
+.wc-ac-pub-r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 3px 0 0;
+  font: 500 14.5px/1.3 var(--lk-serif);
+  color: var(--lk-dim);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.wc-ac-pub-r b {
+  color: var(--lk-text);
+}
+
+.wc-ac-pub-stars .wc-lk-stars {
+  margin-right: 6px;
+  font-size: 13px;
+}
+
+.wc-ac-pub-n {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.wc-ac-pub-n .wc-lk-ic {
+  width: 13px;
+  height: 13px;
+  align-self: center;
+}
+
+.wc-ac-pub-faint,
+.wc-ac-pub-dt {
+  color: var(--lk-faint);
+  font-style: italic;
+}
+
+.wc-ac-pub-new {
+  color: var(--lk-gold);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.wc-ac-pub-new::before {
+  content: "● ";
+  font-size: 0.7em;
+  vertical-align: 1px;
+}
+
+.wc-ac-publist.wc-lk-rows.is-flat > .wc-ac-pub.is-new {
+  box-shadow: inset 2px 0 0 var(--lk-gold);
+  background: color-mix(in srgb, var(--lk-gold) 6%, transparent);
+}
+
+.wc-ac-pub-listrow {
+  margin: 12px 0 0;
+}
+
+.wc-ac-pub-listrow.is-cur .wc-lk-toggle {
+  outline: 1px solid var(--lk-gold);
+  outline-offset: 3px;
+}
+
+@container wc-page (max-width: 460px) {
+  .wc-ac-pubrow {
+    flex-wrap: wrap;
+  }
+
+  .wc-ac-pub-l1 {
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .wc-ac-pub-t {
+    white-space: normal;
+  }
+
+  .wc-ac-pub-l2 {
+    flex-wrap: wrap;
+  }
+
+  .wc-ac-pub-url {
+    flex-basis: 100%;
+    margin-bottom: 2px;
+  }
+
+  .wc-ac-pub-sp {
+    display: none;
+  }
+
+  .wc-ac-pub-hid {
+    align-items: flex-start;
+  }
+}

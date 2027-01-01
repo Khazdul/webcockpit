@@ -1,0 +1,1969 @@
+/* The Character card (src/panes/character.ts, stage 77 part D; since F2b the
+ * round 12–15 look of notes/research/character-pane-mockups/round12.html,
+ * round14.html and round15.html: the square iron portrait, the status
+ * cells, the D&D shields, the stones, the parchment vitals). Four absolute
+ * boxes whose sizes character-layout.ts sets in px (`--k` is the chrome's
+ * scale), so nothing here measures and nothing overlaps. Values are in the
+ * terminal's font, the labels and the name in Cinzel, as Group.
+ *
+ * Static paint: a value moves a transform or sets a text. The colours are
+ * the pane's shade ramp (`--cc-*`) and its lamp and iron (layout.css), so
+ * every pane colour, clear and Paper follow. */
+
+.wc-cc {
+  position: absolute;
+  inset: 0;
+  contain: strict;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: inherit;
+  letter-spacing: 0;
+  line-height: 1.15;
+  --display: "Cinzel", Georgia, "Times New Roman", serif;
+  --hot: color-mix(in srgb, var(--lamp) 70%, #fff);
+  --text: color-mix(in srgb, var(--cc-ink, #b8b8b8) 45%, #fff);
+  --dim: var(--cc-label, #999);
+  /* The label's shade, dimmed: a tinted pane's mid would read as lit. */
+  --off: color-mix(in srgb, var(--cc-label, #999) 52%, transparent);
+  --up: #6fd38a;
+  --down: #ff8a7a;
+  --danger: #ff5a50;
+  --pend: var(--lamp);
+  /* A box: dark glass on the card backing (a clear pane's). */
+  --box: linear-gradient(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.24)), var(--card-back, transparent);
+  --box-edge: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 9%, transparent);
+  --rule: color-mix(in srgb, var(--lamp) 14%, transparent);
+  /* The parchment track (round 12 `vv-parch`): a lamp tint (the fibres went, the owner 2026-11-25). */
+  --trk-bg: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 22%, transparent), color-mix(in srgb, var(--lamp) 12%, transparent));
+  --trk-edge: 0 0 0 1px rgb(0 0 0 / 0.75), inset 0 1px 1px rgb(0 0 0 / 0.5);
+  --gloss: linear-gradient(180deg, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.15));
+  --label-px: max(7px, calc(8.3px * var(--k, 1)));
+  /* The tabs' words (round 20 G8): behind, lit on hover, the chosen one the lamp's. */
+  --tab-ink: color-mix(in srgb, var(--dim) 80%, #8a92a3);
+  --tab-hover: color-mix(in srgb, var(--text) 85%, #dfe3ea);
+  color: var(--text);
+}
+
+.wc-cc[data-light] {
+  --tab-ink: color-mix(in srgb, var(--dim) 60%, #85775a);
+  --tab-hover: #3b2b10;
+}
+
+.wc-cc [hidden] {
+  display: none !important;
+}
+
+.wc-cc :where(button) {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wc-cc button:focus-visible {
+  outline: 1px solid var(--lamp);
+  outline-offset: -1px;
+}
+
+.wc-cc [data-off],
+.wc-cc [data-pending] {
+  cursor: default;
+}
+
+.wc-cc svg {
+  display: block;
+}
+
+.wc-cc-i {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-cc-k,
+.wc-cc-vk,
+.wc-cc-tab {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.wc-cc-left,
+.wc-cc-main,
+.wc-cc-tabs,
+.wc-cc-foot {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+/* With no title row outside the content (`data-titled`: no frame, not a
+ * docked heading) the grip lies over the top row (layout.css):
+ * what is pressed, scrolled or hovered here is above it, and the rest lets
+ * the pane be dragged. */
+.wc-pane:not([data-titled]) .wc-cc {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.wc-pane:not([data-titled]) .wc-cc :is(button, .wc-cc-ring, .wc-cc-scroll, .wc-cc-f, .wc-cc-vital, .wc-cc-shield, .wc-cc-st, .wc-cc-purse) {
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------- left column */
+
+.wc-cc-left {
+  contain: layout style;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wc-cc-name {
+  box-sizing: border-box;
+  max-width: var(--name-w);
+  /* Room over the capitals for an accent, taken back. */
+  margin-top: -0.14em;
+  padding-top: 0.14em;
+  overflow: hidden;
+  color: var(--hot);
+  font: 700 var(--name-px) / 1.15 var(--display);
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--lamp) 30%, transparent);
+}
+
+.wc-cc-medal {
+  position: relative;
+  flex: none;
+  width: var(--ring);
+  height: var(--ring);
+}
+
+/* The portrait form (round 12 decisions 1 and 2): the square frame at the
+ * top, the name in a glass band inside its top edge, the ring on its bottom
+ * right corner, the icons under it; every place from the layout. */
+.wc-cc-left[data-form="portrait"] {
+  display: block;
+}
+
+.wc-cc-left[data-form="portrait"] > .wc-cc-medal {
+  position: absolute;
+  top: 0;
+  left: var(--disc-x);
+  width: var(--disc);
+  height: var(--disc);
+}
+
+.wc-cc-left[data-form="portrait"] > .wc-cc-name {
+  position: absolute;
+  z-index: 2;
+  top: var(--frame);
+  left: calc(var(--disc-x) + var(--frame));
+  width: var(--name-w);
+  max-width: none;
+  height: var(--name-h);
+  margin: 0;
+  padding: 0 0.3em;
+  border-radius: max(0px, calc(var(--radius) - var(--frame))) max(0px, calc(var(--radius) - var(--frame))) 0 0;
+  background: rgb(10 12 16 / 0.58);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--lamp) 35%, transparent);
+  font-size: var(--name-px);
+  line-height: var(--name-h);
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-shadow: 0 0 5px color-mix(in srgb, var(--lamp) 80%, transparent), 0 1px 1px #000;
+}
+
+.wc-cc-left[data-form="portrait"] > .wc-cc-icons {
+  position: absolute;
+  top: var(--icons-y);
+  left: var(--icons-x);
+}
+
+/* The iron frame (round 12 `f-iron`): smooth iron with a light top edge. */
+.wc-cc-left[data-form="portrait"] .wc-cc-disc {
+  position: absolute;
+  inset: var(--frame);
+  display: block;
+  overflow: hidden;
+  border-radius: max(1px, calc(var(--radius) - var(--frame) + 1px));
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--lamp) 24%, #14110c), #14110c 72%);
+  box-shadow: 0 0 0 1px #000;
+}
+
+.wc-cc-left[data-form="portrait"] > .wc-cc-medal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, #62666e, #2c2f35 42%, #17191c);
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+/* The vignette lies over the figure. */
+.wc-cc-disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 14px rgb(0 0 0 / 0.85);
+}
+
+.wc-cc-left:not([data-form="portrait"]) .wc-cc-disc {
+  display: none;
+}
+
+.wc-cc-fig {
+  position: absolute;
+  top: 5%;
+  left: 6%;
+  width: 88%;
+  height: 100%;
+}
+
+/* The look picker (stage 80 §5): the portrait opens it. */
+.wc-cc-disc[data-lookable] {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.wc-cc-hit {
+  display: none;
+}
+
+/* Without a title row (`data-titled`) the name over the frame drags the pane: only the frame below it clicks. */
+.wc-pane:not([data-titled]) .wc-cc-disc[data-lookable] {
+  pointer-events: none;
+}
+
+.wc-pane:not([data-titled]) .wc-cc-disc[data-lookable] > .wc-cc-hit {
+  display: block;
+  position: absolute;
+  inset: 30% 0 0;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.wc-cc-disc[data-lookable]:hover > .wc-cc-photo {
+  filter: brightness(1.12);
+}
+
+/* A library token (ADR 0170): a cut-out bust on transparency, on the mockup's grey-brown backing. */
+.wc-cc-left[data-form="portrait"] .wc-cc-disc[data-art="lib"] {
+  background: radial-gradient(circle at 50% 38%, #6f685b, #2a2620 78%);
+}
+
+/* A raster portrait (public/portraits/README.md): the square file, of which the circle shows the inscribed disc. */
+.wc-cc-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.wc-cc-fig-cloak {
+  fill: color-mix(in srgb, var(--lamp) 20%, #17181b);
+}
+
+.wc-cc-fig-hood {
+  fill: color-mix(in srgb, var(--lamp) 32%, #1b1c20);
+}
+
+.wc-cc-fig-face {
+  fill: color-mix(in srgb, var(--lamp) 8%, #0d0d0e);
+}
+
+.wc-cc-ring {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: var(--ring);
+  height: var(--ring);
+  margin-left: calc(var(--ring) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #15130f 94%, transparent 100%);
+}
+
+/* On the frame's bottom right corner (round 12 decision 1). */
+.wc-cc-left[data-form="portrait"] .wc-cc-ring {
+  z-index: 3;
+  top: var(--ring-y);
+  bottom: auto;
+  left: var(--ring-x);
+  margin-left: 0;
+}
+
+.wc-cc-ring > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  transform: rotate(-90deg);
+}
+
+.wc-cc-ring circle {
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.wc-cc-ring circle[data-none] {
+  display: none;
+}
+
+.wc-cc-ring-track {
+  stroke: rgb(0 0 0 / 0.7);
+}
+
+.wc-cc-ring-base {
+  stroke: #6e5832;
+}
+
+.wc-cc-ring-gain {
+  stroke: #efc96e;
+}
+
+.wc-cc-ring .wc-cc-ring-tp {
+  stroke: #62c3b2;
+  stroke-width: 1.4;
+  opacity: 0.85;
+}
+
+.wc-cc-level {
+  position: relative;
+  color: var(--hot);
+  font: 700 calc(var(--ring) * 0.38) / 1 var(--display);
+}
+
+.wc-cc-level[data-long] {
+  font-size: calc(var(--ring) * 0.29);
+}
+
+.wc-cc-icons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ico-gap);
+  height: calc(var(--ico) + 4px);
+}
+
+.wc-cc-ib {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--ico) + 2px);
+  height: 100%;
+  border-radius: 3px;
+  color: var(--off);
+}
+
+.wc-cc-ib > svg {
+  width: var(--ico);
+  height: var(--ico);
+}
+
+.wc-cc-ib[data-on] {
+  color: var(--hot);
+}
+
+.wc-cc-ib[data-on] > svg {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--lamp) 70%, transparent));
+}
+
+.wc-cc-ib[data-click="position"][data-on] {
+  color: var(--text);
+}
+
+.wc-cc-ib[data-click="position"] > svg {
+  filter: none;
+}
+
+.wc-cc-ib[data-click="position"][data-fight] {
+  color: var(--danger);
+}
+
+.wc-cc-sep {
+  flex: none;
+  width: 1px;
+  height: 80%;
+  background: color-mix(in srgb, var(--lamp) 22%, transparent);
+}
+
+/* ------------------------------------------------------------- pending */
+
+.wc-cc-ib[data-pending] > svg,
+.wc-cc-f[data-pending] :is(.wc-cc-word, .wc-cc-v > svg) {
+  opacity: 0.4;
+}
+
+.wc-cc-ib[data-pending]::after {
+  content: "⋯";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pend);
+  font: 700 calc(var(--ico) * 0.95) / 1 var(--font-mono, monospace);
+}
+
+/* After the label over the value (the cells); in the other forms on the value. */
+.wc-cc-status[data-form="cells"] .wc-cc-f[data-pending] .wc-cc-k::after,
+.wc-cc-status:not([data-form="cells"]) .wc-cc-f[data-pending] .wc-cc-v::after {
+  content: "⋯";
+  position: absolute;
+  color: var(--pend);
+  font: 700 max(11px, calc(var(--st-label) * 1.35)) / 1 var(--font-mono, monospace);
+}
+
+.wc-cc-status[data-form="cells"] .wc-cc-f[data-pending] .wc-cc-k::after {
+  left: calc(100% + 2px);
+}
+
+.wc-cc-status:not([data-form="cells"]) .wc-cc-f[data-pending] .wc-cc-v::after {
+  top: 50%;
+  left: 50%;
+  font-size: max(11px, calc(var(--st-value) * 1.2));
+  transform: translate(-50%, -50%);
+}
+
+/* --------------------------------------------------------- the tab area */
+
+.wc-cc-main {
+  contain: strict;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Steps 3–4 (ADR 0166 point 124): the cells, the chips and the stones
+ * share what is left of the height. */
+.wc-cc-main[data-even] {
+  justify-content: space-evenly;
+}
+
+/* The compact card (point 126): its two lines in the middle of the area. */
+.wc-cc-main[data-compact] {
+  justify-content: center;
+}
+
+/* Status: the cells, the shields under them (the stones are main's last child). */
+.wc-cc-status {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wc-cc-main[data-even] > .wc-cc-status {
+  display: contents;
+}
+
+/* Line 1: the status on the left, the shields on the rest. */
+.wc-cc-status[data-form="compact"] {
+  flex: none;
+  flex-direction: row;
+  height: var(--cells-h);
+}
+
+.wc-cc-cells {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--st-cols, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--cell-gap);
+  height: var(--cells-h);
+  min-height: 0;
+}
+
+.wc-cc-status[data-form="compact"] > .wc-cc-cells {
+  width: var(--cells-w);
+}
+
+.wc-cc-f {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3px * var(--k));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 2px;
+  text-align: center;
+}
+
+/* The cells (round 12 decision 3): a thin frame, a slightly darker ground,
+ * small labels, clearer values; on one line and in the compact card too. */
+.wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-f {
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 17%, transparent);
+}
+
+/* The values without cells (step 4, the low compact card): thin dividers. */
+.wc-cc-status:is([data-form="plain"], [data-form="compact"][data-flat]) .wc-cc-f:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--lamp) 16%, transparent);
+}
+
+.wc-cc-status:is([data-form="line"], [data-form="compact"]) .wc-cc-f {
+  flex-direction: row;
+}
+
+.wc-cc-status[data-form="line"] .wc-cc-f {
+  gap: calc(4px * var(--k));
+  padding-right: calc(3px * var(--k));
+}
+
+.wc-cc-f .wc-cc-k {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  font-size: var(--st-label);
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.wc-cc-f .wc-cc-k > svg,
+.wc-cc-f .wc-cc-v > svg,
+.wc-cc-status:not([data-form="cells"], [data-label]) .wc-cc-k {
+  display: none;
+}
+
+.wc-cc-f .wc-cc-v {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  color: var(--text);
+  font-size: var(--st-value);
+  font-weight: bold;
+  line-height: 1.2;
+}
+
+/* The value keeps clear of the corner mark (CELL_MARK). */
+.wc-cc-status[data-form="cells"] .wc-cc-v {
+  max-width: calc(100% - var(--k) * 3px);
+  line-height: 1;
+}
+
+.wc-cc-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The compact card's letter, in the shields' icon colour. */
+.wc-cc-lt {
+  display: none;
+  flex: none;
+  margin-right: var(--lt-gap);
+  color: var(--lamp);
+  font-style: normal;
+}
+
+.wc-cc-status[data-form="compact"] .wc-cc-lt {
+  display: inline;
+}
+
+/* Heat (round 16 C, ADR 0166 addendum 30): colour by step, calm to hot
+ * (src/panes/character-heat.ts). The DOM writes the step's colour for both
+ * sides (`--hd`, `--hl`; each track step its own `--sd`, `--sl`) on a change
+ * of step only; the side is chosen here. No step: no colour, no warming.
+ * Weight's hot end is the signal (`data-signal` stays as the state). */
+.wc-cc-f {
+  --hc: var(--hd, transparent);
+}
+
+.wc-cc-f[data-heat] :is(.wc-cc-word, .wc-cc-v > svg) {
+  color: var(--hc);
+}
+
+.wc-cc-status:is([data-form="cells"], [data-form="line"]) .wc-cc-f[data-heat] .wc-cc-word {
+  text-shadow: 0 0 6px color-mix(in srgb, var(--hc) 35%, transparent);
+}
+
+/* The ground warms a little toward its foot (dark: 13 % of the colour). */
+.wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-f[data-heat] {
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.2), color-mix(in srgb, var(--hc) 13%, rgb(0 0 0 / 0.2)));
+}
+
+/* The track at the foot: every step in its own colour, those below the
+ * current at half, the current full; in the cells, on one line, the plain
+ * values and the compact card's cells (not its flat rows). */
+.wc-cc-ht {
+  display: none;
+}
+
+.wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="plain"], [data-form="compact"]:not([data-flat])) .wc-cc-ht {
+  position: absolute;
+  right: calc(4px * var(--k));
+  bottom: max(1px, calc(1px * var(--k)));
+  left: calc(4px * var(--k));
+  display: flex;
+  gap: 1px;
+  height: max(1.5px, calc(2px * var(--k)));
+  pointer-events: none;
+}
+
+.wc-cc-status:is([data-form="plain"], [data-form="compact"]) .wc-cc-ht {
+  right: calc(3px * var(--k));
+  bottom: 0.5px;
+  left: calc(3px * var(--k));
+  height: max(1px, calc(1.2px * var(--k)));
+}
+
+.wc-cc-hs {
+  --c: var(--sd);
+  flex: 1;
+  background: color-mix(in srgb, var(--lamp) 12%, transparent);
+}
+
+.wc-cc-hs[data-past] {
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+.wc-cc-hs[data-on] {
+  background: var(--c);
+  box-shadow: 0 0 4px var(--c);
+}
+
+/* The corner mark of a clickable cell (Mood, Casts, Alertness; not Weight). */
+.wc-cc-cm {
+  display: none;
+}
+
+.wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-cm {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  width: 0;
+  height: 0;
+  border-top: calc(6px * var(--k)) solid color-mix(in srgb, var(--lamp) 55%, transparent);
+  border-left: calc(6px * var(--k)) solid transparent;
+  border-top-right-radius: 3px;
+  pointer-events: none;
+}
+
+.wc-cc-status[data-form="compact"] .wc-cc-cm {
+  border-top-width: calc(4px * var(--k));
+  border-left-width: calc(4px * var(--k));
+}
+
+/* The shields (round 12 decision 4, `SHAPES.dnd`): as large as the room
+ * allows, 1 × 4 or 2 × 2; `⋯` until the info poll answers. */
+.wc-cc-shields {
+  display: none;
+}
+
+.wc-cc-status[data-shields] > .wc-cc-shields {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: repeat(var(--shield-cols, 4), minmax(0, 1fr));
+  align-content: center;
+  align-items: center;
+  justify-items: center;
+  gap: calc(3px * var(--k));
+  min-height: 0;
+  margin-top: var(--gap-top);
+}
+
+.wc-cc-shield {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wc-cc-sb {
+  position: relative;
+  display: block;
+  width: calc(var(--shield) * 40 / 48);
+  height: var(--shield);
+}
+
+.wc-cc-sp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wc-cc-so {
+  fill: rgb(0 0 0 / 0.32);
+  stroke: color-mix(in srgb, var(--lamp) 70%, transparent);
+  stroke-width: 1.4;
+}
+
+.wc-cc-sn {
+  fill: none;
+  stroke: color-mix(in srgb, var(--lamp) 22%, transparent);
+  stroke-width: 0.8;
+}
+
+.wc-cc-sg {
+  fill: var(--hot);
+}
+
+.wc-cc-sb > .wc-cc-i {
+  position: absolute;
+  top: 19%;
+  left: 50%;
+  display: none;
+  width: calc(var(--shield) * 0.27);
+  height: calc(var(--shield) * 0.27);
+  color: var(--lamp);
+  transform: translateX(-50%);
+}
+
+.wc-cc-status[data-shield-icon] .wc-cc-sb > .wc-cc-i {
+  display: block;
+}
+
+.wc-cc-sv {
+  position: absolute;
+  top: 37%;
+  right: 0;
+  left: 0;
+  color: var(--hot);
+  /* By the digits: four fit inside the shield as three do. */
+  font-size: min(var(--sv-px), calc(var(--shield) * 0.55 / (var(--n, 3) * var(--adv, 0.6))));
+  font-weight: bold;
+  line-height: 1;
+  text-align: center;
+}
+
+.wc-cc-status[data-shield-icon] .wc-cc-sv {
+  top: 51%;
+}
+
+.wc-cc-sk {
+  color: var(--dim);
+  font: 700 var(--shield-label) / 1 var(--display);
+  letter-spacing: 0.12em;
+}
+
+/* The shields as chips (steps 3–4: shape, label, value; the compact card:
+ * icon and value, the label in the tooltip). */
+.wc-cc-status[data-chips] > .wc-cc-shields {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--chip-gap);
+  height: var(--chip-h);
+  margin-top: var(--gap-top);
+}
+
+.wc-cc-status[data-form="compact"] > .wc-cc-shields {
+  flex: 1 1 0;
+  height: 100%;
+  margin: 0 0 0 var(--mid);
+}
+
+.wc-cc-status[data-chips] .wc-cc-shield {
+  flex-direction: row;
+  justify-content: center;
+  gap: calc(3px * var(--k));
+  height: 100%;
+  overflow: hidden;
+  padding: 0 2px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.wc-cc-status:is([data-chips="icon"], [data-chips="value"]) .wc-cc-shield {
+  padding: 0 1px;
+}
+
+.wc-cc-status[data-chips]:not([data-flat]) .wc-cc-shield {
+  background: rgb(0 0 0 / 0.2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 13%, transparent);
+}
+
+.wc-cc-status[data-chips] .wc-cc-sb {
+  display: contents;
+}
+
+.wc-cc-status[data-chips] .wc-cc-sp {
+  position: static;
+  display: none;
+  flex: none;
+  width: calc(10px * var(--k));
+  height: calc(12px * var(--k));
+}
+
+.wc-cc-status[data-chips="shape"] .wc-cc-sp {
+  display: block;
+}
+
+.wc-cc-status[data-chips] .wc-cc-sb > .wc-cc-i {
+  position: static;
+  display: none;
+  width: var(--chip-icon);
+  height: var(--chip-icon);
+  transform: none;
+}
+
+.wc-cc-status[data-chips="icon"] .wc-cc-sb > .wc-cc-i {
+  display: block;
+}
+
+.wc-cc-status[data-chips] .wc-cc-sv {
+  position: static;
+  order: 2;
+  color: var(--text);
+  font-size: min(var(--chip-px), calc(var(--chip-room) / (var(--n, 3) * var(--adv, 0.6))));
+}
+
+.wc-cc-status[data-chips] .wc-cc-sk {
+  display: none;
+  order: 1;
+  font-size: var(--chip-label);
+  letter-spacing: 0.08em;
+}
+
+.wc-cc-status:is([data-chips="shape"], [data-chips="label"]) .wc-cc-sk {
+  display: block;
+}
+
+/* --------------------------------------------------------------- stones */
+
+/* At the bottom of Status and Stats, left-aligned, in the layout's rows
+ * (ADR 0166 points 120–122); a stone is placed by a transform. */
+.wc-cc-stones {
+  position: relative;
+  flex: none;
+  height: var(--stones-h);
+  margin-top: var(--gap-bottom);
+}
+
+/* The compact card's line 2: the five icons first, the stones after them. */
+.wc-cc-stones > .wc-cc-icons {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.wc-cc-st {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--stone);
+  height: calc(var(--stone) + var(--stone-bar));
+  --c: var(--st-buff);
+}
+
+.wc-cc-st[data-tone="debuff"] {
+  --c: var(--st-debuff);
+}
+
+.wc-cc-st[data-tone="herb"] {
+  --c: var(--st-herb);
+}
+
+.wc-cc-st[data-tone="sanct"] {
+  --c: var(--st-sanct);
+}
+
+/* The Spells pane's groups as stones (stage 86): Spells, Stored, Charmies. */
+.wc-cc-st[data-tone="spell"] {
+  --c: var(--st-spell);
+}
+
+.wc-cc-st[data-tone="stored"] {
+  --c: var(--st-stored);
+}
+
+.wc-cc-st[data-tone="charm"] {
+  --c: var(--st-charm);
+}
+
+.wc-cc-sti {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--stone);
+  height: var(--stone);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 22%, rgb(0 0 0 / 0.5));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 60%, transparent), 0 0 0 1px rgb(0 0 0 / 0.6);
+}
+
+.wc-cc-sti > .wc-cc-i {
+  width: 74%;
+  height: 74%;
+  color: var(--c);
+  stroke-width: 2.3;
+}
+
+.wc-cc-stt {
+  font: 800 calc(var(--stone) * 0.62) / 1 var(--font-mono, monospace);
+  letter-spacing: -0.04em;
+}
+
+.wc-cc-stb {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(var(--stone-bar) - 1px);
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* The bar drains by a transform (no layout per tick). */
+.wc-cc-stf {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--c);
+  transform: scaleX(var(--f, 1));
+  transform-origin: left;
+}
+
+.wc-cc-st:is([data-state="untimed"], [data-k="add"], [data-k="more"]) > .wc-cc-stb {
+  display: none;
+}
+
+/* A light wound (stage 77, ADR 0166 addendum 38): no GMCP flag, no malus; dimmed. */
+.wc-cc-st[data-dim] > .wc-cc-sti {
+  opacity: 0.5;
+}
+
+.wc-cc-st[data-state="untimed"] > .wc-cc-sti {
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--c) 70%, transparent);
+  outline-offset: -1px;
+}
+
+.wc-cc-st[data-end] > .wc-cc-sti {
+  box-shadow: 0 0 0 1px var(--danger), 0 0 5px color-mix(in srgb, var(--danger) 70%, transparent);
+}
+
+/* The herblore `+` is a button, not a stone (the owner, 2026-11-25): a
+ * filled green disc with a light plus, so it does not read as a rune. */
+.wc-cc-st[data-k="add"] > .wc-cc-sti {
+  border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), color-mix(in srgb, var(--c) 80%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.4);
+  outline: none;
+  color: #f4fbe8;
+}
+
+.wc-cc-st[data-k="add"] .wc-cc-stt {
+  font-size: calc(var(--stone) * 0.8);
+  font-weight: 900;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.45);
+}
+
+.wc-cc-st[data-k="add"]:hover > .wc-cc-sti {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 70%, #fff), color-mix(in srgb, var(--c) 90%, #000));
+}
+
+.wc-cc-st[data-k="more"] > .wc-cc-sti {
+  background: rgb(0 0 0 / 0.45);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 25%, transparent);
+  color: var(--text);
+}
+
+.wc-cc-st[data-k="more"] .wc-cc-stt {
+  font-size: calc(var(--stone) * 0.55);
+}
+
+.wc-cc-st:is([data-k="add"], [data-k="more"]) {
+  cursor: pointer;
+}
+
+/* A running herblore's ×, on hover (as the Timers pane's). */
+.wc-cc-stx {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  place-items: center;
+  width: var(--stone);
+  height: var(--stone);
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.78);
+  cursor: pointer;
+}
+
+.wc-cc-stx > .wc-cc-i {
+  width: 70%;
+  height: 70%;
+  color: var(--text);
+}
+
+/* On touch (`data-touch`, the last pointer) a tap's :hover does not show it:
+ * the first tap arms the stone (`data-armed`, ADR 0166 point 158). */
+.wc-cc-stones:not([data-touch]) > .wc-cc-st[data-k="stone"]:hover > .wc-cc-stx:not([hidden]),
+.wc-cc-st[data-k="stone"][data-armed] > .wc-cc-stx:not([hidden]) {
+  display: grid;
+}
+
+/* The herblore `+` only while the pointer is over the stones (the owner,
+ * 2026-11-25); it keeps its slot, so nothing moves when it shows. A device
+ * without hover, or a touch (`data-touch`), always shows it. */
+@media (hover: hover) {
+  .wc-cc-stones:not([data-touch]) > .wc-cc-st[data-k="add"] {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .wc-cc-stones:not([data-touch]):is(:hover, :focus-within) > .wc-cc-st[data-k="add"] {
+    opacity: 1;
+  }
+}
+
+/* The purse, right-aligned in the stones' last row (ADR 0166 point 121); only on Status. */
+.wc-cc-purse {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--purse-gap);
+  height: calc(var(--coin) + 2px);
+  color: var(--text);
+  font: 700 var(--purse-px) / 1 var(--font-mono, monospace);
+  --coin-size: var(--coin);
+}
+
+.wc-cc[data-tab="stats"] .wc-cc-purse {
+  display: none;
+}
+
+/* Stats and Lore fill the area, and scroll where they do not fit. */
+.wc-cc-scroll {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+
+.wc-cc-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* More below: the last lines fade, none is cut through. */
+.wc-cc-main[data-more] > .wc-cc-scroll {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
+}
+
+.wc-cc-data-age {
+  flex: none;
+  overflow: hidden;
+  padding-top: 1px;
+  color: var(--dim);
+  font-size: var(--age-px, 9px);
+  line-height: 1.2;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+/* The indicator of Group and Timers, in the room the line has. */
+.wc-cc-main[data-more] > .wc-cc-data-age::before {
+  content: "↓";
+  float: left;
+  color: #d9a54a;
+  font-style: italic;
+}
+
+.wc-cc-main[data-more] > .wc-cc-data-age[data-word]::before {
+  content: "↓ more";
+}
+
+.wc-cc-quiet {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
+  font-size: max(8px, calc(var(--info-value) * 0.85));
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wc-cc-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: calc(5px * var(--k)) calc(6px * var(--k));
+  border-radius: 5px;
+  background: var(--box);
+  box-shadow: var(--box-edge);
+}
+
+[data-dense] .wc-cc-box {
+  padding-top: calc(1.5px * var(--k));
+  padding-bottom: calc(1.5px * var(--k));
+}
+
+[data-dense] .wc-cc-box > :is(.wc-cc-k, .wc-cc-bv),
+[data-dense] .wc-cc-age-now > .wc-cc-bv {
+  line-height: 1.12;
+}
+
+.wc-cc-panel:not(.wc-cc-status) .wc-cc-k {
+  color: var(--dim);
+  font-size: var(--label-px);
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wc-cc-bv {
+  min-width: 0;
+  font-size: var(--info-value);
+  font-weight: bold;
+  line-height: 1.22;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- Stats */
+
+.wc-cc-stats {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--k));
+}
+
+.wc-cc-stats[data-dense] {
+  gap: calc(3px * var(--k));
+}
+
+.wc-cc-abilities {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--ab-cols, 7), minmax(0, 1fr));
+  gap: calc(4px * var(--k));
+}
+
+.wc-cc-ab {
+  align-items: center;
+  justify-content: flex-start;
+  padding-right: 0;
+  padding-left: 0;
+  text-align: center;
+}
+
+.wc-cc-ab .wc-cc-k {
+  letter-spacing: 0.06em;
+}
+
+.wc-cc-delta {
+  min-height: 1.1em;
+  color: var(--dim);
+  font-size: max(7.5px, calc(var(--info-value) * 0.68));
+  line-height: 1.1;
+}
+
+.wc-cc-ab[data-dir="up"] :is(.wc-cc-bv, .wc-cc-delta),
+.wc-cc-mod[data-dir="up"] {
+  color: var(--up);
+}
+
+.wc-cc-ab[data-dir="down"] :is(.wc-cc-bv, .wc-cc-delta),
+.wc-cc-mod[data-dir="down"] {
+  color: var(--down);
+}
+
+.wc-cc-srow {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(5px * var(--k));
+}
+
+.wc-cc-stats[data-side] .wc-cc-srow {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+.wc-cc-age {
+  gap: calc(3px * var(--k));
+}
+
+.wc-cc-age-top,
+.wc-cc-age-now {
+  display: flex;
+  align-items: baseline;
+  column-gap: 0.45em;
+  flex-wrap: wrap;
+}
+
+.wc-cc-age-now {
+  order: 3;
+  flex-basis: 100%;
+}
+
+.wc-cc-next {
+  min-width: 0;
+  margin-left: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.wc-cc-stats[data-dense] .wc-cc-age-now {
+  order: 0;
+  flex-basis: auto;
+}
+
+.wc-cc-stats[data-dense] .wc-cc-age {
+  gap: 1px;
+}
+
+.wc-cc-next {
+  color: var(--dim);
+  font-size: max(8px, calc(var(--info-value) * 0.76));
+}
+
+.wc-cc-age-name {
+  min-width: 0;
+  color: var(--hot);
+  font: italic normal calc(var(--info-value) * 1.12) / 1 "Cormorant Garamond", Georgia, serif;
+  /* `2nd age` breaks at its space in a very narrow pane. */
+  white-space: normal;
+}
+
+.wc-cc-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 2px 0;
+}
+
+.wc-cc-step {
+  height: max(3px, calc(4px * var(--k)));
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--cc-ink) 14%, transparent);
+}
+
+.wc-cc-step[data-past] {
+  background: color-mix(in srgb, var(--lamp) 55%, transparent);
+}
+
+.wc-cc-now {
+  position: absolute;
+  top: -3px;
+  left: calc(var(--p, 0) * 1%);
+  width: 2px;
+  height: calc(100% + 6px);
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--hot);
+  box-shadow: 0 0 4px var(--lamp);
+}
+
+.wc-cc-mods {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  align-items: baseline;
+  gap: 2px calc(6px * var(--k));
+}
+
+.wc-cc-mods .wc-cc-k {
+  letter-spacing: 0.08em;
+}
+
+.wc-cc-stats[data-narrow-age] .wc-cc-mods {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wc-cc-stats[data-narrow-age] .wc-cc-k.is-row {
+  grid-column: 1 / -1;
+}
+
+.wc-cc-mod {
+  font-size: max(8px, calc(var(--info-value) * 0.82));
+  font-weight: bold;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wc-cc-senses {
+  display: grid;
+  grid-template-columns: repeat(var(--sense-cols, 2), minmax(0, 1fr));
+  align-content: stretch;
+  gap: calc(5px * var(--k));
+}
+
+/* CARRYING, in half the narrow column. */
+.wc-cc-senses .wc-cc-k {
+  letter-spacing: 0.05em;
+}
+
+/* ---------------------------------------------------------------- Lore */
+
+.wc-cc-lore {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--lore-cols, 3), minmax(0, 1fr));
+  align-content: stretch;
+  gap: calc(5px * var(--k));
+}
+
+.wc-cc-lore[data-dense] {
+  gap: calc(3px * var(--k));
+}
+
+/* The race alone on its row (a column wide, wider where its words need it),
+ * then the alignment on a full one. */
+.wc-cc-lore > [data-key="race"] {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-width: calc((100% - (var(--lore-cols, 3) - 1) * 5px * var(--k)) / var(--lore-cols, 3));
+  max-width: 100%;
+}
+
+.wc-cc-lore > [data-key="alignment"] {
+  grid-column: 1 / -1;
+}
+
+/* A coin after its number (round 14 `coin`): struck metal with a rim and a
+ * star; Lore's purse and the stones' row. Drawn in CSS: no gradient ids. */
+.wc-cc-coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 0.35em;
+  white-space: nowrap;
+  --coin-a: #fff3b8;
+  --coin-b: #e3b84a;
+  --coin-c: #8a5f12;
+  --coin-edge: #6a4c0e;
+}
+
+.wc-cc-coin:nth-child(3),
+.wc-cc-purse > .wc-cc-coin {
+  margin-right: 0;
+}
+
+.wc-cc-coin::after {
+  content: "";
+  flex: none;
+  width: var(--coin-size, 0.95em);
+  height: var(--coin-size, 0.95em);
+  box-sizing: border-box;
+  border: max(0.5px, calc(var(--coin-size, 0.95em) * 0.06)) solid var(--coin-edge);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 58%, rgb(255 255 255 / 0.38) 60%, rgb(255 255 255 / 0.38) 66%, transparent 68%),
+    radial-gradient(circle at 35% 30%, var(--coin-a), var(--coin-b) 45%, var(--coin-c));
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.6));
+}
+
+.wc-cc-coin[data-metal="silver"] {
+  --coin-a: #fff;
+  --coin-b: #c3c7cf;
+  --coin-c: #6a6e76;
+  --coin-edge: #4a4d54;
+}
+
+.wc-cc-coin[data-metal="copper"] {
+  --coin-a: #ffd2a8;
+  --coin-b: #c27a45;
+  --coin-c: #6e3414;
+  --coin-edge: #5a2c12;
+}
+
+/* ---------------------------------------------------------------- tabs */
+
+/* Round 20 G8, "Järnark, bara skifferkanten" (stage 77 H10, ADR 0166
+ * addendum 32): folder tabs under the hood (on the sheet's right edge in a
+ * low pane), the chosen one cut from the sheet the content lies on (G1's
+ * iron), the others behind it; the edge is G3's: a near-black line on the
+ * outline and one light line 1 px in. The layout places each tab
+ * (`CardLayout.tabs.items`); `folioPaths` draws the sheet. */
+.wc-cc-tabs {
+  contain: layout style;
+  pointer-events: none;
+}
+
+.wc-cc-tab {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: auto;
+  color: var(--tab-ink);
+  font-size: var(--tab-px);
+  text-shadow: 0 -1px 0 rgb(0 0 0 / 0.7);
+  transition: color 0.15s;
+}
+
+.wc-cc-tab[aria-selected="true"] {
+  z-index: 2;
+  color: var(--hot);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 60%, transparent);
+}
+
+/* A tab behind is lower than the chosen one: its word in what shows of it. */
+.wc-cc-tabs[data-side="top"] .wc-cc-tab[aria-selected="false"] {
+  padding-top: var(--tab-back);
+}
+
+.wc-cc-tabs[data-side="right"] .wc-cc-tab[aria-selected="false"] {
+  padding-right: var(--tab-back);
+}
+
+.wc-cc-tab-t,
+.wc-cc-tab-n {
+  flex: none;
+  line-height: 1;
+}
+
+.wc-cc-tabs[data-side="top"] .wc-cc-tab-t {
+  letter-spacing: 0.14em;
+  margin-right: -0.14em;
+}
+
+.wc-cc-tabs[data-side="right"] .wc-cc-tab-t {
+  writing-mode: vertical-rl;
+}
+
+/* Too little for words (under 8 px): I, II, III, the word in the tooltip and the name. */
+.wc-cc-tab-n {
+  font-size: var(--tab-num-back);
+  letter-spacing: 0.04em;
+}
+
+.wc-cc-tab[aria-selected="true"] .wc-cc-tab-n {
+  font-size: var(--tab-num);
+}
+
+.wc-cc-tabs[data-form="numerals"] .wc-cc-tab-t,
+.wc-cc-tabs:not([data-form="numerals"]) .wc-cc-tab-n {
+  display: none;
+}
+
+/* The sheet: under the area and the tabs, the box of both and the stones' row. */
+.wc-cc-folio {
+  position: absolute;
+  pointer-events: none;
+  /* G1's iron: the pane's own ground a step lighter toward cold steel (any tint), at least
+   * round 20's lightness, so a black pane under the lamp still has a sheet; the tabs behind darker. */
+  --steel: #a0b2cd;
+  --fg-a: oklch(from color-mix(in srgb, var(--window-base, #12161f) 93%, var(--steel)) max(l, 0.245) c h);
+  --fg-b: oklch(from color-mix(in srgb, var(--window-base, #12161f) 95.5%, var(--steel)) max(l, 0.225) c h);
+  --fg-c: oklch(from color-mix(in srgb, var(--window-base, #12161f) 97%, var(--steel)) max(l, 0.205) c h);
+  --fb-a: oklch(from color-mix(in srgb, var(--window-base, #12161f) 97%, #000) max(l, 0.2) c h);
+  --fb-b: oklch(from color-mix(in srgb, var(--window-base, #12161f) 80%, #000) max(l, 0.17) c h);
+  --fo: rgb(10 12 15 / 0.95);
+  --fi: rgb(205 215 228 / 0.16);
+  --fl: rgb(205 215 228 / 0.1);
+  --fshadow: drop-shadow(0 1px 2px rgb(0 0 0 / 0.85));
+  /* G1's grain. */
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .3 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.wc-cc-folio > * {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.wc-cc-fb {
+  background: linear-gradient(180deg, var(--fb-a), var(--fb-b));
+}
+
+.wc-cc-fw {
+  filter: var(--fshadow);
+}
+
+.wc-cc-fg {
+  position: absolute;
+  inset: 0;
+  background: var(--noise), linear-gradient(180deg, var(--fg-a), var(--fg-b) 55%, var(--fg-c));
+}
+
+.wc-cc-folio svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 1;
+}
+
+.wc-cc-fl path {
+  stroke: var(--fl);
+}
+
+.wc-cc-fo {
+  stroke: var(--fo);
+}
+
+.wc-cc-fi {
+  stroke: var(--fi);
+}
+
+/* The area on the sheet: its padding round the content; the stones' row
+ * under the sheet, as wide as it (character-layout.ts `SHEET_PAD`). */
+.wc-cc-main[data-sheet] {
+  padding: var(--sheet-pad);
+}
+
+.wc-cc-main[data-sheet] > .wc-cc-stones {
+  margin: calc(var(--gap-bottom) + var(--sheet-pad)) calc(-1 * var(--sheet-pad)) calc(-1 * var(--sheet-pad));
+}
+
+/* -------------------------------------------------------------- vitals */
+
+/* Group's columns (group.css .wc-gp-bars). */
+.wc-cc-foot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--foot-gap);
+  padding: 0 var(--foot-pad);
+}
+
+/* No mana (a troll, stage 77 H9): HP and moves take the width. */
+.wc-cc-foot[data-bars="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wc-cc-foot > .wc-cc-vital[hidden],
+.wc-cc-cells > .wc-cc-f[hidden] {
+  display: none;
+}
+
+.wc-cc-vital {
+  position: relative;
+  contain: strict;
+  height: 100%;
+}
+
+/* The parchment track (round 12 decision 6, `vv-parch`): the empty part is
+ * tinted with fine fibres, so the bar's start shows. */
+.wc-cc-trk {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--bar);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--trk-bg);
+  box-shadow: var(--trk-edge);
+}
+
+.wc-cc-fill,
+.wc-cc-span,
+.wc-cc-hatch {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-cc-fill {
+  border-radius: 2px;
+  background: var(--gloss), var(--c);
+  /* No transition: it would style and paint for frames after every prompt. */
+  transform: translateX(calc((var(--p, 0) - 100) * 1%));
+}
+
+.wc-cc-span {
+  overflow: hidden;
+  transform: translateX(calc(var(--lo, 0) * 1%));
+}
+
+.wc-cc-hatch {
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 75%, transparent) 0 2px, transparent 2px 5px);
+  transform: translateX(calc((var(--len, 0) - 100) * 1%));
+}
+
+.wc-cc-vt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--bar-inset);
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+
+.wc-cc-vk {
+  flex: none;
+  font-size: var(--vk-px);
+  line-height: 1;
+  opacity: 0.88;
+}
+
+.wc-cc-foot:not([data-labels]) .wc-cc-vk,
+.wc-cc-foot[data-form="number"] .wc-cc-vital[data-num] .wc-cc-vk {
+  display: none;
+}
+
+.wc-cc-num {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--num-px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.wc-cc-vm {
+  font-size: 0.88em;
+  font-weight: normal;
+  white-space: pre;
+  opacity: 0.8;
+}
+
+/* The arrow under the bar: a full-width carrier that moves. */
+.wc-cc-wimpy {
+  position: absolute;
+  top: var(--bar);
+  left: 0;
+  width: 100%;
+  height: var(--arrow);
+  pointer-events: none;
+  transform: translateX(calc(var(--p, 0) * 1%));
+}
+
+.wc-cc-wimpy::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--arrow) * -1);
+  width: calc(var(--arrow) * 2);
+  height: var(--arrow);
+  background: var(--hot);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+@media (hover: hover) {
+  .wc-cc-ib:not([data-off], [data-pending]):hover {
+    background: color-mix(in srgb, var(--lamp) 12%, transparent);
+  }
+
+  .wc-cc-f[data-click]:not([data-off], [data-pending], [data-signal], [data-heat]):hover .wc-cc-word {
+    color: var(--hot);
+  }
+
+  /* Heat: the cell's frame takes its colour, the corner mark lights. */
+  .wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-f[data-click][data-heat]:not([data-off], [data-pending]):hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc) 60%, transparent);
+  }
+
+  .wc-cc-f[data-click]:not([data-off], [data-pending]):hover .wc-cc-cm {
+    border-top-color: var(--hot);
+  }
+
+  .wc-cc-tab[aria-selected="false"]:hover {
+    color: var(--tab-hover);
+  }
+}
+
+/* --------------------------------------------------------------- Paper */
+
+/* A light pane (ADR 0123 "Paper"): ink on parchment, raised paper for the
+ * boxes, the tracks as Group's, no glow. */
+.wc-cc[data-light] {
+  --hot: var(--ink, var(--cc-ink));
+  --text: var(--cc-ink, #333);
+  --dim: color-mix(in srgb, var(--cc-label) 70%, var(--cc-ink));
+  --off: color-mix(in srgb, var(--cc-label) 45%, transparent);
+  --up: #2a6e1a;
+  --down: #a8302b;
+  --danger: #c42020;
+  --pend: var(--ink, var(--cc-ink));
+  --box: color-mix(in srgb, #fffdf8 92%, var(--card-back, transparent));
+  --box-edge: inset 0 0 0 1px rgb(60 40 10 / 0.07), 0 1px 2px rgb(60 40 10 / 0.18);
+  --rule: color-mix(in srgb, var(--iron-lo) 28%, transparent);
+  /* Darker than Group's: white numbers stand on it. */
+  --trk-bg: color-mix(in srgb, var(--cc-track) 30%, var(--iron-lo));
+  --trk-edge: inset 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 0 rgb(255 255 255 / 0.9);
+  --gloss: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.1));
+}
+
+.wc-cc[data-light] .wc-cc-name {
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+.wc-cc[data-light] .wc-cc-left[data-form="portrait"] > .wc-cc-name {
+  background: rgb(255 253 248 / 0.72);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--iron-lo) 45%, transparent);
+  text-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-disc {
+  background: radial-gradient(circle at 50% 40%, #f4e9d2, color-mix(in srgb, var(--iron) 75%, #fff) 78%);
+  box-shadow: 0 0 0 1px var(--engrave);
+}
+
+/* Paper's iron: the pane's own light iron. */
+.wc-cc[data-light] .wc-cc-left[data-form="portrait"] > .wc-cc-medal::before {
+  background: linear-gradient(160deg, var(--iron-hi), var(--iron) 42%, var(--iron-lo));
+  box-shadow: 0 0 0 1px var(--engrave), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 4px rgb(50 35 10 / 0.25);
+}
+
+.wc-cc[data-light] .wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-f,
+.wc-cc[data-light] .wc-cc-status[data-chips]:not([data-flat]) .wc-cc-shield {
+  background: #fffdf8;
+  box-shadow: inset 0 0 0 1px rgb(60 40 10 / 0.2);
+}
+
+/* Heat on Paper: its own table (`--hl`, `--sl`), a ground of #fffdf8 with
+ * 9 % of the colour at the foot, no glow. */
+.wc-cc[data-light] .wc-cc-f {
+  --hc: var(--hl, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-status:is([data-form="cells"], [data-form="line"], [data-form="compact"]:not([data-flat])) .wc-cc-f[data-heat] {
+  background: linear-gradient(180deg, #fffdf8, color-mix(in srgb, var(--hc) 9%, #fffdf8));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc) 35%, rgb(60 40 10 / 0.15));
+}
+
+.wc-cc[data-light] .wc-cc-status .wc-cc-f[data-heat] .wc-cc-word {
+  text-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-hs {
+  --c: var(--sl);
+  background: color-mix(in srgb, var(--iron-lo) 25%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-hs[data-past] {
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-hs[data-on] {
+  background: var(--c);
+  box-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-status .wc-cc-cm {
+  border-top-color: color-mix(in srgb, var(--iron-lo) 60%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-so {
+  fill: #fffdf8;
+  stroke: color-mix(in srgb, var(--iron-lo) 80%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-sn {
+  stroke: color-mix(in srgb, var(--iron-lo) 30%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-sg {
+  fill: var(--iron-lo);
+}
+
+.wc-cc[data-light] .wc-cc-sti {
+  background: color-mix(in srgb, var(--c) 16%, #fffdf8);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-st[data-end] > .wc-cc-sti {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.wc-cc[data-light] .wc-cc-st[data-state="untimed"] > .wc-cc-sti {
+  box-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-st[data-k="add"] > .wc-cc-sti {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 80%, #fff), color-mix(in srgb, var(--c) 92%, #000));
+  color: #fbfff4;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 0 0 1px rgb(60 40 10 / 0.35), 0 1px 2px rgb(60 40 10 / 0.3);
+}
+
+.wc-cc[data-light] .wc-cc-stb {
+  background: rgb(60 40 10 / 0.18);
+}
+
+.wc-cc[data-light] .wc-cc-st[data-k="more"] > .wc-cc-sti {
+  background: #fffdf8;
+  box-shadow: inset 0 0 0 1px rgb(60 40 10 / 0.3);
+}
+
+.wc-cc[data-light] .wc-cc-stx {
+  background: rgb(255 253 248 / 0.9);
+}
+
+.wc-cc[data-light] .wc-cc-disc::after {
+  box-shadow: inset 0 0 10px rgb(60 40 10 / 0.35);
+}
+
+.wc-cc[data-light] .wc-cc-fig-cloak {
+  fill: color-mix(in srgb, var(--iron-lo) 85%, #8a7658);
+}
+
+.wc-cc[data-light] .wc-cc-fig-hood {
+  fill: color-mix(in srgb, var(--iron-lo) 65%, #c4ab80);
+}
+
+.wc-cc[data-light] .wc-cc-fig-face {
+  fill: color-mix(in srgb, var(--iron-lo) 90%, #000);
+}
+
+.wc-cc[data-light] .wc-cc-ring {
+  background: radial-gradient(circle closest-side, #f7efdf 94%, transparent 100%);
+}
+
+.wc-cc[data-light] .wc-cc-ring-track {
+  stroke: color-mix(in srgb, var(--iron-lo) 35%, #f7efdf);
+}
+
+.wc-cc[data-light] .wc-cc-ring-base {
+  stroke: #6e5220;
+}
+
+.wc-cc[data-light] .wc-cc-ring-gain {
+  stroke: #d09a1c;
+}
+
+.wc-cc[data-light] .wc-cc-ring-tp {
+  stroke: #00737e;
+}
+
+.wc-cc[data-light] .wc-cc-ib[data-on] > svg {
+  filter: none;
+}
+
+.wc-cc[data-light] :is(.wc-cc-f, .wc-cc-sb) > .wc-cc-i,
+.wc-cc[data-light] .wc-cc-f .wc-cc-i {
+  color: var(--ink, var(--cc-ink));
+}
+
+/* Paper's heat over the ink above (the icon in a cell's value line). */
+.wc-cc[data-light] .wc-cc-f[data-heat] :is(.wc-cc-word, .wc-cc-v > svg) {
+  color: var(--hc);
+}
+
+.wc-cc[data-light] .wc-cc-vm {
+  opacity: 1;
+}
+
+.wc-cc[data-light] .wc-cc-step[data-past] {
+  background: color-mix(in srgb, var(--iron-lo) 55%, transparent);
+}
+
+.wc-cc[data-light] .wc-cc-now {
+  box-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-main[data-more] > .wc-cc-data-age::before {
+  color: #8f5e00;
+}
+
+/* G8 on Paper: G1's paper, G3's edge in G1's warm hue (a darker edge, the white line 1 px in). */
+.wc-cc[data-light] .wc-cc-tab {
+  text-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-tab[aria-selected="true"] {
+  color: var(--tab-hover);
+  text-shadow: none;
+}
+
+.wc-cc[data-light] .wc-cc-folio {
+  --fg-a: color-mix(in srgb, var(--window-base, #f1e8d4) 40%, #fff);
+  --fg-b: color-mix(in srgb, var(--window-base, #f1e8d4) 55%, #fff);
+  --fg-c: color-mix(in srgb, var(--window-base, #f1e8d4) 70%, #fff);
+  --fb-a: color-mix(in srgb, var(--window-base, #f1e8d4) 88%, #6b5530);
+  --fb-b: color-mix(in srgb, var(--window-base, #f1e8d4) 80%, #6b5530);
+  --fo: color-mix(in srgb, var(--window-base, #f1e8d4) 48%, #1c1000);
+  --fi: rgb(255 255 255 / 0.8);
+  --fl: color-mix(in srgb, var(--window-base, #f1e8d4) 62%, #1c1000);
+  --fshadow: drop-shadow(0 1px 1.5px rgb(60 40 10 / 0.3));
+  --noise: none;
+}
+
+/* ------------------------------------------------------ the `+n` list */
+
+/* The stones without room (ADR 0166 point 120), in the menu surface
+ * colours of the Timers pane's herblore menu (.wc-tm-menu). */
+.wc-cc-list {
+  min-width: 13em;
+}
+
+.wc-cc-list .wc-cc-lh {
+  padding: 0.15em 0.5em 0.3em;
+  color: var(--sf-faint, #5b5b5b);
+  font-size: 0.9em;
+}
+
+.wc-cc-list .wc-cc-lr {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.2em 0.4em;
+  border-radius: 3px;
+}
+
+.wc-cc-list .wc-cc-i {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-cc-list .wc-cc-ln {
+  flex: 1 1 auto;
+}
+
+.wc-cc-list .wc-cc-lt {
+  color: var(--sf-faint, #5b5b5b);
+}
+
+.wc-cc-list .wc-cc-lx {
+  all: unset;
+  padding: 0 0.35em;
+  border-radius: 3px;
+  color: var(--sf-fg, #c4c4c4);
+  cursor: pointer;
+}
+
+.wc-cc-list .wc-cc-lx:hover {
+  background: var(--sf-hover, #171717);
+  color: var(--sf-hot, #ebebeb);
+}

@@ -1,0 +1,624 @@
+/* WebCockpit UI: page, output pane, input pane.
+ * Import once from the app entry: `import './ui/ui.css'`.
+ * Every colour, the font and the cell size are custom properties on :root,
+ * set from the settings by src/theme/apply.ts and src/theme/cells.ts
+ * (names after Inv §10.9). Rows and the input are exactly one cell high
+ * (line-height = --cell-h) so box and block glyphs tile.
+ * No smooth scrolling and no CSS animations; the caret blink and the
+ * banner stars are timers (intent Goal 1, Inv §10.8, ADR 0044). */
+
+:root {
+  /* Fallbacks until src/theme applies the settings. */
+  --cell-h: 17px;
+  --cell-w: 9px;
+  --font-mono: "WebCockpit Underscore", "DejaVu Sans Mono", monospace;
+  --font-size: 15px;
+  --pad: 0px;
+  --cell-ls: 0px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--term-bg, #000000);
+  color: var(--term-fg, #c0c0c0);
+  scroll-behavior: auto;
+}
+
+body {
+  box-sizing: border-box;
+  padding: var(--pad);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+  font-variant-ligatures: none;
+  /* Corrects the advance to exactly --cell-w (src/theme/cells.ts). */
+  letter-spacing: var(--cell-ls);
+}
+
+#app {
+  height: 100%;
+}
+
+/* The cockpit: output over input (stage 2 package B adds the docks). */
+.wc-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+}
+
+/* ------------------------------------------------------------------ output */
+
+.wc-output {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+}
+
+.wc-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-behavior: auto;
+  /* The pane pins the tail and keeps a scrolled view in place itself
+     (output-pane.ts, ADR 0045); the browser must not also. */
+  overflow-anchor: none;
+  /* The scrollbar shows only while scrolled back. Transparent, not hidden,
+     so a classic scrollbar keeps its width and the text never reflows;
+     overlay scrollbars no longer flash on every programmatic scroll. */
+  scrollbar-color: transparent transparent;
+}
+
+.wc-scroller.wc-scrolled {
+  scrollbar-color: auto;
+}
+
+/* scrollbar-color is inherited: without a value of their own, every row
+   would be restyled whenever .wc-scrolled toggles (PageUp, Esc, wheel;
+   ~130 ms at 20 000 rows in Chromium). ADR 0044 rule 2. Neither element
+   scrolls, so the value shows nowhere. */
+.wc-rows,
+.wc-partial {
+  scrollbar-color: auto;
+}
+
+.wc-chunk {
+  /* A chunk's rows never affect layout outside it (see output-pane.ts). */
+  contain: content;
+  /* Off-screen chunks are not laid out or painted: a width change re-wraps
+     only the chunks near the viewport. Their height until then is the one
+     last laid out, or the estimate output-pane.ts sets in
+     contain-intrinsic-block-size (ADR 0045). */
+  content-visibility: auto;
+}
+
+.wc-row {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: var(--cell-h);
+}
+
+/* Export comments in the log player and the HTML replay (ADR 0019). */
+.wc-comment {
+  color: var(--c-yellow, #ffd75f);
+}
+
+.wc-sys {
+  color: var(--c-yellow);
+}
+
+/* tt++ syntax colours (src/editor/syntax.ts): the profile editor, its HELP
+ * view, and `#help` rows in the game window (ADR 0037). */
+.wc-syn-cmd { color: var(--c-syn-cmd); }
+.wc-syn-brace { color: var(--c-syn-brace); }
+.wc-syn-delim { color: var(--c-syn-delim); }
+.wc-syn-var { color: var(--c-syn-var); }
+.wc-syn-code { color: var(--c-syn-code); }
+.wc-syn-comment { color: var(--c-body); }
+
+/* `#help` rows: the HELP view's roles (HELP_CLS in src/editor/frame.tsx;
+ * the wc-c-* classes of the chrome kit use the same tokens). */
+.wc-help-group { color: var(--c-section); font-weight: bold; }
+.wc-help-heading { color: var(--c-title); font-weight: bold; }
+.wc-help-syntax { color: var(--c-active); font-weight: bold; }
+.wc-help-text { color: var(--c-body); }
+.wc-help-note { color: var(--c-hint); }
+.wc-help-code { color: var(--c-item); }
+
+/* Map room notes after the exits line (ADR 0077, MMapper's bold "Note:"
+ * and italic text). */
+.wc-note-label { font-weight: bold; }
+.wc-note-text { font-style: italic; color: var(--c-hint); }
+/* The player's own note after it (ADR 0220). */
+.wc-own-label { font-weight: bold; color: var(--c-note); }
+.wc-own-text { font-style: italic; }
+
+/* Confirmations and listings of typed commands (src/app/messages.ts,
+ * ADR 0039): a profile line in the editor's colours, the state word dimmer, and
+ * amber when nothing was done or something is off (not found, not open, off).
+ * The tokens follow the terminal background (ADR 0041). */
+.wc-msg { color: var(--c-item); }
+.wc-msg-state { color: var(--c-body); }
+.wc-msg-neg { color: var(--c-note); }
+
+/* The command echo in the input colour (ADR 0034, 0035); --term-echo is a
+ * root token. The input line (.wc-input-prompt, -field, -mask) uses it too. */
+.wc-echo {
+  color: var(--term-echo, var(--term-fg));
+}
+
+.wc-measure {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.wc-tail-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--cell-h);
+  white-space: pre;
+  overflow: hidden;
+  background: var(--c-hint);
+  color: var(--term-bg);
+  pointer-events: none;
+}
+
+.wc-tail-bar[hidden] {
+  display: none;
+}
+
+/* Split scrollback (ADR 0117, desktop): scrolled back, the scroller above
+ * shrinks and the live tail shows below a divider. The divider is a TUI
+ * rule across the whole pane with the scroll text set into it; it can be
+ * dragged (output-pane.ts). Both lie in normal flow on the terminal
+ * background (transparent, as the rows: weather shows through them). */
+.wc-split-bar {
+  flex: none;
+  height: var(--cell-h);
+  white-space: pre;
+  overflow: hidden;
+  color: var(--c-item);
+  cursor: row-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+/* The rule is a neutral grey like the game window's scrollbar thumb
+ * (owner, 2026-11-03): light on a dark background, darker on a light one.
+ * `--sf-scheme` is the background's side (ADR 0116); `color-scheme` is
+ * inherited only by the bar's own few spans. */
+.wc-split-bar {
+  color-scheme: var(--sf-scheme, dark);
+}
+
+.wc-split-rule {
+  color: light-dark(#8c8c8c, #a8a8a8);
+}
+
+.wc-split-bar:hover .wc-split-rule,
+.wc-split-bar.wc-dragging .wc-split-rule {
+  color: light-dark(#4a4a4a, #dadada);
+}
+
+.wc-split-bar:hover .wc-split-text,
+.wc-split-bar.wc-dragging .wc-split-text {
+  color: var(--c-hover);
+}
+
+/* Newest row at the bottom; what does not fit is clipped at the top. */
+.wc-split-tail {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.wc-split-tail > * {
+  flex: none;
+}
+
+.wc-split-bar[hidden],
+.wc-split-tail[hidden] {
+  display: none;
+}
+
+.wc-output ::selection,
+.wc-input ::selection,
+.wc-input-field::selection {
+  background: var(--term-fg);
+  color: var(--term-bg);
+}
+
+/* Style runs. Palette 0–15 via classes; 16–255 and truecolor inline. */
+.wc-f0 { color: var(--ansi-0); }
+.wc-f1 { color: var(--ansi-1); }
+.wc-f2 { color: var(--ansi-2); }
+.wc-f3 { color: var(--ansi-3); }
+.wc-f4 { color: var(--ansi-4); }
+.wc-f5 { color: var(--ansi-5); }
+.wc-f6 { color: var(--ansi-6); }
+.wc-f7 { color: var(--ansi-7); }
+.wc-f8 { color: var(--ansi-8); }
+.wc-f9 { color: var(--ansi-9); }
+.wc-f10 { color: var(--ansi-10); }
+.wc-f11 { color: var(--ansi-11); }
+.wc-f12 { color: var(--ansi-12); }
+.wc-f13 { color: var(--ansi-13); }
+.wc-f14 { color: var(--ansi-14); }
+.wc-f15 { color: var(--ansi-15); }
+.wc-b0 { background: var(--ansi-0); }
+.wc-b1 { background: var(--ansi-1); }
+.wc-b2 { background: var(--ansi-2); }
+.wc-b3 { background: var(--ansi-3); }
+.wc-b4 { background: var(--ansi-4); }
+.wc-b5 { background: var(--ansi-5); }
+.wc-b6 { background: var(--ansi-6); }
+.wc-b7 { background: var(--ansi-7); }
+.wc-b8 { background: var(--ansi-8); }
+.wc-b9 { background: var(--ansi-9); }
+.wc-b10 { background: var(--ansi-10); }
+.wc-b11 { background: var(--ansi-11); }
+.wc-b12 { background: var(--ansi-12); }
+.wc-b13 { background: var(--ansi-13); }
+.wc-b14 { background: var(--ansi-14); }
+.wc-b15 { background: var(--ansi-15); }
+/* Inverse with a default colour: default bg as fg / default fg as bg. */
+.wc-fd { color: var(--term-bg); }
+.wc-bd { background: var(--term-fg); }
+/* A background row (output-pane.ts fillBackgroundRow): the gradient is set
+ * inline. .wc-fdef is the default foreground inside one that has another. */
+.wc-bgrow { background-repeat: no-repeat; }
+.wc-fdef { color: var(--term-fg); }
+.wc-bold { font-weight: bold; }
+/* Bold colours (ADR 0060): --bold-* (src/theme/apply.ts boldTokens) are the
+ * plain colours unless "Bold brightens colours" is on. .wc-fbd is a bold,
+ * non-inverse run in the default foreground; .wc-inv an inverse run (its fg
+ * class is the swapped background, which bold never brightens). Inside a
+ * background row (.wc-bgrow) the bold is the box's, the colours nested. */
+.wc-bold:not(.wc-inv).wc-f0,
+.wc-bgrow.wc-bold > .wc-f0 { color: var(--bold-0, var(--ansi-0)); }
+.wc-bold:not(.wc-inv).wc-f1,
+.wc-bgrow.wc-bold > .wc-f1 { color: var(--bold-1, var(--ansi-1)); }
+.wc-bold:not(.wc-inv).wc-f2,
+.wc-bgrow.wc-bold > .wc-f2 { color: var(--bold-2, var(--ansi-2)); }
+.wc-bold:not(.wc-inv).wc-f3,
+.wc-bgrow.wc-bold > .wc-f3 { color: var(--bold-3, var(--ansi-3)); }
+.wc-bold:not(.wc-inv).wc-f4,
+.wc-bgrow.wc-bold > .wc-f4 { color: var(--bold-4, var(--ansi-4)); }
+.wc-bold:not(.wc-inv).wc-f5,
+.wc-bgrow.wc-bold > .wc-f5 { color: var(--bold-5, var(--ansi-5)); }
+.wc-bold:not(.wc-inv).wc-f6,
+.wc-bgrow.wc-bold > .wc-f6 { color: var(--bold-6, var(--ansi-6)); }
+.wc-bold:not(.wc-inv).wc-f7,
+.wc-bgrow.wc-bold > .wc-f7 { color: var(--bold-7, var(--ansi-7)); }
+.wc-fbd { color: var(--bold-fg, currentcolor); }
+.wc-bgrow.wc-bold > .wc-fdef { color: var(--bold-fg-def, var(--term-fg)); }
+.wc-ital { font-style: italic; }
+.wc-ul { text-decoration: underline; }
+/* Blink is rendered static (no animation, intent Goal 1). */
+.wc-blink { text-decoration: underline dotted; }
+
+/* MUME's <link> tags (ADR 0187): the run's own colour, a faint dotted
+   underline in that colour on every piece (the pieces are spans, so a link
+   over two runs is underlined in each run's colour), solid on hover. */
+.wc-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+.wc-link > span {
+  text-decoration: underline dotted 1px;
+  text-decoration-color: color-mix(in srgb, currentcolor 60%, transparent);
+  text-underline-offset: 0.15em;
+}
+.wc-link:hover > span {
+  text-decoration-style: solid;
+  text-decoration-color: currentcolor;
+}
+
+/* ------------------------------------------------------------------- input */
+
+.wc-input {
+  display: flex;
+  flex: 0 0 auto;
+  height: var(--cell-h);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--cell-h);
+  white-space: pre;
+}
+
+.wc-input-prompt {
+  flex: 0 0 calc(2 * var(--cell-w));
+  color: var(--term-echo, var(--term-fg));
+  width: calc(2 * var(--cell-w));
+}
+
+.wc-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wc-input-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--cell-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--term-echo, var(--term-fg));
+  /* The native caret cannot be a block or underline: .wc-caret replaces it.
+   * Chromium blinks the native caret even when it is transparent (a 1 px
+   * wide frame every 600 ms on a page at rest): `manual` stops that
+   * (ADR 0193). Where the property is unknown the rule is dropped. */
+  caret-color: transparent;
+  caret-animation: manual;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: var(--cell-h);
+}
+
+/* Phone (ADR 0075 §3.2): the command line is a one-row <textarea>; it
+ * behaves as the <input>: one line, scrolled sideways, no grip. */
+textarea.wc-input-field {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  overflow-wrap: normal;
+  scrollbar-width: none;
+}
+
+/* Password mode: the real text is transparent, bullets are drawn over it.
+ * Forced colours (a high contrast mode) would paint the text in a system
+ * colour, selected or not, and the password could be read: the masked line
+ * keeps its own colours there. The bullets' overlay follows the mode. */
+.wc-input-field.wc-masked {
+  color: transparent;
+  forced-color-adjust: none;
+}
+
+/* A selection in the masked line (stage 53e): the selected text is never
+ * painted either. The usual selection (`.wc-input-field::selection` above)
+ * gives it an opaque colour, which made a selected password readable. The
+ * ground is a tint, so the bullets drawn over the line stay readable on it. */
+.wc-input-field.wc-masked::selection {
+  color: transparent;
+  forced-color-adjust: none;
+  background: color-mix(in srgb, var(--term-fg) 30%, transparent);
+}
+
+.wc-input-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  color: var(--term-echo, var(--term-fg));
+}
+
+.wc-input-mask[hidden] {
+  display: none;
+}
+
+/* Autosuggestion (ADR 0063): the rest of a history entry, greyed after the
+ * line. Spans the field and is clipped there; JS sets text-indent to the
+ * end of the line (column × cell width − scrollLeft). Colour 8 is a muted
+ * grey readable on every background theme (ADR 0061). */
+.wc-input-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  color: var(--ansi-8);
+}
+
+.wc-input-ghost[hidden] {
+  display: none;
+}
+
+/* Notice indicator (src/ui/notice-indicator.ts, ADR 0025): left of the clock. */
+.wc-input-notice {
+  flex: 0 0 auto;
+  white-space: pre;
+  user-select: none;
+  cursor: help;
+}
+
+.wc-input-notice[hidden] {
+  display: none;
+}
+
+/* Touch only (ADR 0075): no double-tap zoom on the page (pinch zoom
+ * stays), and no text inflation (iOS landscape) that would break the
+ * measured cell grid. */
+html.wc-touch {
+  touch-action: manipulation;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+.wc-notice {
+  margin-left: var(--cell-w);
+  font-weight: bold;
+}
+
+.wc-notice-update {
+  color: var(--c-yellow);
+}
+
+.wc-notice-storage {
+  color: var(--c-err);
+}
+
+/* The clock strip (src/ui/clock-strip.ts): gutter + 5 cols + blank + icon. */
+.wc-input-clock {
+  flex: 0 0 calc(8 * var(--cell-w));
+  width: calc(8 * var(--cell-w));
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
+}
+
+.wc-clock-time {
+  font-weight: bold;
+}
+
+/* Custom caret (src/ui/input-pane.ts). Positioned by JS with a translateX
+ * of column × --cell-w − scrollLeft; the style comes from <html>
+ * data-cursor / data-cursor-blink (src/theme/apply.ts). Block shows the
+ * character under it in the background colour; blurred, a block is hollow
+ * and beam/underline are hidden. */
+.wc-caret {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cell-w);
+  height: var(--cell-h);
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  background: var(--term-fg);
+  color: var(--term-bg);
+}
+
+.wc-caret[hidden] {
+  display: none;
+}
+
+:root:not([data-cursor="block"]) .wc-caret {
+  color: transparent;
+}
+
+:root:not([data-cursor="block"]):not([data-cursor="underline"]) .wc-caret {
+  width: max(1px, round(down, calc(var(--font-size) / 8), 1px));
+}
+
+:root[data-cursor="underline"] .wc-caret {
+  top: calc(var(--cell-h) - max(1px, round(down, calc(var(--font-size) / 8), 1px)));
+  height: max(1px, round(down, calc(var(--font-size) / 8), 1px));
+}
+
+.wc-caret.wc-blurred {
+  background: transparent;
+  color: var(--term-fg);
+  box-shadow: inset 0 0 0 1px var(--term-fg);
+}
+
+:root:not([data-cursor="block"]) .wc-caret.wc-blurred {
+  display: none;
+}
+
+/* Blink (ADR 0044 rule 1): src/ui/input-pane.ts toggles .wc-caret-off on
+ * a 500 ms timer, two style changes a second. No CSS animation: an
+ * infinite one keeps the frame loop on the vsync grid while connected. */
+.wc-caret.wc-caret-off {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ phone */
+
+/* Phone only (ADR 0075 §3). The app follows the visible area
+ * (src/layout/phone-viewport.ts: --wc-vv-h / --wc-vv-top) and keeps out
+ * of the notch and the home indicator (viewport-fit=cover, safe-area
+ * insets).
+ * The cockpit and the chrome measure their cell grid inside this area. */
+html.wc-phone,
+html.wc-phone body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.wc-phone #app {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--wc-vv-top, 0px);
+  height: var(--wc-vv-h, 100%);
+  box-sizing: border-box;
+  padding:
+    calc(var(--pad) + env(safe-area-inset-top, 0px))
+    calc(var(--pad) + env(safe-area-inset-right, 0px))
+    calc(var(--pad) + env(safe-area-inset-bottom, 0px))
+    calc(var(--pad) + env(safe-area-inset-left, 0px));
+}
+
+/* The start page and the ESC menu fill the same safe area (they are
+ * absolutely placed in #app, which is their containing block here). */
+html.wc-phone .wc-chrome,
+html.wc-phone .wc-overlay {
+  position: absolute;
+  inset:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
+/* The menu covers the whole screen on a phone (src/chrome/index.tsx). */
+html.wc-phone .wc-overlay {
+  background: var(--term-bg);
+}
+
+/* Phone only (ADR 0097, ADR 0099): the fullscreen button, small and faint
+ * in the top right corner, above everything (start page, cockpit, menus). */
+.wc-fs-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 1000;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--c-body);
+  opacity: 0.5;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wc-fs-btn:active {
+  opacity: 0.8;
+}
+
+.wc-fs-btn svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}

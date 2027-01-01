@@ -1,0 +1,969 @@
+/* The start surface (src/chrome/start-surface.tsx, ADR 0125): the sky,
+ * the scenery (wordmark, almanac, notices), the start menu.
+ * The kit's box, buttons and labels are in kit/look.css. */
+
+/* The places of the sky, the wordmark and the panel (`--wc-brand-top`,
+ * `--wc-brand-pad`, `--wc-brand-gap`, `--wc-panel-w`) are shared with the
+ * first paint: src/start/geometry.css. The wordmark's measured height is
+ * `--wc-brand-h` (set by the surface). The sky brings its own vignette and
+ * grain (ADR 0124); the page adds none. */
+
+/* The frame stack fills the surface; each new-look frame is its own layer. */
+.wc-start > .wc-stack {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-start > .wc-stack > .wc-frame {
+  position: absolute;
+  inset: 0;
+}
+
+/* An old-look frame: its element is the cell grid, as before (placed by
+ * the surface), and everything around it is the terminal background. */
+.wc-start > .wc-stack > .wc-frame.wc-start-gridframe {
+  inset: auto;
+  background: var(--term-bg);
+  box-shadow: 0 0 0 200vmax var(--term-bg);
+}
+
+.wc-start.is-grid-small > .wc-stack > .wc-frame.wc-start-gridframe {
+  visibility: hidden;
+}
+
+/* Above an old-look frame: the client notices on its top row, or the size notice. */
+.wc-start-gridtop {
+  pointer-events: none;
+}
+
+.wc-start-gridtop.is-small {
+  background: var(--term-bg);
+  box-shadow: 0 0 0 200vmax var(--term-bg);
+}
+
+.wc-start-gridtop .wc-start-notices,
+.wc-start-gridtop .wc-start-notice-btn {
+  pointer-events: auto;
+}
+
+/* ------------------------------------------------------------ scenery */
+
+.wc-start-scenery[hidden] {
+  display: none;
+}
+
+/* The scenery moves on the morph's one clock (stage 74, ADR 0165;
+ * `MOTION.clock` in kit/look-motion.ts, whose numbers these are: a unit
+ * test holds the two together): the old content fades out (`--lk-out`),
+ * the proxy flies (`--lk-fly`, `--lk-ease`), the new content fades in
+ * (`--lk-in`). The stage (src/chrome/start-morph.tsx) sets, per change,
+ * when the flight starts (`--lk-fly-at`: `--lk-out`, or 0 for a reversal
+ * mid-flight) and when it lands (`--lk-fly-land`). Nothing here runs past
+ * the landing plus `--lk-in`, the plan's end. */
+.wc-start-scenery {
+  --lk-out: 140ms;
+  --lk-fly: 380ms;
+  --lk-in: 220ms;
+  --lk-ease: cubic-bezier(0.55, 0, 0.15, 1);
+  --lk-fly-at: var(--lk-out);
+  --lk-fly-land: calc(var(--lk-out) + var(--lk-fly));
+  /* The wordmark and the almanac leave a growing box's way while the old
+   * content fades and the proxy is still slow (the flight's first 80 ms,
+   * about a twentieth of its way), and come back as it lands, done with
+   * the new content. */
+  --lk-away: calc(var(--lk-fly-at) + 80ms);
+  --lk-back-at: max(0ms, var(--lk-fly-land) - 80ms);
+  --lk-back: calc(var(--lk-in) + 80ms);
+}
+
+/* The wordmark between the menu's place and a sub-page's smaller one: it
+ * moves with the proxy's flight, on its clock, so the mark and the frame's
+ * top edge keep their distance and read as one motion.
+ * (`translate`: the menu's drop on a tablet, src/start/geometry.css.) */
+.wc-start-brand {
+  transition:
+    transform var(--lk-fly) var(--lk-ease) var(--lk-fly-at),
+    translate var(--lk-fly) var(--lk-ease) var(--lk-fly-at);
+}
+
+.wc-start.is-sub .wc-start-brand {
+  transform: scale(0.62) translateY(-14px);
+}
+
+/* Layout B (stage 42a, ADR 0127): while a large box is open the wordmark
+ * is lifted 46 px and faded (from where it rests: the full mark, or the
+ * sub-page's smaller one). It goes before the frame reaches it
+ * (`--lk-away`) and settles back as the frame lands (`--lk-back-at`,
+ * `--lk-back`). Transform and opacity only (no filter on the masked
+ * mark). */
+.wc-start.is-large .wc-start-brand {
+  transform: translateY(-46px) scale(0.97);
+  opacity: 0;
+  transition:
+    transform var(--lk-away) ease-in,
+    translate var(--lk-away) ease-in,
+    opacity var(--lk-away) ease-in;
+}
+
+.wc-start.is-large.is-lift-sub .wc-start-brand {
+  transform: scale(0.62) translateY(-14px) translateY(-46px) scale(0.97);
+}
+
+.wc-start.is-from-large .wc-start-brand {
+  transition:
+    transform var(--lk-back) ease-out var(--lk-back-at),
+    translate var(--lk-back) ease-out var(--lk-back-at),
+    opacity var(--lk-back) ease-out var(--lk-back-at);
+}
+
+/* The phone: no wordmark and no almanac around a tall box (data-lk-box:
+ * the top box's kind, src/chrome/start-morph.tsx). The box reaches over
+ * both, so they fade with the old box's content, before the proxy flies,
+ * and after a tall box (`data-lk-from`) they come back when the next box
+ * has landed, with its content. Not for a large box: its own rules. */
+html.wc-phone .wc-start[data-lk-box="tall"] .wc-start-brand,
+html.wc-phone .wc-start[data-lk-box="tall"] .wc-start-almanac {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--lk-out) ease,
+    visibility 0s var(--lk-out),
+    transform var(--lk-fly) var(--lk-ease) var(--lk-fly-at),
+    translate var(--lk-fly) var(--lk-ease) var(--lk-fly-at);
+}
+
+html.wc-phone .wc-start[data-lk-box="tall"] .wc-start-almanac {
+  transition: color 2.5s, text-shadow 2.5s, opacity var(--lk-out) ease, visibility 0s var(--lk-out);
+}
+
+html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]) .wc-start-brand {
+  transition:
+    opacity var(--lk-in) ease var(--lk-fly-land),
+    visibility 0s var(--lk-fly-land),
+    transform var(--lk-fly) var(--lk-ease) var(--lk-fly-at),
+    translate var(--lk-fly) var(--lk-ease) var(--lk-fly-at);
+}
+
+html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]) .wc-start-almanac {
+  transition: color 2.5s, text-shadow 2.5s, opacity var(--lk-in) ease var(--lk-fly-land), visibility 0s var(--lk-fly-land);
+}
+
+/* The almanac at the bottom right: date, time · period · year, version. */
+.wc-start-almanac {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  text-align: right;
+  pointer-events: none;
+  padding: 36px 20px 16px 90px;
+  background: radial-gradient(farthest-side at 100% 100%, rgba(4, 3, 2, 0.34), rgba(4, 3, 2, 0.14) 55%, transparent);
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
+}
+
+.wc-alm-d {
+  font: 700 12px/1.55 var(--lk-display);
+  letter-spacing: 0.15em;
+  color: #c9b08a;
+}
+
+.wc-alm-m,
+.wc-alm-v {
+  font: 400 11px/1.65 var(--lk-mono);
+  letter-spacing: 0;
+  color: var(--lk-dim);
+}
+
+.wc-alm-v {
+  color: var(--lk-faint);
+}
+
+/* On a bright sky dark ink, with a faint light lip (pale text
+ * with a dark shadow does not read on a day sky). */
+.wc-start-almanac.is-ink {
+  background: none;
+  text-shadow: 0 1px 0 rgba(255, 248, 232, 0.45);
+}
+
+.wc-start-almanac.is-ink .wc-alm-d { color: #3a2614; }
+.wc-start-almanac.is-ink .wc-alm-m { color: #4a3a2a; }
+.wc-start-almanac.is-ink .wc-alm-v { color: #5a4a38; }
+
+.wc-start-almanac,
+.wc-alm-d,
+.wc-alm-m,
+.wc-alm-v {
+  transition: color 2.5s, text-shadow 2.5s;
+}
+
+/* Layout B: the almanac fades with the old content while a large box
+ * opens (the box grows over it), and comes back with the new content
+ * once the box has shrunk. */
+.wc-start-almanac {
+  transition: color 2.5s, text-shadow 2.5s, opacity var(--lk-out);
+}
+
+.wc-start.is-large .wc-start-almanac {
+  opacity: 0;
+}
+
+.wc-start.is-from-large .wc-start-almanac {
+  transition: color 2.5s, text-shadow 2.5s, opacity var(--lk-in) var(--lk-fly-land);
+}
+
+/* The arrival on a page (`?community`, `?account`: the watch page's Back;
+ * src/chrome/start-arrival.ts, ADR 0155 addendum 2026-11-18): the menu and
+ * the scenery wait hidden over the sky until the page is pushed, and the
+ * scenery takes the page's place without its transitions. */
+.wc-start.is-arriving .wc-start-main,
+.wc-start.is-arriving .wc-start-scenery {
+  visibility: hidden;
+}
+
+.wc-start.is-arriving .wc-start-brand,
+.wc-start.is-arriving .wc-start-almanac {
+  transition: none !important;
+}
+
+/* The client notices (ADR 0025): small glass pills at the top right. */
+.wc-start-pills {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.wc-start-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 11px;
+  margin: 0;
+  border-radius: 12px;
+  font: italic 500 14px/1 var(--lk-serif);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 214, 160, 0.18);
+  background: linear-gradient(180deg, rgba(255, 232, 200, 0.14), rgba(255, 220, 180, 0.04) 50%, rgba(20, 14, 10, 0.35));
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 206, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+
+.wc-start-pill.is-update {
+  color: #ffd98a;
+  cursor: pointer;
+}
+
+.wc-start-pill.is-update:hover {
+  color: #fff0c8;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.6), 0 0 14px -4px rgba(255, 190, 90, 0.7), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.wc-start-pill.is-storage {
+  color: #ffb0a0;
+}
+
+/* The desktop app at the top right (stage 106, ADR 0214; start-apps.tsx),
+ * lettered as the almanac below it. Its own shade keeps the pale marks
+ * readable on every sky, so it has no dark ink. Beside the menu only: a
+ * sub-page's or a large box may reach the corner. */
+.wc-start-apps {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 2;
+  padding: 18px 20px 44px 110px;
+  background: radial-gradient(farthest-side at 100% 0, rgba(4, 3, 2, 0.42), rgba(4, 3, 2, 0.17) 55%, transparent);
+  pointer-events: none;
+  transition: opacity var(--lk-in) var(--lk-fly-land), visibility 0s var(--lk-fly-land);
+}
+
+.wc-start:not(.is-main) .wc-start-apps {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--lk-out), visibility 0s var(--lk-out);
+}
+
+html.wc-touch .wc-start-apps {
+  display: none;
+}
+
+.wc-app-t {
+  font: 700 9.5px/1.3 var(--lk-display);
+  letter-spacing: 0.15em;
+  /* (The last letter's space, so the text ends where the marks do.) */
+  margin-right: -0.15em;
+  color: #d3bb94;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
+}
+
+/* The marks are 16 px, each in a 30 px square to press. */
+.wc-app-m {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: 2px -7px 0 0;
+}
+
+.wc-start .wc-start-apps .wc-app-m a {
+  border: 0;
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: #b7a27c;
+  pointer-events: auto;
+  transition: color 0.3s;
+}
+
+.wc-start .wc-start-apps .wc-app-m a.is-own { color: #ffeab8; }
+.wc-start .wc-start-apps .wc-app-m a:hover { color: #fff6df; }
+
+.wc-app-m svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.45));
+}
+
+/* The penguin is drawn in lines: a little larger, to weigh as the others. */
+.wc-app-m a[data-app="linux"] svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Under the client's notices while there are any. */
+.wc-start:has(> .wc-start-pills) .wc-start-apps {
+  top: 30px;
+}
+
+/* A narrow window: the marks alone, then nothing, before they meet the wordmark or the panel. */
+@media (max-width: 900px) {
+  .wc-app-t { display: none; }
+  .wc-start-apps { padding: 8px 14px 30px 60px; }
+}
+
+@media (max-width: 680px) {
+  .wc-start-apps { display: none; }
+}
+
+/* The minimum-size notice over the sky. */
+.wc-start.is-tiny > .wc-stack {
+  visibility: hidden;
+}
+
+.wc-lk-tiny {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+  font-style: italic;
+  text-shadow: 0 1px 2px #000;
+}
+
+.wc-lk-tiny-t {
+  font: 700 15px/1.4 var(--lk-display);
+  font-style: normal;
+  letter-spacing: 0.12em;
+  color: #ffd98a;
+}
+
+.wc-lk-tiny-h {
+  color: var(--lk-dim);
+}
+
+/* ------------------------------------------------------------ the menu */
+
+.wc-start-main {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-sm-stage {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: calc(var(--wc-brand-top) + var(--wc-brand-h, 0px) + var(--wc-brand-gap) + var(--wc-start-drop)) 16px 72px;
+}
+
+@media (max-height: 560px) {
+  .wc-sm-stage {
+    padding-top: 18px;
+  }
+}
+
+/* (Two classes: the look kit's `.wc-lk-box-normal` width, 760 px, must not
+ * win when the production build loads look.css after this file.) */
+.wc-sm-panel.wc-lk-box {
+  flex: none;
+  width: min(var(--wc-panel-w), 100%);
+}
+
+/* (The foot: About's quiet row stands in the panel's lower margin.
+ * `--wc-sm-foot-h` is its height and `--wc-sm-pad-b` the padding under
+ * it: the menu's messages stand on the two.) */
+.wc-sm-win {
+  --wc-sm-foot-h: 32px;
+  --wc-sm-pad-b: 12px;
+  padding: 32px 12px var(--wc-sm-pad-b);
+}
+
+/* The rows form one left-aligned group, centred in the panel: the middle
+ * column is as wide as the widest row; the rule under Enter MUME spans
+ * all three columns, the panel's full width. */
+.wc-sm {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
+}
+
+.wc-sm-item {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.wc-sm-sep {
+  grid-column: 1 / -1;
+}
+
+.wc-sm-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 42px;
+  padding: 0 18px;
+  font: 700 15.5px/1 var(--lk-display);
+  letter-spacing: 0.17em;
+  color: #a69679;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.45s, text-shadow 0.45s;
+}
+
+.wc-sm-item .wc-sm-ic {
+  opacity: 0.65;
+  transition: opacity 0.45s, color 0.45s;
+}
+
+.wc-sm-note {
+  font: italic 500 14px/1 var(--lk-serif);
+  letter-spacing: 0.02em;
+  color: var(--lk-faint);
+  opacity: 0.75;
+  margin-left: -4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  transition: color 0.45s, opacity 0.45s;
+}
+
+.wc-sm-label {
+  white-space: nowrap;
+}
+
+.wc-sm-item.is-prime {
+  height: 56px;
+  gap: 16px;
+  font-size: 20px;
+  letter-spacing: 0.1em;
+  color: #c9b28a;
+}
+
+.wc-sm-item.is-prime .wc-sm-ic {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.5;
+}
+
+/* The selection (round 2's 07): the chosen row's text and icon come up to
+ * full lamp-lit brightness; no glow behind the row, no glide, no sweep. */
+.wc-sm-item.is-sel {
+  color: #fff1d8;
+  text-shadow: 0 0 10px rgba(255, 196, 128, 0.28), 0 1px 1px rgba(0, 0, 0, 0.6);
+  transition-duration: 0.3s;
+}
+
+.wc-sm-item.is-sel .wc-sm-ic {
+  opacity: 1;
+  color: #ffe2b4;
+  transition-duration: 0.3s;
+}
+
+.wc-sm-item.is-sel .wc-sm-note {
+  color: var(--lk-dim);
+  opacity: 0.9;
+}
+
+/* The rule under Enter MUME, with a small iron diamond. */
+.wc-sm-sep {
+  position: relative;
+  height: 13px;
+  margin: 2px 8px 4px;
+  list-style: none;
+}
+
+.wc-sm-sep::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 200, 130, 0.24) 30%, rgba(255, 200, 130, 0.24) 70%, transparent);
+}
+
+.wc-sm-sep::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #7a6a58, #2a2420);
+  box-shadow: 0 0 0 1px #000, 0 0 6px rgba(255, 160, 70, 0.3);
+}
+
+/* The second rule (stage 67) parts "mine" from Community. */
+.wc-sm-sep ~ .wc-sm-sep {
+  margin-top: 4px;
+}
+
+/* Community's counter ("3 new"), its only weight: gold italic after the
+ * label, taking no width of the rows' column (the group does not shift
+ * when it comes and goes). */
+.wc-sm-count {
+  flex: none;
+  width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  margin-left: -2px;
+  font: italic 500 15px/1 var(--lk-serif);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--lk-gold);
+  opacity: 0.9;
+}
+
+/* About, the panel's last and quiet row: small, no icon, centred across
+ * the panel. The space over it is the menu's message line (.wc-sm-flash). */
+.wc-sm-item.is-foot {
+  grid-column: 1 / -1;
+  justify-content: center;
+  height: var(--wc-sm-foot-h);
+  margin-top: var(--wc-sm-flash-h);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: var(--lk-faint);
+}
+
+/* The owner row (stage 67, direction A): a heading line over "mine" that
+ * is a button. It reaches from the rows' icons to the panel's right edge;
+ * the state mark hangs in the margin left of the icons; the name in the
+ * display caps gives way with an ellipsis, the state in the serif italic
+ * and the news in gold never do; a chevron at the right end. `contain`
+ * keeps its text out of the rows' column width, so a long name never
+ * moves the rows. */
+.wc-sm-item.wc-sm-owner {
+  position: relative;
+  grid-column: 2 / -1;
+  contain: inline-size;
+  height: 38px;
+  gap: 0;
+  padding-right: 22px;
+  font: 700 13.5px/1.5 var(--lk-display);
+  letter-spacing: 0.13em;
+  color: var(--lk-head);
+}
+
+.wc-so-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wc-so-mark::before {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+}
+
+.wc-so-mark.is-dot::before,
+.wc-so-mark.is-pulse::before,
+.wc-so-mark.is-ring::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.wc-so-mark.is-dot::before {
+  background: var(--lk-ok);
+  opacity: 0.85;
+}
+
+/*
+ * Syncing / working: a still gold dot, told from the synced one by its colour (gold, full opacity; synced is the
+ * green --lk-ok at 0.85). It breathed (2.4 s, stepped at 20 Hz since ADR 0203) until stage 101: each step cost a
+ * whole Firefox frame, +1.7 W under a dialog and +2.6 W on the start menu's owner row under `layout.frame_rate` 0
+ * (M65); still since the owner's word of 2026-12-09 (ADR 0203's addendum, M66).
+ */
+.wc-so-mark.is-pulse::before {
+  background: var(--lk-gold);
+}
+
+.wc-so-mark.is-ring::before {
+  border: 1.5px solid var(--lk-dim);
+}
+
+.wc-so-mark.is-diamond::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--lk-soon);
+  box-shadow: 0 0 8px rgba(255, 150, 60, 0.6);
+}
+
+.wc-so-mark .wc-lk-ic {
+  width: 14px;
+  height: 14px;
+  color: var(--lk-dim);
+  opacity: 0.75;
+  transition: color 0.45s, opacity 0.45s;
+}
+
+.wc-so-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.wc-so-name {
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.45s;
+}
+
+.wc-so-state,
+.wc-so-news {
+  flex: none;
+  font: italic 500 16.5px/1.2 var(--lk-serif);
+  letter-spacing: 0.01em;
+  color: var(--lk-dim);
+  transition: color 0.45s;
+}
+
+.wc-so-news {
+  color: var(--lk-gold);
+}
+
+/* " · ": the leading space falls away at the item's start; the margin stands for it. */
+.wc-so-sep {
+  margin-left: 6px;
+  font-style: normal;
+  color: var(--lk-faint);
+}
+
+/* For a guest the state is what a press does: "log in", underlined. */
+.wc-so-state.is-act .wc-so-word {
+  color: var(--lk-glass-text);
+  text-decoration: underline;
+  text-decoration-color: var(--lk-sk);
+  text-underline-offset: 3px;
+}
+
+.wc-so-chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 10px;
+  color: var(--lk-dim);
+  opacity: 0.7;
+  transition: color 0.3s, opacity 0.3s, transform 0.3s;
+}
+
+/* The cursor on the owner row: as any row the text comes up to full
+ * brightness, and more clearly (the owner, 2026-11-14): a lit rule under
+ * the whole line and the chevron stepping forward. */
+.wc-sm-owner::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 22px;
+  bottom: 5px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--lk-sk-on) 0, var(--lk-sk-on) 60%, transparent);
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+
+.wc-sm-owner.is-sel::after {
+  opacity: 0.75;
+  transition-duration: 0.3s;
+}
+
+.wc-sm-owner.is-sel .wc-so-name {
+  color: var(--lk-on);
+}
+
+.wc-sm-owner.is-sel .wc-so-state {
+  color: var(--lk-text);
+}
+
+.wc-sm-owner.is-sel .wc-so-state.is-act .wc-so-word {
+  color: var(--lk-on);
+  text-decoration-color: var(--lk-sk-on);
+}
+
+.wc-sm-owner.is-sel .wc-so-mark .wc-lk-ic {
+  color: var(--lk-ic-on);
+  opacity: 1;
+}
+
+.wc-sm-owner.is-sel .wc-so-chev {
+  color: var(--lk-ic-on);
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+/* Messages ("Logged out.", errors, "Coming in a later stage.") in their
+ * own line between the last row and About, which they never cover. */
+.wc-sm-win {
+  --wc-sm-flash-h: 18px;
+}
+
+.wc-sm-flash {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--wc-sm-pad-b) + var(--wc-sm-foot-h));
+  height: var(--wc-sm-flash-h);
+}
+
+/* ------------------------------------------------------------ phone */
+
+/* The sky reaches under the notch and the home indicator (geometry.css). */
+html.wc-phone .wc-start {
+  overflow: visible;
+}
+
+/* Clear of the phone's fullscreen button (src/ui/ui.css .wc-fs-btn). */
+html.wc-phone .wc-start-pills {
+  right: 60px;
+  top: 16px;
+}
+
+/* A large or tall box reaches the phone's top right corner, where the
+ * fullscreen button floats over its page: the button steps aside while one
+ * is up on the shown start page (back on the menu). */
+html.wc-phone:has(.wc-start-host:not([style*="display: none"]) .wc-start:is([data-lk-box="large"], [data-lk-box="tall"])) .wc-fs-btn {
+  visibility: hidden;
+}
+
+html.wc-phone .wc-sm-item {
+  height: 38px;
+  font-size: 14.5px;
+}
+
+html.wc-phone .wc-sm-item.is-prime {
+  height: 52px;
+  font-size: 18.5px;
+}
+
+html.wc-phone .wc-sm-win {
+  --wc-sm-foot-h: 34px;
+  --wc-sm-pad-b: 10px;
+  padding-top: 30px;
+  padding-bottom: var(--wc-sm-pad-b);
+}
+
+html.wc-phone .wc-sm-item.wc-sm-owner {
+  height: 36px;
+  font-size: 12.5px;
+}
+
+html.wc-phone .wc-so-state,
+html.wc-phone .wc-so-news {
+  font-size: 15.5px;
+}
+
+html.wc-phone .wc-sm-item.is-foot {
+  height: var(--wc-sm-foot-h);
+  font-size: 10.5px;
+}
+
+html.wc-phone .wc-start-almanac {
+  padding: 24px 12px 12px 48px;
+}
+
+html.wc-phone .wc-alm-d {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+html.wc-phone .wc-alm-m,
+html.wc-phone .wc-alm-v {
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* A tablet-size window (ADR 0140; stage 56c, src/start/geometry.css): the
+ * desktop's rows, a thumb's height, in the desktop's panel. */
+@media (min-width: 600px) and (min-height: 600px) {
+  html.wc-phone .wc-sm-item {
+    height: 42px;
+    font-size: 15.5px;
+  }
+
+  html.wc-phone .wc-sm-item.is-prime {
+    height: 56px;
+    font-size: 20px;
+  }
+
+  html.wc-phone .wc-sm-win {
+    --wc-sm-foot-h: 32px;
+    --wc-sm-pad-b: 12px;
+    padding: 32px 12px var(--wc-sm-pad-b);
+  }
+
+  html.wc-phone .wc-sm-item.wc-sm-owner {
+    height: 38px;
+    font-size: 13.5px;
+  }
+
+  html.wc-phone .wc-so-state,
+  html.wc-phone .wc-so-news {
+    font-size: 16.5px;
+  }
+
+  html.wc-phone .wc-sm-item.is-foot {
+    height: var(--wc-sm-foot-h);
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-start-brand,
+  .wc-sm-item,
+  .wc-sm-item .wc-sm-ic,
+  .wc-so-chev,
+  .wc-sm-owner::after {
+    transition: none;
+  }
+
+  /* The phone around a tall box: the wordmark and the almanac go and come at once, as the boxes' fades start. */
+  html.wc-phone .wc-start[data-lk-box="tall"] .wc-start-brand,
+  html.wc-phone .wc-start[data-lk-box="tall"] .wc-start-almanac,
+  html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]) .wc-start-brand,
+  html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]) .wc-start-almanac {
+    transition: none;
+  }
+
+  /* Layout B with reduced motion: the wordmark and the almanac fade, nothing lifts. */
+  .wc-start.is-large .wc-start-brand {
+    transform: none;
+    transition: opacity 0.26s;
+  }
+
+  .wc-start.is-large.is-lift-sub .wc-start-brand {
+    transform: scale(0.62) translateY(-14px);
+  }
+
+  .wc-start.is-from-large .wc-start-brand {
+    transition: opacity 0.24s;
+  }
+
+  .wc-start-almanac,
+  .wc-start-apps,
+  .wc-start.is-from-large .wc-start-almanac {
+    transition: opacity 0.24s;
+  }
+}
+
+/* ------------------------------------------------------------ Enter MUME */
+
+/* The transition (src/chrome/enter-transition.ts): while the page folds,
+ * zooms and fades over the cockpit, nothing on it takes a pointer. */
+.wc-start.is-leaving,
+.wc-start.is-leaving * {
+  pointer-events: none !important;
+}
+
+/* ------------------------------------------------------------ stage 61: the sync */
+
+/* The message line wraps to two or three lines (the sync's messages); its
+ * height is measured (start-main.tsx `useFlashRoom`) and About moves down
+ * by it. */
+.wc-sm-flash.wc-lk-flash {
+  height: auto;
+  min-height: 18px;
+  padding: 0 6px;
+  white-space: normal;
+  overflow: visible;
+  line-height: 19px;
+  text-wrap: balance;
+}
+
+/* The locked copy's notice under the owner row (the owner's pick 2a). */
+.wc-sm-lock {
+  grid-column: 2 / -1;
+  list-style: none;
+  margin: -2px 0 6px;
+  padding: 0 14px 9px 0;
+  border-bottom: 1px solid var(--lk-rule);
+}
+
+.wc-sm-lock-t {
+  margin: 0;
+  font: italic 500 15px/1.32 var(--lk-serif);
+  color: var(--lk-dim);
+  text-wrap: pretty;
+}
+
+.wc-sm-lock-t b {
+  font: 600 11px/1 var(--lk-display);
+  letter-spacing: 0.12em;
+  font-variant: small-caps;
+  color: var(--lk-head);
+}
+
+.wc-sm-lock-b {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.wc-sm-lock-b .wc-lk-btn {
+  min-width: 0;
+}

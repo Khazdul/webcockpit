@@ -1,0 +1,6 @@
+# The same by night, at the scale of a sharp screen.
+# size 1200x760@2
+# sky ?skyYear=3038&skyMonth=0&skyDay=15&skyHour=23&skyWeather=clear&skyFreeze
+# (The version.)
+# leave 0.7 0.92 0.3 0.08
+wait 3000

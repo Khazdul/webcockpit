@@ -1,0 +1,385 @@
+/* Pane content rows (src/panes/grid.ts): one cell high, whole cells wide. */
+.wc-prow {
+  height: var(--cell-h);
+  line-height: var(--cell-h);
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* Sideways only, so box lines and blocks join across rows (as .wc-line,
+ * src/chrome/kit/kit.css; ADR 0049 "Clipped rows"). */
+@supports (overflow: clip) {
+  .wc-prow {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+}
+
+/* Comm and UI message panes (src/panes/comm.ts, ui.ts, anchored-list.ts). */
+
+.wc-msgpane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  white-space: pre;
+}
+
+/* Native pixel scrolling, the browser's bar hidden (ADR 0052). The stack's
+ * auto top margin keeps a short list at the bottom; scroll anchoring is
+ * off, the list keeps its view itself (anchored-list.ts). */
+.wc-alist {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+
+.wc-alist::-webkit-scrollbar {
+  display: none;
+}
+
+.wc-alist-stack {
+  flex: none;
+  margin-top: auto;
+}
+
+/* One message: CSS wraps it inside the pane's whole-cell width. */
+.wc-alist-stack > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wc-alist-more {
+  flex: none;
+  height: var(--cell-h);
+  overflow: hidden;
+  color: #d4a04e;
+  font-style: italic;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wc-alist-more[hidden] {
+  display: none;
+}
+
+/* Comm header: one row of channel cells, flush left. The cells sit above
+ * the pane's title-row grip when the border is off, so clicks reach them. */
+.wc-comm-header {
+  flex: none;
+  height: var(--cell-h);
+  overflow: hidden;
+  user-select: none;
+}
+
+.wc-comm-header[hidden] {
+  display: none;
+}
+
+.wc-comm-cell {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.wc-ui-row {
+  font-weight: bold;
+}
+
+/* Map pane (src/panes/map.ts, ADR 0020): the page draws the frames the
+ * worker posts on the canvas (ADR 0190, src/map/client.ts); the map
+ * background shows until the first frame. `--map-bg` is
+ * the Options → Mapper setting (ADR 0085), MMapper's #2e3436 by default;
+ * `transparent` for Transparent, so the pane's fill (or the weather behind
+ * a see-through pane) shows through the map's empty space. */
+.wc-map {
+  background: var(--map-bg, #2e3436);
+}
+
+.wc-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.wc-map-canvas[data-dragging] {
+  cursor: grabbing;
+}
+
+.wc-map-canvas[hidden],
+.wc-map-notice[hidden] {
+  display: none;
+}
+
+.wc-map-notice {
+  position: absolute;
+  inset: 0;
+  white-space: pre-wrap;
+  color: var(--term-fg);
+  pointer-events: none;
+}
+
+/* Map loading overlay (src/panes/map-loading.ts, stage 24 round 1): a
+ * small, modern indicator centred over the map, a contrast to the TUI
+ * look of the rest of the client (the mapper is the modern window). A
+ * system UI label over a thin rounded bar on a soft translucent pill.
+ * Colours are fixed neutral tones, not terminal tokens: the map's
+ * background (`.wc-map`, #2e3436 unless set in Options → Mapper, ADR 0085)
+ * does not follow the theme, so the overlay does not either; its dark pill
+ * reads on every background in the Mapper list.
+ * Fades out at the end. */
+.wc-map-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 250ms ease-out;
+}
+
+.wc-map-loading[hidden] {
+  display: none;
+}
+
+.wc-map-loading[data-leaving] {
+  opacity: 0;
+}
+
+.wc-map-loading-box {
+  box-sizing: content-box;
+  width: min(180px, 60%);
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: rgba(36, 40, 42, 0.9);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: rgba(238, 238, 236, 0.72);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.wc-map-loading-label {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.wc-map-loading-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(238, 238, 236, 0.16);
+  overflow: hidden;
+}
+
+/* A full-width strip slid in from the left (map-loading.ts): the
+ * transition runs on the compositor and the leading end stays round. */
+.wc-map-loading-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: rgba(238, 238, 236, 0.85);
+  transform: translateX(-100%);
+  transition: transform 220ms ease-out;
+}
+
+.wc-map-loading[data-reset] .wc-map-loading-fill {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-map-loading,
+  .wc-map-loading-fill {
+    transition: none;
+  }
+}
+
+/* The way back to the character (src/panes/map.ts, ADR 0218): there only
+ * while the view stands elsewhere, clear of a floating pane's corner grip.
+ * `--up`: over the room's box where that lies on its place. */
+.wc-map-home {
+  position: absolute;
+  right: max(8px, calc(var(--cell-w) + 2px));
+  bottom: max(8px, calc(var(--cell-h) * 0.4 + 4px));
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-panel, #1c1c1c) 92%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  color: var(--c-accent, #ffaf00);
+  cursor: pointer;
+  opacity: 1;
+  transform: translateY(calc(-1px * var(--up, 0)));
+  transition: opacity 0.15s ease;
+}
+
+.wc-map-home > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.wc-map-home:hover {
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 30%, var(--c-panel, #1c1c1c));
+}
+
+.wc-map-home:not([data-on]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease, visibility 0s 0.15s;
+}
+
+.wc-touch .wc-map-home {
+  width: 44px;
+  height: 44px;
+}
+
+.wc-touch .wc-map-home > svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* The picture as it stood, fading over into the one of a place far away. */
+.wc-map-leap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  animation: wc-map-leap 0.35s ease-in-out forwards;
+}
+
+@keyframes wc-map-leap {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-map-home,
+  .wc-map-home:not([data-on]) {
+    transition: none;
+  }
+}
+
+/* Script panes (src/panes/script-pane.ts, ADR 0053): a link's hint, one
+ * cell row per line, under the link and over everything in the cockpit
+ * (as the log player's marker tips, ADR 0032). */
+.wc-spane-tip {
+  position: absolute;
+  z-index: 200;
+  white-space: pre;
+  line-height: var(--cell-h);
+  color: var(--c-body, var(--term-fg));
+  background: var(--c-line-hl, #303030);
+  pointer-events: none;
+}
+
+.wc-spane-tip[hidden] {
+  display: none;
+}
+
+.wc-spane-tip > div {
+  height: var(--cell-h);
+}
+
+/* Script pane text fields (ADR 0055): a native input over whole cells, in
+ * the cockpit font and cell advance, without a browser look. The band
+ * under it is drawn in the cells (the pane's track shade), so it follows
+ * the tint; the text and placeholder colours come from the pane. */
+.wc-spane-fields {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+
+.wc-spane-field {
+  position: absolute;
+  box-sizing: border-box;
+  height: var(--cell-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: var(--cell-h);
+  caret-color: currentColor;
+}
+
+.wc-spane-field::placeholder {
+  color: var(--spane-ph, currentColor);
+  opacity: 1;
+}
+
+.wc-spane-field::selection {
+  color: var(--spane-sel-fg, inherit);
+  background: var(--spane-sel-bg, highlight);
+}
+
+/* Script pane scrolling (ADR 0053 addendum, as ADR 0052): every line in a
+ * native scroller with the bar hidden; one indicator row above (a console)
+ * or below (a list) it when the lines overflow. */
+.wc-spane-scroll {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+
+.wc-spane-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.wc-spane-rows {
+  position: relative;
+}
+
+.wc-spane-more {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+.wc-spane-more[hidden] {
+  display: none;
+}
+
+.wc-spane-more[data-away] {
+  cursor: pointer;
+}

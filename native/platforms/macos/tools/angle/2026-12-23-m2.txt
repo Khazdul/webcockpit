@@ -1,0 +1,50 @@
+scale 2, screen Some(60.0) Hz
+EGL 1.5: EGL_EXT_create_context_robustness EGL_KHR_create_context EGL_KHR_image EGL_KHR_image_base EGL_KHR_get_all_proc_addresses EGL_KHR_fence_sync EGL_KHR_wait_sync EGL_ANGLE_create_context_webgl_compatibility EGL_CHROMIUM_create_context_bind_generates_resource EGL_EXT_pixel_format_float EGL_KHR_surfaceless_context EGL_ANGLE_display_texture_share_group EGL_ANGLE_display_semaphore_share_group EGL_ANGLE_create_context_client_arrays EGL_ANGLE_program_cache_control EGL_ANGLE_robust_resource_initialization EGL_ANGLE_iosurface_client_buffer EGL_ANGLE_metal_texture_client_buffer EGL_ANGLE_create_context_extensions_enabled EGL_ANDROID_blob_cache EGL_ANDROID_recordable EGL_ANGLE_wait_until_work_scheduled EGL_ANGLE_create_context_backwards_compatible EGL_KHR_no_config_context EGL_KHR_create_context_no_error EGL_KHR_reusable_sync EGL_ANGLE_metal_create_context_ownership_identity EGL_ANGLE_metal_shared_event_sync EGL_ANGLE_metal_commands_scheduled_sync EGL_ANGLE_memory_usage_report 
+ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Version 27.2.1 (Build 26B131)) | OpenGL ES 3.0 (ANGLE 2.1.1 git hash: 2a315502958c)
+textures a shader: 16, largest 16384
+the map's picture: 9.9 ms alone (462 turns, 1600x1200)
+map Still   every   25 ms, swap interval 0
+    draw   0.22 /  0.26 /  0.38 | swap   0.18 /  0.21 /  0.27 | both   0.40 /  0.48 /  0.61 | card done   1.94 /  2.18 /  3.00
+    map 0 pictures/s; - of 150 shown wrong
+map Finish  every   25 ms, swap interval 0
+    draw  61.62 /280.40 /1005.77 | swap   0.02 /  0.08 /314.49 | both  66.96 /281.59 /1005.79 | card done 147.52 /475.33 /1060.32
+    map 102 pictures/s; - of 150 shown wrong
+map Fence   every   25 ms, swap interval 0
+    draw   0.01 /  0.02 /  0.05 | swap   0.01 /  0.02 /  0.04 | both   0.03 /  0.03 /  0.09 | card done   6.01 /  9.44 / 10.79
+    map 100 pictures/s; - of 150 shown wrong
+map Fence   every   25 ms, swap interval 0
+    draw   0.01 /  0.02 /  0.03 | swap   0.01 /  0.02 /  0.03 | both   0.03 /  0.03 /  0.06 | card done   5.89 /  8.89 / 11.51
+    map 100 pictures/s; - of 150 shown wrong
+map Finish  every   25 ms, swap interval 0
+    draw  72.37 /283.94 /906.75 | swap   0.02 /  0.04 / 78.39 | both  75.16 /299.11 /906.77 | card done 181.03 /458.21 /1811.95
+    map 102 pictures/s; - of 150 shown wrong
+map Still   every   25 ms, swap interval 0
+    draw   0.23 /  0.27 /  0.29 | swap   0.18 /  0.21 /  0.24 | both   0.42 /  0.46 /  0.51 | card done   2.03 /  2.20 /  2.28
+    map 0 pictures/s; - of 150 shown wrong
+map Fence   every   25 ms, swap interval 0, next asked for ahead
+    draw   0.01 /  0.02 /  0.04 | swap   0.01 /  0.02 /  0.92 | both   0.03 /  0.03 /  0.94 | card done   6.24 /  9.44 / 11.48
+    map 99 pictures/s; - of 150 shown wrong
+map Fence   every   10 ms, swap interval 0, read back
+    draw   7.09 /  9.50 / 10.49 | swap   0.00 /  0.01 /  0.05 | both   7.10 /  9.50 / 10.49 | card done   7.47 / 10.51 / 20.42
+    map 97 pictures/s; 0 of 150 shown wrong
+map Still   every    0 ms, swap interval 0
+    draw   0.12 / 13.79 / 16.25 | swap   0.11 /  0.15 /  0.18 | both   0.23 / 13.93 / 16.39 | card done   2.75 / 15.41 / 17.55
+    map 1 pictures/s; - of 150 shown wrong
+map Still   every    0 ms, swap interval 0, next asked for ahead
+    draw   0.06 /  0.09 /  0.12 | swap   0.09 /  0.11 /  0.14 | both   0.15 /  0.20 /  0.25 | card done   1.67 /  1.98 /  2.84
+    map 0 pictures/s; - of 150 shown wrong
+map Still   every    3 ms, swap interval 0
+    draw   0.17 /  7.48 /  9.43 | swap   0.12 /  0.15 /  0.16 | both   0.31 /  7.64 /  9.57 | card done   1.86 /  9.26 / 11.20
+    map 0 pictures/s; - of 150 shown wrong
+map Still   every    3 ms, swap interval 0, next asked for ahead
+    draw   0.09 /  0.12 /  0.17 | swap   0.11 /  0.16 /  0.23 | both   0.20 /  0.28 /  0.37 | card done   1.68 /  1.89 /  2.92
+    map 0 pictures/s; - of 150 shown wrong
+map Still   every    8 ms, swap interval 0
+    draw   0.14 /  0.19 /  0.24 | swap   0.12 /  0.16 /  0.19 | both   0.26 /  0.35 /  0.43 | card done   1.76 /  2.01 /  2.92
+    map 0 pictures/s; - of 150 shown wrong
+map Still   every    8 ms, swap interval 0, next asked for ahead
+    draw   0.11 /  0.17 /  0.27 | swap   0.13 /  0.16 /  0.31 | both   0.24 /  0.33 /  0.48 | card done   1.77 /  2.19 /  3.19
+    map 0 pictures/s; - of 150 shown wrong
+map Still   every    3 ms, swap interval 1
+    draw  11.45 / 12.56 / 15.13 | swap   0.17 /  0.20 /  0.22 | both  11.63 / 12.76 / 15.32 | card done  13.28 / 14.39 / 16.91
+    map 0 pictures/s; - of 150 shown wrong

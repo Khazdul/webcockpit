@@ -1,0 +1,205 @@
+/* The way to a room (map-way.ts, ADR 0219): the card along the map's foot.
+ * In the looks of the search and the room's box; `em` is of its own size.
+ * Its place and size are set by the code. */
+.wc-mw {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0 0.2em 0 0.55em;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: max(11px, calc(var(--font-size) * 0.85));
+  line-height: 1.3;
+  letter-spacing: normal;
+  white-space: nowrap;
+  color: var(--c-item, var(--term-fg));
+  background: var(--c-panel, #1c1c1c);
+  border: 1px solid color-mix(in srgb, var(--c-body, #8a8a8a) 70%, transparent);
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: default;
+  user-select: none;
+}
+
+html[data-light] .wc-mw {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.wc-mw[hidden],
+.wc-mw [hidden],
+.wc-mw[data-narrow] > .wc-mw-coin,
+.wc-mw[data-narrow] > .wc-mw-goal,
+.wc-mw[data-low] .wc-mw-second {
+  display: none;
+}
+
+/* The next step's arrow on its coin, as the line on the map is lit. */
+.wc-mw-coin {
+  flex: none;
+  box-sizing: border-box;
+  width: 2em;
+  height: 2em;
+  border: 1px solid color-mix(in srgb, var(--c-accent, #ffaf00) 55%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-accent, #ffaf00) 14%, transparent);
+  color: var(--c-accent, #ffaf00);
+}
+
+.wc-mw-goal {
+  flex: none;
+  width: 2em;
+  height: 2em;
+}
+
+.wc-mw[data-fine='false'] > .wc-mw-goal {
+  opacity: 0.45;
+}
+
+.wc-mw[data-low] > :is(.wc-mw-coin, .wc-mw-goal) {
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.wc-mw svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wc-mw-coin path {
+  fill: currentColor;
+}
+
+.wc-mw-coin[data-stairs] path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-mw-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wc-mw-line {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+/* What comes after goes away whole where there is no room for it (it wraps
+ * out of the line); of the step itself the door gives way first. */
+.wc-mw-line:not(.wc-mw-second) {
+  flex-wrap: wrap;
+  height: 1.3em;
+  overflow: hidden;
+}
+
+.wc-mw-first {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wc-mw-main {
+  flex: none;
+  max-width: 100%;
+  font-weight: bold;
+  color: var(--c-active, var(--term-fg));
+}
+
+.wc-mw[data-fine='true'] .wc-mw-main {
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-mw[data-fine='false'] .wc-mw-main {
+  color: var(--c-err, var(--term-fg));
+}
+
+.wc-mw-on {
+  flex: 0 1 auto;
+  color: var(--c-header, var(--term-fg));
+}
+
+.wc-mw-then {
+  flex: none;
+  color: var(--c-body, var(--term-fg));
+}
+
+:is(.wc-mw-main, .wc-mw-on, .wc-mw-name) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wc-mw-second {
+  gap: 1ch;
+  font-size: 0.92em;
+}
+
+.wc-mw-name {
+  flex: 0 1 auto;
+}
+
+.wc-mw-count {
+  flex: none;
+  color: var(--c-body, var(--term-fg));
+}
+
+.wc-mw-count[data-deadly] {
+  color: var(--c-err, var(--term-fg));
+}
+
+.wc-mw-btn {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--c-body, var(--term-fg));
+  font: inherit;
+  cursor: pointer;
+}
+
+.wc-mw-btn + .wc-mw-btn {
+  margin-left: -0.5em;
+}
+
+.wc-mw-btn:hover {
+  color: var(--c-item, var(--term-fg));
+  background: color-mix(in srgb, var(--c-body, #8a8a8a) 22%, transparent);
+}
+
+.wc-mw-btn[data-done] {
+  color: var(--c-ok, var(--term-fg));
+}
+
+.wc-mw-btn > svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-mw-end > svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+/* A finger's (the tablet with the desktop's layout, a touch screen). */
+.wc-touch .wc-mw-btn {
+  width: 44px;
+}

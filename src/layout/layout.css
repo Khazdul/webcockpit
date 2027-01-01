@@ -1,0 +1,983 @@
+/* Cockpit layout (src/layout/cockpit.ts, ADR 0012). Every box is placed
+ * by JS in whole cells (--cell-w × --cell-h); nothing here sizes by font.
+ * Gaps between the game pane and the docks show the page background and
+ * double as resize handles; there is no visible splitter chrome. */
+
+.wc-cockpit {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wc-game,
+.wc-input-slot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Output lines lay out only inside the game pane (spec §1.3). */
+  contain: strict;
+}
+
+.wc-pane {
+  position: absolute;
+  overflow: hidden;
+  contain: strict;
+  background: var(--pane-bg, var(--term-bg));
+  color: var(--term-fg);
+  line-height: var(--cell-h);
+}
+
+.wc-pane[hidden] {
+  display: none;
+}
+
+/* The lantern frame (ADR 0123 "Lantern pane frame"; geometry ADR 0091
+ * "Frames"): a thin band of dark iron with a faint hue of the pane colour,
+ * riveted L-shaped corner brackets, a small iron hood centred on the top
+ * band holding the title (lit from behind), and a window lit from within
+ * by the lamp: a hot spot under the hood falling off to a dark vignette.
+ *
+ * Tokens, on every pane (derived from `--pane-border`, `--pane-bg` and
+ * `--pane-fill`, src/theme/apply.ts `paneTokens`; one formula for every
+ * tint; Plain and Grey have chroma 0, so their lamp is candle light):
+ *   --lamp        candle light, coloured by the tint: in oklab at L .78, the
+ *                 candle (C .085 at h 70) plus the border's hue at C .06,
+ *                 both weighted by `--lamp-w` (the border's chroma × 60, at
+ *                 most 1): a grey border (Plain, Grey) gives the candle
+ *                 alone; a tint its own hue over 40 % of the candle, so the
+ *                 light is coloured but restrained (and a hue opposite the
+ *                 candle, blue, is not cancelled to grey). Mixed in oklab
+ *                 (a + b), so no hue wraps. Every value stays inside sRGB.
+ *   --iron        L .25, C min(c × 3, .03) in the hue: the band and hood
+ *   --iron-hi     L .42, C min(c × 3, .035): lit edges, brackets
+ *   --iron-lo     L .14, C min(c × 3, .02): shadowed edges, rivets
+ *   --frost2      the lamp at 5 %, --frost-edge at 24 %: the rims of the
+ *                 frosted cards in the window (Group, Timers; a card itself
+ *                 is the lamp at 8 % in one flat colour, group.css)
+ *   --card-back   what a card lies on: transparent, or on a clear pane its
+ *                 tint's fill at 62 % so text stays readable over the sky
+ *   --window-base the window's fill under the lamp, and --window-blur its
+ *                 backdrop filter (weather.css: glass)
+ *   --vignette    the window's inset shadow
+ * A light pane (Paper) redefines the iron as light metal and adds its own
+ * tokens: see "Paper" below.
+ * Nothing here animates and no backdrop filter is added (ADR 0123 "Cost"):
+ * it is all static paint, repainted only when a pane is placed or its
+ * theme changes. The docks (docks.css, ADR 0178) take the same tokens
+ * from their own tint. */
+.wc-pane,
+.wc-dock {
+  --lamp-w: min(hypot(a, b) * 60, 1);
+  --lamp: oklab(
+    from var(--pane-border) 0.78
+      calc(a / max(hypot(a, b), 0.0001) * 0.06 * var(--lamp-w) + 0.0291 * (1 - 0.6 * var(--lamp-w)))
+      calc(b / max(hypot(a, b), 0.0001) * 0.06 * var(--lamp-w) + 0.0799 * (1 - 0.6 * var(--lamp-w)))
+  );
+  --iron: oklch(from var(--pane-border) 0.25 min(calc(c * 3), 0.03) h);
+  --iron-hi: oklch(from var(--pane-border) 0.42 min(calc(c * 3), 0.035) h);
+  --iron-lo: oklch(from var(--pane-border) 0.14 min(calc(c * 3), 0.02) h);
+  --frost2: color-mix(in srgb, var(--lamp) 5%, transparent);
+  --frost-edge: color-mix(in srgb, var(--lamp) 24%, transparent);
+  --card-back: transparent;
+  --window-base: var(--pane-bg, var(--term-bg));
+  --vignette: rgb(0 0 0 / 0.55);
+}
+
+.wc-pane[data-clear] {
+  --card-back: color-mix(in srgb, var(--pane-fill, var(--pane-bg)) 62%, transparent);
+}
+
+.wc-pane[data-framed] {
+  background: transparent;
+}
+
+/* `.wc-pane-rim` (the iron) and `.wc-pane-frame` (the window and the glow)
+ * cover the frame box (`--frame-l/r/top/b` from pane.ts, whole device
+ * pixels of the page). */
+.wc-pane-rim,
+.wc-pane-frame {
+  position: absolute;
+  top: var(--frame-top, 2px);
+  right: var(--frame-r, 2px);
+  bottom: var(--frame-b, 2px);
+  left: var(--frame-l, 2px);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The iron: clipped (pane.ts, frame.ts `frameRimPath`) to the band and the
+ * hood. Its layers, top first: the four corner rivets (lit by the lamp,
+ * centred in the band), the four corner brackets (brighter iron squares
+ * `--frame-arm` wide, a dark hairline where they end; the clip leaves the
+ * L in the band), a sheen from the top, and the iron. Opaque, so no backdrop blur (the old glass rim's four
+ * blur strips are gone, ADR 0123 "Iron, not glass"). */
+.wc-pane-rim {
+  --rivet: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--lamp) 70%, #fff) 0 30%,
+    var(--iron-lo) 52% 74%,
+    transparent 96%
+  );
+  --rivet-at: var(--frame-t, 5px) var(--frame-t, 5px) no-repeat;
+  --arm: var(--frame-arm, 13px) var(--frame-arm, 13px) no-repeat;
+  --arm-in: calc(var(--frame-arm, 13px) - var(--frame-hair, 1px)) calc(var(--frame-arm, 13px) - var(--frame-hair, 1px)) no-repeat;
+  --bracket: var(--iron-hi), color-mix(in srgb, var(--iron-hi) 65%, var(--iron));
+  --bracket-end: linear-gradient(rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.75));
+  background:
+    var(--rivet) left top / var(--rivet-at),
+    var(--rivet) right top / var(--rivet-at),
+    var(--rivet) left bottom / var(--rivet-at),
+    var(--rivet) right bottom / var(--rivet-at),
+    linear-gradient(135deg, var(--bracket)) left top / var(--arm-in),
+    linear-gradient(225deg, var(--bracket)) right top / var(--arm-in),
+    linear-gradient(45deg, var(--bracket)) left bottom / var(--arm-in),
+    linear-gradient(315deg, var(--bracket)) right bottom / var(--arm-in),
+    var(--bracket-end) left top / var(--arm),
+    var(--bracket-end) right top / var(--arm),
+    var(--bracket-end) left bottom / var(--arm),
+    var(--bracket-end) right bottom / var(--arm),
+    linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 30%, rgb(0 0 0 / 0.18)),
+    var(--iron);
+}
+
+/* The band's outer edge: a dark hairline, a lit hairline inside it top and
+ * left, a shadowed one bottom and right. */
+.wc-pane-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  border: var(--frame-hair, 1px) solid rgb(0 0 0 / 0.9);
+  box-shadow:
+    inset var(--frame-hair, 1px) var(--frame-hair, 1px) 0 color-mix(in srgb, var(--iron-hi) 80%, transparent),
+    inset calc(-1 * var(--frame-hair, 1px)) calc(-1 * var(--frame-hair, 1px)) 0 var(--iron-lo);
+}
+
+/* The inner edge: a dark hairline round the hole (frame.ts `frameSeams`),
+ * stroked twice the seam width on the edge: the clip keeps the half in the
+ * iron, so it is `--frame-hair` (one device px or more) wide and sharp. */
+.wc-pane-seam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wc-pane-seam > path {
+  fill: none;
+  stroke-width: calc(2 * var(--frame-hair, 1px));
+  stroke-linejoin: miter;
+  stroke-linecap: square;
+}
+
+.wc-pane-seam > .wc-seam-dark {
+  stroke: rgb(0 0 0 / 0.9);
+}
+
+.wc-pane-seam > .wc-seam-light {
+  stroke: color-mix(in srgb, var(--iron-lo) 50%, #000);
+}
+
+/* The glow: a lamp-coloured shadow round the frame box. The pane's box
+ * clips it (`overflow: hidden`, `contain: strict`), so it lies only in the
+ * inset ring between the band and the pane's edge, never on a neighbour.
+ * Half of stage 40's (the owner, 2026-11-25, ADR 0123 "A smaller glow"). */
+.wc-pane[data-framed] > .wc-pane-frame {
+  border-radius: 3px;
+  box-shadow: 0 0 2px 0 color-mix(in srgb, var(--lamp) 14%, transparent);
+}
+
+/* The window: the hole's bounds (inside the band), clipped round the hood
+ * (`--frame-window`, pane.ts). The pane's fill (`--window-base`) with the
+ * lamp over it: a hot spot under the hood and a wide fall-off from the
+ * upper middle; a lamp hairline on its edge and the vignette inside. The
+ * light is the same in every pane, by the cell height, not the pane's
+ * size. */
+.wc-pane-frame::before {
+  content: '';
+  position: absolute;
+  inset: var(--frame-t, 5px);
+  clip-path: var(--frame-window, none);
+  background:
+    radial-gradient(38% calc(2.6 * var(--cell-h, 19px)) at 50% 0, color-mix(in srgb, var(--lamp) 16%, transparent), transparent),
+    radial-gradient(120% 80% at 50% 28%, color-mix(in srgb, var(--lamp) 19%, transparent), color-mix(in srgb, var(--lamp) 6%, transparent) 55%, transparent 88%),
+    var(--window-base);
+  box-shadow:
+    inset 0 0 0 var(--frame-hair, 1px) color-mix(in srgb, var(--lamp) 10%, transparent),
+    inset 0 0 calc(1.3 * var(--cell-h, 19px)) var(--vignette);
+  -webkit-backdrop-filter: var(--window-blur, none);
+  backdrop-filter: var(--window-blur, none);
+}
+
+/* Borderless (ADR 0095): no iron, hood, brackets or glow; the window light
+ * and a softer vignette stay, on the pane's own background (the pane's
+ * fill, or with weather on its glass: weather.css), so the content still
+ * reads as a lantern. A clear borderless pane has neither. A docked pane
+ * (`data-docked`, ADR 0178) has none of it: docks.css. */
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-rim {
+  display: none;
+}
+
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-frame {
+  inset: 0;
+}
+
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-frame::before {
+  inset: 0;
+  clip-path: none;
+  background:
+    radial-gradient(38% calc(2.6 * var(--cell-h, 19px)) at 50% 0, color-mix(in srgb, var(--lamp) 16%, transparent), transparent),
+    radial-gradient(120% 80% at 50% 28%, color-mix(in srgb, var(--lamp) 19%, transparent), color-mix(in srgb, var(--lamp) 6%, transparent) 55%, transparent 88%);
+  box-shadow: inset 0 0 calc(var(--cell-h, 19px)) color-mix(in srgb, var(--vignette) 82%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.wc-pane[data-clear]:not([data-framed], [data-docked]) > .wc-pane-frame {
+  display: none;
+}
+
+/* A floating pane keeps the ring outside the band opaque in the terminal
+ * background, so the game text does not peek around it. */
+.wc-pane[data-framed][data-floating] {
+  background: var(--term-bg);
+}
+
+/* A clear pane (`data-clear`, the glass background off, ADR 0095): no
+ * fill inside and no blur, weather on or off, so what lies behind shows
+ * sharp: the page, the weather, and under a float the game text and the
+ * panes it covers (weather/index.ts `floatHoles` cuts no holes for it). The
+ * lamp shows as a glow round the window's inner edge and a stronger halo
+ * outside; the iron stays. A borderless clear pane has no background at
+ * all. The content's colours follow the page (theme/apply.ts `paneTokens`:
+ * `--pane-bg` is the page's). */
+.wc-pane[data-clear],
+.wc-pane[data-clear][data-framed][data-floating] {
+  background: transparent;
+}
+
+.wc-pane[data-clear] > .wc-pane-frame::before {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 var(--frame-hair, 1px) color-mix(in srgb, var(--lamp) 22%, transparent),
+    inset 0 0 calc(var(--cell-h, 19px)) color-mix(in srgb, var(--lamp) 24%, transparent);
+}
+
+.wc-pane[data-clear][data-framed] > .wc-pane-frame {
+  box-shadow: 0 0 3px 0 color-mix(in srgb, var(--lamp) 20%, transparent);
+}
+
+/* The hood and its title (ADR 0123 "Title"): iron like the band, from the
+ * frame's top edge to `--plate-y1` (pane.ts, frame.ts `framePlate`),
+ * centred, its lower corners rounded, outlined by a dark hairline and
+ * casting a soft shadow on the band and the window; a recessed rivet each
+ * side of the label. The label is Cinzel Bold (bundled, src/theme/fonts.ts
+ * `TITLE_FACE`) in the lamp's colour with a soft glow, as if lit from
+ * behind through the hood; its size is the cell height's (`--title-px`,
+ * frame.ts `titlePx`, the width pane.ts measures). Its box is trimmed to
+ * the capitals (`text-box`), so they sit in the hood's middle in any font.
+ * Above the content, so a pane that fills its frame (the map) does not
+ * hide it. */
+.wc-pane-title {
+  --hood-rivet: radial-gradient(
+    circle closest-side,
+    var(--iron-lo) 0 52%,
+    color-mix(in srgb, var(--iron-hi) 85%, transparent) 70%,
+    transparent 96%
+  );
+  --hood-rivet-d: max(3px, calc(0.34 * var(--cell-w, 10px)));
+  position: absolute;
+  left: var(--plate-x0, 0px);
+  top: 0;
+  width: calc(var(--plate-x1, 0px) - var(--plate-x0, 0px));
+  height: var(--plate-y1, 0px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 0 var(--plate-r, 6px) var(--plate-r, 6px);
+  background:
+    var(--hood-rivet) left calc(0.62 * var(--cell-w, 10px) - var(--hood-rivet-d) / 2) top calc(50% + var(--frame-t, 5px) / 4) / var(--hood-rivet-d) var(--hood-rivet-d) no-repeat,
+    var(--hood-rivet) right calc(0.62 * var(--cell-w, 10px) - var(--hood-rivet-d) / 2) top calc(50% + var(--frame-t, 5px) / 4) / var(--hood-rivet-d) var(--hood-rivet-d) no-repeat,
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)),
+    var(--iron);
+  /* The band's outer edge and lit line run on over the hood's top (the
+   * clip below cuts the outline there), so the band reads unbroken. */
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 var(--iron-hi),
+    0 0 0 var(--frame-hair, 1px) rgb(0 0 0 / 0.9),
+    0 2px 5px rgb(0 0 0 / 0.5);
+  /* Nothing above the frame's top edge (the outline and shadow there would
+   * fall in the gap). */
+  clip-path: inset(0 -8px -8px -8px);
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: var(--title-px, 11.75px);
+  font-weight: 700;
+  font-variant-ligatures: none;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: pre;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow:
+    0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent),
+    0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+  z-index: 2;
+}
+
+/* The tracking after the last letter would push the label left of centre. */
+.wc-pane-title > span {
+  text-box: trim-both cap alphabetic;
+  margin-right: -0.08em;
+}
+
+.wc-pane-title:empty {
+  display: none;
+}
+
+.wc-pane-content {
+  position: absolute;
+  overflow: hidden;
+  white-space: pre;
+}
+
+/* The title row: drag the pane by it. Over the top content row when the
+ * border is off (ADR 0012). */
+.wc-pane-grip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--cell-h);
+  cursor: grab;
+  z-index: 1;
+}
+
+/* A borderless script pane's top row (no title row outside its content:
+ * `data-titled`, so a bare docked one too) is a soft grip (ADR 0065): the
+ * cockpit starts a move from the content itself once the pointer
+ * travels, so its links stay clickable. */
+.wc-pane-script:not([data-titled]) > .wc-pane-grip {
+  pointer-events: none;
+}
+
+/* Close cross (" × ") in the title row, one cell in from the right so the
+ * corner keeps its resize handle (borderless: at the right edge, below);
+ * shown while the pointer is over the pane. Above the grip and the float
+ * handles.
+ *
+ * The look buttons (`.wc-pane-btn`, ADR 0095; cockpit.ts, pane-buttons.ts)
+ * sit left of it, two cells each, `--slot` 0 next to the cross: (the Gear
+ * on Map, Comm, Timers, Group and Character, slot 3,) Colour, Border, Background from
+ * the left. They share the cross's box, colour, shadow, hover accent and
+ * visibility rules, so they read as one set. */
+.wc-pane-close,
+.wc-pane-btn {
+  position: absolute;
+  top: 0;
+  right: var(--cell-w);
+  height: var(--cell-h);
+  white-space: pre;
+  background: var(--pane-bg, var(--term-bg));
+  color: var(--pane-border);
+  cursor: pointer;
+  user-select: none;
+  z-index: 3;
+  display: none;
+}
+
+.wc-pane-btn {
+  right: calc((4 + 2 * var(--slot, 0)) * var(--cell-w));
+  width: calc(2 * var(--cell-w));
+  align-items: center;
+  justify-content: center;
+  /* The icon's size: about the cross glyph's height in the same font size. */
+  --icon: 0.66em;
+}
+
+/* On a frame: no box behind it (owner feedback 12), just under the band in
+ * the top-right corner, right of the hood (`titleEnd`), light with a dark
+ * shadow on the lamp-lit window (on a light pane: the border colour toward
+ * the text colour); the box stays three cells wide to click. */
+.wc-pane[data-framed] > :is(.wc-pane-close, .wc-pane-btn) {
+  top: calc(var(--frame-top, 2px) + var(--frame-t, 5px) + 1px);
+  height: calc(var(--cell-h) - var(--frame-top, 2px) - var(--frame-t, 5px) - 1px);
+  background: transparent;
+  font-size: 0.82em;
+  line-height: 1;
+  color: color-mix(in srgb, oklch(from var(--pane-border) 0.94 min(calc(c * 3), 0.028) h) 70%, transparent);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
+}
+
+.wc-pane[data-framed] > .wc-pane-close {
+  width: calc(3 * var(--cell-w));
+  text-align: center;
+}
+
+/* The icons take the cross's shadow as a drop shadow, and sit where the
+ * cross's ink sits (a little below the middle of its line box). */
+.wc-pane[data-framed] > .wc-pane-btn > * {
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.6));
+  transform: translateY(0.14em);
+}
+
+.wc-pane:hover > .wc-pane-close {
+  display: block;
+}
+
+.wc-pane:hover > .wc-pane-btn {
+  display: flex;
+}
+
+/* Borderless (ADR 0095 rounds 1 and 3): the cross at the right edge, the
+ * buttons following it, no background at all (no bar, no boxes): the
+ * icons and the cross lie on the pane's text and, clear, on the weather.
+ * Their ink is the pane's label shade (L 60 on a dark pane, 34 on a light
+ * one, in the tint's hue; the frame colour they had nearly vanished), with
+ * a soft halo in the pane's background so they stay apart from text and
+ * rain under them. A borderless float gives its top-right resize corner
+ * to the cross. */
+.wc-pane:not([data-framed], [data-docked]) > :is(.wc-pane-close, .wc-pane-btn) {
+  background: transparent;
+  color: var(--pane-shade-label, var(--pane-border));
+  text-shadow: 0 0 2px var(--pane-bg, var(--term-bg)), 0 0 1px var(--pane-bg, var(--term-bg));
+}
+
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-btn > * {
+  filter: drop-shadow(0 0 1px var(--pane-bg, var(--term-bg)));
+}
+
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-close {
+  right: 0;
+}
+
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-btn {
+  right: calc((3 + 2 * var(--slot, 0)) * var(--cell-w));
+}
+
+.wc-pane > :is(.wc-pane-close, .wc-pane-btn):hover {
+  color: var(--c-accent);
+}
+
+/* A pane too narrow for every button drops some, the Gear first
+ * (cockpit.ts `syncLook`, pane-buttons.ts `hoverFit`); the cross always
+ * stays. */
+.wc-pane > .wc-pane-btn[data-drop] {
+  display: none;
+}
+
+.wc-cockpit[data-shield] :is(.wc-pane-close, .wc-pane-btn) {
+  display: none;
+}
+
+/* The hover set over the hood (ADR 0123 "Hood position and hover
+ * buttons"): on a pane where the hood, moved left as far as it goes, still
+ * reaches under the buttons (`data-hood-cover`, pane.ts `coverHood`), a
+ * hover slides an iron shelf out of the hood from where the set begins
+ * (`--cover-x`, frame px) to the corner bracket: the hood's iron, depth,
+ * lit lip and shadow, no seam where it joins the hood, so the hood reads
+ * as grown to hold them. The hood's label fades out over the cell and a
+ * half before it, so no letter is cut. The buttons and
+ * the cross sit on the shelf, centred on its depth like the title. At rest
+ * the hood and its label show whole. */
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-frame::after,
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-frame > .wc-pane-title::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  display: none;
+  pointer-events: none;
+}
+
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-frame::after {
+  left: var(--cover-x, 0px);
+  right: calc(var(--frame-arm, 13px) + var(--frame-hair, 1px));
+  height: var(--plate-y1, 0px);
+  border-radius: 0 0 var(--plate-r, 6px) 0;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)),
+    var(--iron);
+  /* The hood's lip, outline (not on the left: it joins the hood) and shadow. */
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 var(--iron-hi),
+    0 var(--frame-hair, 1px) 0 0 rgb(0 0 0 / 0.9),
+    var(--frame-hair, 1px) 0 0 0 rgb(0 0 0 / 0.9),
+    0 2px 5px rgb(0 0 0 / 0.5);
+  clip-path: inset(0 -8px -8px 0);
+  z-index: 2;
+}
+
+/* The fade: the hood's own iron over the label, from transparent to whole
+ * across a cell and a half before the shelf (title px: `--cover-x` less the hood's
+ * left edge). */
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-frame > .wc-pane-title::after {
+  left: max(0px, calc(var(--cover-x, 0px) - var(--plate-x0, 0px) - 1.5 * var(--cell-w, 10px)));
+  right: 0;
+  bottom: 0;
+  border-radius: 0 0 var(--plate-r, 6px) 0;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)),
+    var(--iron);
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 var(--iron-hi);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(1.5 * var(--cell-w, 10px)));
+  mask-image: linear-gradient(90deg, transparent, #000 calc(1.5 * var(--cell-w, 10px)));
+}
+
+.wc-cockpit:not([data-shield]) > .wc-pane[data-framed][data-hood-cover]:hover > .wc-pane-frame::after,
+.wc-cockpit:not([data-shield]) > .wc-pane[data-framed][data-hood-cover]:hover > .wc-pane-frame > .wc-pane-title::after {
+  display: block;
+}
+
+/* Too little of the label would be left to read (pane.ts `coverHood`):
+ * it fades out whole, and the hood's left end holds only its rivet. */
+.wc-cockpit:not([data-shield]) > .wc-pane[data-framed][data-hood-cover='all']:hover > .wc-pane-frame > .wc-pane-title > span {
+  opacity: 0;
+}
+
+.wc-pane[data-framed][data-hood-cover] > :is(.wc-pane-close, .wc-pane-btn) {
+  top: var(--frame-top, 2px);
+  height: var(--plate-y1, 15px);
+}
+
+/* The cross's line box centred on the shelf, and the icons with it (no
+ * nudge down to the cross's ink, which now sits in the middle). */
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-close {
+  line-height: var(--plate-y1, 15px);
+}
+
+.wc-pane[data-framed][data-hood-cover] > .wc-pane-btn > * {
+  transform: none;
+}
+
+/* ======================================================================
+ * Paper: pewter and brass ("Tenn och mässing", ADR 0123 "Paper", stage
+ * 40c). A light pane (`data-light`: any pane on a light page, Plain or a
+ * tint, which is a pale wash of its hue there, theme/color.ts
+ * `lightTintFill`; or a clear pane on a light page) has the same elements
+ * as the lantern, restyled: the iron becomes light metal in the tint's hue
+ * (warm brass for Plain on Paper, Orange and Red; pewter for the cool tints
+ * and Grey: one formula, the hue and chroma of `--pane-border`), with dark
+ * engraved lines and dark rivets; the hood is engraved (the title in dark
+ * ink over a light lip); the window is parchment, lighter under the hood
+ * and darkening toward its edges; no lamp glow (on paper it reads as a
+ * smudge): the frame casts a small warm shadow into the gap instead.
+ * Cards (group.css, timers.css) are raised paper.
+ *
+ * Tokens (on the pane, from `--pane-border`):
+ *   --iron      the metal, L .66 C min(c × 1.15, .07)
+ *   --iron-hi   its lit side, L .88 C min(c × .8, .05): brackets, rivet
+ *               centres, the vs coin
+ *   --iron-lo   its shadow, L .36 C min(c × .6, .04): rivet rings, card rims
+ *   --engrave   the cut lines, L .24 C min(c × .5, .035) at 85 %
+ *   --ink       the title's and headers' dark ink, L .3 C min(c × .9, .06)
+ *   --shade     the window's edge: the hue at L .48 mixed half with an
+ *               umber, at 20 %
+ * Static paint only, as the dark lantern: nothing here changes per tick.
+ * A light dock (docks.css) takes the same tokens. */
+.wc-pane[data-light],
+.wc-dock[data-light] {
+  --iron: oklch(from var(--pane-border) 0.66 min(calc(c * 1.15), 0.07) h);
+  --iron-hi: oklch(from var(--pane-border) 0.88 min(calc(c * 0.8), 0.05) h);
+  --iron-lo: oklch(from var(--pane-border) 0.36 min(calc(c * 0.6), 0.04) h);
+  --engrave: oklch(from var(--pane-border) 0.24 min(calc(c * 0.5), 0.035) h / 0.85);
+  --ink: oklch(from var(--pane-border) 0.3 min(calc(c * 0.9), 0.06) h);
+  --shade: color-mix(in srgb, color-mix(in oklab, oklch(from var(--pane-border) 0.48 min(calc(c * 1.2), 0.07) h), #7a5a2a) 20%, transparent);
+  /* The metal's sheen, shared by the hood, the shelf and the fade: bright
+   * at the top, a little shade at the bottom. */
+  --metal: linear-gradient(180deg, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.05) 55%, rgb(0 0 0 / 0.08)), var(--iron);
+  --metal-drop: 0 1px 3px rgb(50 35 10 / 0.3);
+  /* The band's engraved outer edge and its white lit line, run on over the
+   * top of the hood and the shelf. */
+  --hood-edge: var(--engrave);
+  --hood-edge-lit: rgb(255 255 255 / 0.75);
+  --frost2: rgb(0 0 0 / 0.06);
+  --frost-edge: color-mix(in srgb, var(--iron-lo) 45%, transparent);
+}
+
+/* The band: dark rivets with a lit centre, brackets in the lit metal, the
+ * cut where a bracket ends engraved. */
+.wc-pane[data-light] > .wc-pane-rim {
+  --rivet: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--iron-hi) 70%, transparent) 0 18%,
+    var(--iron-lo) 30% 58%,
+    color-mix(in srgb, var(--iron-lo) 40%, transparent) 72%,
+    transparent 92%
+  );
+  --bracket: var(--iron-hi), color-mix(in srgb, var(--iron-hi) 55%, var(--iron));
+  --bracket-end: linear-gradient(var(--engrave), var(--engrave));
+}
+
+/* Its outer edge engraved, a white lit line inside it top and left. */
+.wc-pane[data-light] > .wc-pane-rim::before {
+  border-color: var(--engrave);
+  box-shadow:
+    inset var(--frame-hair, 1px) var(--frame-hair, 1px) 0 rgb(255 255 255 / 0.75),
+    inset calc(-1 * var(--frame-hair, 1px)) calc(-1 * var(--frame-hair, 1px)) 0 color-mix(in srgb, var(--iron-lo) 45%, transparent);
+}
+
+.wc-pane[data-light] > .wc-pane-rim > .wc-pane-seam > :is(.wc-seam-dark, .wc-seam-light) {
+  stroke: var(--engrave);
+}
+
+/* No glow: a small warm shadow in the gap (clear or not), softer than the
+ * hood's `--metal-drop` (ADR 0123 "A smaller glow"). */
+.wc-pane[data-light][data-framed] > .wc-pane-frame {
+  box-shadow: 0 1px 1.5px rgb(50 35 10 / 0.18);
+}
+
+/* The hood: engraved metal, the title cut in dark ink with a light lip. */
+.wc-pane[data-light] > .wc-pane-frame > .wc-pane-title {
+  background:
+    var(--hood-rivet) left calc(0.62 * var(--cell-w, 10px) - var(--hood-rivet-d) / 2) top calc(50% + var(--frame-t, 5px) / 4) / var(--hood-rivet-d) var(--hood-rivet-d) no-repeat,
+    var(--hood-rivet) right calc(0.62 * var(--cell-w, 10px) - var(--hood-rivet-d) / 2) top calc(50% + var(--frame-t, 5px) / 4) / var(--hood-rivet-d) var(--hood-rivet-d) no-repeat,
+    var(--metal);
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 rgb(255 255 255 / 0.7),
+    0 0 0 var(--frame-hair, 1px) var(--engrave),
+    var(--metal-drop);
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+/* The window: parchment, a pale light under the hood and over the middle,
+ * an engraved shadow under the top band and the umber shade at its edges. */
+.wc-pane[data-light] > .wc-pane-frame::before {
+  background:
+    radial-gradient(42% calc(3 * var(--cell-h, 19px)) at 50% 0, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(125% 90% at 50% 35%, rgb(255 253 245 / 0.42), rgb(255 253 245 / 0.26) 60%, rgb(255 253 245 / 0.2)),
+    var(--window-base);
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 1px color-mix(in srgb, var(--iron-lo) 35%, transparent),
+    inset 0 0 calc(1.2 * var(--cell-h, 19px)) var(--shade);
+}
+
+/* Borderless: the parchment light and a softer edge shade on the pane's
+ * own background. */
+.wc-pane[data-light]:not([data-framed], [data-docked]) > .wc-pane-frame::before {
+  background: radial-gradient(125% 90% at 50% 35%, rgb(255 253 245 / 0.4), rgb(255 253 245 / 0.24) 60%, rgb(255 253 245 / 0.18));
+  box-shadow: inset 0 0 calc(1.2 * var(--cell-h, 19px)) color-mix(in srgb, var(--shade) 80%, transparent);
+}
+
+/* Clear: no fill, the shade alone round the inner edge. */
+.wc-pane[data-light][data-clear] > .wc-pane-frame::before {
+  background: none;
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 1px color-mix(in srgb, var(--iron-lo) 35%, transparent),
+    inset 0 0 calc(0.8 * var(--cell-h, 19px)) color-mix(in srgb, var(--shade) 70%, transparent);
+}
+
+/* The hover set: dark ink with a light lip (on the parchment under the band,
+ * or on the shelf); the accent on hover as on a dark pane. */
+.wc-pane[data-framed][data-light] > :is(.wc-pane-close, .wc-pane-btn) {
+  color: color-mix(in srgb, var(--ink) 80%, transparent);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+.wc-pane[data-framed][data-light] > .wc-pane-btn > * {
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.6));
+}
+
+.wc-pane[data-framed][data-light] > :is(.wc-pane-close, .wc-pane-btn):hover {
+  color: var(--c-accent);
+}
+
+/* On the shelf the ink is whole: the metal is darker than the parchment. */
+.wc-pane[data-framed][data-light][data-hood-cover] > :is(.wc-pane-close, .wc-pane-btn):not(:hover, [data-open]) {
+  color: var(--ink);
+}
+
+/* The shelf and the fade over the label: the hood's metal, lip, engraved
+ * outline (not on the shelf's left: it joins the hood) and shadow. */
+.wc-pane[data-framed][data-light][data-hood-cover] > .wc-pane-frame::after {
+  background: var(--metal);
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 rgb(255 255 255 / 0.7),
+    0 var(--frame-hair, 1px) 0 0 var(--engrave),
+    var(--frame-hair, 1px) 0 0 0 var(--engrave),
+    var(--metal-drop);
+}
+
+.wc-pane[data-framed][data-light][data-hood-cover] > .wc-pane-frame > .wc-pane-title::after {
+  background: var(--metal);
+  box-shadow:
+    inset 0 var(--frame-hair, 1px) 0 var(--hood-edge, rgb(0 0 0 / 0.9)),
+    inset 0 calc(2 * var(--frame-hair, 1px)) 0 var(--hood-edge-lit, color-mix(in srgb, var(--iron-hi) 80%, transparent)),
+    inset 0 calc(-1 * var(--frame-hair, 1px)) 0 rgb(255 255 255 / 0.7);
+}
+
+/* The Gear whose settings popup is open (ADR 0107, `Cockpit.markGear`):
+ * lit in the hover accent while it shows, on every pane look. */
+.wc-cockpit .wc-pane > .wc-pane-btn.wc-pane-btn-gear[data-open] {
+  color: var(--c-accent);
+}
+
+/* The icons (pane-buttons.ts `LOOK_ICONS`, `GEAR_ICON`). Border off and
+ * the glass background's sheen: the same ink, dimmed. */
+.wc-pane-btn > svg {
+  width: var(--icon);
+  height: var(--icon);
+  overflow: visible;
+}
+
+.wc-pane-btn-border:not([data-on]) > svg {
+  opacity: 0.4;
+}
+
+.wc-pane-btn-glass > svg > .wc-look-glass {
+  fill-opacity: 0.72;
+}
+
+.wc-pane-btn-glass[data-on] > svg > .wc-look-clear,
+.wc-pane-btn-glass:not([data-on]) > svg > .wc-look-glass {
+  display: none;
+}
+
+/* Colour: a muted colour wheel (fixed lightness and chroma, so no hue
+ * shouts) round a dot in the pane's tint (`--pane-border` lifted to the
+ * wheel's lightness; Plain's chroma 0 stays a neutral grey), a hairline
+ * gap between them. Dimmed with the cross's 70 %; on hover, full and a
+ * little stronger. */
+.wc-look-wheel {
+  --wheel-l: 0.74;
+  --wheel-c: 0.075;
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 50%;
+  opacity: 0.8;
+  background:
+    radial-gradient(circle closest-side, oklch(from var(--pane-border) var(--wheel-l) min(calc(c * 8), 0.12) h) 0 44%, transparent 45%),
+    conic-gradient(
+      oklch(var(--wheel-l) var(--wheel-c) 25),
+      oklch(var(--wheel-l) var(--wheel-c) 85),
+      oklch(var(--wheel-l) var(--wheel-c) 145),
+      oklch(var(--wheel-l) var(--wheel-c) 205),
+      oklch(var(--wheel-l) var(--wheel-c) 265),
+      oklch(var(--wheel-l) var(--wheel-c) 325),
+      oklch(var(--wheel-l) var(--wheel-c) 25)
+    );
+  -webkit-mask: radial-gradient(circle closest-side, #000 0 44%, transparent 46% 58%, #000 60% 97%, transparent 100%);
+  mask: radial-gradient(circle closest-side, #000 0 44%, transparent 46% 58%, #000 60% 97%, transparent 100%);
+}
+
+:root[data-light] .wc-look-wheel,
+.wc-pane[data-light] .wc-look-wheel {
+  --wheel-l: 0.62;
+  --wheel-c: 0.09;
+}
+
+/* Borderless, the icons are in the label shade (round 3): the wheel a
+ * little under its full strength, as framed. */
+.wc-pane:not([data-framed], [data-docked]) .wc-look-wheel {
+  opacity: 0.75;
+}
+
+.wc-pane > .wc-pane-btn-color:hover > .wc-look-wheel {
+  opacity: 1;
+  --wheel-c: 0.11;
+}
+
+/* A script pane shows the cross on hover like a built-in pane, framed or
+ * not, over whatever its top row holds (ADR 0084 addendum). A pane made
+ * with `createPane{cross = false}` is marked
+ * `data-no-cross` and shows none, nor the look buttons (ADR 0095);
+ * Options → Panes, pane:hide() or the script's own command turn it off.
+ * Temporary panes always have the cross and never the buttons. */
+.wc-pane.wc-pane-script[data-no-cross] > :is(.wc-pane-close, .wc-pane-btn) {
+  display: none;
+}
+
+/* Hovering a borderless pane outlines it (ADR 0084): without a frame, on
+ * the terminal background, it is hard to see where it ends. One pixel,
+ * inside the pane (no layout shift), over its content, in the main window
+ * background a step lighter (darker on a light one): `--pane-outline`,
+ * src/theme/apply.ts. Pointer devices only, not on a phone, not while a
+ * drag is on. The map and a script pane made with
+ * `createPane{outline = false}` are marked
+ * `data-no-outline` and get none (addendum 2). A docked pane has none: the
+ * dock shows where it ends (ADR 0178). */
+@media (hover: hover) {
+  .wc-cockpit:not([data-phone-game]) > .wc-pane:not([data-framed], [data-docked]):not([data-no-outline]):hover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 0 1px var(--pane-outline, var(--pane-border));
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .wc-cockpit[data-shield] > .wc-pane:hover::after {
+    content: none;
+  }
+}
+
+.wc-pane[data-dragging] {
+  opacity: 0.5;
+}
+
+/* Floating panes (ADR 0014): stacked by inline z-index from 10 up, over
+ * the game pane, the docks and their resize handles. The pane fill is
+ * opaque (the "Plain" tint is the terminal background), so nothing behind
+ * shows through. Resize handles along the edges and corners, above the
+ * title-row grip; hidden while the pane is docked. */
+.wc-float-handle {
+  position: absolute;
+  z-index: 2;
+  display: none;
+}
+
+.wc-pane[data-floating] > .wc-float-handle {
+  display: block;
+}
+
+.wc-float-handle[data-edge="n"] { left: 0; right: 0; top: 0; height: max(3px, calc(var(--cell-h) * 0.25)); cursor: ns-resize; }
+.wc-float-handle[data-edge="s"] { left: 0; right: 0; bottom: 0; height: max(4px, calc(var(--cell-h) * 0.4)); cursor: ns-resize; }
+.wc-float-handle[data-edge="w"] { top: 0; bottom: 0; left: 0; width: max(3px, calc(var(--cell-w) * 0.4)); cursor: ew-resize; }
+.wc-float-handle[data-edge="e"] { top: 0; bottom: 0; right: 0; width: max(3px, calc(var(--cell-w) * 0.4)); cursor: ew-resize; }
+.wc-float-handle[data-edge="nw"] { left: 0; top: 0; width: var(--cell-w); height: var(--cell-h); cursor: nwse-resize; }
+.wc-float-handle[data-edge="ne"] { right: 0; top: 0; width: var(--cell-w); height: var(--cell-h); cursor: nesw-resize; }
+.wc-float-handle[data-edge="sw"] { left: 0; bottom: 0; width: var(--cell-w); height: var(--cell-h); cursor: nesw-resize; }
+.wc-float-handle[data-edge="se"] { right: 0; bottom: 0; width: var(--cell-w); height: var(--cell-h); cursor: nwse-resize; }
+
+/* A framed float: the side and bottom bands take the whole border cell, so
+ * the drawn line itself (mid-cell) grabs. The top stays thin: the title row
+ * below it is the move grip. */
+.wc-pane[data-floating][data-framed] > .wc-float-handle[data-edge="s"] { height: var(--cell-h); }
+.wc-pane[data-floating][data-framed] > .wc-float-handle:is([data-edge="e"], [data-edge="w"]) { width: var(--cell-w); }
+
+/* A borderless float (a 1-row bar, ADR 0065): thin edge bands and small
+ * corners, so its cells stay clickable. */
+.wc-pane[data-floating]:not([data-framed]) > .wc-float-handle[data-edge="n"],
+.wc-pane[data-floating]:not([data-framed]) > .wc-float-handle[data-edge="s"] { height: 3px; }
+.wc-pane[data-floating]:not([data-framed]) > .wc-float-handle[data-edge="e"],
+.wc-pane[data-floating]:not([data-framed]) > .wc-float-handle[data-edge="w"] { width: 3px; }
+.wc-pane[data-floating]:not([data-framed]) > .wc-float-handle:is([data-edge="nw"], [data-edge="ne"], [data-edge="sw"], [data-edge="se"]) {
+  width: 6px;
+  height: 6px;
+}
+
+.wc-handles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.wc-handle {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.wc-handle[data-axis="x"] {
+  cursor: col-resize;
+}
+
+.wc-handle[data-axis="y"] {
+  cursor: row-resize;
+}
+
+.wc-drop-bar {
+  position: absolute;
+  z-index: 100;
+  pointer-events: none;
+  background: var(--c-accent);
+}
+
+/* Where a pane dropped over the game area will float. */
+.wc-drop-ghost {
+  position: absolute;
+  z-index: 100;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--c-accent);
+}
+
+/* The box a pane dropped into a dock gets (ADR 0179; `data-kind` is the
+ * target: dock, span, split, part, track): dashed and tinted, so it reads
+ * as a place in the dock, not as a float. A split of one pane, a new part
+ * and a new whole track differ by the box itself; the bar marks the edge
+ * the pane goes in at. */
+.wc-drop-ghost[data-kind] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
+}
+
+/* A new part or track, or a pane split in two: the tint is stronger than
+ * a place in a stack that exists. */
+.wc-drop-ghost[data-kind='split'],
+.wc-drop-ghost[data-kind='part'],
+.wc-drop-ghost[data-kind='track'] {
+  background: color-mix(in srgb, var(--c-accent) 24%, transparent);
+}
+
+.wc-drop-bar[hidden],
+.wc-drop-ghost[hidden] {
+  display: none;
+}
+
+/* Drag cursor (cockpit.ts `shieldEl`): a transparent cover over the
+ * cockpit while a drag runs. Only this element restyles at a drag start
+ * or end; a `.wc-cockpit[data-drag] *` rule would restyle every output
+ * row (ADR 0044 rule 2). */
+.wc-drag-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 300;
+  user-select: none;
+}
+
+.wc-drag-shield[hidden] {
+  display: none;
+}
+
+.wc-drag-shield[data-drag="move"] { cursor: grabbing; }
+.wc-drag-shield[data-drag="x"] { cursor: col-resize; }
+.wc-drag-shield[data-drag="y"] { cursor: row-resize; }
+.wc-drag-shield[data-drag="n"], .wc-drag-shield[data-drag="s"] { cursor: ns-resize; }
+.wc-drag-shield[data-drag="e"], .wc-drag-shield[data-drag="w"] { cursor: ew-resize; }
+.wc-drag-shield[data-drag="nw"], .wc-drag-shield[data-drag="se"] { cursor: nwse-resize; }
+.wc-drag-shield[data-drag="ne"], .wc-drag-shield[data-drag="sw"] { cursor: nesw-resize; }
+
+/* Below 60 × 18 cells this replaces the view (Inv §2.1). */
+.wc-too-small {
+  position: absolute;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: pre-wrap;
+  color: var(--c-body);
+  background: var(--term-bg);
+}
+
+.wc-too-small[hidden] {
+  display: none;
+}
+
+.wc-cockpit[data-too-small] > :not(.wc-too-small) {
+  visibility: hidden;
+}
+
+/* Touch only (ADR 0075): a drag on a grip or a resize handle moves the
+ * pane instead of scrolling the page. */
+.wc-touch .wc-pane-grip,
+.wc-touch .wc-float-handle {
+  touch-action: none;
+}
