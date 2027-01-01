@@ -58,7 +58,7 @@ test('the leaf: small wordmark and version, sections, rail with letters, seal; E
   await expect(lookBox(page).locator('.wc-about-lead').first()).toContainText('WebCockpit is a MUD client for MUME');
   await expect(lookBox(page).locator('.wc-about-sec')).toHaveCount(10);
   await expect(lookBox(page).locator('.wc-about-h')).toHaveText([
-    /^MUME — MULTI-USERS IN MIDDLE-EARTH$/,
+    /^ABOUT MUME$/,
     'GETTING STARTED',
     'BUILT FOR PVP',
     'WHAT IS INSIDE',
@@ -211,5 +211,5 @@ test('links open in a new tab; the licence and the third-party notices are serve
   const res = await page.request.get(new URL((await notices.getAttribute('href'))!, page.url()).href);
   expect(await res.text()).toMatch(/Cormorant Garamond/);
   // Game commands are set in the terminal font, not links.
-  await expect(lookBox(page).locator('.wc-about-cmd')).toContainText(['pray to the tower hills', 'help newbie', 'who ranger', '#help', '?safe']);
+  await expect(lookBox(page).locator('.wc-about-cmd')).toContainText(['help newbie', 'who ranger', '#help', '?safe']);
 });

@@ -23,7 +23,7 @@ import { type Rect, Svg, wrap } from './svg';
 const TURNS = 'The right button turns it.';
 /** The looks, the first the one the app comes with; what each is. */
 const STYLES: readonly (Option<MapStyle> & { is: string })[] = [
-  { value: 'land', label: 'Landscape', is: `Middle-earth from above. ${TURNS}` },
+  { value: 'land', label: 'Landscape', is: `The land from above. ${TURNS}` },
   { value: 'board', label: 'Board', is: `The tiles as pieces on a table. ${TURNS}` },
   { value: 'parchment', label: 'Parchment', is: `Drawn in ink on old paper. ${TURNS}` },
   { value: 'flat', label: 'Flat', is: 'The tiles from straight above, as in the web client.' },

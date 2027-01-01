@@ -70,27 +70,23 @@ import { PRIVACY_NAV, PRIVACY_TEXT, PRIVACY_UPDATED } from './privacy-text';
 
 export const ABOUT_TEXT = `WebCockpit is a MUD client for MUME, built for fast PvP. It runs in your browser from a link: nothing to install, and no server between you and the game. It is modelled on Cockpit, a terminal client for MUME, and aims to look and feel the same.
 
-MUME — MULTI-USERS IN MIDDLE-EARTH
-MUME is a free, text-based multiplayer game set in Tolkien's Middle-earth in the late Third Age, the years before the War of the Ring. It has run continuously since 1991, is kept alive by a volunteer community, and is one of the oldest active DikuMUDs.
+ABOUT MUME
+MUME is a free, text-based multiplayer game (a MUD). It has been online since 1991 and is run by volunteers.
 
-Pick a side. The Free Peoples — Men, Elves, Hobbits, Dwarves and Beornings — hold the West. The forces of Sauron — Trolls, Black Númenóreans and Orcs — push from the East. Renegade Zaugurz orcs are hated by both. The war between the sides is the spine of the game.
-
-The world is wide: the Shire, Bree, Rivendell, Moria, Lothlórien, Fangorn, Isengard, the Misty Mountains and much more, all there to explore. Roleplay is encouraged, and names that do not fit Middle-earth do not last.
-
-MUME is free to play. No subscription, just connect.
+There is no subscription and nothing to buy: just connect and play.
   Website         mume.org
   Discord         discord.gg/XkZN55am9a
 
 GETTING STARTED
 Choose Enter MUME on the start page and follow the prompts to create your MUME account and first character. Once you are in, the menu bar at the right end of the input line holds Profile, Scripts, Panes and Settings. On a phone, ☰ opens it.
 
-A new character is a newcomer until level 13, and the game goes easy on you until then. You start in the Halls of Mandos: pray to the tower hills takes you to the Tower Hills, the recommended first area. Type help newbie for the first steps. Take it slowly: consider a monster before you attack it, and flee when a fight turns against you.
+A new character is a newcomer until level 13, and the game goes easy on you until then. Type help newbie for the first steps. Take it slowly: consider a monster before you attack it, and flee when a fight turns against you.
 
 You do not have to learn alone. Rangers are volunteers who help new players; who ranger shows the ones online. Questions are welcome on Discord too.
 
 Good places to start reading:
   Newcomers       The community's beginner guide, with a step-by-step tutorial: docs.mume.org/resources/newcomers
-  First steps     Leaving Mandos, finding help and other players: mume.org/help/newbie
+  First steps     Your first steps, finding help and other players: mume.org/help/newbie
   Basics          The commands you need in the first hour: mume.org/help/basics
   Guides          The MUME wiki's guides, from the first hour to level 12 and beyond: docs.mume.org/wiki/guides
 
@@ -103,7 +99,7 @@ WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
   Profile         Your aliases, actions, highlights, macros and timers. Edit them as a form or as text; #help explains every command. Import brings in profiles from TinTin++, JMC, Powwow and Mudlet.
   Map             Reads MMapper maps and follows you as you move. Click a room to read about it: who and what is there, its note, its exits, how far away it is and the way there. Drag to look around; the round button at the lower right takes you back to your character. Names at the edge point to those in your group who are outside the picture: click one, or a name in the Group pane, and the map goes with them until you click again. The magnifying glass at the upper left, or Ctrl+F with the pointer over the map, searches it: rooms, areas, notes, herbs, shops and what is there, the nearest first. The pin beside a room draws the way there as a line on the map, with a card that says the next step; you do the walking. Write notes of your own on rooms and give them pins: they are on the map, in the search and in the game's text when you walk in.
-  Weather         The sky and weather of Middle-earth over the whole client, driven by the game.
+  Weather         The sky and weather over the whole client, driven by the game.
   Runs            Every login is recorded. History on the start page looks back at your runs (Sessions, Spotlights and the Diary). Download saves one as an HTML replay; with an account, Share makes it a link anyone can open, or lists it in the Hall of Fame.
   Characters      With an account, Characters on the start page keeps a card for each character you play while logged in: what the game last said of its stats, age, belongings and whereabouts, a timeline, your notes and its portrait.
   Community       The logs players have shared to the Hall of Fame, with stars, comments and the log of the day, and Random Runes, a board for short notes. Community on the start page; reading needs no account.
@@ -165,7 +161,7 @@ export interface AboutSection {
 /** The rail: each section's id, its label in the contents and its letter (`head`: how its heading starts). */
 export const ABOUT_NAV: LeafNav = [
   { id: 'intro', head: '', nav: 'WebCockpit', letter: 'w' },
-  { id: 'mume', head: 'MUME', nav: 'MUME', letter: 'm' },
+  { id: 'mume', head: 'ABOUT MUME', nav: 'MUME', letter: 'm' },
   { id: 'start', head: 'GETTING STARTED', nav: 'Getting started', letter: 'g' },
   { id: 'pvp', head: 'BUILT FOR PVP', nav: 'Built for PvP', letter: 'b' },
   { id: 'inside', head: 'WHAT IS INSIDE', nav: 'What is inside', letter: 'i' },
@@ -222,7 +218,7 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
 export type AboutToken = { text: string } | { link: string; href: string } | { cmd: string } | { page: 'privacy'; text: string };
 
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bchange editor mume|\bchange viewer external|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bchange editor mume|\bchange viewer external|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
 /** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
 const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 

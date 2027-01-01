@@ -33,7 +33,7 @@ describe('aboutSections', () => {
   it('finds the eleven sections in order, the intro untitled', () => {
     expect(secs.map((s) => s.id)).toEqual(ABOUT_NAV.map((n) => n.id));
     expect(secs[0]!.title).toBe('');
-    expect(secs[1]!.title).toBe('MUME — MULTI-USERS IN MIDDLE-EARTH');
+    expect(secs[1]!.title).toBe('ABOUT MUME');
     expect(secs.map((s) => s.title).slice(2)).toEqual([
       'GETTING STARTED',
       'BUILT FOR PVP',
@@ -54,7 +54,7 @@ describe('aboutSections', () => {
     expect(kv('mume')).toEqual(['Website', 'Discord']);
     expect(kv('speed')).toEqual(['Desktop', 'Browser']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
-    expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
+    expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
     expect(start.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     expect(secs[0]!.blocks).toHaveLength(1);
@@ -261,7 +261,6 @@ describe('About: the leaf', () => {
     }
     expect(links.at(-1)!.getAttribute('href')).toBe('/THIRD_PARTY_NOTICES.md');
     expect([...document.querySelectorAll('.wc-about-cmd')].map((c) => c.textContent)).toEqual([
-      'pray to the tower hills',
       'help newbie',
       'consider',
       'flee',

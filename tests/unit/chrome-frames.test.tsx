@@ -56,7 +56,7 @@ describe('About text', () => {
     expect(secs.map((x) => x.id)).toEqual(ABOUT_NAV.map((n) => n.id));
     expect(secs).toHaveLength(11);
     expect(secs[0]!.title).toBe('');
-    expect(secs[1]!.title).toBe('MUME — MULTI-USERS IN MIDDLE-EARTH');
+    expect(secs[1]!.title).toBe('ABOUT MUME');
     expect(secs.slice(1).every((x) => x.title === x.title.toUpperCase() && x.blocks.length > 0)).toBe(true);
   });
 
@@ -97,7 +97,6 @@ describe('About text', () => {
     );
     expect(links).toHaveLength(16); // + the token library (stage 80), the latency report (stage 92), the abuse address twice
     expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual([
-      'pray to the tower hills',
       'help newbie',
       'consider',
       'flee',

@@ -14,8 +14,9 @@ export const ABOUT: readonly { title: string; blocks: readonly Block[] }[] = [
   {
     title: '',
     blocks: [
-      'A client for MUME, Multi-Users in Middle-earth: a free, text-based game set in Tolkien’s Middle-earth, which has run since 1991. The desktop app shares its rules, panes, map and scripts with the web client WebCockpit.',
+      'A client for MUME, a free, text-based multiplayer game (a MUD) that has been online since 1991. The desktop app shares its rules, panes, map and scripts with the web client WebCockpit.',
       { name: 'MUME', text: 'The game’s own site, with its help.', link: 'mume.org' },
+      { name: 'Discord', text: 'Where the players talk, and where questions are welcome.', link: 'discord.gg/XkZN55am9a' },
     ],
   },
   {
