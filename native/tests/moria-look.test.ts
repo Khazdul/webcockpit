@@ -7,7 +7,7 @@ import { type Cells, DX, DY, FINE, WAY, cellsOf, fieldOf } from '../core/map3d/a
 import { BALROG } from '../core/map3d/areas/moria-rooms';
 import { floorsOf, plainOf } from '../core/map3d/areas/moria-look';
 import { KINDS, REACH, type WayKind, holesOf, waysGiven, waysOf } from '../core/map3d/areas/moria-ways';
-import { marksOf, pillarsOf } from '../core/map3d/areas/moria-things';
+import { MADE, THINGS, marksOf, pillarsOf } from '../core/map3d/areas/moria-things';
 import { namesOf } from '../core/map3d/labels';
 import { whole } from '../core/map3d/slow';
 import { worldOf } from '../core/map3d/world';
@@ -131,4 +131,8 @@ it('is a plan from far off alone, and has its great halls named there', () => {
   // (Nearer, the map's own marks are there, and these are not.)
   expect(from(20)).toContain('durins way');
   expect(from(20)).not.toContain("durin's way");
+});
+it('has plain leaves of stone in its western gate: nothing is drawn on them, and nothing in them shines', () => {
+  const made = new Set(THINGS.doors().filter((_, i) => i % 7 === 6));
+  expect([...made].sort()).toEqual([MADE.stone, MADE.face].sort());
 });

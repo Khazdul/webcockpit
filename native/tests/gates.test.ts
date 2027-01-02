@@ -4,7 +4,7 @@ import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { type Areas, areasOf, mapOf } from '../core/map3d/areas';
 import { Camera } from '../core/map3d/camera';
-import { besideGates, byGate, sidesIn, gateGrown, gateMarks, gateOf, gateUnder, throughOf } from '../core/map3d/gates';
+import { besideGates, byGate, sidesIn, gateGrown, figuresOn, gateMarks, gateOf, gateUnder, throughOf } from '../core/map3d/gates';
 
 let map: MapData;
 let areas: Areas;
@@ -17,7 +17,7 @@ beforeAll(async () => {
 const at = (id: number): number => map.extId.indexOf(id);
 
 it('stand on the land, and on no other map', () => {
-  expect(gateMarks(land).map((g) => `${g.kind} ${g.name} ${map.extId[g.room]}`).sort()).toEqual(['arch Moria 16350', 'dell Rivendell 6978', 'doors Moria 14967', 'stone Bree 117063', 'timber Bree 117097']);
+  expect(gateMarks(land).map((g) => `${g.kind} ${g.name} ${map.extId[g.room]}`).sort()).toEqual(['arch Moria 16350', 'bare Moria 14967', 'dell Rivendell 6978', 'stone Bree 117063', 'timber Bree 117097']);
   expect(gateMarks(map)).toEqual([]);
   for (const a of areas.list) expect(gateMarks(mapOf(map, areas, a))).toEqual([]);
 });
@@ -34,7 +34,7 @@ it('stand square to the way in, and look to where one comes from', () => {
     // (Its front looks along (sin, -cos) of its turn.)
     const looks = Math.round(Math.sin(g.turn)) > 0 ? 'east' : 'west';
     expect(Math.abs(Math.cos(g.turn))).toBeLessThan(1e-9);
-    expect([g.kind, looks]).toEqual([g.kind, g.kind === 'timber' || g.kind === 'doors' ? 'west' : 'east']);
+    expect([g.kind, looks]).toEqual([g.kind, g.kind === 'timber' || g.kind === 'bare' ? 'west' : 'east']);
   }
 });
 it('one that is a way up shows it alone', () => {
@@ -67,7 +67,7 @@ it('the name is written once by each place, and beside a whole note about it', (
   expect(near(6978, /rivendell/i)).toEqual(['Rivendell']);
 });
 it('is found under the pointer, and signs go off it', () => {
-  const g = gateMarks(land).find((q) => q.kind === 'doors')!;
+  const g = gateMarks(land).find((q) => q.kind === 'arch')!;
   const cam = new Camera();
   cam.resize(800, 600, 1);
   cam.step({ x: g.x - 0.5, y: g.y - 0.5, zoom: 1.5 }, 0);
@@ -80,6 +80,10 @@ it('is found under the pointer, and signs go off it', () => {
   const [dx, dy] = aside(p.x, p.y, 10);
   expect(gateUnder(land, cam, flat, p.x + dx, p.y + dy)).toBeNull();
   expect(aside(p.x + 3 * cam.scale, p.y, 10)).toEqual([0, 0]);
+});
+it("Moria's western wall has nothing in it that one sees, and is a way in all the same", () => {
+  expect(gateMarks(land).length - figuresOn(land).length).toBe(1);
+  expect(gateOf(land, at(14967))?.name).toBe('Moria');
 });
 it('take room in the picture only, wherever the eye is', () => {
   // (A gate beside the eye once took a room millions of px wide: a gigabyte of rubbish in seconds.)
@@ -98,7 +102,7 @@ it('take room in the picture only, wherever the eye is', () => {
 });
 it('its top is found near and far, however the map is turned, and what is beside it is not', () => {
   const flat = (): number => 0;
-  for (const g of gateMarks(land)) for (const zoom of [0.6, 1.5, 3]) for (const turn of [0, 240, 480, -240]) {
+  for (const g of figuresOn(land)) for (const zoom of [0.6, 1.5, 3]) for (const turn of [0, 240, 480, -240]) {
     const cam = new Camera();
     cam.resize(800, 600, 1);
     const v = { x: g.x - 0.5, y: g.y - 0.5, zoom };

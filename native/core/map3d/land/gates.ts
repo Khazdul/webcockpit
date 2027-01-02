@@ -1,8 +1,7 @@
-// The gates on the land (../gates.ts says where): Moria's eastern arch at the head of its marble stair, the doors in
-// the west as a slab of rock with lines that hold the starlight, Bree's two gates in the hedge, and the white arch
+// The gates on the land (../gates.ts says where): Moria's eastern arch at the head of its marble stair, Bree's two gates in the hedge, and the white arch
 // where steps go down to Rivendell, with small stones by the other ways there. Few enough to be drawn one by one.
 
-import { type GateKind, type GateMark, GATES_FROM, gateGrown, gateMarks, sidesIn } from '../gates';
+import { type Figure, type GateMark, GATES_FROM, figuresOn, gateGrown, sidesIn } from '../gates';
 import { type GL, Mesh, Program } from '../gl';
 import type { World } from '../world';
 import { STUFF } from './dusk/matter';
@@ -11,7 +10,7 @@ import { Shape, type V } from './shapes';
 import type { StairGlsl } from './stairs';
 import type { Box } from './sun';
 
-const Q = { ROCK: 0, STONE: 1, PALE: 2, WOOD: 3, LEAF: 4, BRONZE: 5, IRON: 6, DEEP: 7, FACE: 8, TURF: 9, PATH: 10, SIGN: 11, SLATE: 12, BAND: 13, LAMP: 14, WHITE: 15, STEP: 16 } as const;
+const Q = { ROCK: 0, STONE: 1, PALE: 2, WOOD: 3, LEAF: 4, BRONZE: 5, IRON: 6, DEEP: 7, TURF: 9, PATH: 10, SLATE: 12, LAMP: 14, WHITE: 15, STEP: 16 } as const;
 
 /** Its front looks to -y; it stands on z = 0 and goes on some way into the ground. */
 const DOWN = -0.3;
@@ -53,16 +52,6 @@ function leaf(s: Shape, x: number, y: number, w: number, a: number, z0: number, 
   s.quad(at(w, f, z0), at(w, b, z0), at(w, b, z1), at(w, f, z1), part).quad(at(0, b, z0), at(0, f, z0), at(0, f, z1), at(0, b, z1), part);
   return s.quad(at(0, f, z1), at(w, f, z1), at(w, b, z1), at(0, b, z1), part);
 }
-/** All of it leans back: `by` for each room it is high. */
-function leant(s: Shape, by: number): Shape {
-  for (let i = 0; i < s.d.length; i += 7) {
-    s.d[i + 1]! += by * s.d[i + 2]!;
-    s.d[i + 5]! -= by * s.d[i + 4]!;
-    const l = Math.hypot(s.d[i + 3]!, s.d[i + 4]!, s.d[i + 5]!) || 1;
-    for (let k = 3; k < 6; k++) s.d[i + k]! /= l;
-  }
-  return s;
-}
 /** A hipped roof over x0..x1, y0..y1 with its eaves at z. */
 function hipped(s: Shape, x0: number, x1: number, y0: number, y1: number, z: number, high: number): Shape {
   const [m, a, b] = [(x0 + x1) / 2, y0 + (x1 - x0) / 2, y1 - (x1 - x0) / 2];
@@ -84,7 +73,7 @@ function hedge(s: Shape, x0: number, x1: number, y: number, high: number, seed: 
  * They stand square to the way that goes through them, so a map with north up sees them from the side: each is as deep as it is
  * wide, its leaves lie open along the road, and what is told by its front is told by its top too.
  */
-function shapesOf(): Record<GateKind | 'stones', Shape> {
+function shapesOf(): Record<Figure | 'stones', Shape> {
   const arch = new Shape();
   // The rock it comes out of, behind it and at its sides.
   for (const [c, r, seed] of [
@@ -104,18 +93,6 @@ function shapesOf(): Record<GateKind | 'stones', Shape> {
   under(arch, 0.32, 0.18, 0.25, Q.DEEP);
   // (Its marble stair goes down before it, wider with each step.)
   for (let i = 0; i < 5; i++) arch.box(-0.23 - 0.018 * i, 0.23 + 0.018 * i, -0.19 - 0.062 * i, 0.0, DOWN, 0.15 - 0.03 * i, i % 2 ? Q.STONE : Q.PALE);
-
-  const doors = new Shape();
-  // The smooth face, let into a slab that leans on the rock, and its rim; the band of the rim goes on over its edge.
-  under(doors, 0.36, 0.262, -0.36, Q.FACE, 16);
-  bow(doors, 0.36, 0.262, 0.30, -0.375, -0.20, Q.SLATE, 16);
-  bow(doors, 0.36, 0.296, 0.306, -0.36, -0.22, Q.BAND, 16);
-  for (const x of [-1, 1]) doors.box(Math.min(x * 0.262, x * 0.30), Math.max(x * 0.262, x * 0.30), -0.375, -0.20, DOWN, 0.36, Q.SLATE).box(Math.min(x * 0.296, x * 0.306), Math.max(x * 0.296, x * 0.306), -0.36, -0.22, DOWN, 0.36, Q.BAND);
-  leant(doors, 0.64);
-  for (const [c, r, seed] of [
-    [[0, 0.26, 0.10], [0.35, 0.17, 0.46], 23], [[-0.32, 0.12, 0.04], [0.13, 0.22, 0.33], 25], [[0.32, 0.12, 0.02], [0.13, 0.22, 0.29], 27], [[0.07, 0.29, 0.44], [0.22, 0.12, 0.18], 29], [[-0.16, 0.27, 0.42], [0.17, 0.12, 0.17], 31],
-    [[-0.39, -0.20, 0], [0.07, 0.08, 0.09], 33], [[0.39, -0.18, 0], [0.07, 0.08, 0.09], 35], [[0.36, -0.36, 0], [0.05, 0.04, 0.05], 37],
-  ] as const) doors.lump(c, r, 1, 0.17, seed, Q.ROCK, true);
 
   const timber = new Shape();
   hedge(timber, -0.5, -0.36, 0, 0.27, 41);
@@ -185,8 +162,8 @@ function shapesOf(): Record<GateKind | 'stones', Shape> {
     }
   }
   // (Low enough not to stand before the rooms behind.)
-  for (const [s, k] of [[doors, 0.84], [arch, 0.92]] as const) for (let i = 2; i < s.d.length; i += 7) s.d[i]! *= k;
-  return { arch, doors, timber, stone, dell, stones };
+  for (let i = 2; i < arch.d.length; i += 7) arch.d[i]! *= 0.92;
+  return { arch, timber, stone, dell, stones };
 }
 
 const VS = (glsl: string): string => /* glsl */ `#version 300 es
@@ -226,9 +203,6 @@ in vec3 vL;
 in vec3 vN;
 flat in float vPart;
 out vec4 o;
-float line(float d, float w) { float e = max(fwidth(d), 1e-4); return smoothstep(w + e, w - e * 0.2, d) * min(1.0, (w + e * 0.4) / e); }
-float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
-float hashed(float n) { return fract(sin(n * 91.7) * 4375.5); }
 vec3 of(int layer, vec3 c, vec3 p, inout vec3 n) {
   vec3 w = abs(n);
   vec2 u = w.z > 0.6 ? p.xy : w.x > w.y ? p.yz : p.xz;
@@ -236,44 +210,6 @@ vec3 of(int layer, vec3 c, vec3 p, inout vec3 n) {
   vec3 T = w.z > 0.97 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-n.y, n.x, 0.0));
   n = normalize(n + (T * (t.r - 0.5) + cross(n, T) * (t.g - 0.5)) * 1.7 * TILE[layer].y * smoothstep(16.0, 52.0, uPx));
   return c * (0.36 + 0.95 * t.b) * (0.80 + 0.40 * t.a);
-}
-// A star of eight rays, of our own; r: how far they go.
-float star(vec2 p, float r) {
-  float l = length(p), a = atan(p.x, p.y + 1e-6) / 0.7853982;
-  float long_ = mod(floor(a + 0.5), 2.0) < 0.5 ? 1.0 : 0.55;
-  float k = abs(a - floor(a + 0.5)) * 0.7853982 * l;
-  return l > r * long_ ? 1.0 : k - 0.16 * (r * long_ - l);
-}
-// A band between two lines: s along it, d across. Within, a line that goes up and down, and a small lozenge in each bend.
-float banded(float s, float d, float fine) {
-  float a = max(line(abs(d - 0.030), 0.0045), line(abs(d + 0.030), 0.0045));
-  float cell = 0.064, u = fract(s / cell) - 0.5, up = mod(floor(s / cell), 2.0) < 0.5 ? 1.0 : -1.0;
-  float bend = abs(d - up * (0.5 - abs(u) * 2.0) * 0.036) * 0.72;
-  float gem = abs(u) * cell + abs(d + up * 0.008) - 0.0065;
-  return max(a, mix(0.42 * line(abs(d), 0.024), max(line(bend, 0.0032), line(gem, 0.001)), fine));
-}
-// The band and the drawing on the doors, in silver: how much of it is here.
-float drawnAt(vec2 p) {
-  const float R = 0.205, Z = 0.36;
-  bool leg = p.y < Z;
-  float d = leg ? abs(p.x) - R : length(p - vec2(0.0, Z)) - R;
-  // How far along the bow, from the foot on the left.
-  float s = leg ? (p.x < 0.0 ? p.y : 2.0 * Z + 3.14159 * R - p.y) : Z + (3.14159 - atan(p.y - Z, p.x)) * R;
-  float fine = smoothstep(26.0, 60.0, uPx);
-  float a = banded(s, d, fine);
-  // Within: lozenges one in another where the leaves meet, and steps that go up towards the rim on each side.
-  float m = abs(p.x);
-  float gem = (m + abs(p.y - 0.36) * 0.52) * 0.89, t = 0.0;
-  for (int i = 0; i < 3; i++) t = max(t, line(abs(gem - 0.074 + 0.022 * float(i)), 0.0042));
-  for (int i = 0; i < 2; i++) {
-    float x = 0.158 - 0.024 * float(i), z = 0.235 - 0.024 * float(i);
-    vec2 q = vec2(m, p.y);
-    float way = min(seg(q, vec2(x, 0.02), vec2(x, z)), seg(q, vec2(x, z), vec2(x - 0.042, z)));
-    way = min(way, min(seg(q, vec2(x - 0.042, z), vec2(x - 0.042, z - 0.07)), seg(q, vec2(x - 0.042, z - 0.07), vec2(x - 0.084, z - 0.07))));
-    t = max(t, line(min(way, seg(q, vec2(x - 0.084, z - 0.07), vec2(x - 0.084, 0.02))), 0.0042));
-  }
-  a = max(a, t * mix(0.5, 1.0, fine));
-  return a;
 }
 void main() {
   int part = int(vPart + 0.5);
@@ -315,20 +251,6 @@ void main() {
   else if (part == ${Q.DEEP}) {
     // The way into the dark; the light of day falls some way in.
     a = vec3(0.016, 0.015, 0.018) * (1.0 + 1.4 * smoothstep(0.25, 0.0, vL.z));
-    snow = 0.0;
-  }
-  else if (part == ${Q.FACE} || part == ${Q.SIGN} || part == ${Q.BAND}) {
-    bool door = part != ${Q.SIGN}, band = part == ${Q.BAND};
-    a = door ? (0.75 + 0.5 * g.y) * vec3(0.150, 0.156, 0.168) : of(${STUFF.PLASTER}, vec3(0.350, 0.345, 0.325), vP, n);
-    // (Over the edge of the slab: along the bow, and as deep as it is.)
-    float up = vL.z / 0.84 - 0.36, along = up < 0.0 ? up : atan(max(up, 0.0), abs(vL.x)) * 0.30;
-    float ink = band ? banded(along + 0.4, (vL.y - 0.76 * vL.z + 0.29) * 0.66, smoothstep(26.0, 60.0, uPx)) : door ? drawnAt(vec2(vL.x, vL.z / 0.84)) : line(star(vec2(vL.x + 0.19, vL.z - 0.35), 0.075), 0.004);
-    float dark = uNow.x;
-    // By day hardly seen: worn lines in the stone. The starlight brings them out.
-    a = mix(a, door ? vec3(0.33, 0.345, 0.365) : a * 0.62, ink * (band ? 0.22 : door ? 0.5 : 0.7));
-    own = vec3(0.50, 0.66, 0.92) * ink * dark * (door ? 0.46 : 0.26);
-    // (A breath of it on the stone round about.)
-    if (door && !band) own += vec3(0.10, 0.14, 0.21) * 0.20 * dark * (1.0 - smoothstep(0.0, 0.12, abs((vL.z < 0.30 ? abs(vL.x) : length(vec2(vL.x, vL.z / 0.84 - 0.36))) - 0.205)));
     snow = 0.0;
   }
   float sh = sunAt(vP, flat_) * cloudy(vP.xy);
@@ -401,8 +323,8 @@ export class Gates {
   readonly dark: Program;
   /** For the rooms round a gate with several ways in. */
   readonly laid: Program;
-  private marks: readonly GateMark[] = [];
-  private readonly made = new Map<GateKind | 'stones', Mesh>();
+  private marks: ReturnType<typeof figuresOn> = [];
+  private readonly made = new Map<Figure | 'stones', Mesh>();
   /** Where the small stones stand: x, y, the turn's cosine and sine. */
   private stones: (readonly [number, number, number, number])[] = [];
   private cells: Mesh | null = null;
@@ -412,7 +334,7 @@ export class Gates {
     this.dark = new Program(gl, 'gates shadows', VS(glsl.vs), '#version 300 es\nprecision mediump float;\nvoid main() {}');
   }
   make(o: World): void {
-    this.marks = gateMarks(o.map);
+    this.marks = figuresOn(o.map);
     this.stones = [];
     this.cells?.dispose();
     this.cells = null;
@@ -433,12 +355,12 @@ export class Gates {
       this.cells = new Mesh(this.gl, [[0, 2]], Float32Array.from(at), null, [[1, 4]]).give(Float32Array.from(data));
     }
     if (!this.marks.length || this.made.size) return;
-    for (const [kind, s] of Object.entries(shapesOf()) as [GateKind | 'stones', Shape][]) {
+    for (const [kind, s] of Object.entries(shapesOf()) as [Figure | 'stones', Shape][]) {
       const { data, index } = joined(s.data, 7);
       this.made.set(kind, new Mesh(this.gl, [[0, 3], [1, 3], [2, 1]], data, index));
     }
   }
-  private in(box: Box): GateMark[] {
+  private in(box: Box): ReturnType<typeof figuresOn> {
     return this.marks.filter((g) => g.x > box.minX - 1 && g.x < box.maxX + 1 && g.y > box.minY - 1 && g.y < box.maxY + 1);
   }
   /** How large those in the box are drawn, roughly (the shadows are drawn anew when it is another); 0: there is none. */

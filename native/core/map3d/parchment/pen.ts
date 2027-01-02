@@ -13,7 +13,7 @@ export const DRAWN = { peak: [0, 8], hill: [8, 4], fir: [12, 4], tree: [16, 4], 
   // Each land its own (hands.ts).
   hole: [68, 3], hall: [71, 2], ruin: [73, 3], hut: [76, 2], logs: [78, 2], hold: [80, 2], den: [82, 2], keep: [84, 2], mallorn: [86, 2], flet: [88, 1], gnarl: [89, 3], birch: [92, 2], barrow: [94, 2],
   // The gates (../gates.ts).
-  arch: [96, 1], doors: [97, 1], timber: [98, 1], stone: [99, 1], dell: [100, 1], coach: [101, 1] } as const;
+  arch: [96, 1], timber: [98, 1], stone: [99, 1], dell: [100, 1], coach: [101, 1] } as const;
 const SIGNS = ['skull', 'mage', 'cleric', 'warrior', 'ranger', 'scout', 'guild', 'bed', 'sword', 'shield', 'mug', 'paw', 'purse', 'crown', 'quest', 'claws', 'attention', 'key', 'boat', 'horseshoe', 'wheel', 'letter', 'chest', 'drop', 'herb', 'apple', 'helm', 'rune',
   'stair', 'ladder', 'perch', 'flight', 'shaft', 'mouth'] as const;
 export type SignName = (typeof SIGNS)[number];

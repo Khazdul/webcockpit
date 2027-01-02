@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "mumecockpit"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "getrandom 0.4.4",
  "glow",

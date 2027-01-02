@@ -5,7 +5,9 @@ import { DIR_COUNT, type MapData } from '../../../src/map/model';
 import { AWAY } from '../../../src/map/view';
 import { type Areas, partOf } from './areas';
 
-export type GateKind = 'arch' | 'doors' | 'timber' | 'stone' | 'dell';
+export type Figure = 'arch' | 'timber' | 'stone' | 'dell';
+/** `bare`: nothing is drawn there, but one goes in by it (Moria's western wall is smooth: areas/moria-vista.ts is what one sees). */
+export type GateKind = Figure | 'bare';
 export interface GateMark {
   kind: GateKind;
   /** Index in `Areas.list`, and the name that is written by it. */
@@ -30,7 +32,7 @@ const deg = Math.PI / 180;
 const DRAWN: readonly { kind: GateKind; outside: readonly number[]; stands: number; at: readonly [number, number]; turn: number; half: number; high: number }[] = [
   // (Square to the way in: one goes east through a gate in the west, west through one in the east. They look to where one comes from.)
   { kind: 'arch', outside: [16350], stands: 16350, at: [0.44, 0.5], turn: 90 * deg, half: 0.46, high: 0.6 },
-  { kind: 'doors', outside: [14967], stands: 14967, at: [0.6, 0.5], turn: -90 * deg, half: 0.42, high: 0.6 },
+  { kind: 'bare', outside: [14967], stands: 14967, at: [0.6, 0.5], turn: -90 * deg, half: 0.42, high: 0.6 },
   { kind: 'timber', outside: [117097], stands: 117097, at: [0.8, 0.5], turn: -90 * deg, half: 0.5, high: 0.41 },
   { kind: 'stone', outside: [117063], stands: 117063, at: [0.2, 0.5], turn: 90 * deg, half: 0.5, high: 0.6 },
   { kind: 'dell', outside: [6978, 6972, 6977, 7057, 7060, 7488, 7491, 7492, 6969], stands: 6978, at: [0.5, 0.5], turn: 0, half: 0.36, high: 0.66 },
@@ -45,6 +47,8 @@ export function gateMarks(map: MapData): readonly GateMark[] {
   if (!all) MARKS.set(part.areas, (all = marksIn(map, part.areas)));
   return all;
 }
+/** Those that are drawn. */
+export const figuresOn = (map: MapData): readonly (GateMark & { readonly kind: Figure })[] => gateMarks(map).filter((g): g is GateMark & { readonly kind: Figure } => g.kind !== 'bare');
 /** The same from what `areasOf` gives: by the rooms outside, so that a map file with other numbers has them where it can. */
 export function marksIn(map: MapData, areas: Areas): GateMark[] {
   const out: GateMark[] = [];
@@ -144,17 +148,17 @@ function figureOf(g: GateMark, cam: Sight, ground: (x: number, y: number) => num
   return b;
 }
 /** How far each goes before and behind its middle (rooms). */
-const DEEP: Readonly<Record<GateKind, readonly [number, number]>> = { arch: [-0.44, 0.42], doors: [-0.38, 0.4], timber: [-0.34, 0.18], stone: [-0.33, 0.15], dell: [-0.43, 0.08] };
+const DEEP: Readonly<Record<GateKind, readonly [number, number]>> = { arch: [-0.44, 0.42], bare: [-0.1, 0.1], timber: [-0.34, 0.18], stone: [-0.33, 0.15], dell: [-0.43, 0.08] };
 /** The gate whose figure is under a place in the picture, its top too; `figure`: where a look has it, if not as the land. */
 export function gateUnder(map: MapData, cam: Sight & { readonly up: ArrayLike<number> }, ground: (x: number, y: number) => number, x: number, y: number, figure: GateFigure = figureOf): GateMark | null {
-  return gateMarks(map).find((g) => {
+  return figuresOn(map).find((g) => {
     const b = figure(g, cam, ground);
     return b && x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3];
   }) ?? null;
 }
 /** For what lies over the picture: `over` puts the gates among what is taken, `aside` says how far off a sign of half its size `s` at (x, y) goes, so that it hides none. */
 export function besideGates(map: MapData, cam: Sight, ground: (x: number, y: number) => number): { aside(x: number, y: number, s: number): readonly [number, number]; over(add: (l: number, t: number, r: number, b: number) => void): void } {
-  const boxes = gateMarks(map).flatMap((g) => {
+  const boxes = figuresOn(map).flatMap((g) => {
     const b = boxOf(g, cam, ground);
     return b ? [{ b, left: g.turn >= 0 }] : [];
   });

@@ -55,7 +55,7 @@ export class Shape {
     return Float32Array.from(this.out);
   }
 }
-const { stone, metal, iron, rock, bone, ember, flame, wood, silver, day, face, white } = MADE;
+const { stone, metal, iron, rock, bone, ember, flame, wood, day, face, white } = MADE;
 /** A half ring from side to side with its front at y0 and its back at y1, standing at height z; its feet go down to 0. */
 const bow = (s: Shape, z: number, r0: number, r1: number, y0: number, y1: number, made: number, n = 12): Shape => {
   const at = (k: number, r: number, y: number): V => [Math.cos((k / n) * Math.PI) * r, y, z + Math.sin((k / n) * Math.PI) * r];
@@ -72,20 +72,6 @@ const under = (s: Shape, z: number, r: number, y: number, made: number, n = 12):
   const round = [[-r, y, 0] as V, [r, y, 0] as V, ...Array.from({ length: n + 1 }, (_, k) => at(k))];
   return s.face(made, ...round).face(made, ...round.map(([a, , b]) => [a, y + 0.002, b] as V).reverse());
 };
-/** A line drawn on what looks to -y, through these points (x, z). */
-const drawn = (s: Shape, y: number, wide: number, made: number, at: readonly (readonly [number, number])[]): Shape => {
-  for (let k = 1; k < at.length; k++) {
-    const [[x, z], [x1, z1]] = [at[k - 1]!, at[k]!];
-    const l = Math.hypot(x1 - x, z1 - z) || 1;
-    const [a, b] = [(-(z1 - z) / l) * wide, ((x1 - x) / l) * wide];
-    s.face(made, [x - a, y, z - b], [x1 - a, y, z1 - b], [x1 + a, y, z1 + b], [x + a, y, z + b]);
-  }
-  return s;
-};
-const arc = (x: number, z: number, r: number, from: number, to: number, n = 14): [number, number][] => Array.from({ length: n + 1 }, (_, k) => {
-  const a = (from + ((to - from) * k) / n) * Math.PI;
-  return [x + r * Math.cos(a), z + r * Math.sin(a)];
-});
 
 /** How far the gates lean back, for each room they are high. */
 const LEAN = 0.62;
@@ -191,22 +177,17 @@ export const THINGS: Readonly<Record<Thing, () => Float32Array>> = {
   },
   // (Cut of a single block of stone.)
   table: () => box(box(box(box(new Shape(), 0.215, 0.125, 0, 0.018, white), 0.185, 0.095, 0.018, 0.034, white), 0.160, 0.072, 0.034, 0.115, white), 0.185, 0.092, 0.115, 0.140, white).done(),
-  // The western gate from within, shut, in their arch: what is drawn on them in silver outside goes through (land/gates.ts).
+  // The western gate from within, shut: two plain leaves of stone between two posts, under a straight lintel. Nothing is drawn or written on them.
   // (Both gates stand square to the way, so with north up one sees them from the side: they lean back, and show their face.)
   doors: () => {
-    const s = bow(new Shape(), 0.24, 0.29, 0.36, -0.05, 0.09, stone, 14);
-    under(s, 0.24, 0.29, 0, face, 14);
-    const y = -0.006;
-    drawn(s, y, 0.0060, silver, [[0.255, 0.012], ...arc(0, 0.24, 0.255, 0, 1), [-0.255, 0.012]]);
-    drawn(s, y, 0.0030, silver, [[0.225, 0.012], ...arc(0, 0.24, 0.225, 0, 1), [-0.225, 0.012]]);
-    drawn(s, y, 0.0035, silver, [[0, 0.012], [0, 0.15]]);
-    // Lozenges one within another where the leaves meet, and steps that go up on each side of them.
-    for (const [w, h] of [[0.060, 0.115], [0.038, 0.073], [0.016, 0.031]] as const) drawn(s, y, 0.0045, silver, [[0, 0.27 - h], [w, 0.27], [0, 0.27 + h], [-w, 0.27], [0, 0.27 - h]]);
-    for (const m of [-1, 1]) for (const k of [0, 1] as const) {
-      const [x, d] = [0.195 - k * 0.030, 0.03 * k];
-      drawn(s, y, 0.0045, silver, [[m * x, 0.012], [m * x, 0.19 - d], [m * (x - 0.040), 0.19 - d], [m * (x - 0.040), 0.13 - d], [m * (x - 0.080), 0.13 - d], [m * (x - 0.080), 0.012]]);
+    const s = new Shape();
+    for (const m of [-1, 1]) {
+      box(s, 0.045, 0.060, 0, 0.44, stone, m * 0.312, 0.01);
+      // (The dark between them and round them is what tells that they can open.)
+      box(s, 0.106, 0.014, 0.014, 0.405, stone, m * 0.122, 0.03);
     }
-    return s.leant(LEAN).done();
+    box(s, 0.27, 0.004, 0, 0.44, face, 0, 0.055);
+    return box(s, 0.370, 0.050, 0.44, 0.49, stone, 0, 0.01).leant(LEAN).done();
   },
   // The Great Gates from within: day in the arch, and two pillars before it.
   arch: () => {

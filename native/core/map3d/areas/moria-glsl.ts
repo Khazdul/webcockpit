@@ -598,8 +598,7 @@ void main() {
   if (made == 1) col += INLAY[of_] * own(vP, n) * SHINE[of_].x * 0.35;
   if (made == 5) col = vec3(0.75, 0.13, 0.015) * (0.5 + 1.1 * a.b);
   if (made == 6) col = mix(vec3(1.25, 0.58, 0.13), vec3(0.95, 0.22, 0.02), smoothstep(0.03, 0.16, vP.z));
-  // (Silver that holds a little light of its own; the day outside.)
-  if (made == 8) col = vec3(0.34, 0.42, 0.56) * (0.75 + 0.5 * a.b) + vec3(0.4) * own(vP, n) * 0.3;
+  // (The day outside.)
   if (made == 9) col = mix(vec3(0.34, 0.40, 0.44), vec3(0.62, 0.74, 0.86), smoothstep(0.0, 0.45, vP.z)) * hour;
   o = vec4(ended(col * (1.0 - 0.80 * vUp), vP).rgb, 1.0);
   // (No more than a speck in a plan.)

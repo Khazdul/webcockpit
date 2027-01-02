@@ -10,7 +10,7 @@ import { CAVE, NEXT, SIDE, T, type World, inRock, isWet } from '../world';
 import { landAt } from '../atlas';
 import { stairsOf } from '../stairs';
 import { type Drawn, DRAWN, chance } from './pen';
-import { gateMarks } from '../gates';
+import { figuresOn } from '../gates';
 import { hillOf, houseOf, treeOf } from './hands';
 import { kindsOf } from './signs';
 
@@ -142,7 +142,7 @@ export function* strew(o: World, solid: Uint8Array, over: ReadonlyMap<number, nu
     const t = o.kind[c]!;
     return o.inside[r] !== 0 || (level === 1 && trails[r]! > 0) || t === T.ROAD || t === T.CITY || t === T.INDOORS || isWet(t);
   };
-  const gates = gateMarks(o.map);
+  const gates = figuresOn(o.map);
   /** What stands there would hide a gate, so large as those of its scale are. */
   const before = (x: number, y: number, size: number, own: number): boolean => gates.some((g) => Math.abs(x - g.x) < (size + own) * 0.45 && y < g.y + own * 0.4 && y > g.y - 0.3 * own - size * 1.15);
   const ways = stairsOf(o);

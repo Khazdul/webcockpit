@@ -327,32 +327,6 @@ export const HANDS: Partial<Record<Drawn, (p: Pen, i: number, r: () => number) =
       p.line([...st, st[0]!], 0.012, { ends: 0.9 });
     }
   },
-  doors: (p, _i, r) => {
-    // Its doors in the west: a band in a bow on smooth stone, in a block of rock.
-    const rock: P[] = [[0.05, 0.05], [0.08, 0.38], [0.13, 0.6], [0.24, 0.82], [0.42, 0.93], [0.62, 0.9], [0.78, 0.82], [0.88, 0.58], [0.93, 0.36], [0.95, 0.05]];
-    p.fill(rock, BODY);
-    p.fill([[0.8, 0.05], [0.8, 0.52], [0.7, 0.75], [0.55, 0.86], [0.42, 0.93], [0.62, 0.9], [0.78, 0.82], [0.88, 0.58], [0.93, 0.36], [0.95, 0.05]], WASH, 0.9);
-    p.line(rock, 0.02, { ends: 0.6 });
-    for (let k = 0; k < 6; k++) p.line([[0.84 + 0.03 * r(), 0.2 + 0.085 * k], [0.88 + 0.03 * r(), 0.12 + 0.085 * k]], 0.01, { ends: 0.2 });
-    const [mid, up] = [0.49, 0.46];
-    const bow = (a: number): P[] => [[mid + a, 0.05], ...arc(mid, up, a, a, 0, PI, 18), [mid - a, 0.05]];
-    p.line(bow(0.3), 0.017, { ends: 0.9 });
-    p.line(bow(0.205), 0.012, { ends: 0.9 });
-    // The band between: a small lozenge at each step.
-    const gem = (x: number, y: number, t: number): void => {
-      const at = (u: number, v: number): P => [x + u * Math.cos(t) - v * Math.sin(t), y + u * Math.sin(t) + v * Math.cos(t)];
-      p.line([at(0, -0.028), at(0.019, 0), at(0, 0.028), at(-0.019, 0), at(0, -0.028)], 0.01, { ends: 0.9, shake: 0.001 });
-    };
-    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) gem(mid + s * 0.253, 0.1 + 0.076 * k, 0);
-    for (let k = 0; k < 9; k++) {
-      const t = ((k + 0.5) / 9) * PI;
-      gem(mid + 0.253 * Math.cos(t), up + 0.253 * Math.sin(t), t - PI / 2);
-    }
-    // Lozenges one in another, and steps that go up on each side.
-    for (const k of [1, 0.55]) p.line([[mid, 0.5 - 0.1 * k], [mid + 0.06 * k, 0.5], [mid, 0.5 + 0.1 * k], [mid - 0.06 * k, 0.5], [mid, 0.5 - 0.1 * k]], 0.012, { ends: 0.8 });
-    for (const s of [-1, 1]) p.line([[mid + s * 0.155, 0.05], [mid + s * 0.155, 0.36], [mid + s * 0.105, 0.36], [mid + s * 0.105, 0.26], [mid + s * 0.055, 0.26], [mid + s * 0.055, 0.05]], 0.013, { ends: 0.8 });
-    p.line([[mid, 0.05], [mid, 0.38]], 0.009, { ends: 0.6 });
-  },
   timber: (p, _i, r) => {
     // Bree in the west: a gate of wood in the hedge.
     bushes(p, r, [0.06, 0.17, 0.83, 0.94], 0.06, 0.4);
