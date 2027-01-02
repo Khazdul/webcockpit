@@ -18,7 +18,9 @@ import { InfoPoll } from '../../src/gmcp/info-poll';
 import { lazyDb } from '../../src/panes/context';
 import { MapFiles } from './map-files';
 import { GmcpCache } from '../../src/scripts/gmcp-cache';
+import { HangGuard } from '../../src/scripts/guard';
 import { ScriptHost } from '../../src/scripts/host';
+import { PatternGuard } from '../../src/scripts/pattern-guard';
 import { regexPattern } from '../../src/scripts/patterns';
 import { realScheduler } from '../../src/script/engine/timers';
 import { SETTINGS_KEY, SettingsStore } from '../../src/settings/store';
@@ -385,7 +387,11 @@ function sendFromScript(text: string): void {
   }
 }
 
+const hangGuard = new HangGuard(runningMark(host, localStorage) as Storage);
+/** Patterns that may take very long (ADR 0225). */
+const patterns = new PatternGuard({ guard: hangGuard, say: sys, stopScript: (name, reason) => scripts?.stopScript(name, reason) });
 const script: ScriptEngine = new ScriptEngine({
+  matchWatch: patterns,
   send: (text) => sendFromScript(text),
   message: sys,
   client: (name, args) => {
@@ -634,8 +640,7 @@ async function startScripts(): Promise<void> {
     print: (rows) => text.print(rows),
     message: sys,
     cols: () => cols,
-    // (The hang guard's: the host keeps nothing else there.)
-    storage: runningMark(host, localStorage) as Storage,
+    guard: hangGuard,
     gmcp,
     // What they show goes to the recorded run too (ADR 0053 P1).
     panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),
@@ -900,6 +905,7 @@ Object.assign(globalThis, {
     menus.begin(enter);
     usage.start();
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
+    patterns.start();
     const said = takeSpaceMessage();
     if (said) sys(said);
     void readSettings()

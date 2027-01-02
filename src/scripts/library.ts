@@ -38,6 +38,7 @@
 // (`flush` on page hide).
 
 import { STORE, idbDone, idbRequest, openWebcockpitDb } from '../core/db';
+import { storageFailed } from '../core/storage-trouble';
 import { noteStored } from '../core/store-events';
 import { normalizeKey } from '../script/keys';
 import { setDeclaredScriptKeys } from '../script/script-keys';
@@ -234,8 +235,9 @@ export class ScriptLibrary {
           idbRequest(tx.objectStore(STORE.scriptData).getAll() as IDBRequest<ScriptDataRecord[]>),
         ]);
         await done;
-      } catch {
+      } catch (err) {
         this.memory = true;
+        storageFailed('scripts', err);
       }
     }
     for (const d of datas) this.data.set(d.name, d);
@@ -813,8 +815,9 @@ export class ScriptLibrary {
     let db: IDBDatabase;
     try {
       db = await this.open();
-    } catch {
+    } catch (err) {
       this.memory = true;
+      storageFailed('scripts', err);
       return;
     }
     let tx: IDBTransaction;
@@ -823,7 +826,7 @@ export class ScriptLibrary {
     } catch {
       // Closed by a versionchange in another tab: reopen once.
       this.db = null;
-      const again = await this.open().catch(() => null);
+      const again = await this.open().catch((err: unknown) => (storageFailed('scripts', err), null));
       if (!again) {
         // Gone (the account's space deleted under this page: src/core/db.ts): memory from now on.
         this.memory = true;

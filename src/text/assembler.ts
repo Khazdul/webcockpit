@@ -52,6 +52,15 @@ const MAX_ENTITY = 12;
  */
 export const MAX_OPEN_TAGS = 32;
 
+/**
+ * A line that has grown past this with no end in sight is ended there, and
+ * goes on as a new one (ADR 0226): each frame of it sends all of it out
+ * again as `text.partial`. Only what comes in pieces is counted: a line
+ * that is whole in one frame is one line, however long. (The longest line
+ * in 70 000 logged from MUME has 372 characters.)
+ */
+export const MAX_OPEN_LINE = 16 * 1024;
+
 /** Tags that switch XML mode on when seen before XML mode is known. */
 const STRICT_TAGS: ReadonlySet<string> = new Set(['xml', 'prompt', 'room', 'movement']);
 
@@ -178,6 +187,10 @@ export class LineAssembler implements LineAssemblerInput {
       this.carry = '';
     }
     this.process(s, ts, false);
+    if (this.textLen > MAX_OPEN_LINE) {
+      this.endLine(ts, false);
+      return;
+    }
     if (this.textLen > 0 && this.textLen !== this.partialLen) {
       this.partialLen = this.textLen;
       this.bus.emit('text.partial', this.snapshot(ts, false));

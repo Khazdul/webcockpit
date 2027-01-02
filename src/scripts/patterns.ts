@@ -13,7 +13,7 @@
 // plain characters outside groups, classes and quantifiers, when the
 // regex has no `|`.
 
-import type { CompiledPattern } from '../script/engine';
+import { type CompiledPattern, mayRunAway } from '../script/engine';
 
 const RE_SPECIAL = /[.*+?^${}()|[\]\\/]/g;
 
@@ -62,6 +62,7 @@ export function regexPattern(source: string, alias = false): CompiledPattern {
     tail: '',
     plain: false,
     whole: false,
+    risky: mayRunAway(source),
   };
 }
 

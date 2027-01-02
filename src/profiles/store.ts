@@ -15,9 +15,11 @@
 // kept by a rename (the record moves to its new name with its id).
 //
 // Without IndexedDB (private mode, blocked upgrade) the store keeps the
-// records in memory for the page's lifetime; `persistent` is false.
+// records in memory for the page's lifetime; `persistent` is false, and the
+// player is told (src/core/storage-trouble.ts, ADR 0224).
 
 import { STORE, idbDone, idbRequest, openWebcockpitDb, randomId } from '../core/db';
+import { storageFailed } from '../core/storage-trouble';
 import { noteStored } from '../core/store-events';
 import { stripSend } from './migrate';
 import { DEFAULT_PROFILE, nameError, nameFromFileName, uniqueName } from './names';
@@ -95,6 +97,8 @@ export class ProfileStore {
     this.factory = opts.factory === undefined ? (globalThis.indexedDB ?? null) : opts.factory;
     this.now = opts.now ?? Date.now;
     if (!this.factory) this.mem = new Map();
+    // (`null` is a caller that wants none.)
+    if (!this.factory && opts.factory === undefined) storageFailed('profiles', new Error('IndexedDB unavailable'));
   }
 
   /** False when records live in memory only. */
@@ -259,8 +263,9 @@ export class ProfileStore {
       let db: IDBDatabase | null = null;
       try {
         db = await this.open();
-      } catch {
+      } catch (err) {
         this.mem = new Map();
+        storageFailed('profiles', err);
       }
       if (db) {
         let t: IDBTransaction | null = null;
@@ -269,7 +274,7 @@ export class ProfileStore {
         } catch {
           // Closed by a versionchange in another tab: reopen once.
           this.db = null;
-          const again = await this.open().catch(() => null);
+          const again = await this.open().catch((err: unknown) => (storageFailed('profiles', err), null));
           // Gone (the account's space deleted under this page: src/core/db.ts): memory from now on.
           if (again) t = again.transaction(stores, mode);
           else this.mem = new Map();

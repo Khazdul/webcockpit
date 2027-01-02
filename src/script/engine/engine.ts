@@ -73,6 +73,12 @@ export const EVENT_NAMES: readonly string[] = ['SESSION CONNECTED', 'SESSION DIS
 
 export type LoadResult = { ok: true; warnings: string[] } | { ok: false; reason: string };
 
+/** Runs the regexes that may take very long on one line (`CompiledPattern.risky`; ADR 0225). */
+export interface MatchWatch {
+  /** `re.exec(text)` for `rule`, or null without trying. */
+  exec(rule: Rule, re: RegExp, text: string): RegExpExecArray | null;
+}
+
 export interface EngineOptions {
   /** Sends one command to the game (echo is the sender's business). */
   send: (text: string) => void;
@@ -114,6 +120,8 @@ export interface EngineOptions {
    * expanded. Not called while a profile loads. Without it both stay inert.
    */
   scriptCommand?: (name: 'script' | 'lua', args: string[]) => void;
+  /** Stands by while a risky pattern is matched. Without it they are matched as any other. */
+  matchWatch?: MatchWatch;
 }
 
 /**
@@ -572,7 +580,7 @@ export class ScriptEngine {
       re = c.anchored ? c.re : new RegExp('^(?:' + c.re.source + ')', c.re.flags);
       this.anchoredCache.set(c, re);
     }
-    const m = re.exec(line);
+    const m = this.exec(r, c, re, line);
     if (!m) return null;
     return { args: argsFrom(c, m), plainRest: null };
   }
@@ -1039,7 +1047,17 @@ export class ScriptEngine {
 
   private matchRule(r: Rule, text: string): { args: string[]; index: number; end: number } | null {
     const c = r.compiled ?? this.compiledFor(r, r.store);
-    return c ? matchPattern(c, text) : null;
+    return c ? this.match(r, c, text) : null;
+  }
+
+  private match(r: Rule, c: CompiledPattern, text: string): ReturnType<typeof matchPattern> {
+    const w = this.opts.matchWatch;
+    return c.risky && w ? matchPattern(c, text, (re, s) => w.exec(r, re, s)) : matchPattern(c, text);
+  }
+
+  private exec(r: Rule, c: CompiledPattern, re: RegExp, text: string): RegExpExecArray | null {
+    const w = this.opts.matchWatch;
+    return c.risky && w ? w.exec(r, re, text) : re.exec(text);
   }
 
   /** Runs the actions for a received line, then emits its display copy. */
@@ -1188,7 +1206,7 @@ export class ScriptEngine {
       re.lastIndex = 0;
       let guard = 0;
       let m: RegExpExecArray | null;
-      while ((m = re.exec(text)) !== null && guard++ < 100) {
+      while ((m = this.exec(r, c, re, text)) !== null && guard++ < 100) {
         const args = argsFrom(c, m);
         const ctx: Ctx = { store: r.store, depth: 0, direct: false };
         const rep = finishText(this.vars(expandArgs(r.body, args), ctx));
@@ -1209,7 +1227,7 @@ export class ScriptEngine {
     next = this.gates.skipTable(gags, text);
     for (let i = next ? next[0]! : 0; i < gags.length; i = next ? next[i + 1]! : i + 1) {
       const c = gags[i]!.compiled ?? this.compiledFor(gags[i]!, gags[i]!.store);
-      if (c && matchPattern(c, text)) return null;
+      if (c && this.match(gags[i]!, c, text)) return null;
     }
     next = this.gates.skipTable(his, text);
     for (let i = next ? next[0]! : 0; i < his.length; i = next ? next[i + 1]! : i + 1) {
@@ -1220,7 +1238,7 @@ export class ScriptEngine {
       re.lastIndex = 0;
       let m: RegExpExecArray | null;
       let guard = 0;
-      while ((m = re.exec(text)) !== null && guard++ < 100) {
+      while ((m = this.exec(r, c, re, text)) !== null && guard++ < 100) {
         if (m[0].length === 0) {
           re.lastIndex++;
           continue;

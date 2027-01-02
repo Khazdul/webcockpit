@@ -115,7 +115,7 @@ const LUA_PATTERNS: HelpSection = {
     "The repeat - takes the shortest run and * the longest: in \"a (b) (c)\", %((.-)%) captures b, but %((.*)%) captures b) (c.",
     "Each ( ) capture gives the text it matched: match returns all captures, or the whole match when there are none. With ^ and $ the pattern must match the whole line.",
     "To find plain text, pass true as find's fourth argument: line:find(\"a.b\", 1, true) looks for a, a dot and b.",
-    "A pattern with two or more .- .* or .+ can take very long to fail on a long line, so scripts refuse it with pattern too complex. Anchor it and prefer narrow classes such as %a+, %S+ or [^']+.",
+    "A pattern with two or more .- .* or .+ can take very long to fail on a long line, and so can classes such as %s* when the line has a very long run of the same characters, so scripts refuse it with pattern too complex. Anchor it and prefer narrow classes such as %a+, %S+ or [^']+.",
   ],
   examples: [
     {
@@ -661,6 +661,7 @@ const SANDBOX: HelpSection = {
     "- A call that takes longer than one second turns the script off.",
     "- 5 errors within 10 seconds turn the script off.",
     "- string.find, match, gmatch and gsub refuse a pattern with two or more .* .+ or .- on a long string when it could take very long, with the error pattern too complex. Patterns such as (.-) tells you '(.-)' on a game line are fine. Use anchors and narrower classes such as %S+ or [^,]+.",
+    "- tempRegexTrigger and tempAlias: a regular expression that takes more than a second on one line turns the script off, and so does one that the page was closed in the middle of. A repeat inside a repeat, such as (a+)+, is the usual cause.",
     "- If the page is closed or reloaded while a script is running (it hung the page), that script is turned off at the next start, with a UI message.",
     "A script that was turned off stays off until you turn it on again. Each time, a UI message says why.",
   ],

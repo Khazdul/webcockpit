@@ -83,7 +83,7 @@ import { helpRows, listRows, settingText } from './command-rows';
 import { SHADE_TAGS, cechoColorName, mudletColor, parseCecho, parseScriptColor } from './colors';
 import { GameData, type Sees, seesOf, seesState } from './game-data';
 import { type GmcpEntry, GmcpCache } from './gmcp-cache';
-import { HangGuard } from './guard';
+import { HangGuard, hangStorage } from './guard';
 import { apiProblem } from './header';
 import type { ScriptInfo, ScriptLibrary, StoreValue } from './library';
 import { regexPattern, substringPattern } from './patterns';
@@ -120,6 +120,8 @@ export interface ScriptHostOptions {
   loadRuntime?: () => Promise<LuaRuntime>;
   /** Where the hang marker lives (default `localStorage`; null: no guard). */
   storage?: Storage | null;
+  /** The hang guard, when somebody else uses it too (the patterns': pattern-guard.ts); instead of `storage`. */
+  guard?: HangGuard;
   /** Monotonic ms (default `performance.now`). */
   clock?: () => number;
   /** Wall-clock seconds since 1970 for `getEpoch` (default `Date.now() / 1000`). */
@@ -340,7 +342,7 @@ export class ScriptHost {
     this.o = opts;
     this.engine = opts.engine;
     this.lib = opts.library;
-    this.guard = new HangGuard(opts.storage === undefined ? defaultStorage() : opts.storage);
+    this.guard = opts.guard ?? new HangGuard(opts.storage === undefined ? hangStorage() : opts.storage);
     this.clock = opts.clock ?? (() => performance.now());
     this.ownGmcp = !opts.gmcp;
     this.gmcp = opts.gmcp ?? new GmcpCache();
@@ -605,6 +607,12 @@ export class ScriptHost {
     o.errors = o.errors.filter((t) => now - t < ERROR_WINDOW_MS);
     o.errors.push(now);
     if (o.errors.length >= ERROR_LIMIT) this.disable(o, `${ERROR_LIMIT} errors within ${ERROR_WINDOW_MS / 1000} seconds`);
+  }
+
+  /** Turns the script `name` off: one of its patterns took too long (pattern-guard.ts). */
+  stopScript(name: string, reason: string): void {
+    const o = this.owners.get(name);
+    if (o && !o.dead) this.disable(o, reason);
   }
 
   /** Stops `o` now and turns it off in the library. */
@@ -2383,14 +2391,6 @@ function headlessView(): ScriptPaneView {
     size: () => ({ cols: 0, rows: 0 }),
     close: () => {},
   };
-}
-
-function defaultStorage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
 }
 
 async function defaultLoadRuntime(): Promise<LuaRuntime> {

@@ -4,6 +4,8 @@
 //   chunk failed    a lazy chunk of this build is gone from the site
 //   storage         a newer tab upgraded the database (src/core/db.ts
 //                   `onDbSuperseded`); nothing here is saved any more
+//   not saved       the browser did not take a write, or gives no database
+//                   (src/core/storage-trouble.ts, ADR 0224)
 //
 // Each notice is shown twice:
 //
@@ -22,6 +24,7 @@
 
 import type { Bus } from '../core/bus';
 import type { UiMessage } from '../core/types';
+import type { TroubledStore } from '../core/storage-trouble';
 import type { ReleaseInfo } from './update-check';
 import { uiMsg, uiValue } from './ui-messages';
 
@@ -30,6 +33,8 @@ export interface NoticeState {
   update: ReleaseInfo | null;
   /** A newer tab upgraded the database: changes are not saved. */
   storageSuperseded: boolean;
+  /** The browser does not let something be saved: what, and what to do (the tooltip). Absent or null: all is well. */
+  storageFailed?: string | null;
 }
 
 /** One indicator in a status row. */
@@ -48,6 +53,19 @@ interface NoticeLine {
 export const STORAGE_NOTICE =
   'Storage upgraded by a newer version in another tab – changes here are no longer saved. Reload (F5).';
 
+/** What to say of the stores that cannot save; null when there are none. */
+export function storageFailedText(stores: ReadonlySet<TroubledStore>): string | null {
+  const kept = (['profiles', 'scripts'] as const).filter((s) => stores.has(s));
+  if (kept.length > 0) {
+    return (
+      `The browser does not let WebCockpit save your ${[...(stores.has('settings') ? ['settings'] : []), ...kept].join(' and ')}: ` +
+      'what you change is gone when this page is closed. Export what you want to keep, and reload (F5) when you are somewhere safe.'
+    );
+  }
+  if (!stores.has('settings')) return null;
+  return 'The browser did not let WebCockpit save your settings. It tries again by itself; until then a reload brings the old ones back.';
+}
+
 /** The indicators for `s`, update first. */
 export function noticeIndicators(s: Readonly<NoticeState>, running: string): NoticeIndicator[] {
   const out: NoticeIndicator[] = [];
@@ -61,6 +79,7 @@ export function noticeIndicators(s: Readonly<NoticeState>, running: string): Not
     });
   }
   if (s.storageSuperseded) out.push({ key: 'storage', text: 'Storage: not saved', title: STORAGE_NOTICE });
+  else if (s.storageFailed) out.push({ key: 'storage', text: 'Storage: not saved', title: s.storageFailed });
   return out;
 }
 
@@ -107,6 +126,13 @@ export class Notices {
       sys: STORAGE_NOTICE,
       ui: uiMsg('error', 'Storage upgraded in another tab. Changes are not saved.'),
     });
+  }
+
+  /** The stores that cannot save now (none: the indicator goes). */
+  storageFailed(stores: ReadonlySet<TroubledStore>): void {
+    const text = storageFailedText(stores);
+    this.set({ storageFailed: text });
+    if (text) this.say(text, { sys: text, ui: uiMsg('error', 'Storage: not saved.') });
   }
 
   /**

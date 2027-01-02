@@ -21,6 +21,8 @@
 // (optionally before $) is greedy, any other is lazy. Word characters
 // include non-ASCII letters (U+00C0 and up), so `é` is a word.
 
+import { mayRunAway } from './risky';
+
 export interface CompiledPattern {
   /** Source pattern. */
   readonly source: string;
@@ -51,6 +53,8 @@ export interface CompiledPattern {
    * actions run on every line of a burst).
    */
   readonly whole: boolean;
+  /** The regex may take very long on one line (risky.ts): it is matched under the engine's `MatchWatch`. */
+  readonly risky?: boolean;
 }
 
 export class PatternError extends Error {
@@ -297,6 +301,7 @@ function compileUncached(pattern: string): CompiledPattern {
     lead: anchored && !icase ? firstLit! : '',
     tail: endAnchor && !icase ? lastLit : '',
     whole: full === '(.*)' && !icase,
+    risky: mayRunAway(full),
   };
 }
 
@@ -345,14 +350,15 @@ export function wholeArgs(c: CompiledPattern, text: string): string[] {
  * Matches `text` against a compiled pattern. Returns the arguments
  * (`args[0]` = the whole match) or null. `from`: search start (for
  * repeated matches); `sticky` requires the match to start at `from`.
+ * `exec`: runs the regex in its place (the engine's `MatchWatch`).
  */
-export function matchPattern(c: CompiledPattern, text: string): { args: string[]; index: number; end: number } | null {
+export function matchPattern(c: CompiledPattern, text: string, exec?: (re: RegExp, text: string) => RegExpExecArray | null): { args: string[]; index: number; end: number } | null {
   if (c.whole && isOneLine(text)) return { args: wholeArgs(c, text), index: 0, end: text.length };
   // Necessary conditions first: most rules fail on most lines.
   if (c.lead && !text.startsWith(c.lead)) return null;
   if (c.tail && !text.endsWith(c.tail)) return null;
   if (c.literal && c.literal !== c.lead && c.literal !== c.tail && text.indexOf(c.literal) < 0) return null;
-  const m = c.re.exec(text);
+  const m = exec ? exec(c.re, text) : c.re.exec(text);
   if (!m) return null;
   return { args: argsFrom(c, m), index: m.index, end: m.index + m[0].length };
 }

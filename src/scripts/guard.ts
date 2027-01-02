@@ -17,6 +17,11 @@
 //   the page even in browsers that commit storage writes at the end of a
 //   task (Firefox); the load's own end unpins it.
 //
+// - Patterns that may take very long (pattern-guard.ts, ADR 0225): while one
+//   is matched, the name of its script, or `#action {pattern}` for a rule of
+//   the profile. An older version that finds such a rule's mark knows no
+//   script of that name, and only removes it.
+//
 // A per-call clock check in the host (SLOW_CALL_MS) covers a call that
 // does return after a long time, and the "Stop script" of a browser's
 // slow-script dialog.
@@ -24,26 +29,45 @@
 /** The `localStorage` key of the marker. */
 export const HANG_KEY = 'wc.scripts.running';
 
+/** Where the marker lives in a browser. */
+export function hangStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export class HangGuard {
   private readonly storage: Storage | null;
   private current: string | null = null;
   private pinned: string | null = null;
   private queued = false;
+  private left: string | null | undefined = undefined;
 
   constructor(storage: Storage | null) {
     this.storage = storage;
   }
 
-  /** Reads and removes a marker left by an earlier page: the script that hung, or null. */
-  takeLeftover(): string | null {
-    if (!this.storage) return null;
-    try {
-      const v = this.storage.getItem(HANG_KEY);
-      if (v !== null) this.storage.removeItem(HANG_KEY);
-      return v;
-    } catch {
-      return null;
+  /**
+   * Reads and removes a marker left by an earlier page: the script that
+   * hung, or null. `rule`: only when it is a rule of the profile's
+   * (`#action {…}`; no script's name begins so); a script's stays for the host.
+   */
+  takeLeftover(rule = false): string | null {
+    if (this.left === undefined) {
+      this.left = null;
+      try {
+        this.left = this.storage?.getItem(HANG_KEY) ?? null;
+        if (this.left !== null) this.storage!.removeItem(HANG_KEY);
+      } catch {
+        /* blocked */
+      }
     }
+    const v = this.left;
+    if (rule && !v?.startsWith('#')) return null;
+    this.left = null;
+    return v;
   }
 
   /** A call of `name` starts. Returns what `exit` needs. */
@@ -56,6 +80,16 @@ export class HangGuard {
   /** The call that `enter` returned `prev` for has returned. */
   exit(prev: string | null): void {
     if (prev !== null && prev !== this.current) this.write(prev);
+  }
+
+  /**
+   * As `exit`, for a pattern (pattern-guard.ts): with nothing marked before
+   * it, its mark goes at once, so that what the line does next is neither
+   * blamed on it nor has to put it back.
+   */
+  leave(prev: string | null): void {
+    if (prev === null) this.clear();
+    else this.exit(prev);
   }
 
   /** Marks a load of `name` and yields a task, so the mark is stored before the load runs. */

@@ -515,6 +515,30 @@ describe('pattern guard (P1)', () => {
     expect(run('return (("a"):rep(3000):gsub(".-.-.-b", ""))')).toMatchObject({ ok: false });
   });
 
+  it('counts repeated classes too (issue 3 of Khazdul/webcockpit)', () => {
+    const t0 = performance.now();
+    expect(run('return (("x" .. (" "):rep(20000) .. "x"):match("^(.-)%s*$"))')).toMatchObject({ ok: false, message: expect.stringMatching(/pattern too complex/) });
+    expect(run('return ((" "):rep(2000):match("^%s*%s*%s*x"))')).toMatchObject({ ok: false });
+    expect(run('return (("a"):rep(2000):match("^[a-z]*%w*a*[^ ]-!"))')).toMatchObject({ ok: false });
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it('leaves classes that cannot backtrack far alone', () => {
+    // A trim of a long text: its runs of spaces are short.
+    expect(value('return #(("some words here "):rep(4000):match("^%s*(.-)%s*$"))')).toBe(16 * 4000 - 1);
+    // Words and fields: what follows a class is not in it.
+    expect(value('local w = ("abcdefgh "):rep(40); return (w:match("(%w+) (%w+) (%w+) (%w+) (%w+) (%w+) (%w+)"))')).toBe('abcdefgh');
+    expect(value('local w = ("x"):rep(3000); return w:match("^[^,]*,[^,]*,[^,]*,[^,]*,[^,]*$")')).toBe(undefined);
+    expect(value('return (("HP:120/340 MP:44/90 MV:101/110 "):rep(40):match("HP:(%d+)/(%d+) MP:(%d+)/(%d+) MV:(%d+)/(%d+)"))')).toBe('120');
+    expect(value('local w = ("abcdefgh "):rep(40); return (w:match("%a*%s*%a*%s*%a*%s*%a*%s*%a*%s*!"))')).toBe(undefined);
+  });
+
+  it('a malformed pattern gets Lua\'s own error, with or without repeats', () => {
+    for (const p of ['%s*%s*[a', '%s*%s*[%]', '%s*%s*%', '%s*%s*%f', '%s*%s*%bx']) {
+      expect(run(`return (("a"):rep(100):match("^%a*${p}"))`), p).toMatchObject({ ok: false, message: expect.stringMatching(/malformed|missing/) });
+    }
+  });
+
   it('leaves ordinary searches alone', () => {
     const line = 'Gandalf tells you \'meet me at the gate in five minutes, bring the rope and the lamp please\'';
     expect(value(`return select(2, ("${line.replace(/'/g, "\\'")}"):match("^(.-) tells you '(.-)'$"))`)).toBe('meet me at the gate in five minutes, bring the rope and the lamp please');

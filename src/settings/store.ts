@@ -25,12 +25,21 @@
 //   changes something. Then the whole object, with the default appearance
 //   plus the change, is saved.
 // - Without IndexedDB (private mode, blocked upgrade) the store works in
-//   memory; `persistent` is false.
+//   memory; `persistent` is false, and the player is told
+//   (src/core/storage-trouble.ts).
+// - Several windows (ADR 0224): a window writes only what it has changed
+//   itself, over the record as it is stored by then. It goes on showing its
+//   own settings; the others' changes are there at its next load.
+// - A write that failed is told of and tried again: at the next change or
+//   flush, and by itself after `RETRY_MS`, then at longer intervals.
 
-import { STORE, openWebcockpitDb } from '../core/db';
+import { NoSuchSpaceDb, STORE, idbDone, idbRequest, isDbSuperseded, openWebcockpitDb } from '../core/db';
+import { spaceId } from '../core/space';
+import { storageFailed, storageWorks } from '../core/storage-trouble';
 import { noteStored } from '../core/store-events';
 import { MAPSEARCH_PANE } from '../layout/types';
 import { withMapSearch } from './keep-mapsearch';
+import { mergeChanges } from './merge';
 import { migrateAppearance, migrateSettings } from './migrate';
 import { type AppearanceSettings, type Settings, type SettingsPatch, defaultSettings, phoneDefaultSettings } from './types';
 
@@ -38,6 +47,9 @@ import { type AppearanceSettings, type Settings, type SettingsPatch, defaultSett
 export const MIRROR_KEY = 'webcockpit.appearance';
 /** IndexedDB key of the settings record. */
 export const SETTINGS_KEY = 'main';
+/** After a failed write: the first try of its own; each one after waits twice as long, to `RETRY_MAX_MS`. */
+export const RETRY_MS = 2000;
+export const RETRY_MAX_MS = 60_000;
 
 /**
  * What `reload()` did: `applied` (the stored record differed and the
@@ -131,6 +143,8 @@ export class SettingsStore {
   private current: Readonly<Settings>;
   private readonly listeners = new Set<SettingsListener>();
   private readonly factory: IDBFactory | null;
+  /** The store is meant to keep things: no factory is then the browser's doing, not the caller's. */
+  private readonly wanted: boolean;
   private readonly storage: Storage | null;
   private readonly win: Window | null;
   private readonly debounceMs: number;
@@ -150,8 +164,22 @@ export class SettingsStore {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writing: Promise<void> = Promise.resolve();
   private warned = false;
+  /** The record as it was last known to be in the database: read, written, or told of by another window; undefined: none. */
+  private seen: unknown = undefined;
+  /** The record that what is shown came from, or was written as: while it is there, nobody else has written. Null: none such. */
+  private own: unknown = null;
+  /** The writes that have not ended. */
+  private underway = 0;
+  private disposed = false;
+  /** What this window showed when it last read or wrote: what differs from it now is this window's own change. */
+  private base: Readonly<Settings>;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private retryMs = RETRY_MS;
+  /** Tells the other windows that the record was written, so that each knows it when it is closed. */
+  private tabs: BroadcastChannel | null = null;
 
   constructor(opts: SettingsStoreOptions = {}) {
+    this.wanted = opts.factory === undefined;
     this.factory = opts.factory === undefined ? (globalThis.indexedDB ?? null) : opts.factory;
     this.storage = opts.storage === undefined ? defaultStorage() : opts.storage;
     this.win = opts.win === undefined ? (globalThis.window ?? null) : opts.win;
@@ -167,6 +195,7 @@ export class SettingsStore {
       if (mirror) s.appearance = mirror;
     }
     this.current = freeze(s);
+    this.base = this.current;
     this.win?.addEventListener('pagehide', this.onPageHide);
   }
 
@@ -225,26 +254,24 @@ export class SettingsStore {
     let stored: unknown;
     if (this.factory) {
       try {
-        const db = await openWebcockpitDb(this.factory);
-        db.addEventListener('close', () => {
-          if (this.db === db) this.db = null;
-        });
-        const tx = db.transaction(STORE.settings, 'readonly');
-        const r = tx.objectStore(STORE.settings).get(SETTINGS_KEY);
-        stored = await new Promise<unknown>((resolve, reject) => {
-          r.onsuccess = () => resolve(r.result);
-          r.onerror = () => reject(r.error);
-        });
+        const db = await this.open();
+        stored = await this.read(db);
         this.db = db;
+        this.hearTabs();
       } catch (err) {
         this.warn('settings are not saved (IndexedDB unavailable)', err);
+        storageFailed('settings', err);
       }
-    }
+    } else if (this.wanted) storageFailed('settings', new Error('IndexedDB unavailable'));
+    this.seen = stored;
+    this.own = stored ?? null;
     this.freshInstall = this.db !== null && stored === undefined && !this.safe;
     const prev = this.current;
     let next: Settings;
     if (stored !== undefined) {
-      next = this.migrate(stored, this.phone && !this.tablet);
+      next = this.fromStored(stored);
+      // (In safe mode the default appearance is a change of this window's, saved with the first real one.)
+      this.base = freeze(clone(next));
       if (this.safe) next.appearance = this.defaults().appearance;
     } else {
       next = clone(prev) as Settings;
@@ -261,6 +288,38 @@ export class SettingsStore {
     }
   }
 
+  private async open(): Promise<IDBDatabase> {
+    const db = await openWebcockpitDb(this.factory!);
+    db.addEventListener('close', () => {
+      if (this.db === db) this.db = null;
+    });
+    return db;
+  }
+
+  private read(db: IDBDatabase): Promise<unknown> {
+    return idbRequest(db.transaction(STORE.settings, 'readonly').objectStore(STORE.settings).get(SETTINGS_KEY) as IDBRequest<unknown>);
+  }
+
+  private fromStored(stored: unknown): Settings {
+    return this.migrate(stored, this.phone && !this.tablet);
+  }
+
+  /** Another window wrote the record: it is read, so that `onPageHide` knows it, and not shown. */
+  private hearTabs(): void {
+    if (!this.win || this.tabs || typeof BroadcastChannel !== 'function') return;
+    this.tabs = new BroadcastChannel(`webcockpit-settings@${spaceId()}`);
+    this.tabs.onmessage = () => {
+      const db = this.db;
+      if (!db) return;
+      try {
+        // (The requests of one page come back in their order, so this is never older than a write of ours.)
+        void this.read(db).then((v) => (this.seen = v), () => {});
+      } catch {
+        /* closed: the next write reads for itself */
+      }
+    };
+  }
+
   /**
    * Reads `main` from IndexedDB again (the sync wrote it, ADR 0152),
    * migrates it as `load()` does and, when it differs from what is shown,
@@ -268,11 +327,11 @@ export class SettingsStore {
    * appearance mirror. Nothing is written back to IndexedDB: the record is
    * already there, and a migrated one is saved at the next change.
    *
-   * A local change not saved yet wins: it is flushed (over the pulled
-   * record, so the sync pushes it at its next scan, last writer) and the
-   * result is `local`. So is a change made while the record is read. In
-   * safe mode, before the first change, the appearance stays the default.
-   * Never rejects.
+   * A local change not saved yet wins: it is flushed first, over the pulled
+   * record (so the sync pushes it at its next scan, last writer), what came
+   * out is shown, and the result is `local`. So is a change made while the
+   * record is read. In safe mode, before the first change, the appearance
+   * stays the default. Never rejects.
    *
    * `force` (a login's seed gave way to the account's settings, ADR 0152
    * "The first copy"): a change not saved yet is dropped instead, and when
@@ -287,35 +346,41 @@ export class SettingsStore {
       this.timer = null;
       this.dirty = false;
     }
-    if (this.dirty) {
-      await this.flush();
-      return 'local';
+    let local = false;
+    for (;;) {
+      if (this.dirty) {
+        local = true;
+        await this.flush();
+        // It could not be saved: what is shown stays, and is tried again.
+        if (this.dirty) return 'local';
+      }
+      // A write in flight is ours: read after it.
+      await this.writing;
+      if (o.force && o.record !== undefined && !local) return this.takeRecord(o.record);
+      let stored: unknown;
+      try {
+        const db = this.db;
+        if (!db) return local ? 'local' : 'none';
+        stored = await this.read(db);
+      } catch (err) {
+        this.warn('settings could not be read again', err);
+        return local ? 'local' : 'none';
+      }
+      if (this.dirty) continue;
+      this.seen = stored;
+      const shown = stored === undefined ? 'same' : this.show(stored);
+      return local ? 'local' : shown;
     }
-    // A write in flight is ours: read after it.
-    await this.writing;
-    if (o.force && o.record !== undefined) return this.takeRecord(o.record);
-    let stored: unknown;
-    try {
-      const db = this.db;
-      if (!db) return 'none';
-      const tx = db.transaction(STORE.settings, 'readonly');
-      const r = tx.objectStore(STORE.settings).get(SETTINGS_KEY);
-      stored = await new Promise<unknown>((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-    } catch (err) {
-      this.warn('settings could not be read again', err);
-      return 'none';
-    }
-    if (this.dirty) {
-      await this.flush();
-      return 'local';
-    }
-    if (stored === undefined) return 'same';
-    const next = this.migrate(stored, this.phone && !this.tablet);
+  }
+
+  /** Shows the record `stored`, which is in the database. */
+  private show(stored: unknown): SettingsReload {
+    const next = this.fromStored(stored);
+    const base = freeze(clone(next));
     if (this.holdWrites) next.appearance = this.defaults().appearance;
     const prev = this.current;
+    this.base = base;
+    this.own = stored;
     if (same(prev, next)) return 'same';
     this.current = freeze(next);
     this.writeMirror(prev.appearance, true);
@@ -329,36 +394,20 @@ export class SettingsStore {
     if (!db) return 'none';
     try {
       const tx = db.transaction(STORE.settings, 'readwrite');
+      const done = idbDone(tx);
       const os = tx.objectStore(STORE.settings);
       const r = os.get(SETTINGS_KEY);
-      await new Promise<void>((resolve, reject) => {
-        r.onsuccess = () => {
-          if (!same(r.result, record)) os.put(record, SETTINGS_KEY);
-          resolve();
-        };
-        r.onerror = () => reject(r.error);
-      });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
-      });
+      r.onsuccess = () => {
+        if (!same(r.result, record)) os.put(record, SETTINGS_KEY);
+      };
+      await done;
+      this.seen = record;
     } catch (err) {
       this.warn('settings could not be saved', err);
     }
     // A change made meanwhile is the player's, after the account's settings came: it wins.
-    if (this.dirty) {
-      await this.flush();
-      return 'local';
-    }
-    const next = this.migrate(record, this.phone && !this.tablet);
-    if (this.holdWrites) next.appearance = this.defaults().appearance;
-    const prev = this.current;
-    if (same(prev, next)) return 'same';
-    this.current = freeze(next);
-    this.writeMirror(prev.appearance, true);
-    this.emit(prev);
-    return 'applied';
+    if (this.dirty) return this.reload();
+    return this.show(record);
   }
 
   /** Applies a change. No-op when nothing actually changes. */
@@ -444,31 +493,107 @@ export class SettingsStore {
       // Wait for the load so a change made during it is not overwritten.
       return this.load().then(() => this.flush());
     }
-    const db = this.db;
-    if (!db) return this.writing;
+    if (!this.factory) return this.writing;
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
     this.dirty = false;
-    const value = this.current;
-    let p: Promise<void>;
+    return (this.writing = this.save(this.current));
+  }
+
+  /**
+   * Writes `view`, what this window shows, as its own changes over the
+   * stored record. Never rejects. `now`: the page goes away, and nothing
+   * that waits for an answer is sure to run, so it is written at once, over
+   * the record as last seen (`hearTabs` keeps that up to date).
+   */
+  private async save(view: Readonly<Settings>, now = false): Promise<void> {
+    this.underway++;
+    /** Why this page ended the transaction itself. */
+    let cause: unknown = null;
     try {
-      const tx = db.transaction(STORE.settings, 'readwrite');
-      tx.objectStore(STORE.settings).put(value, SETTINGS_KEY);
-      p = new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
-      });
-    } catch (err) {
-      p = Promise.reject(err);
+      let tx: IDBTransaction;
+      try {
+        if (!this.db) throw new Error('no database');
+        tx = this.db.transaction(STORE.settings, 'readwrite');
+      } catch {
+        // Never opened, or closed by a newer tab or the browser: once more.
+        this.db = null;
+        this.db = await this.open();
+        this.hearTabs();
+        tx = this.db.transaction(STORE.settings, 'readwrite');
+      }
+      const done = idbDone(tx);
+      const os = tx.objectStore(STORE.settings);
+      let value = view;
+      if (now) {
+        value = this.over(this.seen, view);
+        os.put(value, SETTINGS_KEY);
+        tx.commit?.();
+      } else {
+        const r = os.get(SETTINGS_KEY);
+        r.onsuccess = () => {
+          try {
+            value = this.over(r.result, view);
+            os.put(value, SETTINGS_KEY);
+          } catch (err) {
+            cause = err;
+            tx.abort();
+          }
+        };
+      }
+      await done;
+      this.saved(view, value);
+    } catch (e) {
+      const err = cause ?? e;
+      this.dirty = true;
+      this.warn('settings could not be saved', err);
+      storageFailed('settings', err);
+      this.again(err);
+    } finally {
+      this.underway--;
     }
-    this.writing = p.then(
-      () => noteStored('settings'),
-      (err: unknown) => this.warn('settings could not be saved', err),
-    );
-    return this.writing;
+  }
+
+  /** What is to be stored when `stored` is there now: `view`, or its changes over what somebody else wrote. */
+  private over(stored: unknown, view: Readonly<Settings>): Readonly<Settings> {
+    if (stored === undefined || (this.own !== null && same(stored, this.own))) return view;
+    return this.migrate(mergeChanges<Settings>(this.base, view, this.fromStored(stored)), this.phone);
+  }
+
+  /** `value` is stored: `view` and the other windows' changes. */
+  private saved(view: Readonly<Settings>, value: Readonly<Settings>): void {
+    this.seen = value;
+    this.own = same(view, value) ? value : null;
+    this.base = view;
+    if (this.current === view) this.dirty = false;
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
+    this.retryMs = RETRY_MS;
+    storageWorks('settings');
+    this.tabs?.postMessage('written');
+    noteStored('settings');
+  }
+
+  /** A write failed: another one, later. */
+  private again(err: unknown): void {
+    // (Nothing more can be saved by this page, or there is no such account here any more.)
+    if (this.disposed || this.retry !== null || isDbSuperseded() || err instanceof NoSuchSpaceDb) return;
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      void this.flush();
+    }, this.retryMs);
+    this.retryMs = Math.min(RETRY_MAX_MS, this.retryMs * 2);
   }
 
   private readonly onPageHide = (): void => {
-    void this.flush();
+    if (!this.loaded || !this.db || this.holdWrites || (!this.dirty && this.underway === 0)) {
+      void this.flush();
+      return;
+    }
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.dirty = false;
+    this.writing = this.save(this.current, true);
   };
 
   private warn(msg: string, err: unknown): void {
@@ -479,8 +604,13 @@ export class SettingsStore {
 
   /** Flushes, stops listening and closes the database. */
   async dispose(): Promise<void> {
+    this.disposed = true;
     this.win?.removeEventListener('pagehide', this.onPageHide);
     await this.flush();
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
+    this.tabs?.close();
+    this.tabs = null;
     this.listeners.clear();
     this.db?.close();
     this.db = null;

@@ -21,8 +21,11 @@ export type ImportFilesAsync = (files: ImportFile[], now?: Date) => Promise<Impo
 /** The zip functions `unpackArchives` needs (passed in so the core stays lazy). */
 export interface ZipReader {
   isZip(bytes: Uint8Array): boolean;
-  readZip(bytes: Uint8Array): Promise<ZipEntry[]>;
+  readZip(bytes: Uint8Array, want?: (name: string) => boolean): Promise<ZipEntry[]>;
 }
+
+/** An XML file; macOS adds `__MACOSX/._name.xml` resource forks, which are not. */
+const isXml = (name: string): boolean => /\.xml$/i.test(name) && !/(^|\/)(__MACOSX\/|\._)/.test(name);
 
 const stem = (name: string): string => name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '') || 'archive';
 
@@ -37,13 +40,12 @@ export async function unpackArchives(files: ImportFile[], zip: ZipReader): Promi
     }
     let entries: ZipEntry[];
     try {
-      entries = await zip.readZip(f.bytes);
+      entries = await zip.readZip(f.bytes, isXml);
     } catch (e) {
       warnings.push(`${f.name} could not be unpacked (${e instanceof Error ? e.message : String(e)}); it was not imported.`);
       continue;
     }
-    // macOS adds `__MACOSX/._name.xml` resource forks; they are not XML.
-    const xml = entries.filter((e) => /\.xml$/i.test(e.name) && !/(^|\/)(__MACOSX\/|\._)/.test(e.name));
+    const xml = entries.filter((e) => isXml(e.name));
     if (xml.length === 0) {
       warnings.push(`${f.name} holds no XML file; it was not imported.`);
       continue;

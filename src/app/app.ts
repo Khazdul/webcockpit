@@ -145,6 +145,8 @@ import { LiveRuns } from '../runs/live';
 import type { ScriptLibrary } from '../scripts';
 import type { ScriptHost } from '../scripts/host';
 import { GmcpCache } from '../scripts/gmcp-cache';
+import { HangGuard, hangStorage } from '../scripts/guard';
+import { PatternGuard } from '../scripts/pattern-guard';
 import { device } from '../core/device';
 import { phoneNawsCols, phoneNawsRows } from '../layout/phone-game';
 import type { PaneId } from '../layout/types';
@@ -407,7 +409,9 @@ export class App {
   /** Pending `#help` and `#perf` output, in typed order (see `help`). */
   private helpChain: Promise<void> = Promise.resolve();
   private readonly scriptLib: ScriptLibrary | null;
-  private readonly scriptOpts: Pick<AppOptions, 'scriptStorage' | 'loadLua' | 'scriptsReady'>;
+  private readonly hangGuard: HangGuard | null;
+  private readonly patterns: PatternGuard | null;
+  private readonly scriptOpts: Pick<AppOptions, 'loadLua' | 'scriptsReady'>;
   /** Script map marks (ADR 0057); the Map pane attaches to it. */
   readonly mapMarks = new MapMarkHub();
   /** Whom the map follows; on a phone a press on a name opens the large map for it (ADR 0221). */
@@ -684,6 +688,15 @@ export class App {
         }),
       );
     }
+    // Shared by the script host and the patterns that may hang (ADR 0225).
+    this.hangGuard = player ? null : new HangGuard(opts.scriptStorage === undefined ? hangStorage() : opts.scriptStorage);
+    this.patterns = this.hangGuard
+      ? new PatternGuard({
+          guard: this.hangGuard,
+          say: (text) => this.sys(text),
+          stopScript: (name, reason) => this.hostRef?.stopScript(name, reason),
+        })
+      : null;
     // After the recorder: capture sees a line before the commands its
     // actions send.
     this.script = new ScriptEngine({
@@ -702,6 +715,7 @@ export class App {
       // `#help` rows are, so no rule fires on them and nothing records them.
       report: (r) => this.output.pushStyled(messageRows(r, this.output.measureCells().cols)),
       scriptCommand: (name, args) => this.scriptCommand(name, args),
+      ...(this.patterns ? { matchWatch: this.patterns } : {}),
       ...(opts.scheduler ? { scheduler: opts.scheduler } : {}),
     });
     this.script.attach(bus);
@@ -762,9 +776,10 @@ export class App {
       win.addEventListener('pagehide', this.onPageHide);
       this.unsubs.push(() => win.removeEventListener('pagehide', this.onPageHide));
     }
+    this.patterns?.start();
     if (this.profiles) void this.loadSelectedProfile(false);
     this.scriptLib = player ? null : (opts.scripts ?? null);
-    this.scriptOpts = { scriptStorage: opts.scriptStorage, loadLua: opts.loadLua, scriptsReady: opts.scriptsReady };
+    this.scriptOpts = { loadLua: opts.loadLua, scriptsReady: opts.scriptsReady };
     this.gmcpCache = this.scriptLib ? new GmcpCache() : null;
     // The game state takes each message first: scripts see it current (ADR 0090 §3).
     if (this.gmcpCache) this.unsubs.push(this.gmcpCache.attach(bus, (m) => this.game.take(m)));
@@ -1129,7 +1144,7 @@ export class App {
         cols: () => this.output.measureCells().cols,
         map: this.mapMarks,
         ...(this.gmcpCache ? { gmcp: this.gmcpCache } : {}),
-        ...(this.scriptOpts.scriptStorage !== undefined ? { storage: this.scriptOpts.scriptStorage } : {}),
+        ...(this.hangGuard ? { guard: this.hangGuard } : {}),
         ...(this.scriptOpts.loadLua ? { loadRuntime: this.scriptOpts.loadLua } : {}),
       });
       this.hostRef = host;

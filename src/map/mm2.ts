@@ -25,6 +25,7 @@
 // loadRoom / loadExits / loadMark / transformInfomarkOnLoad and
 // src/map/WorldBuilder.cpp sanitize; MMapper is GPL-2.0-or-later).
 
+import { TooLarge, inflate } from '../core/inflate';
 import {
   DIR_COUNT,
   EXIT_FLAG,
@@ -80,28 +81,10 @@ export class Mm2Error extends Error {
 }
 
 /** Default inflate: `DecompressionStream('deflate')` (browsers, workers, Node ≥ 18). */
-export const inflateZlib: Inflate = async (zlib, max = MM2_INFLATE_MAX) => {
-  const reader = new Blob([zlib as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
-  const chunks: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > max) {
-      void reader.cancel().catch(() => {});
-      throw new Mm2Error(`more than ${max} bytes`);
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(n);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
-};
+export const inflateZlib: Inflate = (zlib, max = MM2_INFLATE_MAX) =>
+  inflate(zlib, 'deflate', max).catch((err: unknown) => {
+    throw err instanceof TooLarge ? new Mm2Error(err.message) : err;
+  });
 
 /** How a schema version stores its payload after the 8-byte magic + version. */
 export type Mm2Compression = 'qcompress' | 'zlib' | 'none';

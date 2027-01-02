@@ -11,9 +11,11 @@
 //   nobody handled is reported here and its rejection marked handled.
 //   Either also forces an update check, so the indicator shows the version.
 // - A superseded database (src/core/db.ts `onDbSuperseded`).
+// - What the browser does not save (src/core/storage-trouble.ts).
 
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../core/build-info';
 import { onDbSuperseded } from '../core/db';
+import { onStorageTrouble } from '../core/storage-trouble';
 import type { Notices } from './notices';
 import { type FetchLike, UpdateChecker } from './update-check';
 
@@ -47,6 +49,7 @@ export function installNotices(win: Window, notices: Notices, o: NoticesWiringOp
   };
 
   offs.push(onDbSuperseded(() => notices.storageSuperseded()));
+  offs.push(onStorageTrouble((stores) => notices.storageFailed(stores)));
 
   const checker = o.checkUpdates
     ? new UpdateChecker({

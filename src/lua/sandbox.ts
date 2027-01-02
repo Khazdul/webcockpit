@@ -44,12 +44,18 @@
 // Pattern guard (ADR 0051 "Package notes — P1"): one Lua pattern search
 // is a single C call, so the instruction budget cannot stop it, and
 // `("a"):rep(3000):find(".-.-.-b")` backtracks for about a minute.
-// `string.find`, `match`, `gmatch` and `gsub` refuse a search whose
-// pattern has k items of `.` with `*`, `+` or `-` when
-// n^k / k! > PATTERN_COST for a subject of n bytes. Other classes and
-// patterns with fewer than two such items are never refused; plain
-// `find` is never refused. A heuristic, not a bound: the host's slow-call
-// check and hang marker cover the rest.
+// `string.find`, `match`, `gmatch` and `gsub` refuse a search that may cost
+// more than PATTERN_COST steps (about a second). The estimate (ADR 0226)
+// goes through the items with `*`, `+` or `-`. Each is walked as far as the
+// longest run of its class in the subject (`.`: all of it), once for every
+// way the items before it could end; and an item can end in more than one
+// place only when something after it may match its own characters: `.-` and
+// the `%s*` before another `%s*` can, the `%d+` before a `/` cannot. So
+// `.-.-.-b` costs n^3 / 3!, a trim (`^(.-)%s*$`) n times the longest run of
+// spaces, and a row of words or fields next to nothing. The runs are looked
+// up only when the estimate with n in their place is too high. Patterns with
+// one such item, and plain `find`, are never refused. A heuristic, not a
+// bound: the host's slow-call check and hang marker cover the rest.
 //
 // The string metatable is hidden (`getmetatable("")` is false): its
 // `__index` is the real `string` table, which must stay unreachable.
@@ -70,11 +76,12 @@ local LIBS = { string = true, table = true, math = true, utf8 = true, coroutine 
 G.string.dump = nil
 getmetatable("").__metatable = false
 
-local sbyte, sgsub, sfind, smatch, sgmatch, sformat =
-  G.string.byte, G.string.gsub, G.string.find, G.string.match, G.string.gmatch, G.string.format
+local sbyte, ssub, sgsub, sfind, smatch, sgmatch, sformat, G_concat =
+  G.string.byte, G.string.sub, G.string.gsub, G.string.find, G.string.match, G.string.gmatch, G.string.format, G.table.concat
 local PATTERN_COST = 1e8
 local qcache, qcount = {}, 0
 
+-- The index after the set at \`i\`; nil when it does not end.
 local function skipset(p, i)
   local j = i + 1
   if sbyte(p, j) == 94 then j = j + 1 end
@@ -86,54 +93,145 @@ local function skipset(p, i)
     elseif c == 93 then return j + 1
     else j = j + 1 end
   end
-  return j
 end
 
--- The number of \`.\` items with \`*\`, \`+\` or \`-\` in pattern \`p\`.
-local function dots(p)
-  local k = qcache[p]
-  if k then return k end
-  k = 0
+local ALL = {}
+for i = 0, 255 do ALL[i + 1] = G.string.char(i) end
+ALL = G_concat(ALL)
+
+-- The characters that the single item \`c\` (a class, a set, a character) matches.
+local mcache, mcount = {}, 0
+local function members(c)
+  local r = mcache[c]
+  if r then return r end
+  r = {}
+  for m in sgmatch(ALL, c) do r[#r + 1] = m end
+  r = G_concat(r)
+  if mcount > 64 then mcache, mcount = {}, 0 end
+  mcache[c] = r
+  mcount = mcount + 1
+  return r
+end
+
+-- The items of pattern \`p\` that repeat: { cls = class, dot = it is \`.\`,
+-- many = it may end in more than one place }. False when nothing can
+-- multiply: fewer than two, or none before the last that may. (Also for a
+-- pattern that is malformed: the search itself says so.)
+local function parse(p)
+  local items = {}
   local i, n = 1, #p
   while i <= n do
     local c = sbyte(p, i)
-    local item = true
-    local dot = c == 46
+    local from, cls = i, nil
     if c == 37 then
       local d = sbyte(p, i + 1)
-      if d == 98 then i = i + 4; item = false
+      if d == 98 then
+        -- %bxy: begins with an x.
+        if i + 3 > n then return false end
+        cls = "%" .. ssub(p, i + 2, i + 2)
+        if sfind(cls, "%w", 2) then cls = ssub(cls, 2) end
+        items[#items + 1] = { cls = cls }
+        i = i + 4
+        cls = nil
       elseif d == 102 then
         i = i + 2
-        if sbyte(p, i) == 91 then i = skipset(p, i) end
-        item = false
-      else i = i + 2 end
-    elseif c == 91 then i = skipset(p, i)
-    elseif c == 40 or c == 41 or (c == 94 and i == 1) then i = i + 1; item = false
-    else i = i + 1 end
-    if item then
+        if sbyte(p, i) ~= 91 then return false end
+        i = skipset(p, i)
+        if not i then return false end
+      elseif not d then return false
+      else
+        i = i + 2
+        -- A capture again (%1) may be anything.
+        cls = d >= 48 and d <= 57 and "." or ssub(p, from, i - 1)
+      end
+    elseif c == 91 then
+      i = skipset(p, i)
+      if not i then return false end
+      cls = ssub(p, from, i - 1)
+    elseif c == 40 or c == 41 or (c == 94 and i == 1) or (c == 36 and i == n) then i = i + 1
+    else
+      i = i + 1
+      cls = ssub(p, from, from)
+      if c ~= 46 and not sfind(cls, "^%w") then cls = "%" .. cls end
+    end
+    if cls then
       local q = sbyte(p, i)
+      local it = { cls = cls, dot = cls == "." }
       if q == 42 or q == 43 or q == 45 then
-        if dot then k = k + 1 end
+        it.rep = true
+        it.skip = q ~= 43
         i = i + 1
-      elseif q == 63 then i = i + 1 end
+      elseif q == 63 then
+        it.skip = true
+        i = i + 1
+      end
+      items[#items + 1] = it
     end
   end
+  local out, ways = {}, 0
+  for a = 1, #items do
+    local it = items[a]
+    if it.rep then
+      -- What may come right after it: up to the first item that must be there.
+      for b = a + 1, #items do
+        local o = items[b]
+        if it.dot or o.dot or sfind(members(it.cls), o.cls) then it.many = true break end
+        if not o.skip then break end
+      end
+      out[#out + 1] = it
+      if it.many then ways = ways + 1 end
+    end
+  end
+  return #out >= 2 and ways > 0 and out
+end
+local function repeats(p)
+  local k = qcache[p]
+  if k ~= nil then return k end
+  k = parse(p)
   if qcount > 256 then qcache, qcount = {}, 0 end
   qcache[p] = k
   qcount = qcount + 1
   return k
 end
 
+-- The longest run of the class \`cls\` in \`s\`.
+local function run(s, cls)
+  local best, i, n = 0, 1, #s
+  cls = cls .. "+"
+  while i <= n - best do
+    local a, b = sfind(s, cls, i)
+    if not a then break end
+    if b - a + 1 > best then best = b - a + 1 end
+    i = b + 2
+  end
+  return best
+end
+
+-- The estimate; \`exact\`: with the runs of \`s\`, else with its length.
+local function cost(s, items, exact)
+  local n = #s
+  local ways, m, worst = 1, 1, 0
+  for a = 1, #items do
+    local it = items[a]
+    local r = n
+    if exact and not it.dot then r = run(s, it.cls) end
+    local c = ways * (r - m + 1) / m
+    if c > worst then worst = c end
+    if it.many then
+      ways = c > 1 and c or 1
+      m = m + 1
+    end
+  end
+  return worst
+end
+
 local function guard(fname, s, p)
   if type(s) ~= "string" or type(p) ~= "string" then return end
-  local n = #s
-  if n < 64 then return end
-  local k = dots(p)
-  if k < 2 then return end
-  local cost = 1
-  for i = 1, k do cost = cost * (n - i + 1) / i end
-  if cost > PATTERN_COST then
-    error(sformat("pattern too complex for a %d-byte subject (string.%s)", n, fname), 3)
+  if #s < 64 then return end
+  local items = repeats(p)
+  if not items or cost(s, items) <= PATTERN_COST then return end
+  if cost(s, items, true) > PATTERN_COST then
+    error(sformat("pattern too complex for a %d-byte subject (string.%s)", #s, fname), 3)
   end
 end
 
